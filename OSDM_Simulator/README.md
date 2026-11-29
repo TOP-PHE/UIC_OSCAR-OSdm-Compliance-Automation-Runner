@@ -235,20 +235,33 @@ All optional, read from the environment.
 | `SIM_MAX_OFFERS_PER_CLIENT` | `600` | offers kept per client |
 | `SIM_MAX_BOOKINGS_PER_CLIENT` | `200` | bookings kept per client |
 | `SIM_TTL_SECONDS` | `3600` | how long an offer or a booking is kept |
-| `SIM_REQUESTS_PER_MINUTE` | `3000` | requests accepted per caller address and minute |
+| `SIM_REQUESTS_PER_MINUTE` | `3000` | requests accepted per caller address and minute (an IPv6 caller is counted by its /64) |
+| `SIM_TRUSTED_ADDRESSES` | none | the OSCAR servers' addresses (#1004): their own request limit, and no limit of working time |
+| `SIM_TRUSTED_REQUESTS_PER_MINUTE` | `30000` | requests accepted per trusted address and minute |
+| `SIM_WORK_MS_PER_MINUTE` | `20000` | the simulator's working time, in milliseconds, that a caller not in `SIM_TRUSTED_ADDRESSES` may take in a minute, by address and by account (#1464); past it, `429` until the minute turns |
+| `SIM_MAX_STORE_MB_PER_CLIENT` | `8` | what one account's offers, trips, bookings and kept answers may take, in megabytes of JSON text (#1464); past it the account's oldest entries go |
+| `SIM_MAX_STORE_MB` | `32` | the same for every account together; past it the account that keeps the most gives up its oldest entries |
+| `SIM_ADMIN_ADDRESSES` | none | the addresses the administration API answers (#1464); any other gets `404`. None listed: every address, the key required from each |
+
+An offer request may ask 240 passenger legs at most: its passengers times the
+legs of the trips it asks, both directions of each pair for a return (#1464).
+The largest request of the simulator data file asks 20. A request path is
+taken as it is written: one that reads as another path once parsed (a
+backslash, `.` or `..`, an encoded dot, another host) gets `400`.
 
 ## Layout
 
 | Path | Role |
 |---|---|
 | `server.js` | start-up: settings, profiles, clients file, HTTP server |
-| `src/app.js` | routing, authentication, request limit, log line |
+| `src/app.js` | routing, authentication, request limit, working time, log line |
+| `src/addresses.js` | a caller's address as the limits count it (#1464) |
 | `src/config.js` | reading and checking the profiles, the clients file and the settings |
 | `src/tokens.js` | issuing and checking tokens |
 | `src/accounts.js` | the accounts of a data folder, their changes and the audit (#930) |
 | `src/stats.js` | the usage counted per day, provider and account (#930) |
 | `src/admin.js` | the administration API: the key, the actor, the account routes (#930) |
-| `src/store.js` | the bounded, per-client memory |
+| `src/store.js` | the per-client memory, bounded by number, size and age |
 | `src/osdm/offers.js` | the answer to `POST /offers` |
 | `src/osdm/bookings.js` | bookings, passengers, purchaser, tickets |
 | `src/osdm/fareTemplates.js` | lays a fare template on given places, as OSDM's online `Fare` (#1047); the fare generator uses it from #1048 |

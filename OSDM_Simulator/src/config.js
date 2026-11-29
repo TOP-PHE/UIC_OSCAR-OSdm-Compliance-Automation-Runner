@@ -20,6 +20,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
+const { listedAddresses } = require('./addresses');
 
 const PROVIDER_KEY = /^[a-z][a-z0-9-]{1,30}$/;
 // Names the router keeps for itself; a provider cannot take them.
@@ -656,6 +657,14 @@ function trustedAddressesOf(env) {
   return [...new Set(list.map((a) => a.toLowerCase()))];
 }
 
+// #1464: the addresses the administration API answers (the OSCAR servers).
+// None listed: every address, as before, the key being required from each.
+function adminAddressesOf(env) {
+  const { list, wrong } = listedAddresses(env.SIM_ADMIN_ADDRESSES);
+  if (wrong) throw new ConfigError(`SIM_ADMIN_ADDRESSES must list ${wrong}`);
+  return list;
+}
+
 function adminKeyOf(env) {
   const value = env.SIM_ADMIN_KEY_SHA256;
   if (value === undefined || value === '') return null;
@@ -693,6 +702,7 @@ function loadSettings(env, baseDir) {
     // The hex SHA-256 of the key the OSCAR server calls the administration
     // API with; none = the API is closed.
     adminKeySha256: adminKeyOf(env),
+    adminAddresses: adminAddressesOf(env),
     // How long the usage statistics are kept (#930 PR 3).
     statsRetentionDays: intFromEnv(env, 'SIM_STATS_RETENTION_DAYS', 400, 7, 3660),
     // Where the host's memory, load and CPU are read (#1283).
@@ -707,6 +717,17 @@ function loadSettings(env, baseDir) {
       requestsPerMinute: intFromEnv(env, 'SIM_REQUESTS_PER_MINUTE', 3000, 10, 1000000),
       trustedAddresses: trustedAddressesOf(env),
       trustedRequestsPerMinute: intFromEnv(env, 'SIM_TRUSTED_REQUESTS_PER_MINUTE', 30000, 10, 1000000),
+      // #1464: the working time a caller that is not a trusted address may
+      // take in a minute, by address and by account. 20 s is a third of the
+      // one thread, and more than the 3,000 ordinary requests a minute of
+      // such an address cost.
+      workMsPerMinute: intFromEnv(env, 'SIM_WORK_MS_PER_MINUTE', 20000, 1000, 60000),
+      // #1464: what the store keeps, in megabytes of JSON text: by one
+      // account, and in all.
+      storeMbPerClient: intFromEnv(env, 'SIM_MAX_STORE_MB_PER_CLIENT', 8, 1, 1024),
+      // 32: measured on the largest bookings a request can make, the objects
+      // kept take up to twice their JSON text, and the container has 256 MB.
+      storeMb: intFromEnv(env, 'SIM_MAX_STORE_MB', 32, 4, 8192),
     },
   };
 }

@@ -72,6 +72,23 @@ function checkCounters(value) {
   return value && typeof value === 'object' && COUNTERS.every((c) => value[c] === undefined || (Number.isInteger(value[c]) && value[c] >= 0));
 }
 
+// #1464: the days, providers and accounts are keys of maps without a
+// prototype, so that no name (an account is named by an administrator) is
+// ever read as a member every object has.
+const plainMap = (from = {}) => Object.assign(Object.create(null), from);
+
+// The days of a statistics file, in such maps.
+function daysOf(raw) {
+  const days = plainMap();
+  for (const [day, byProvider] of Object.entries(raw)) {
+    days[day] = plainMap();
+    for (const [provider, p] of Object.entries(byProvider)) {
+      days[day][provider] = { unidentified: addInto(zero(), p.unidentified || {}), clients: plainMap(p.clients) };
+    }
+  }
+  return days;
+}
+
 function readStatsFile(file) {
   const raw = readJson(file, 'the statistics file');
   if (raw?.format !== FORMAT || !raw.days || typeof raw.days !== 'object' || Array.isArray(raw.days)) {
@@ -83,7 +100,7 @@ function readStatsFile(file) {
         && p.clients && typeof p.clients === 'object' && Object.values(p.clients).every(checkCounters));
     if (!ok) throw new ConfigError(`the statistics file holds a day that is not valid (${file})`);
   }
-  return raw.days;
+  return daysOf(raw.days);
 }
 
 // Add one day's counts into the per-provider sums; returns the day's total.
@@ -112,12 +129,12 @@ function checkPeriod(from, to) {
 /** Statistics of a data folder. `flushMs` 0: written only by flush(). */
 function createStats({ dataDir, providers, now = Date.now, retentionDays = 400, flushMs = 60000 }) {
   const file = path.join(dataDir, STATS_FILE);
-  const days = fs.existsSync(file) ? readStatsFile(file) : {};
+  const days = fs.existsSync(file) ? readStatsFile(file) : plainMap();
   let dirty = false;
 
   function bucket(day, provider) {
-    days[day] ||= {};
-    days[day][provider] ||= { unidentified: zero(), clients: {} };
+    days[day] ||= plainMap();
+    days[day][provider] ||= { unidentified: zero(), clients: plainMap() };
     return days[day][provider];
   }
 

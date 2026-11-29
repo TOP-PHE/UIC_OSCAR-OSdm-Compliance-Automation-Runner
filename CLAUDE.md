@@ -4739,6 +4739,35 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     no longer fits in a 2-hour background task** (all versions, ~900
     scenarios): record the `_38` ones and those *Checks by scenario* names,
     before and after, with the codes on the command line.
+  - **What one caller may take of it is bounded** (#1464, 0.78.0), since
+    every company's runs share the one process. Rules for new code there:
+    - **What the store keeps has a size** (`store.js`, JSON text): 8 MB an
+      account (`SIM_MAX_STORE_MB_PER_CLIENT`), 32 MB in all
+      (`SIM_MAX_STORE_MB`), oldest first; `sweep()` each minute removes what
+      is past its time to live. A booking is counted again after each request
+      that names it (`bookingChars()` in `app.js`). **Hidden state on a
+      booking (a `Symbol`) is not in its JSON text**: count it there
+      (`exchanges.keptChars()`) and bound it by number (64 exchange offers,
+      100 refund offers).
+    - An idempotent answer is kept as text (`{ fingerprint, text }`).
+    - **A request's work is bounded where it is built**: an offer request by
+      240 passenger legs (`checkPassengerLegs()`); a new list read from a
+      request gets its maximum, and a new pattern applied to a request's text
+      is linear with a maximum length (`isEmail()`).
+    - A caller that is not in `SIM_TRUSTED_ADDRESSES` has 20 s of working
+      time a minute, by address and account (`createWorkBudget()`); the
+      wait for a body is not counted. Tests give `workClock` (the test
+      simulator's `appOptions`), since their own clock stands still.
+    - **The path is taken as written** (`pathAsWritten()`): never read
+      `req.url` through `new URL()` for routing without it. Callers are
+      counted by `callerKey()` (`addresses.js`: IPv6 by /64); a full table
+      drops its first entry, it never refuses a new caller.
+    - `SIM_ADMIN_ADDRESSES` (optional) keeps `/admin` to the OSCAR servers.
+    - A name given by a caller or an administrator never indexes a plain
+      object: `Object.create(null)` or a `Map` (`stats.js`).
+    - Measured: the objects kept take up to twice their JSON text, and the
+      container has 256 MB: do not raise the two store defaults together
+      without measuring (`node --max-old-space-size=128`).
   - **Its version is visible and released on its own** (#617, 0.15.0):
     `/healthz` returns `{status, version}`; a version change on `main` tags
     `simulator-<version>` with a GitHub release whose notes
