@@ -1,8 +1,21 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.634",
+  "current_release": "2026.635",
   "releases": [
+    {
+      "release": "2026.635",
+      "date": "2026-11-29",
+      "server": "1.11.594",
+      "collection": "OTST_V2.0.275",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.635 (current_release): server 1.11.594 (#1466, security review of November 2026, fifth lot), on top of 2026.634. Everyone signs in once more after the update: in production the session cookie has a new name, and the earlier one is no longer read. No migration, no setting. Behind a proxy that rewrites the Host header without setting X-Forwarded-Host, set APP_URL to the public address, or every save answers 403 (the nginx example and the Kubernetes manifests pass Host as it is).",
+        "Server 1.11.594 (#1466): in production the session cookie is __Host-oscar_session (a browser takes it only from OSCAR's own host, over https); a request that changes something and names an Origin is taken only from OSCAR's own host or ALLOWED_ORIGINS, and a form body is read only by the token endpoint of the test automation API; the pages keep no session token and send none as a header, and the answers that renew a session for a signed-in user carry none; an HTML report of a run is served with sandbox in its content security policy.",
+        "Collection unchanged."
+      ]
+    },
     {
       "release": "2026.634",
       "date": "2026-11-29",

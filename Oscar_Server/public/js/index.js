@@ -56,13 +56,9 @@ function nextAfterSignIn(search) {
 
 // A session answered: remember who signed in, then go on.
 function finishSignIn(data) {
-  // Primary auth path is the httpOnly cookie set by the server. We ALSO
-  // mirror the token in localStorage so the existing Bearer-header fetch
-  // calls in admin/dashboard pages keep working (the auth middleware
-  // accepts both cookie and Bearer). The cookie is the source of truth
-  // in production HTTPS; localStorage is the dev-HTTP fallback because
-  // browsers refuse to set Secure cookies on plain http://localhost.
-  if (data.token) localStorage.setItem('oscar_token', data.token);
+  // #1466: the token of the answer is not kept. The session is the httpOnly
+  // cookie the same answer set, which no script can read.
+  localStorage.removeItem('oscar_token');
   localStorage.setItem('oscar_company', JSON.stringify(data.company));
   localStorage.setItem('oscar_user', JSON.stringify(data.user));
   window.location.href = nextAfterSignIn(window.location.search) || '/welcome.html';

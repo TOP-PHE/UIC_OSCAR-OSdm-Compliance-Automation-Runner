@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-29-sign-in-once-more",
+    "date": "November 29, 2026",
+    "tag": "Security",
+    "title": "You sign in once more after this update",
+    "summary": "The session of a signed-in browser is kept in a stricter way. After the update OSCAR asks everyone to sign in again, once. Nothing else changes in the pages.",
+    "content": "After this update OSCAR asks you to sign in again, once: the cookie that holds your session has a new name, which a browser accepts only from OSCAR itself, over https. Your password and, if you have one, your two-factor code are the same.\n\nWhat changed behind the pages:\n\n- The session is that cookie alone. The pages no longer keep a copy of the session token.\n- A request that changes something is taken only when it comes from OSCAR's own pages. Scripts and tools that call the API with a token or a key of their own are not concerned.\n- The HTML report of a run opens as a plain document, apart from OSCAR's pages. It reads and prints as before.\n\nIf a page shows \"Your session has expired\" right after the update, that is this change: sign in again."
+  },
+  {
     "id": "2026-11-29-test-request-results-by-pages",
     "date": "November 29, 2026",
     "tag": "Improvement",

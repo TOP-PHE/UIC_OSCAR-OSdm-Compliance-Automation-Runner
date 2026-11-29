@@ -960,6 +960,10 @@ describe('GET /artifacts/:runId/:filename', () => {
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toMatch(/text\/html/);
       expect(res.text).toContain('<body>ok</body>');
+      // #1466: a document a run wrote is sandboxed, in the policy every page has.
+      const policy = res.headers['content-security-policy'];
+      expect(policy).toMatch(/(^|; )sandbox$/);
+      expect(policy).toMatch(/script-src 'self'/);
     } finally {
       fs.rmSync(runDir, { recursive: true, force: true });
     }
@@ -990,6 +994,45 @@ describe('GET /artifacts/:runId/:filename', () => {
     } finally {
       fs.rmSync(runDir, { recursive: true, force: true });
     }
+  });
+});
+
+// ── #1466: where a write comes from, and what body it may have ───────────────
+describe('a write comes from OSCAR\'s own pages (#1466)', () => {
+  const login = () => request(app).post('/v1/auth/login');
+  const body = { email: 'nobody@example.org', password: 'not-a-password' };
+
+  test('a write that names another origin is refused before it is read', async () => {
+    for (const origin of ['https://other.example.org', 'null']) {
+      const res = await login().set('Origin', origin).send(body);
+      expect([origin, res.status]).toEqual([origin, 403]);
+      expect(res.body.detail).toMatch(/another site/);
+    }
+    // With a session cookie too: the sign-out of a signed-in user is not done from another origin.
+    const { companyId, userId } = seedCompanyUser();
+    const token = makeToken('company_user', userId, companyId);
+    const cross = await request(app).post('/v1/auth/logout').set('Cookie', `oscar_session=${token}`).set('Origin', 'https://other.example.org');
+    expect(cross.status).toBe(403);
+    const still = await request(app).get('/v1/auth/me').set('Cookie', `oscar_session=${token}`);
+    expect(still.status).toBe(200);
+  });
+
+  test('a write from the host asked, or naming no origin, reaches its route', async () => {
+    const own = await login().set('Host', 'oscar.example.org').set('Origin', 'https://oscar.example.org').send(body);
+    expect(own.status).toBe(401);
+    const none = await login().send(body);
+    expect(none.status).toBe(401);
+  });
+
+  test('a read is never refused for its origin', async () => {
+    const res = await request(app).get('/health').set('Origin', 'https://other.example.org');
+    expect(res.status).toBe(200);
+  });
+
+  test('a form body is not read by a route that takes JSON', async () => {
+    const res = await login().type('form').send(body);
+    // Nothing of the form reached the route: it answers as to an empty request.
+    expect(res.status).toBe(400);
   });
 });
 

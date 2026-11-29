@@ -10,7 +10,6 @@
 // content security policy can refuse inline scripts. The page loads it
 // where its inline script stood, so it runs at the same moment as before.
 
-const token = localStorage.getItem('oscar_token') || '';
 if (!localStorage.getItem('oscar_user')) window.location.href = '/';
 const company = JSON.parse(localStorage.getItem('oscar_company') || '{}');
 const user = JSON.parse(localStorage.getItem('oscar_user') || '{}');

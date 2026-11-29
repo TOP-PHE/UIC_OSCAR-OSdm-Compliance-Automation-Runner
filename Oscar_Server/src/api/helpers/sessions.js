@@ -23,6 +23,7 @@ const { randomUUID } = require('node:crypto');
 const { get, run } = require('../../db/db');
 const { normalizeRole } = require('../middleware/auth');
 const { loginAttempts } = require('../../utils/metrics');
+const SessionCookie = require('../../utils/sessionCookie');
 
 const JWT_EXPIRY     = '8h';
 const JWT_EXPIRY_SEC = 8 * 60 * 60;   // same as JWT_EXPIRY in seconds
@@ -39,15 +40,22 @@ function signToken(user, company, { mfa = false } = {}) {
 // The token is also in the JSON body so CLI / API clients that rely on
 // Bearer tokens continue to work.
 function setSessionCookie(res, token) {
-  res.cookie('oscar_session', token, {
-    httpOnly: true,
-    // Only enforce Secure in production. On dev/local-testing we run on
-    // plain http://localhost and browsers reject Secure cookies on http.
-    secure:   process.env.NODE_ENV === 'production',
-    sameSite: 'Strict',
-    maxAge:   JWT_EXPIRY_SEC * 1000,
-    path:     '/',
-  });
+  // #1466: the name and attributes are in utils/sessionCookie.js. Secure is
+  // only set in production: elsewhere the server answers on plain
+  // http://localhost, where browsers refuse a Secure cookie.
+  res.cookie(SessionCookie.cookieName(), token, { ...SessionCookie.cookieOptions(), maxAge: JWT_EXPIRY_SEC * 1000 });
+  clearEarlierCookies(res);
+}
+
+// A browser may still hold the cookie under its earlier name: remove it.
+function clearEarlierCookies(res) {
+  for (const name of SessionCookie.earlierNames()) res.clearCookie(name, SessionCookie.cookieOptions());
+}
+
+/** Remove the session cookie (sign-out). */
+function clearSessionCookie(res) {
+  res.clearCookie(SessionCookie.cookieName(), SessionCookie.cookieOptions());
+  clearEarlierCookies(res);
 }
 
 function authClientMeta(req) {
@@ -90,6 +98,6 @@ function issueSession(req, res, user, { mfa = false, eventType = 'login_success'
 }
 
 module.exports = {
-  signToken, setSessionCookie, authClientMeta, logAuthEvent, logUserEvent, issueSession,
+  signToken, setSessionCookie, clearSessionCookie, authClientMeta, logAuthEvent, logUserEvent, issueSession,
   JWT_EXPIRY, JWT_EXPIRY_SEC,
 };

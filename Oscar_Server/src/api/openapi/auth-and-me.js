@@ -81,7 +81,7 @@ module.exports = {
       description: `Answer: { enabled, required (an administrator's), enabled_at }. ${ME_MFA_LIMIT}`,
       responses: { 200: { description: '{ enabled, required, enabled_at }' }, 401: { description: 'Not signed in' }, 429: MFA_429 } },
     delete: { tags: ['Auth'], summary: 'Turn my second factor off (not for an administrator)', security: bearer,
-      description: `Body: { password, code }. An administrator's factor is required: 403 (another administrator resets it). Every session of the account ends; the answer carries the new one ({ enabled: false, required, enabled_at, token, user, company } and the cookie). ${MFA_CODES} ${ME_MFA_LIMIT}`,
+      description: `Body: { password, code }. An administrator's factor is required: 403 (another administrator resets it). Every session of the account ends; the new one is the cookie of the answer, whose body ({ enabled: false, required, enabled_at, user, company }) names no token (#1466). ${MFA_CODES} ${ME_MFA_LIMIT}`,
       requestBody: jsonBody('{ password, code }'),
       responses: { 200: { description: 'Off; the new session' }, 400: { description: 'A field refused' }, 401: { description: 'Not signed in' }, 403: { description: 'Wrong password or code, or an administrator' }, 409: { description: 'The factor is not on' }, 429: MFA_429 } },
   },
@@ -93,7 +93,7 @@ module.exports = {
   },
   '/v1/me/mfa/confirm': {
     post: { tags: ['Auth'], summary: 'Turn my second factor on with its first code', security: bearer,
-      description: `Body: { code }. Every session of the account ends; the answer carries the new one ({ enabled: true, required, enabled_at, token, user, company } and the cookie). ${MFA_CODES} ${ME_MFA_LIMIT}`,
+      description: `Body: { code }. Every session of the account ends; the new one is the cookie of the answer, whose body ({ enabled: true, required, enabled_at, user, company }) names no token (#1466). ${MFA_CODES} ${ME_MFA_LIMIT}`,
       requestBody: jsonBody('{ code }'),
       responses: { 200: { description: 'On; the new session' }, 400: { description: 'Not six digits' }, 401: { description: 'Not signed in' }, 403: { description: 'Wrong code' }, 409: { description: 'Already on, or nothing being set up' }, 429: MFA_429 } },
   },

@@ -7,15 +7,13 @@
 //        http://www.apache.org/licenses/LICENSE-2.0
 
 // ── Auth guard ────────────────────────────────────────────────────────────────
-// Authentication is primarily handled via the oscar_session httpOnly cookie
-// set by the server on login. We also keep an oscar_token mirror in
-// localStorage so the explicit Authorization: Bearer header below works on
-// dev / HTTP environments where the Secure cookie attribute would block the
-// cookie. Both paths are accepted by the auth middleware.
+// The session is the httpOnly cookie the server sets at sign-in, which the
+// browser sends by itself (#1466). The page keeps no token, so there is no
+// Authorization header to add; `authHeaders` stays for the requests that
+// spread it.
 const user = JSON.parse(localStorage.getItem('oscar_user') || '{}');
 if (!user?.email) { window.location.href = '/'; }
-const token = localStorage.getItem('oscar_token');
-const authHeaders = token ? { Authorization: 'Bearer ' + token } : {};
+const authHeaders = {};
 const isTestManager = user.role === 'test_manager';
 const isTester = user.role === 'company_user';
 // v1.11.197 — the server keeps a tester's changes to their OWN, non-shared

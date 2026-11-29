@@ -58,6 +58,12 @@ const codeAt = (secret, offset = 0) => T.hotp(T.base32Decode(secret), T.stepAt(D
 const row = id => get('SELECT * FROM users WHERE id = ?', [id]);
 const events = (id, type) => all('SELECT event_type FROM auth_events WHERE user_id = ? AND event_type = ?', [id, type]).length;
 const meMfa = token => request(app).get('/v1/me/mfa').set('Authorization', `Bearer ${token}`);
+// #1466: a session renewed for someone signed in is the cookie of the answer; its body names no token.
+const renewedToken = (res) => {
+  expect(res.body).not.toHaveProperty('token');
+  const cookie = (res.headers['set-cookie'] || []).find(c => c.startsWith('oscar_session='));
+  return cookie.slice('oscar_session='.length).split(';')[0];
+};
 
 // Ending an account's sessions ends those signed before the second it
 // happens in (sessions_valid_after, as for a password change): a session
@@ -251,9 +257,9 @@ describe('an account that may turn the factor on', () => {
     const on = await request(app).post('/v1/me/mfa/confirm').set('Authorization', `Bearer ${before}`).send({ code: codeAt(setup.body.secret) });
     expect(on.status).toBe(200);
     expect(on.body).toMatchObject({ enabled: true, required: false });
-    expect(jwt.decode(on.body.token).mfa).toBe(true);
+    expect(jwt.decode(renewedToken(on)).mfa).toBe(true);
     expect((await meMfa(before)).status).toBe(401);
-    expect((await meMfa(on.body.token)).status).toBe(200);
+    expect((await meMfa(renewedToken(on))).status).toBe(200);
     expect((await signIn(tester)).body.mfa).toBe('verify');
     expect(events(tester.id, 'mfa_enabled')).toBe(1);
   });
@@ -262,7 +268,7 @@ describe('an account that may turn the factor on', () => {
     const tester = addUser('company_user');
     const setup = await request(app).post('/v1/me/mfa/setup').set('Authorization', `Bearer ${sessionOf(tester)}`).send({ password: PASSWORD });
     const on = await request(app).post('/v1/me/mfa/confirm').set('Authorization', `Bearer ${sessionOf(tester)}`).send({ code: codeAt(setup.body.secret) });
-    const token = on.body.token;
+    const token = renewedToken(on);
     const badCode = await request(app).delete('/v1/me/mfa').set('Authorization', `Bearer ${token}`).send({ password: PASSWORD, code: '999999' === codeAt(setup.body.secret, 1) ? '888888' : '999999' });
     expect(badCode.status).toBe(403);
     await nextSecond();
@@ -270,7 +276,7 @@ describe('an account that may turn the factor on', () => {
     expect(off.status).toBe(200);
     expect(off.body).toMatchObject({ enabled: false });
     expect((await meMfa(token)).status).toBe(401);
-    expect((await meMfa(off.body.token)).status).toBe(200);
+    expect((await meMfa(renewedToken(off))).status).toBe(200);
     expect((await signIn(tester)).body.token).toBeTruthy();
     expect(row(tester.id).mfa_secret_enc).toBeNull();
   });

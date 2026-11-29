@@ -708,6 +708,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.594] — 2026-11-29
+
+Issue #1466. Release 2026.635 (`current_release`). Collection unchanged. How a signed-in browser talks to OSCAR: the session cookie, where a write comes from, what the pages keep, and how a run's report is shown.
+
+### Server 1.11.594
+- **In production the session cookie is `__Host-oscar_session`** (`utils/sessionCookie.js`).
+  - A browser takes a cookie of that prefix only when it is Secure, has `Path=/` and names no `Domain`: it can only have been set by OSCAR's own host, over https.
+  - The earlier name, `oscar_session`, is no longer read in production, and is cleared at sign-in and sign-out. **Everyone signs in once more after the update.**
+  - Outside production, on plain http, a browser refuses the prefix: the name stays `oscar_session`.
+  - The cookie is read through one function (`sessionTokenOf()`, `middleware/auth.js`), for the routes, the reports and the sign-out.
+- **A write comes from OSCAR's own pages** (`middleware/sameOrigin.js`, mounted ahead of the body parsers).
+  - A POST, PUT, PATCH or DELETE that names an `Origin` is taken only when its host is the host the request was sent to (`Host`, or `X-Forwarded-Host`), the host of `APP_URL`, or an origin of `ALLOWED_ORIGINS`. Anything else, `Origin: null` included, is `403`.
+  - A request that names no `Origin` is taken, unless the browser says `Sec-Fetch-Site: cross-site`. A client that is not a browser (the test automation API, an API key, a script) sends neither and is not concerned.
+  - Hosts are compared, not schemes: behind a proxy the scheme the server sees depends on the proxy.
+  - `SameSite=Strict` already kept other sites out; this adds the pages of another host of the same domain, which are the same site.
+- **A form body is read only by `POST /v1/api/oauth/token`**, where RFC 6749 asks for one. `express.urlencoded` was mounted for every route.
+- **The pages keep no session token.**
+  - `index.js` and `account.js` no longer copy the token of an answer into `localStorage`; `nav.js` no longer adds an `Authorization` header, and removes a token an earlier version left there, on every page.
+  - `admin.js` and `scenarios.js` sent the same header themselves; their `authHeaders` is empty.
+  - The answers of `POST /v1/me/mfa/confirm` and `DELETE /v1/me/mfa`, which renew the session of a signed-in user, set the cookie and carry no `token`. The sign-in answers still do, for tools that sign in with a password.
+- **A run's report is shown as a document** (`utils/runDocument.js`): `/artifacts/:runId/:filename` and `/v1/runs/:id/artifacts/:aid` add `sandbox` to the content security policy of the answer. The report gets an origin of its own and runs no script; it reads and prints as before.
+  - With an origin of its own, the policy's `'self'` is no longer OSCAR for the report, so the icon of its title (`/oscar-icon.svg`) would not load: it is put in the served document as a `data:` image (`withInlineIcon()`), for the reports already stored too. A test pins that image to the one the collection's report writes.
+- **To install:** nothing to set on a server that follows the nginx example or the Kubernetes manifests (both pass `Host` as it is). Behind a proxy that rewrites `Host` and sets no `X-Forwarded-Host`, set `APP_URL` to the public address, or every save answers `403`: the server's log then says "a write from another origin was refused", with the two hosts.
+- **Checked:**
+  - `session-cookie.test.js`: the name and attributes by environment, the earlier name not read in production; the origin rule (own host, forwarded host, `APP_URL`, the list, another host of the same domain, another port, `null`); the report's policy.
+  - `server.test.js`, on the real application: a write from another origin is `403` and the session it carried still stands; a write from the host asked reaches its route; a read is never refused; a form is not read by a JSON route; a report is served sandboxed.
+  - `two-factor.test.js`: the renewed session is read from the cookie, the answer names no token.
+  - In a browser, on two throwaway servers (development, and production on `http://localhost`, where Chromium takes a `__Host-` cookie): sign-in through the form, every menu page read, a Test Framework and a train saved from Test Config, the administration page as an administrator, sign-out; no token in `localStorage`, the cookie not readable by a script. A report holding a script, styles and the icon: the script does not run, the cookie and the storage are refused to it, the styles and the icon show. A session of before a restart goes back to the sign-in page with "Your session has expired".
+
+---
+
 ## [server-1.11.593] — 2026-11-29
 
 **The server's thread and memory: test request results by pages, the stop place lookup, a run's result files** (#1462; security review of November 2026, third lot). Collection unchanged at OTST_V2.0.275. Example client 0.2.0, MCP server 0.3.0.

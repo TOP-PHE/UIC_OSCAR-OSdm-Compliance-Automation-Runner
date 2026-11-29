@@ -61,11 +61,6 @@ function noteText(state) {
     $('mfa-box').replaceChildren();
   }
 
-  // The new session after turning the factor on or off.
-  function keepSession(data) {
-    try { if (data.token) localStorage.setItem('oscar_token', data.token); } catch { /* storage unavailable: the cookie holds it */ }
-  }
-
   async function load() {
     const res = await fetch('/v1/me/mfa');
     if (!res.ok) { showMsg(await readError(res, 'Could not read your account.'), false); return; }
@@ -90,8 +85,8 @@ function noteText(state) {
     if (!code) { showMsg('Type the six digits your authenticator app shows.', false); return; }
     const res = await send('POST', '/v1/me/mfa/confirm', { code });
     if (!res.ok) { showMsg(await readError(res, 'That code was not accepted.'), false); return; }
+    // The answer set the cookie of the new session (#1466): nothing to keep here.
     const data = await res.json();
-    keepSession(data);
     draw(data);
     showMsg('Two-factor authentication is on. Your other sessions were signed out.', true);
   }
@@ -104,7 +99,6 @@ function noteText(state) {
     const res = await send('DELETE', '/v1/me/mfa', { password, code });
     if (!res.ok) { showMsg(await readError(res, 'It was not turned off.'), false); return; }
     const data = await res.json();
-    keepSession(data);
     $('off-password').value = '';
     $('off-code').value = '';
     draw(data);
