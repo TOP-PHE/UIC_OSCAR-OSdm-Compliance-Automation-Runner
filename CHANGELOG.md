@@ -737,6 +737,8 @@ Issue #1466. Release 2026.635 (`current_release`). Collection unchanged. How a s
   - `two-factor.test.js`: the renewed session is read from the cookie, the answer names no token.
   - In a browser, on two throwaway servers (development, and production on `http://localhost`, where Chromium takes a `__Host-` cookie): sign-in through the form, every menu page read, a Test Framework and a train saved from Test Config, the administration page as an administrator, sign-out; no token in `localStorage`, the cookie not readable by a script. A report holding a script, styles and the icon: the script does not run, the cookie and the storage are refused to it, the styles and the icon show. A session of before a restart goes back to the sign-in page with "Your session has expired".
 
+---
+
 ## [server-1.11.593] — 2026-11-29
 
 **The server's thread and memory: test request results by pages, the stop place lookup, a run's result files** (#1462; security review of November 2026, third lot). Collection unchanged at OTST_V2.0.275. Example client 0.2.0, MCP server 0.3.0.
