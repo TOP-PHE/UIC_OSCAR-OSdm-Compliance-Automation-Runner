@@ -734,6 +734,8 @@ Issue #1467. Release 2026.636 (`current_release`). A provider's answer is looked
   - `access-token.test.js`, `runner.test.js`: a token and each stored value holding `{{`.
   - A replay with Bruno 4.2.1 on the simulator, before and after.
 
+---
+
 ## [server-1.11.594] — 2026-11-29
 
 Issue #1466. Release 2026.635 (`current_release`). Collection unchanged. How a signed-in browser talks to OSCAR: the session cookie, where a write comes from, what the pages keep, and how a run's report is shown.
