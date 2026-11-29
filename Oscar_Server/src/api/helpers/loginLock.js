@@ -18,6 +18,8 @@
 const crypto = require('node:crypto');
 const { get, run } = require('../../db/db');
 const L = require('../../utils/loginLock');
+const { sendAccountNotice } = require('../../utils/mailer');
+const log = require('../../utils/logger').child({ module: 'login-lock' });
 
 const PRUNE_EVERY_SECONDS = 60;
 let lastPrune = 0;
@@ -95,7 +97,28 @@ function lockedAnswer(res, seconds) {
   });
 }
 
+/**
+ * The e-mail to the owner of an account whose sign-in was just paused, never
+ * awaited: the answer does not wait for the mail. Once per pause, from
+ * wherever the tenth wrong password was typed (the sign-in, or a setting
+ * that asks for the password).
+ */
+function tellOwner(user, seconds) {
+  let appUrl = process.env.APP_URL || 'http://localhost:3001';
+  while (appUrl.endsWith('/')) appUrl = appUrl.slice(0, -1);
+  const until = new Date(Date.now() + seconds * 1000).toISOString().replace('T', ' ').slice(0, 16);
+  sendAccountNotice({
+    to: user.email,
+    subject: 'OSCAR — sign-in to your account is paused',
+    heading: 'Sign-in to your account is paused',
+    lines: [`Several wrong passwords were typed for your account in a short time, so OSCAR refuses every password for it for ${L.durationText(seconds)}, until ${until} UTC.`,
+      'If it was you, wait, or reset your password from the sign-in page: a reset lifts the pause at once.',
+      'If it was not you, someone may be trying to guess your password: reset it, and turn on two-factor authentication from your account page if it is not on yet.'],
+    url: `${appUrl}/forgot-password.html`,
+  }).catch(err => log.warn({ err: err.message }, 'Sign-in lock notice not sent'));
+}
+
 /** For the tests: the next prune runs at once. */
 function _resetPrune() { lastPrune = 0; }
 
-module.exports = { keyOf, beginAttempt, finishAttempt, clearLock, lockedAnswer, _resetPrune };
+module.exports = { keyOf, beginAttempt, finishAttempt, clearLock, lockedAnswer, tellOwner, _resetPrune };

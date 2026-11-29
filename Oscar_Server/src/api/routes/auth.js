@@ -25,7 +25,7 @@ const crypto  = require('node:crypto');
 const { randomUUID: uuidv4 } = crypto;
 const { get, run, transaction } = require('../../db/db');
 const { requireAuth, normalizeRole, sessionTokenOf, END_SESSIONS_SQL } = require('../middleware/auth');
-const { sendVerificationEmail, sendPasswordResetEmail, sendAccountNotice, isSmtpConfigured } = require('../../utils/mailer');
+const { sendVerificationEmail, sendPasswordResetEmail, isSmtpConfigured } = require('../../utils/mailer');
 const AccessRequests = require('../../utils/accessRequests');
 const { keptToken } = require('../../utils/linkTokens');
 const { isApiAccountRole } = require('../../utils/apiAccounts');
@@ -35,7 +35,6 @@ const { loginAttempts } = require('../../utils/metrics');
 const { validate, v } = require('../middleware/validate');
 const Mfa = require('../helpers/mfa');
 const LoginLock = require('../helpers/loginLock');
-const { durationText } = require('../../utils/loginLock');
 const { authClientMeta, logAuthEvent, logUserEvent, issueSession, clearSessionCookie } = require('../helpers/sessions');
 const log = require('../../utils/logger').child({ module: 'auth' });
 
@@ -465,24 +464,8 @@ function refuseWrongPassword(res, { email, user = null, clientMeta }) {
   const locked = LoginLock.finishAttempt(email, false);
   if (!locked) return res.status(401).json({ status: 401, title: 'Unauthorized', detail: 'Invalid credentials.' });
   logAuthEvent({ ...meta, eventType: `login_locked:${locked}s` });
-  if (user && !isApiAccountRole(normalizeRole(user.role))) noticeLocked(user, locked);
+  if (user && !isApiAccountRole(normalizeRole(user.role))) LoginLock.tellOwner(user, locked);
   return LoginLock.lockedAnswer(res, locked);
-}
-
-/** The e-mail to the owner of a locked account, never awaited: the answer does not wait for the mail. */
-function noticeLocked(user, seconds) {
-  let appUrl = process.env.APP_URL || 'http://localhost:3001';
-  while (appUrl.endsWith('/')) appUrl = appUrl.slice(0, -1);
-  const until = new Date(Date.now() + seconds * 1000).toISOString().replace('T', ' ').slice(0, 16);
-  sendAccountNotice({
-    to: user.email,
-    subject: 'OSCAR — sign-in to your account is paused',
-    heading: 'Sign-in to your account is paused',
-    lines: [`Several wrong passwords were typed for your account in a short time, so OSCAR refuses every password for it for ${durationText(seconds)}, until ${until} UTC.`,
-      'If it was you, wait, or reset your password from the sign-in page: a reset lifts the pause at once.',
-      'If it was not you, someone may be trying to guess your password: reset it, and turn on two-factor authentication from your account page if it is not on yet.'],
-    url: `${appUrl}/forgot-password.html`,
-  }).catch(err => log.warn({ err: err.message }, 'Sign-in lock notice not sent'));
 }
 
 // ── POST /v1/auth/login ───────────────────────────────────────────────────────

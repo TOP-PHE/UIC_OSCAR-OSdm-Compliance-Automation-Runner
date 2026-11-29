@@ -282,6 +282,62 @@ describe('an account that may turn the factor on', () => {
   });
 });
 
+// The pause of a sign-in (#1421) counts wrong passwords for an address.
+// The settings that ask for the password count in it too: a session is not a
+// place to guess the password from.
+describe('the password asked by the two-factor settings counts as the sign-in\'s does', () => {
+  const setup = (user, password) => request(app).post('/v1/me/mfa/setup')
+    .set('Authorization', `Bearer ${sessionOf(user)}`).send({ password });
+  const lockOf = (user) => get('SELECT * FROM login_lock WHERE email_hash = ?',
+    [require('../../src/api/helpers/loginLock').keyOf(user.email)]);
+
+  test('ten wrong passwords pause the address: the tenth answers 429, and the sign-in is paused too', async () => {
+    const tester = addUser('company_user');
+    const answers = [];
+    for (let i = 0; i < 10; i++) answers.push(await setup(tester, `Wrong-Password-${i}`));
+    expect(answers.slice(0, 9).map((r) => r.status)).toEqual(new Array(9).fill(403));
+    expect(answers[9].status).toBe(429);
+    expect(answers[9].headers['retry-after']).toBe('900');
+    expect(events(tester.id, 'login_locked:900s')).toBe(1);
+
+    // While it lasts the right password is refused, here and at the sign-in.
+    const compare = jest.spyOn(bcrypt, 'compare');
+    try {
+      expect((await setup(tester, PASSWORD)).status).toBe(429);
+      expect((await signIn(tester)).status).toBe(429);
+      expect(compare).not.toHaveBeenCalled();
+    } finally {
+      compare.mockRestore();
+    }
+    expect(row(tester.id).mfa_pending_enc).toBeNull();
+  });
+
+  test('wrong passwords at the sign-in and in the settings add up; a right one clears the count', async () => {
+    const tester = addUser('company_user');
+    for (let i = 0; i < 4; i++) expect((await request(app).post('/v1/auth/login').send({ email: tester.email, password: 'Wrong-Password' })).status).toBe(401);
+    for (let i = 0; i < 4; i++) expect((await setup(tester, 'Wrong-Password')).status).toBe(403);
+    expect(lockOf(tester)).toMatchObject({ failures: 8, locked_until: 0 });
+    expect((await setup(tester, PASSWORD)).status).toBe(200);
+    expect(lockOf(tester)).toMatchObject({ failures: 0, locked_until: 0 });
+  });
+
+  test('turning the factor off asks the password the same way', async () => {
+    const tester = addUser('company_user');
+    const started = await setup(tester, PASSWORD);
+    await nextSecond();
+    const on = await request(app).post('/v1/me/mfa/confirm').set('Authorization', `Bearer ${sessionOf(tester)}`).send({ code: codeAt(started.body.secret) });
+    expect(on.status).toBe(200);
+    const session = sessionOf(tester, { mfa: true });
+    const off = (password) => request(app).delete('/v1/me/mfa').set('Authorization', `Bearer ${session}`).send({ password, code: '000000' });
+    const answers = [];
+    for (let i = 0; i < 10; i++) answers.push(await off(`Wrong-Password-${i}`));
+    expect(answers.slice(0, 9).map((r) => r.status)).toEqual(new Array(9).fill(403));
+    expect(answers[9].status).toBe(429);
+    expect((await off(PASSWORD)).status).toBe(429);
+    expect(row(tester.id).mfa_enabled_at).toBeTruthy();
+  });
+});
+
 describe("an administrator's reset", () => {
   test('removes the factor, ends the sessions and is audited', async () => {
     const admin = addUser('administrator');
