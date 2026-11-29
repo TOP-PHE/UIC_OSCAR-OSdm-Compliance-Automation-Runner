@@ -83,8 +83,17 @@ function randomUUID() {
   }
 }
 
+// The data file's systemInfoParameters that become variables of the run
+// (setSystemInfoParameters()). The server keeps the same list
+// (Oscar_Server/src/utils/systemInfoParameters.js) and a test pins the two:
+// change both or neither. Declared here, before the exports name it.
+const SYSTEM_INFO_KEYS = ['coachId', 'productId'];
+const SYSTEM_INFO_VALUE_MAX = 200;
+
 module.exports = {
   getScenarioData,
+  setSystemInfoParameters,
+  SYSTEM_INFO_KEYS,
   passengerSpecsOf,
   randomUUID,
   parseScenarioData,
@@ -425,11 +434,36 @@ function getJson(url) {
 // Set systemInfoParameters env vars from data file root level.
 // This allows System Info request files (e.g. coach deck layouts by ID)
 // to use env vars populated from the data file at collection start.
+//
+// Only the ids those requests read become variables (SYSTEM_INFO_KEYS, at
+// the top of this file): any other name would replace a variable the run
+// itself uses (its endpoint, its token…).
+
+// Why a value is not an id, or null: null, a number or plain text.
+function systemInfoValueRefused(value) {
+  if (value === null) return null;
+  if (typeof value !== 'string' && typeof value !== 'number') return 'neither text nor a number';
+  const text = String(value);
+  if (text.length > SYSTEM_INFO_VALUE_MAX) return 'longer than ' + SYSTEM_INFO_VALUE_MAX + ' characters';
+  if (text.includes('{{')) return 'a template';
+  return null;
+}
+
 function setSystemInfoParameters(jsonData) {
   const params = jsonData.systemInfoParameters;
-  if (!params || typeof params !== 'object') return;
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return;
   Object.keys(params).forEach(function(key) {
+    const shownKey = JSON.stringify(String(key).slice(0, 40));
+    if (!SYSTEM_INFO_KEYS.includes(key)) {
+      validationLogger('[WARNING] systemInfoParameters: ' + shownKey + ' is not a system information parameter (' + SYSTEM_INFO_KEYS.join(', ') + '): left out.');
+      return;
+    }
     const value = params[key];
+    const refused = systemInfoValueRefused(value);
+    if (refused) {
+      validationLogger('[WARNING] systemInfoParameters: the value of ' + shownKey + ' is ' + refused + ': left out.');
+      return;
+    }
     // Set null values as null (not as the string "null")
     bru.setEnvVar(key, value === null ? null : String(value));
     validationLogger('[INFO] systemInfoParameters: ' + key + ' = ' + (value === null ? 'null' : value));

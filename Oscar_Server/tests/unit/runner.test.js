@@ -2296,11 +2296,13 @@ describe('executeRun — PR-03: child processes and the environment file', () =>
       expectRefused(out, 'scenario "SOMEONE_ELSES": label');
     });
 
-    test('the two root keys only a Test Manager writes do not stop a run', async () => {
+    test('the root key the server itself writes does not stop a run; systemInfoParameters does (#1458)', async () => {
       const df = datafileFor(CODE);
-      df.systemInfoParameters = { note: TOKEN };
       df.knownDeviations = [{ step: 'x', expectedStatus: 400, note: TOKEN }];
       expectStarted(await attempt(df));
+      // Its values become variables of every run: text like any other.
+      df.systemInfoParameters = { productId: TOKEN };
+      expectRefused(await attempt(df), 'systemInfoParameters: productId');
     });
 
     test('single braces do not stop a run', async () => {

@@ -1389,7 +1389,10 @@ Now the server merges a tester's save into the stored file
   first save into an empty company. Bruno turns every key of
   `systemInfoParameters` into an environment variable for every run, so a
   planted `api_base` would have sent colleagues' runs, bearer token included,
-  to a host of the tester's choosing.
+  to a host of the tester's choosing. Since 1.11.591 that section holds the ids
+  the System Info requests read (`coachId`, `productId`) and nothing else, for a
+  Test Manager too: a save may not add another key, and the runs take the
+  listed keys only (a WARNING line in the run log names what was left out).
 - **`purchaserList[0]` is protected.** Bruno uses the first purchaser entry for
   every scenario, whatever the scenario's `purchaserListId` says. A tester
   cannot change or remove it, even when only their own scenario references it.

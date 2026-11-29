@@ -139,6 +139,19 @@ describe('test-framework — PUT create/update + GET', () => {
     expect((await put('3.8')).status).toBe(200);
   });
 
+  // #1458: an overrule code is a word; the pages show it.
+  test('400 for an overrule code that is not a word; standard and provider codes pass', async () => {
+    const put = (iropsCodes) => request(app).put('/v1/company/test-framework')
+      .set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`)
+      .send({ config: { profile: 'OTST', salesFlows: ['sale'], _salesFlowsMigratedAt: '2026-01-01T00:00:00.000Z', iropsCodes } });
+    const bad = await put({ refund: ['PAYMENT_FAILURE', 'X</option><b>'], exchange: [] });
+    expect(bad.status).toBe(400);
+    expect(bad.body.detail).toContain('refund overrule code 2 is not a code');
+    expect(bad.body.detail).not.toContain('<b>');
+    expect((await put({ refund: 'DISRUPTION' })).status).toBe(400);
+    expect((await put({ refund: ['PAYMENT_FAILURE', 'x_cze:STRIKE-1'], exchange: ['DISRUPTION'] })).status).toBe(200);
+  });
+
   // #936: product-based, fare-based or both; never none.
   test('400 for distribution modes that are none or not modes; one or both pass, absent passes', async () => {
     const put = (distributionModes) => request(app).put('/v1/company/test-framework')

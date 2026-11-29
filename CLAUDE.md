@@ -1427,7 +1427,13 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   tester's (`testerReads()`); lists and aggregates that read runs by company
   add `runScopeSql(user, alias)` (trends, comparisons, coverage, the Run
   page's last-run facets); the queue gives a colleague's run its place only.
-  A tester shares their own runs with certifiers (`sharesWithCertifiers()`).
+  A tester shares their own runs with certifiers (`sharesWithCertifiers()`),
+  and only those: **reading is not sharing** (#1458, 1.11.591). A tester
+  reads the Test Managers' and API accounts' runs, so the four certifier
+  sharing routes also ask `sharesRun(user, runRow)` (a Test Manager, or the
+  run's own tester): 403 for a run read but not theirs, and a batch is cut
+  to their own runs. A new action on a run a tester may only read needs the
+  same question.
   **A whole batch is shared with certifiers** (#1041, 1.11.436):
   `POST`/`DELETE /v1/runs/batch/:batchId/share` over `batchRunsOf()` (each
   run through `canUserSeeRun()`), finished runs only, an earlier share kept,
@@ -2350,7 +2356,38 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     refuses a run whose framework holds one (`frameworkRunRefusal()`), and
     `/data` answers 409 when the run's copy holds one.
   - **Left alone on purpose:** dedicated headers (templates are their
-    documented use) and the two root keys only a Test Manager writes.
+    documented use) and `knownDeviations`, which the server writes itself.
+    `systemInfoParameters` is held to the rule since 1.11.591 (next bullet).
+  - **Every writer of a data file calls `saveChecksRefusal(stored, next)`**
+    (`utils/datafileSaveChecks.js`, #1458, 1.11.591 / OTST_V2.0.275), never
+    one check alone (a test scans the routes): the `{{` rule, then
+    `datafileIdentifiers.js` (a scenario code is plain text, no
+    `< > " ' \` &` or control character; a list id a whole number or a word
+    of `[A-Za-z0-9_.:-]`), then `systemInfoParameters.js`. Each looks at what
+    the save **adds**: a value the stored file holds stays saveable, so do
+    not turn one into a whole-file rule. Refusals name a position
+    (`scenario 4, its code`), never the value.
+  - **`systemInfoParameters` holds `SYSTEM_INFO_KEYS` (`coachId`,
+    `productId`) and nothing else**: each key becomes a variable of every
+    run, so any other name could replace one of the run's own (its endpoint,
+    its token, the loopback address). Three places: the save (an added key
+    or value is a 400), the run's copy (`withListedSystemInfo()` in
+    `server.js`, first of the chain, with or without a framework; the
+    stored file is not changed) and the collection
+    (`setSystemInfoParameters()`, a WARNING for what it leaves out). The
+    collection's list is pinned to the server's, and both to the variables
+    the URLs of `01-System Infos Requests` read: **a new by-id request adds
+    its key to both lists**. In `scenarioParser.js` the list is declared
+    above `module.exports`, which names it (a `const` below it is a
+    ReferenceError at load).
+  - **The pages' escaper covers codes shown in words too**
+    (`${esc(x.replaceAll('_',' '))}`): a list drawn from constants may also
+    hold a value of the data file or the framework (a passenger's own
+    category, the framework's overrule codes). `datafile-save-checks.test.js`
+    refuses the unescaped form in `scenarios.js`. `frameworkCodesProblem()`
+    holds the framework's overrule codes to words at its three writers;
+    `companyEndpointChange()` and `refusedApiBase()` refuse `{{` in the OSDM
+    endpoint.
   - Two test files cover the routes because `datafileMutationLimiter` allows
     a set number of writes per app instance: a test file that makes more gets
     429. **Since #1025 (1.11.429) it counts per user and company or provider**,

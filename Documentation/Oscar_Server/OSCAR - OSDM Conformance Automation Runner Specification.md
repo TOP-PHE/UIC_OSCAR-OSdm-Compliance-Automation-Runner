@@ -715,9 +715,11 @@ Both are needed. Bruno reads the datafile itself, after the runner has looked at
 the run-time rule alone could be raced by a save; the save-time rule alone would leave
 text stored before it existed.
 
-Left alone, on purpose: the two root keys only a Test Manager can write
-(`systemInfoParameters`, `knownDeviations`), and the dedicated headers, where a template
-is the documented way to reference a variable.
+Left alone, on purpose: the root key the server itself writes (`knownDeviations`), and
+the dedicated headers, where a template is the documented way to reference a variable.
+Since 1.11.591 `systemInfoParameters` is held to the rule like the rest of the file, and
+to its listed keys (`coachId`, `productId`): each of its keys becomes a variable of every
+run. The OSDM endpoint of API Config cannot hold `{{` either.
 
 ---
 

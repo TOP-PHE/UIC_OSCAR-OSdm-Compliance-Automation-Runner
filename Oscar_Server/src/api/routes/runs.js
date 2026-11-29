@@ -1341,6 +1341,9 @@ router.post('/:id/share', (req, res) => {
   if (!runRow) {
     return res.status(404).json({ status: 404, title: 'Run not found.' });
   }
+  if (!sharesRun(req.user, runRow)) {
+    return res.status(403).json({ status: 403, title: 'Forbidden', detail: NOT_THEIR_RUN });
+  }
   if (!['COMPLETED', 'FAILED', 'CANCELLED'].includes(runRow.status)) {
     return res.status(409).json({ status: 409, title: 'Conflict',
       detail: `Run is ${runRow.status} — sharing is only allowed once a run reaches a terminal status.` });
@@ -1352,9 +1355,12 @@ router.post('/:id/share', (req, res) => {
 });
 
 // Who may share a run with certifiers: a Test Manager, any run of the
-// company; a tester, their own (1.11.477), which canUserSeeRun() alone gives
-// them.
+// company; a tester, their own (1.11.477). A tester also reads the Test
+// Managers' runs and the API accounts' (run-access.js): reading is not
+// sharing, so sharesRun() looks at whose run it is.
 const sharesWithCertifiers = (user) => user.role === 'test_manager' || isTester(user);
+const sharesRun = (user, runRow) => user.role === 'test_manager' || runRow.user_id === user.id;
+const NOT_THEIR_RUN = 'A tester shares their own runs with certifiers; this one is a Test Manager\'s or an API account\'s.';
 
 // One run shared with certifiers, audited (the run page, a Dashboard row and a
 // batch, #1041). The caller checks the role, the run's visibility and status.
@@ -1387,6 +1393,9 @@ router.delete('/:id/share', (req, res) => {
   const runRow = canUserSeeRun(req.params.id, req.user);
   if (!runRow) {
     return res.status(404).json({ status: 404, title: 'Run not found.' });
+  }
+  if (!sharesRun(req.user, runRow)) {
+    return res.status(403).json({ status: 403, title: 'Forbidden', detail: NOT_THEIR_RUN });
   }
   unshareWithCertifier(req, runRow);
   return res.json({ ok: true, run: { id: req.params.id, shared_with_certifier_at: null } });
@@ -1492,8 +1501,11 @@ router.post('/batch/:batchId/share', (req, res) => {
     return res.status(403).json({ status: 403, title: 'Forbidden',
       detail: 'Only a Test Manager, or the tester whose run it is, can share a run with certifiers.' });
   }
-  const runs = batchRunsOf(req);
-  if (!runs.length) return res.status(404).json({ status: 404, title: 'Batch not found.' });
+  const seen = batchRunsOf(req);
+  if (!seen.length) return res.status(404).json({ status: 404, title: 'Batch not found.' });
+  // A tester's part of a batch is the runs they started (sharesRun()).
+  const runs = seen.filter((runRow) => sharesRun(req.user, runRow));
+  if (!runs.length) return res.status(403).json({ status: 403, title: 'Forbidden', detail: NOT_THEIR_RUN });
   const results = runs.map((runRow) => {
     if (!TERMINAL.has(runRow.status)) return { id: runRow.id, shared: false, reason: `Run is ${runRow.status}.` };
     if (!runRow.shared_with_certifier_at) shareWithCertifier(req, runRow);
@@ -1507,8 +1519,10 @@ router.delete('/batch/:batchId/share', (req, res) => {
     return res.status(403).json({ status: 403, title: 'Forbidden',
       detail: 'Only a Test Manager, or the tester whose run it is, can stop sharing a run with certifiers.' });
   }
-  const runs = batchRunsOf(req);
-  if (!runs.length) return res.status(404).json({ status: 404, title: 'Batch not found.' });
+  const seen = batchRunsOf(req);
+  if (!seen.length) return res.status(404).json({ status: 404, title: 'Batch not found.' });
+  const runs = seen.filter((runRow) => sharesRun(req.user, runRow));
+  if (!runs.length) return res.status(403).json({ status: 403, title: 'Forbidden', detail: NOT_THEIR_RUN });
   for (const runRow of runs) if (runRow.shared_with_certifier_at) unshareWithCertifier(req, runRow);
   return res.json({ runs: runs.map((r) => ({ id: r.id, shared: false })) });
 });

@@ -43,7 +43,9 @@ const { endpointSuspension, resumeEndpoint } = require('../../utils/intrusion');
 const keptPods = require('../../worker/keptPods');
 const { auditLog, resolveCompanyScope, requireTestManager, denyAdminAndCertifier, companyEndpointChange, familyEndpointClash } = require('../helpers/shared');
 const { viewForTester, mergeTesterSave } = require('../../utils/datafileOwnership');
-const { templatesAddedBy, saveRefusal, frameworkTemplateProblem } = require('../../utils/datafileTemplates');
+const { frameworkTemplateProblem } = require('../../utils/datafileTemplates');
+const { saveChecksRefusal } = require('../../utils/datafileSaveChecks');
+const { frameworkCodesProblem } = require('../../utils/datafileIdentifiers');
 const { storedUrlRefusal } = require('../../utils/urlPolicy');
 const { getRunSelection, setRunSelection } = require('../../utils/runSelections');
 const { withDatafileLock } = require('../../utils/datafileLock');
@@ -536,7 +538,7 @@ async function currentDatafile(companyId, unreadableIsNone) {
 // company row as they were, for an import whose next step fails.
 async function storeUpload(company, plaintext, uploaded, hash, { undoable = false } = {}) {
   const current = await currentDatafile(company.id, true);
-  const refusal = saveRefusal(templatesAddedBy(current.parsed, uploaded));
+  const refusal = saveChecksRefusal(current.parsed, uploaded);
   if (refusal) return { refusal };
   const undo = undoable ? snapshotDatafiles(company) : null;
   let previous = null;
@@ -801,7 +803,7 @@ function importPartsRefusal(configuration, choices, companyId) {
     // #936 / #937: the distribution modes and fare declarations, as the Test Framework route checks them.
     const modesProblem = distributionModesProblem(configuration.framework.distributionModes) || fareDeclarationsProblem(configuration.framework.fares)
     || offerOptionDiscoveryProblem(configuration.framework) || traceContextProblem(configuration.framework.traceContext)
-    || frameworkTemplateProblem(configuration.framework);
+    || frameworkTemplateProblem(configuration.framework) || frameworkCodesProblem(configuration.framework);
     if (modesProblem) return { status: 400, detail: `The configuration's Test Framework: ${modesProblem} Nothing was changed.` };
   }
   return null;
@@ -970,7 +972,7 @@ async function restorePrevious(companyId, slug) {
     return { status: 409, detail: 'The previous data file is not a JSON object and cannot be restored.' };
   }
   const current = await currentDatafile(companyId, false);
-  const refusal = saveRefusal(templatesAddedBy(current.parsed, prev.parsed));
+  const refusal = saveChecksRefusal(current.parsed, prev.parsed);
   if (refusal) return { status: 400, detail: refusal };
 
   const livePath = liveDatafilePath(slug);
@@ -1085,7 +1087,7 @@ router.put('/datafile/json', datafileMutationLimiter, authorizeDatafileWrite(sav
     // save of something else; a run of it is refused instead (worker/runner.js).
     // For a tester this is looked at after the merge: it is what would be stored.
     if (stored === null) stored = await storedDatafileOrEmpty(targetCompanyId);
-    const templateRefusal = saveRefusal(templatesAddedBy(stored, toStore));
+    const templateRefusal = saveChecksRefusal(stored, toStore);
     if (templateRefusal) {
       return res.status(400).json({ status: 400, title: 'Bad Request', detail: templateRefusal });
     }

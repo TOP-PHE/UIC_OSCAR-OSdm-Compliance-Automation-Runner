@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-29-data-file-saves-check-codes-and-ids",
+    "date": "November 29, 2026",
+    "tag": "Security",
+    "title": "Saving a data file checks its codes, ids and system parameters",
+    "summary": "A save now refuses a scenario code holding markup characters, a list id that is not a number or a short word, and a system parameter other than the two the tests read. A tester shares their own runs with certifiers.",
+    "content": "When you save, upload or copy scenarios, OSCAR now checks what the save adds. A scenario code is plain text: letters, digits, spaces and most punctuation, but not < > \" ' ` & . The id of a trip, passenger list, purchaser or fulfillment list is a whole number or a short word. If a save is refused, the message names the place, for example \"scenario 4, its code\": correct it and save again. What your data file already holds is not affected.\n\nThe data file's systemInfoParameters section holds the two ids the System Info requests read, coachId and productId. Any other key is refused when added, and ignored by the runs if the file already holds it: the run log says so in one WARNING line.\n\nThe OSDM endpoint in API Config is an address: it cannot hold \"{{\".\n\nA tester shares with certifiers, and stops sharing, the runs they started. The runs of a Test Manager can be read by the company's testers, and are shared by Test Managers.\n\nNothing is required of you."
+  },
+  {
     "id": "2026-11-25-fares-sold-without-a-trip",
     "date": "November 25, 2026",
     "tag": "New Feature",

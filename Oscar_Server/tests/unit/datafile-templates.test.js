@@ -37,7 +37,7 @@ function datafile() {
   return {
     osdmVersion: '3.7',
     collection: 'OTST',
-    systemInfoParameters: { note: `a Test Manager may write ${OPEN}requestor${CLOSE} here` },
+    systemInfoParameters: { coachId: null, productId: 'P-1' },
     knownDeviations: [{ step: '02', expectedStatus: 400, note: `and ${OPEN}here${CLOSE}` }],
     scenariosToRun: ['MINE', 'THEIRS'],
     scenarios: [
@@ -90,12 +90,18 @@ describe('templatesInDatafile — what a datafile may not hold when a run starts
     expect(found.total).toBe(0);
   });
 
-  test('the two root keys only a Test Manager writes are left alone, and only those two', () => {
-    expect(TEST_MANAGER_ROOT_KEYS).toEqual(['systemInfoParameters', 'knownDeviations']);
-    expect(plain(templatesInDatafile(datafile()))).toEqual([]);      // both hold one in the fixture
+  test('the root key the server itself writes is left alone, and only that one', () => {
+    expect(TEST_MANAGER_ROOT_KEYS).toEqual(['knownDeviations']);
+    expect(plain(templatesInDatafile(datafile()))).toEqual([]);      // it holds one in the fixture
     const df = datafile();
     df.somethingElse = { note: TOKEN };
     expect(plain(templatesInDatafile(df))).toEqual(['somethingElse: note']);
+  });
+
+  test('systemInfoParameters is text like any other: its values become variables of every run', () => {
+    const df = datafile();
+    df.systemInfoParameters.productId = TOKEN;
+    expect(plain(templatesInDatafile(df))).toEqual(['systemInfoParameters: productId']);
   });
 
   test.each([
@@ -386,11 +392,12 @@ describe('templatesAddedBy — what a save may not add', () => {
     expect(saveRefusal(all)).toContain('and 996 more.');
   });
 
-  test('the two root keys only a Test Manager writes are left alone', () => {
+  test('the root key the server itself writes is left alone; systemInfoParameters is not', () => {
     const sent = datafile();
-    sent.systemInfoParameters.other = TOKEN;
     sent.knownDeviations.push({ step: 'x', note: TOKEN });
     expect(plain(templatesAddedBy(datafile(), sent))).toEqual([]);
+    sent.systemInfoParameters.coachId = TOKEN;
+    expect(plain(templatesAddedBy(datafile(), sent))).toEqual(['systemInfoParameters: coachId']);
   });
 
   test('what is sent is not an object: nothing to look at', () => {

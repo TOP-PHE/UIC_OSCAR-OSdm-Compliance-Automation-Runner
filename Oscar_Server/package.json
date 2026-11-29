@@ -1,6 +1,6 @@
 {
   "name": "oscar-server",
-  "version": "1.11.590",
+  "version": "1.11.591",
   "description": "OSCAR — OSDM Conformance Automation Runner Server",
   "main": "src/server.js",
   "scripts": {

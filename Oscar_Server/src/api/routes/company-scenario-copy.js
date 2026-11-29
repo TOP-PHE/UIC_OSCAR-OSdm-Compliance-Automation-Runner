@@ -34,7 +34,7 @@ const { enforceTenant } = require('../middleware/tenant');
 const { auditLog, resolveCompanyScope, denyAdminAndCertifier } = require('../helpers/shared');
 const { canUseCompany } = require('../helpers/provider-access');
 const { viewForTester } = require('../../utils/datafileOwnership');
-const { templatesAddedBy, saveRefusal } = require('../../utils/datafileTemplates');
+const { saveChecksRefusal } = require('../../utils/datafileSaveChecks');
 const { withDatafileLock } = require('../../utils/datafileLock');
 const { writeDatafile } = require('../../utils/datafileWrite');
 const { planCopy, applyCopy } = require('../../utils/scenarioCopy');
@@ -217,8 +217,9 @@ router.post('/scenario-copy', copyLimiter, async (req, res) => {
     if (result.errors) {
       return res.status(400).json({ status: 400, title: 'Bad Request', detail: result.errors.join(' '), errors: result.errors });
     }
-    // NEW-10: what the copy adds may not carry a double-brace template.
-    const templateRefusal = saveRefusal(templatesAddedBy(stored, result.datafile));
+    // NEW-10: what the copy adds may not carry a double-brace template, nor
+    // an identifier that is not one.
+    const templateRefusal = saveChecksRefusal(stored, result.datafile);
     if (templateRefusal) return res.status(400).json({ status: 400, title: 'Bad Request', detail: templateRefusal });
     // A file with no run list gets an empty one; an existing one ("ALL", a
     // comma list, an array) is the company's and stays as it is.
