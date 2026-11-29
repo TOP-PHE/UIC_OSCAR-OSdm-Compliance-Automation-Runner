@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.637",
+  "current_release": "2026.638",
   "releases": [
+    {
+      "release": "2026.638",
+      "date": "2026-11-29",
+      "server": "1.11.597",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.638 (current_release): server 1.11.597 (#1476, security review of November 2026), on top of 2026.637. Collection unchanged. No migration, no setting. On a cluster in pod mode, the run image must be of this release too.",
+        "Server 1.11.597 (#1476): with each run handed to a kept pod (RUN_KEPT_PODS) the server gives a value made for that run, and takes the run's end only with it; the pod's program keeps it out of everything a run starts; in the run image Node is execute-only for the pod's user."
+      ]
+    },
     {
       "release": "2026.637",
       "date": "2026-11-29",
