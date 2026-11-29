@@ -87,6 +87,33 @@ step "two pods shaped like runs: one holds 64 MB for five minutes, one goes past
 run_pod memory-probe 256Mi 'const keep = Buffer.alloc(64 * 1024 * 1024, 1); setTimeout(() => keep.length, 300000);'
 run_pod memory-hog 128Mi 'const kept = []; setInterval(() => kept.push(Buffer.alloc(16 * 1024 * 1024, 1)), 50);'
 
+# #1479: the Secret the ServiceMonitor names holds the metrics token only,
+# and of the monitoring's service accounts only the operator, which builds
+# Prometheus's configuration from it, may read a Secret of OSCAR's namespace.
+step "the metrics token is in a Secret of its own, and who may read OSCAR's Secrets"
+test "$(kubectl -n oscar get secret oscar-metrics -o json | jq -r '.data | keys | join(",")')" = METRICS_TOKEN \
+  || fail "the Secret oscar-metrics holds more than the metrics token"
+test "$(kubectl -n oscar get servicemonitor oscar -o json | jq -r '[.spec.endpoints[].authorization.credentials.name] | unique | join(",")')" = oscar-metrics \
+  || fail "the ServiceMonitor reads its token from another Secret than oscar-metrics"
+accounts=$(kubectl -n monitoring get serviceaccounts -o jsonpath='{.items[*].metadata.name}')
+echo "service accounts of monitoring: $accounts"
+[[ " $accounts " == *" kube-prometheus-stack-grafana "* && " $accounts " == *" kube-prometheus-stack-kube-state-metrics "* ]] \
+  || fail "Grafana's or kube-state-metrics's service account is not among them"
+may=""
+for account in $accounts; do
+  for verb in get list watch; do
+    answer=$(kubectl auth can-i "$verb" secrets -n oscar --as "system:serviceaccount:monitoring:$account" 2> /dev/null || true)
+    case "$answer" in
+      no) ;;
+      yes) [[ " $may " == *" $account "* ]] || may="$may $account" ;;
+      *) fail "could not ask whether $account may $verb Secrets: $answer" ;;
+    esac
+  done
+done
+echo "may read the Secrets of the namespace oscar:${may:- none}"
+[ "$may" = " kube-prometheus-stack-operator" ] \
+  || fail "only the operator may read OSCAR's Secrets, not:$may"
+
 step "Prometheus reads OSCAR, the simulator relay, the machine, the kubelet and kube-state-metrics"
 up=""
 targets_up() {
