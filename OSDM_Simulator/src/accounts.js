@@ -226,8 +226,9 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
       const k = kind === undefined ? 'tst' : kind;
       if (!KINDS.has(k)) throw new AccountError(400, 'INVALID_KIND', 'The kind of account is "tst" or "tstmgr".');
       id = nextId(key, k, byId);
-    } else if (typeof id !== 'string' || !CLIENT_ID.test(id)) {
-      throw new AccountError(400, 'INVALID_CLIENT_ID', 'A client id is 3 to 64 printable characters, without a colon or a space.');
+    } else if (typeof id !== 'string' || !CLIENT_ID.test(id) || id in Object.prototype) {
+      // #1464: nor a name every JavaScript object has a member of ("constructor", "__proto__").
+      throw new AccountError(400, 'INVALID_CLIENT_ID', 'A client id is 3 to 64 printable characters, without a colon or a space, and not a reserved name.');
     } else if (byId.has(id)) {
       throw new AccountError(409, 'ACCOUNT_EXISTS', 'This provider already has an account with this id.');
     }

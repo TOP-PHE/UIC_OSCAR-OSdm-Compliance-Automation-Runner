@@ -665,6 +665,46 @@ docker exec oscar node -e "fetch('http://localhost:3001/metrics?source=simulator
 `oscar_simulator_up 0` with `oscar_simulator_configured 1`: OSCAR could not
 read the simulator. Admin → OSDM Simulator says whether the key is refused.
 
+**Limits per caller, and what is kept** (#1464, simulator 0.78.0). The
+simulator is one process that every company's runs share, so what one caller
+may take of it is bounded:
+
+| What | Limit | Setting |
+|---|---|---|
+| An offer request | 240 passenger legs: passengers × legs of the trips asked, both directions of a return. More: `400`, the answer says so | none |
+| Working time of a caller that is not an OSCAR server | 20 s in a minute, by address and by account; then `429` with `Retry-After` | `SIM_WORK_MS_PER_MINUTE` |
+| What one account keeps (offers, trips, bookings, answers kept for an `Idempotency-Key`) | 8 MB of JSON text; the account's oldest entries go first | `SIM_MAX_STORE_MB_PER_CLIENT` |
+| What all accounts keep | 32 MB; the account that keeps the most gives up its oldest | `SIM_MAX_STORE_MB` |
+| Refund offers and exchange offers of one booking | 100 and 64; the oldest that are only proposed go | none |
+| The container's log | five files of 10 MB | the compose file |
+
+The addresses in `SIM_TRUSTED_ADDRESSES` (the OSCAR servers) have no limit of
+working time: all of a server's runs come from its one address. **An OSCAR
+server that runs campaigns on the simulator must be listed there**, as for the
+request limit ("Load test of OSCAR" above).
+
+The administration API can be kept to the OSCAR servers in the simulator
+itself, next to the `allow` lines of nginx: any other address then gets `404`,
+whatever key it sends. As root on this host (your OSCAR server's address
+first):
+
+```bash
+OSCAR_IP=203.0.113.10        # ← yours; several: separate them with commas
+cd /opt/osdm-simulator/OSDM_Simulator/deploy
+grep -q "^SIM_ADMIN_ADDRESSES=" .env && sed -i "s/^SIM_ADMIN_ADDRESSES=.*/SIM_ADMIN_ADDRESSES=$OSCAR_IP/" .env || echo "SIM_ADMIN_ADDRESSES=$OSCAR_IP" >> .env
+docker compose up -d        # re-creates the container: bookings and tokens are lost
+docker compose exec osdm-simulator printenv SIM_ADMIN_ADDRESSES
+```
+
+Then open *Admin → OSDM Simulator* in OSCAR: the accounts list must still
+show. If it answers `404`, the address is not the one the simulator sees:
+`docker compose logs --tail 20 osdm-simulator` shows nothing of it (the log
+has no address); read it in nginx's access log instead.
+
+An installed simulator takes the log rotation, and the setting above, at its
+next `docker compose up -d`; the automatic update only restarts the
+container. The other limits come with the code.
+
 ## 8. When something does not work
 
 | What you see | Why |
@@ -672,11 +712,14 @@ read the simulator. Admin → OSDM Simulator says whether the key is refused.
 | OSCAR refuses the endpoint or the token URL: "must be an https address on a public host" | the address is `http`, or the name does not resolve to a public address. The simulator has to be reachable the way a real provider is. |
 | "Auth" fails at the start of a run, the simulator's log shows `POST /<provider>/oauth/token 401` | wrong secret, or the client belongs to another provider than the one in the token URL |
 | A request gets 401 in the middle of a run on `beta` | `beta`'s tokens last two minutes; OSCAR refreshes the token at the start of each scenario, so one scenario that lasts longer than that ends with an expired token |
-| 429 | more than 50 requests a second from one address (nginx), or 3,000 a minute (the simulator, `SIM_REQUESTS_PER_MINUTE`), from an address not in `SIM_TRUSTED_ADDRESSES`; for OSCAR's own server see "Load test of OSCAR" in section 7 |
+| 429 | more than 50 requests a second from one address (nginx), or 3,000 a minute (the simulator, `SIM_REQUESTS_PER_MINUTE`), or more than 20 s of the simulator's working time in a minute (`SIM_WORK_MS_PER_MINUTE`, from 0.78.0), from an address not in `SIM_TRUSTED_ADDRESSES`; for OSCAR's own server see "Load test of OSCAR" in section 7 |
+| 400 `VALIDATION_ERROR`, "… is more than one request may ask: at most 240 passenger legs" | the offer request asks too many passengers on too many legs at once (from 0.78.0): ask fewer trips or passengers per request |
+| 400 `BAD_REQUEST`, "The request path is not valid" | the path holds a backslash, a `.` or `..` segment (also written `%2e`), starts with `//`, or is longer than 512 characters. From 0.78.0 such a path is refused instead of being read as another |
+| A booking or an offer made minutes ago answers `404` | the account kept more than its 8 MB (`SIM_MAX_STORE_MB_PER_CLIENT`), or all accounts more than 32 MB (`SIM_MAX_STORE_MB`): the oldest entries went. Ordinary scenarios stay far below; see "Limits per caller" in section 7 |
 | The container restarts in a loop, its log says "not started: the clients file cannot be read" | `clients.json` is missing from the deploy folder, or not readable by user 1000 (`chown 1000:1000 /opt/osdm-simulator/OSDM_Simulator/deploy/clients.json`) |
 | On the host, a command answers `No such file or directory` about `clients.json`, or `docker compose` answers `no configuration file provided: not found` | the command was run from another folder than the deploy one, which is where a new session starts. `cd /opt/osdm-simulator/OSDM_Simulator/deploy` first. |
 | The container restarts in a loop, its log says "not started: the data folder does not exist" or "cannot be written by this user" | `deploy/data` is missing, or Docker made it as root: `install -d -m 700 -o 1000 -g 1000 /opt/osdm-simulator/OSDM_Simulator/deploy/data` (or `chown 1000:1000` it), then `docker compose up -d` |
-| The administration answers `404` | no key (`.env` missing, or made after the last `up -d`), or the container runs without the data folder (made before 0.51.0): see "Moving an installed simulator to a data folder" in section 7 |
+| The administration answers `404` | no key (`.env` missing, or made after the last `up -d`), or the container runs without the data folder (made before 0.51.0): see "Moving an installed simulator to a data folder" in section 7. From 0.78.0 also: `SIM_ADMIN_ADDRESSES` is set and does not list the OSCAR server's address as the simulator sees it |
 | The workflow *Simulator · update the installed simulator* fails with `open …/deploy/.env: permission denied`, and `/healthz` keeps an old version | `.env` was made by root after the automatic update was set up: `docker compose`, run by `simdeploy`, cannot read it. `chown simdeploy /opt/osdm-simulator/OSDM_Simulator/deploy/.env` (it stays `600`), then run the workflow by hand or `docker compose up -d` |
 | The administration answers `401` | OSCAR holds another key than the one whose SHA-256 is in `.env` |
 | `SimulatorSwapInUse` or `SimulatorMemoryHigh` while `free -h` on this host shows memory free and no swap in use, and the alert names a memory or swap far above this host's | the container reads another machine's `/proc`: the simulator is older than 0.69.0, or the container was not re-created since (#1283). `docker compose up -d`, then the check under *Monitoring* in section 7 |

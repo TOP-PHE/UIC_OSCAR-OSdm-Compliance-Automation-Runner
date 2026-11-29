@@ -924,6 +924,10 @@ jobs:
           # Every service writes json-file logs naming its container: one block for all.
           jq -e '[.services[].logging] | unique | length == 1' "$RUNNER_TEMP/compose.json"
           jq -e '.services.oscar.logging | .driver == "json-file" and .options.tag == "{{.Name}}"' "$RUNNER_TEMP/compose.json"
+          # #1468: the runner container shares a network with the server, and with nothing else.
+          jq -e '.services["oscar-runner"].networks | keys == ["runs"]' "$RUNNER_TEMP/compose.json"
+          jq -e '.services.oscar.networks | keys == ["default", "runs"]' "$RUNNER_TEMP/compose.json"
+          jq -e '[.services | to_entries[] | select(.key != "oscar" and .key != "oscar-runner") | select((.value.networks // {}) | has("runs"))] | length == 0' "$RUNNER_TEMP/compose.json"
 
       - name: Restarts from the host, by the installed timer
         run: |
