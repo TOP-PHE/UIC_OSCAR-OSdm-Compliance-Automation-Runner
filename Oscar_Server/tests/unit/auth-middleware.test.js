@@ -231,6 +231,24 @@ describe('requireAuth', () => {
     });
   });
 
+  // A value that is not percent-encoded text is not a cookie of OSCAR's: it
+  // is left out. It used to throw, and every signed-in route answered 500.
+  test('a cookie that is not encoded text is left out: the session beside it still reads', (done) => {
+    const token = makeToken({ sub: 'user-4', email: 'g@h.com', companyId: 'company-4', role: 'company_user' });
+    const { req, res } = mockReqRes({ cookie: `broken=%E0%A4%A; oscar_session=${token}; other=%` });
+    requireAuth(req, res, () => {
+      expect(req.user.id).toBe('user-4');
+      done();
+    });
+  });
+
+  test('a session cookie that is not encoded text: 401, as with no session', () => {
+    const { req, res } = mockReqRes({ cookie: 'oscar_session=%E0%A4%A' });
+    requireAuth(req, res, () => { throw new Error('next() should not be called'); });
+    expect(res.statusCode).toBe(401);
+    expect(res.body.title).toBe('Unauthorized');
+  });
+
   test('401 when cookie header has no oscar_session pair and no Authorization header', () => {
     const { req, res } = mockReqRes({ cookie: 'other=value; foo=bar' });
     requireAuth(req, res, () => { throw new Error('next() should not be called'); });
