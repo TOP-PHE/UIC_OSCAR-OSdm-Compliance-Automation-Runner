@@ -215,8 +215,9 @@ State transitions:
 ```
 GET    /v1/admin/users              — list users (optional ?q= search)
 POST   /v1/admin/users              — create user (email, password, role, company_id)
-PATCH  /v1/admin/users/:id          — update role/company/email
-POST   /v1/admin/users/:id/reset-password — reset password (min 12 chars, complexity required)
+PATCH  /v1/admin/users/:id          — update role/company (the e-mail is its owner's: 409)
+POST   /v1/admin/users/:id/reset-password — refused (403): a password is its owner's
+POST   /v1/admin/users/:id/send-reset — send the owner a link to choose a new password
 DELETE /v1/admin/users/:id          — delete user and associated data
 ```
 

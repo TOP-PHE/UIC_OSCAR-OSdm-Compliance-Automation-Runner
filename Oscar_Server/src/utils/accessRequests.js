@@ -169,6 +169,9 @@ function isNewCompany(companyId) {
     'SELECT 1 AS x FROM finding WHERE company_id = ? LIMIT 1',
   ];
   if (held.some(sql => get(sql, [companyId]))) return false;
+  // Its providers are companies of their own, with their own runs, data
+  // files and findings: a distributor that has one has been used (#1460).
+  if (get('SELECT 1 AS x FROM companies WHERE parent_id = ? LIMIT 1', [companyId])) return false;
   return !get('SELECT datafile_path FROM companies WHERE id = ?', [companyId])?.datafile_path;
 }
 

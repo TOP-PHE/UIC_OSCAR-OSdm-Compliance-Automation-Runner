@@ -703,6 +703,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.592] — 2026-11-29
+
+**An account's password and e-mail are its owner's, for platform accounts too; a company that has providers is not a new company** (#1460; security review of November 2026, second lot). Collection unchanged at OTST_V2.0.275.
+
+**Release 2026.633 (`current_release`)**: this section, on top of 2026.632. **What to do with this release:** nothing on a server (no migration, no setting). On *Manage Users*, the *Reset PWD* button is gone: *Send reset e-mail* sends the account's owner a link.
+
+- **An administrator sets no password**: `POST /v1/admin/users/:id/reset-password` answers 403 for every account (a company account's since 1.11.466). The owner chooses it from the link *Send reset e-mail* sends them.
+- **A reset link is handed to the administrator only on a server with no mail server configured** (`generate-reset-link`, the first days of an installation, issue #15): where OSCAR sends e-mail it answers 403, and the link goes to the owner. Never for a company account, as before.
+- **An administrator changes no account's e-mail** (`PATCH /v1/admin/users/:id`, 409): it is the way in to its password. A wrong address is corrected by deleting the account and inviting the person again. The same e-mail sent back passes.
+- **A company account stays in its company**: made a certifier or an administrator, it would no longer be its owner's alone, nor its company's (409). The person is invited as one instead. A platform account still changes between certifier and administrator.
+- **The owner of a platform account is told by e-mail when its role changes** (`roleChangeNotice()`), as for a second factor reset. A notice that cannot be sent does not undo the change.
+- **A company that has a provider is not a new company** (`isNewCompany()`): its providers are companies of their own, with their runs, data files and findings. An administrator alone brings a first Test Manager only into a company nobody has used, by an invitation or by an access request.
+- *Manage Users*: no *Reset PWD* button; *Reset Link* says when it applies.
+- Tests: `invitations.test.js` (the provider, the roles, the password and the link with and without a mail server), `admin-routes.test.js` (the routes' answers), `admin-role-notice.test.js` (what the owner is sent). Not in this lot: a second administrator's approval for a change to a platform account.
+
+---
+
 ## [server-1.11.591] / [collection-OTST_V2.0.275] — 2026-11-29
 
 **A data file's identifiers and system parameters are checked when it is saved; a tester shares their own runs** (#1458; security review of November 2026, first lot).

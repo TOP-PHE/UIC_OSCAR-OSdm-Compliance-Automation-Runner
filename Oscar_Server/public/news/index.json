@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-29-an-account-password-is-its-owners",
+    "date": "November 29, 2026",
+    "tag": "Security",
+    "title": "An account's password and e-mail are its owner's, for every account",
+    "summary": "An administrator no longer sets the password, or changes the e-mail, of a certifier's or another administrator's account: the owner receives a link and chooses the password. The same rule already held for company accounts.",
+    "content": "Since November, an OSCAR administrator cannot set the password or change the e-mail of a company account: its owner receives a link by e-mail and chooses the password. The same now holds for the accounts of certifiers and administrators.\n\nOn Manage Users, an administrator finds Send reset e-mail for every account. The Reset PWD button is gone, and a reset link is shown to the administrator only on a server that has no mail server configured.\n\nA company account is not turned into a certifier or an administrator: the person is invited as one, and keeps the company account if they need it. When an administrator changes a certifier into an administrator, or back, the account's owner is told by e-mail.\n\nNothing is required of you. If you receive an e-mail about a change to your account that you did not ask for, tell the OSCAR administrators."
+  },
+  {
     "id": "2026-11-29-data-file-saves-check-codes-and-ids",
     "date": "November 29, 2026",
     "tag": "Security",

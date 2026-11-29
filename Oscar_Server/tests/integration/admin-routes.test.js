@@ -411,18 +411,20 @@ describe('PATCH /v1/admin/users/:id', () => {
     expect(get('SELECT email FROM users WHERE id = ?', [targetUserId]).email).toBe('patch-target@admin-test.com');
   });
 
-  test('200 updates a platform account\'s email', async () => {
+  // #1460: an account's e-mail is its owner's, whatever its role.
+  test('409 for another e-mail on a platform account too; its own passes', async () => {
     const certId = uuidv4();
+    const own = `patch-cert-${certId.slice(0, 8)}@admin-test.com`;
     run(`INSERT INTO users (id, company_id, email, password_hash, role) VALUES (?, ?, ?, 'x', 'certification_user')`,
-      [certId, companyId, `patch-cert-${certId.slice(0, 8)}@admin-test.com`]);
+      [certId, companyId, own]);
     try {
-      const newEmail = `patched-cert${Date.now()}@admin-test.com`;
-      const res = await request(app)
-        .patch(`/v1/admin/users/${certId}`)
-        .set('Authorization', `Bearer ${makeToken('administrator')}`)
-        .send({ email: newEmail });
-      expect(res.status).toBe(200);
-      expect(res.body.user.email).toBe(newEmail);
+      const patch = (email) => request(app).patch(`/v1/admin/users/${certId}`)
+        .set('Authorization', `Bearer ${makeToken('administrator')}`).send({ email });
+      const res = await patch(`patched-cert${Date.now()}@admin-test.com`);
+      expect(res.status).toBe(409);
+      expect(res.body.detail).toContain('its owner\'s');
+      expect(get('SELECT email FROM users WHERE id = ?', [certId]).email).toBe(own);
+      expect((await patch(own)).status).toBe(200);
     } finally {
       run('DELETE FROM users WHERE id = ?', [certId]);
     }
@@ -512,18 +514,21 @@ describe('PATCH /v1/admin/users/:id', () => {
     }
   });
 
-  test('a company account made certifier goes to the platform company (company_id ignored)', async () => {
+  // #1460: as a certifier it would no longer be its owner's alone.
+  test('409 for a company account made certifier or administrator: it stays in its company', async () => {
     const userId = uuidv4();
     run(`INSERT INTO users (id, company_id, email, password_hash, role) VALUES (?, ?, ?, 'x', 'company_user')`,
       [userId, companyId, `tocert-${userId.slice(0, 8)}@admin-test.com`]);
     try {
-      const res = await request(app)
-        .patch(`/v1/admin/users/${userId}`)
-        .set('Authorization', `Bearer ${makeToken('administrator')}`)
-        .send({ role: 'certification_user', company_id: companyId });
-      expect(res.status).toBe(200);
-      expect(res.body.user.role).toBe('certification_user');
-      expect(res.body.user.company_slug).toBe('platform-root');
+      for (const role of ['certification_user', 'administrator']) {
+        const res = await request(app)
+          .patch(`/v1/admin/users/${userId}`)
+          .set('Authorization', `Bearer ${makeToken('administrator')}`)
+          .send({ role, company_id: companyId });
+        expect([role, res.status]).toEqual([role, 409]);
+        expect(res.body.detail).toContain('stays in its company');
+      }
+      expect(get('SELECT role, company_id FROM users WHERE id = ?', [userId])).toEqual({ role: 'company_user', company_id: companyId });
     } finally {
       run('DELETE FROM users WHERE id = ?', [userId]);
     }
@@ -556,42 +561,17 @@ describe('POST /v1/admin/users/:id/reset-password', () => {
     run('DELETE FROM users WHERE id IN (?, ?)', [resetTargetId, companyResetTargetId]);
   });
 
-  test('400 when new_password is missing', async () => {
-    const token = makeToken('administrator');
-    const res = await request(app)
-      .post(`/v1/admin/users/${resetTargetId}/reset-password`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({});
-    expect(res.status).toBe(400);
-  });
-
-  test('400 when new_password too short', async () => {
-    const token = makeToken('administrator');
-    const res = await request(app)
-      .post(`/v1/admin/users/${resetTargetId}/reset-password`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ new_password: 'Short1' });
-    expect(res.status).toBe(400);
-  });
-
-  test('400 when new_password lacks uppercase', async () => {
-    const token = makeToken('administrator');
-    const res = await request(app)
-      .post(`/v1/admin/users/${resetTargetId}/reset-password`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ new_password: 'all_lowercase_12345' });
-    expect(res.status).toBe(400);
-  });
-
-  test('200 resets password with valid new_password', async () => {
-    const token = makeToken('administrator');
-    const res = await request(app)
-      .post(`/v1/admin/users/${resetTargetId}/reset-password`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ new_password: 'ValidNewPass1!' });
-    expect(res.status).toBe(200);
-    expect(res.body.password_reset).toBe(true);
-    expect(res.body.id).toBe(resetTargetId);
+  // #1460: a password is its owner's, whatever the account.
+  test('403 for a platform account, whatever is sent, and its password is unchanged', async () => {
+    for (const body of [{}, { new_password: 'Short1' }, { new_password: 'ValidNewPass1!' }]) {
+      const res = await request(app)
+        .post(`/v1/admin/users/${resetTargetId}/reset-password`)
+        .set('Authorization', `Bearer ${makeToken('administrator')}`)
+        .send(body);
+      expect(res.status).toBe(403);
+      expect(res.body.detail).toContain('send them a reset e-mail');
+    }
+    expect(get('SELECT password_hash FROM users WHERE id = ?', [resetTargetId]).password_hash).toBe('x');
   });
 
   test('403 for a company account, and its password is unchanged', async () => {

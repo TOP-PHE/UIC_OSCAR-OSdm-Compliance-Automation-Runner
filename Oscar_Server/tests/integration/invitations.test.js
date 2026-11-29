@@ -131,6 +131,49 @@ describe('the administrator does not take a company over', () => {
     expect(tokenOf(get('SELECT email FROM users WHERE id = ?', [TESTER]).email)).toBeTruthy();
   });
 
+  // #1460: a provider is a company of its own, with its own runs, data file and findings.
+  test('a company that has a provider is not a new company, with or without people', async () => {
+    const dist = uuidv4();
+    const prov = uuidv4();
+    run(`INSERT INTO companies (id, name, slug) VALUES (?, 'Has a provider', ?)`, [dist, `dist-${dist.slice(0, 8)}`]);
+    run(`INSERT INTO companies (id, name, slug, parent_id) VALUES (?, 'Its provider', ?, ?)`, [prov, `prov-${prov.slice(0, 8)}`, dist]);
+    const res = await request(app).post('/v1/admin/users').set('Authorization', bearer(ADMIN)).send({ email: mail('tm'), role: 'test_manager', company_id: dist });
+    expect(res.status).toBe(409);
+    expect(get('SELECT COUNT(*) AS n FROM users WHERE company_id = ?', [dist]).n).toBe(0);
+  });
+
+  test('a company account is made neither certifier nor administrator; a platform account changes between the two', async () => {
+    const patch = (id, body) => request(app).patch(`/v1/admin/users/${id}`).set('Authorization', bearer(ADMIN)).send(body);
+    expect((await patch(TESTER, { role: 'certification_user' })).status).toBe(409);
+    expect((await patch(TM, { role: 'administrator' })).status).toBe(409);
+    expect(get('SELECT company_id, role FROM users WHERE id = ?', [TM])).toEqual({ company_id: ACME, role: 'test_manager' });
+    const cert = uuidv4();
+    add(cert, PLAT, 'certification_user');
+    expect((await patch(cert, { email: mail('other') })).status).toBe(409);
+    expect((await patch(cert, { role: 'administrator' })).status).toBe(200);
+    expect(get('SELECT role FROM users WHERE id = ?', [cert]).role).toBe('administrator');
+  });
+
+  test('a platform account\'s password: never set by the administrator, a link handed over only where no mail server is configured', async () => {
+    const cert = uuidv4();
+    add(cert, PLAT, 'certification_user');
+    const post = (path, body) => request(app).post(`/v1/admin/users/${cert}/${path}`).set('Authorization', bearer(ADMIN)).send(body);
+    expect((await post('reset-password', { new_password: PASSWORD })).status).toBe(403);
+    expect(get('SELECT password_hash FROM users WHERE id = ?', [cert]).password_hash).toBe('x');
+    expect((await post('send-reset')).status).toBe(200);
+    const withoutMail = await post('generate-reset-link');
+    expect(withoutMail.status).toBe(200);
+    const kept = {};
+    for (const name of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS']) { kept[name] = process.env[name]; process.env[name] = 'set'; }
+    try {
+      const withMail = await post('generate-reset-link');
+      expect(withMail.status).toBe(403);
+      expect(JSON.stringify(withMail.body)).not.toMatch(/token=|reset-password\.html/);
+    } finally {
+      for (const name of Object.keys(kept)) { if (kept[name] === undefined) delete process.env[name]; else process.env[name] = kept[name]; }
+    }
+  });
+
   test('the first Test Manager of an access request: a new company only', async () => {
     const email = mail('req');
     const asked = await request(app).post('/v1/auth/register/request').send({ email, name: 'R', company: 'Used' });

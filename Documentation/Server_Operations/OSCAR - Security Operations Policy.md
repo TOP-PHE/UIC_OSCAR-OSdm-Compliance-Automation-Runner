@@ -351,9 +351,10 @@ worked example.
    - **Application bug** (e.g. tenant filter missed an endpoint) →
      patch, deploy, rotate `JWT_SECRET` to invalidate any sessions that
      used the leak, notify the vendor
-   - **Credential leak** (an admin's account compromised) → reset that
-     admin's password, audit their recent actions, rotate
-     `JWT_SECRET`
+   - **Credential leak** (an admin's account compromised) → send that
+     admin a reset e-mail (*Manage Users*; an administrator sets no
+     password, 1.11.592) and reset their second factor, audit their recent
+     actions, rotate `JWT_SECRET`
    - **Host compromise** (Tier A access taken over) → full rebuild —
      new VPS, new `ENCRYPTION_KEY` (with re-encrypt pass), notify all
      companies, possibly involve UIC legal

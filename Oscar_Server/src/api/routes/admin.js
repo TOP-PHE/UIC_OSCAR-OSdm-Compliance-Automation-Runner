@@ -24,7 +24,6 @@
  */
 
 const express = require('express');
-const bcrypt  = require('bcrypt');
 const rateLimit = require('express-rate-limit');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { get, all, run, transaction, getConfig } = require('../../db/db');
@@ -51,7 +50,6 @@ const { deploymentKind } = require('../../utils/deployment');
 const log = require('../../utils/logger').child({ module: 'admin' });
 
 const router = express.Router();
-const SALT_ROUNDS = 12;
 
 router.use(requireAuth, requireRole('administrator'));
 
@@ -205,16 +203,25 @@ function userRowOf(userId) {
 
 const COMPANY_ROLES = new Set(['company_user', 'test_manager']);
 
-// What an administrator may not change on a company account (decision 3):
-// its e-mail (the way in to its password), a move to another company (an
-// invitation goes through that company's Test Manager), or a promotion to
-// Test Manager where the company has one. Returns the refusal, or null.
+// What an administrator may not change on an account. Returns the refusal,
+// or null.
+//  - Its e-mail, whatever its role (#1460): it is the way in to its password.
+//    A wrong address is corrected by deleting the account and inviting the
+//    person again.
+//  - On a company account (decision 3): a move to another company (an
+//    invitation goes through that company's Test Manager), a promotion to
+//    Test Manager where the company has one, and a role of the platform
+//    (#1460): as a certifier or an administrator it would no longer be its
+//    owner's alone, nor its company's.
 function companyAccountRefusal(user, { email, role, companyId }) {
   const nowCompanyRole = COMPANY_ROLES.has(normalizeRole(user.role));
   const nextRole = role || normalizeRole(user.role);
   const intoCompany = COMPANY_ROLES.has(nextRole);
-  if (email && nowCompanyRole && email.toLowerCase() !== user.email) {
-    return 'A company account\'s e-mail is its owner\'s: it cannot be changed here.';
+  if (email && email.toLowerCase() !== user.email) {
+    return 'An account\'s e-mail is its owner\'s: it cannot be changed here. Delete the account and invite the person at the new address.';
+  }
+  if (nowCompanyRole && !intoCompany) {
+    return 'A company account stays in its company: delete it, then invite the person as a certifier or an administrator.';
   }
   if (!intoCompany) return null;
   const target = companyId || user.company_id;
@@ -226,6 +233,23 @@ function companyAccountRefusal(user, { email, role, companyId }) {
     return 'This company has a Test Manager: they name its Test Managers.';
   }
   return null;
+}
+
+// The owner of a platform account is told when its role changes (#1460), in
+// case they did not ask for it. Never awaited: the change is made.
+const ROLE_WORDS = { administrator: 'an administrator', certification_user: 'a certifier' };
+function roleChangeNotice(req, user, nextRole) {
+  const before = normalizeRole(user.role);
+  if (!nextRole || nextRole === before || !ROLE_WORDS[nextRole] || !ROLE_WORDS[before]) return;
+  const appUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  sendAccountNotice({
+    to: user.email,
+    subject: 'OSCAR — the role of your account changed',
+    heading: 'The role of your account changed',
+    lines: [`An OSCAR administrator changed your account from ${ROLE_WORDS[before]} to ${ROLE_WORDS[nextRole]}, and every session of your account ended.`,
+      'If you did not expect this, tell the OSCAR administrators at once.'],
+    url: `${appUrl}/index.html`,
+  }).catch(err => log.warn({ err: err.message }, 'Role change notice not sent'));
 }
 
 router.patch('/users/:id',
@@ -317,6 +341,7 @@ router.patch('/users/:id',
     membershipChanged(userId, user);
   });
   auditLog(req.user.id, null, req.user.email, `user_updated:${userId}`);
+  roleChangeNotice(req, user, role ? resolveRole(role) : null);
 
   const updated = get(
     `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at, u.mfa_enabled_at,
@@ -359,26 +384,13 @@ router.post('/users/:id/approve', (req, res) => {
   return res.json({ user: sanitizeUserRow(updated) });
 });
 
-router.post('/users/:id/reset-password', async (req, res) => {
-  const userId = req.params.id;
-  const { new_password } = req.body || {};
-
-  if (!new_password || new_password.length < 12) {
-    return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'new_password is required (min 12 chars).' });
-  }
-  if (!/[A-Z]/.test(new_password) || !/[a-z]/.test(new_password) || !/\d/.test(new_password)) {
-    return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'Password must contain uppercase, lowercase, and a digit.' });
-  }
-
-  const user = get('SELECT id, email, role FROM users WHERE id = ?', [userId]);
+// An administrator never chooses the password of an account, whatever its
+// role (#1460; a company account's since 1.11.466): the owner gets a link by
+// e-mail (send-reset) and chooses it. The route stays, to say so.
+router.post('/users/:id/reset-password', (req, res) => {
+  const user = get('SELECT id FROM users WHERE id = ?', [String(req.params.id)]);
   if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
-  if (COMPANY_ROLES.has(normalizeRole(user.role))) return companyPasswordRefusal(res);
-
-  const hash = await bcrypt.hash(new_password, SALT_ROUNDS);
-  run(`UPDATE users SET password_hash = ?, ${END_SESSIONS_SQL} WHERE id = ?`, [hash, userId]);
-  auditLog(req.user.id, null, req.user.email, `password_reset:${user.email}`);
-
-  return res.json({ id: userId, email: user.email, password_reset: true });
+  return accountPasswordRefusal(res);
 });
 
 // ── POST /v1/admin/users/:id/generate-reset-link (issue #15 workaround) ──────
@@ -395,6 +407,11 @@ router.post('/users/:id/reset-password', async (req, res) => {
 function companyPasswordRefusal(res) {
   return res.status(403).json({ status: 403, title: 'Forbidden',
     detail: 'A company account\'s password is its owner\'s: send them a reset e-mail instead.' });
+}
+// The same for any account (#1460).
+function accountPasswordRefusal(res) {
+  return res.status(403).json({ status: 403, title: 'Forbidden',
+    detail: 'An account\'s password is its owner\'s: send them a reset e-mail instead.' });
 }
 
 router.post('/users/:id/send-reset', (req, res) => {
@@ -439,6 +456,12 @@ router.post('/users/:id/generate-reset-link', (req, res) => {
   const user = get('SELECT id, email, role FROM users WHERE id = ?', [userId]);
   if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
   if (COMPANY_ROLES.has(normalizeRole(user.role))) return companyPasswordRefusal(res);
+  // The link is for a server that cannot send e-mail (issue #15). Where it
+  // can, the owner gets the link, never the administrator (#1460).
+  if (isSmtpConfigured()) {
+    return res.status(403).json({ status: 403, title: 'Forbidden',
+      detail: 'This server sends e-mail: send the account\'s owner a reset e-mail instead. A link is handed over only where no mail server is configured.' });
+  }
   // In production the link is built from APP_URL only: the Host header is
   // the client's to write.
   if (!process.env.APP_URL && process.env.NODE_ENV === 'production') {
