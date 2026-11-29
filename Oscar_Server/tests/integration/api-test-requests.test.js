@@ -204,6 +204,44 @@ describe('reading the verdicts', () => {
     expect(answer.providers[1].runs.find(r => r.id === a2.id)).toMatchObject({ verdict: 'failed', checks: { total: 2, passed: 1, failed: 1 } });
   });
 
+  // What the account may no longer read is no longer in the answer: a run
+  // deleted since, and every run of a provider the account was taken off.
+  test('a run deleted since is not listed; a provider the account no longer has reads as withdrawn', async () => {
+    const res = await launch({ providers: [P1, P2], scenarios: ['OTST_SALE_A', 'OTST_SALE_B'] });
+    const [a1, b1] = res.body.providers[0].runs;
+    const [a2, b2] = res.body.providers[1].runs;
+    for (const r of [a1, b1, a2, b2]) finish(r.id, 'COMPLETED', { checks: [1] });
+    expect((await read(res.body.id)).body).toMatchObject({ state: 'finished', verdict: 'passed', counts: { passed: 4 } });
+
+    for (const status of ['DELETED', 'DELETION_REQUESTED', 'DELETED_BY_ADMIN']) {
+      run('UPDATE runs SET status = ? WHERE id = ?', [status, b1.id]);
+      const answer = (await read(res.body.id)).body;
+      expect([status, answer.providers[0].runs.map(r => r.id)]).toEqual([status, [a1.id]]);
+      expect(answer).toMatchObject({ verdict: 'passed', counts: { passed: 3 } });
+      expect(JSON.stringify(answer)).not.toContain(b1.id);
+      const results = (await request(app).get(`/v1/api/test-requests/${res.body.id}/results`).set('Authorization', `Bearer ${token}`)).body;
+      expect(JSON.stringify(results)).not.toContain(b1.id);
+    }
+
+    // The account is taken off P2.
+    const access = get('SELECT * FROM provider_access WHERE user_id = ? AND company_id = ?', [account.id, P2]);
+    expect(access).toBeTruthy();
+    run('DELETE FROM provider_access WHERE user_id = ? AND company_id = ?', [account.id, P2]);
+    try {
+      const answer = (await read(res.body.id)).body;
+      expect(answer.providers[1]).toMatchObject({ id: P2, name: null, withdrawn: true, runs: [], verdict: 'incomplete' });
+      expect(answer.providers[0]).not.toHaveProperty('withdrawn');
+      expect(answer.verdict).toBe('incomplete');
+      expect(JSON.stringify(answer)).not.toContain(a2.id);
+      expect(JSON.stringify(answer)).not.toContain(b2.id);
+      const junit = await request(app).get(`/v1/api/test-requests/${res.body.id}/results?format=junit`).set('Authorization', `Bearer ${token}`);
+      expect(junit.text || JSON.stringify(junit.body)).not.toContain(a2.id);
+    } finally {
+      run('INSERT INTO provider_access (company_id, user_id) VALUES (?, ?)', [P2, account.id]);
+    }
+    expect((await read(res.body.id)).body.providers[1].runs.map(r => r.id)).toEqual([a2.id, b2.id]);
+  });
+
   test('the long poll answers as soon as the request is finished', async () => {
     const res = await launch({ providers: [P1], scenarios: ['OTST_SALE_A'] });
     const runId = runsOf(res.body)[0].id;

@@ -103,17 +103,30 @@ async function inTurns(items, work) {
   return out;
 }
 
-// Each provider's batch with its runs as stored, in the order they were queued.
-function batchesOf(row) {
-  return JSON.parse(row.batches || '[]').map((b) => ({
-    batch: b,
-    name: get('SELECT name FROM companies WHERE id = ?', [b.company_id])?.name || null,
-    rows: b.batch_id
-      ? all(`SELECT id, status, error_message, scenario_code, queued_at, started_at, completed_at FROM runs
-              WHERE batch_id = ? AND company_id = ? AND user_id = ? ORDER BY +queued_at ASC, id ASC`,
-      [b.batch_id, b.company_id, row.user_id])
-      : [],
-  }));
+// A run deleted since (by its owner, a Test Manager or an administrator) is
+// no longer read, here as on the other routes of the API (api.js visibleRun()).
+const HIDDEN_STATUSES = ['DELETED', 'DELETION_REQUESTED', 'DELETED_BY_ADMIN'];
+
+// Each provider's batch with its runs as they may be read now, in the order
+// they were queued: not the runs deleted since, and none of a provider the
+// account was since taken off (`readable` false: its results are no longer
+// the account's to read).
+function batchesOf(row, user) {
+  return JSON.parse(row.batches || '[]').map((b) => {
+    const readable = canUseCompany(user, b.company_id);
+    return {
+      batch: b,
+      readable,
+      name: readable ? (get('SELECT name FROM companies WHERE id = ?', [b.company_id])?.name || null) : null,
+      rows: readable && b.batch_id
+        ? all(`SELECT id, status, error_message, scenario_code, queued_at, started_at, completed_at FROM runs
+                WHERE batch_id = ? AND company_id = ? AND user_id = ?
+                  AND status NOT IN (${HIDDEN_STATUSES.map(() => '?').join(', ')})
+                ORDER BY +queued_at ASC, id ASC`,
+        [b.batch_id, b.company_id, row.user_id, ...HIDDEN_STATUSES])
+        : [],
+    };
+  });
 }
 
 // The runs of one provider as the answer lists them: all of them, or with
@@ -134,23 +147,30 @@ async function listedRuns(rows, plain, base, page, before) {
 // answer's own order, each with where it failed and warned, and `page` in
 // the answer says where the next part starts; with `page.everyRun`, every
 // run is listed and those of the page alone carry their detail (JUnit).
-async function requestAnswer(row, base, page = null) {
+async function requestAnswer(row, base, user, page = null) {
   const asked = JSON.parse(row.request);
-  const batches = batchesOf(row);
+  const batches = batchesOf(row, user);
   const providers = [];
   const everyRun = [];
   for (const b of batches) {
     const plain = await inTurns(b.rows, (r) => runAnswer(r, base));
     const runs = await listedRuns(b.rows, plain, base, page, everyRun.length);
     everyRun.push(...plain);
-    providers.push({ id: b.batch.company_id, name: b.name, batch_id: b.batch.batch_id, not_found: b.batch.not_found || [], ...TR.summaryOf(plain), runs });
+    providers.push({
+      id: b.batch.company_id, name: b.name, batch_id: b.batch.batch_id, not_found: b.batch.not_found || [],
+      ...(b.readable ? {} : { withdrawn: true }), ...TR.summaryOf(plain), runs,
+    });
   }
+  const whole = TR.summaryOf(everyRun);
+  // A provider whose results are no longer the account's to read: what was
+  // asked cannot all be read, so a finished request is not "passed".
+  if (whole.verdict === 'passed' && batches.some((b) => !b.readable)) whole.verdict = 'incomplete';
   const answer = {
     id: row.id,
     reference: row.reference,
     created_at: row.created_at,
     asked: { scenarios: asked.scenarios || null, selection: asked.selection || null, suite: asked.suite || null },
-    ...TR.summaryOf(everyRun),
+    ...whole,
   };
   if (page && !page.everyRun) {
     const next = page.offset + page.limit;
@@ -245,10 +265,10 @@ function findSuite(request, account) {
 }
 
 // A request asked again with its Idempotency-Key: the same answer (200), or a refusal.
-async function answerAgain(res, earlier, hash, base) {
+async function answerAgain(res, earlier, hash, base, user) {
   if (earlier.request_hash !== hash) return problem(res, 422, 'Unprocessable Entity', 'This Idempotency-Key was used for another request.');
   if (!earlier.batches) return problem(res, 409, 'Conflict', 'This request is still being made: ask again in a moment.');
-  return res.status(200).location(`/v1/api/test-requests/${earlier.id}`).json(await requestAnswer(earlier, base));
+  return res.status(200).location(`/v1/api/test-requests/${earlier.id}`).json(await requestAnswer(earlier, base, user));
 }
 
 // One batch per provider with something to run: [{ company_id, batch_id, not_found }].
@@ -278,7 +298,7 @@ async function launchHandler(req, res) {
 
   // The same Idempotency-Key: the same answer, or a refusal if it asked something else.
   const earlier = key ? get('SELECT * FROM test_request WHERE user_id = ? AND idempotency_key = ?', [account.id, key]) : null;
-  if (earlier) return answerAgain(res, earlier, hash, base);
+  if (earlier) return answerAgain(res, earlier, hash, base, req.user);
 
   if (request.suite && !findSuite(request, account)) {
     return problem(res, 404, 'Not Found', `Your company has no suite named "${request.suite}". GET /v1/api/suites lists them.`);
@@ -311,7 +331,7 @@ async function launchHandler(req, res) {
   run('UPDATE test_request SET batches = ? WHERE id = ?', [JSON.stringify(batches), id]);
   auditLog(account.id, account.companyId, req.user.email,
     `test_request_launched:${id}:${batches.filter(b => b.batch_id).length} provider(s)`);
-  return res.status(202).location(`/v1/api/test-requests/${id}`).json(await requestAnswer(requestRow(id, account.id), base));
+  return res.status(202).location(`/v1/api/test-requests/${id}`).json(await requestAnswer(requestRow(id, account.id), base, req.user));
 }
 
 const pause = ms => new Promise(resolve => { setTimeout(resolve, ms); });
@@ -364,7 +384,7 @@ async function readHandler(req, res) {
   // The answer is built once, as the request is now.
   const row = requestRow(id, accountId);
   if (!row) return res.status(404).json(NOT_FOUND);
-  return res.json(await requestAnswer(row, Tokens.oscarBase(req)));
+  return res.json(await requestAnswer(row, Tokens.oscarBase(req), req.user));
 }
 
 // Results are the heaviest read: so many a minute for an account (#1462).
@@ -389,10 +409,10 @@ async function resultsHandler(req, res) {
   if (!row?.batches) return res.status(404).json(NOT_FOUND);
   const base = Tokens.oscarBase(req);
   if (format === 'junit') {
-    const answer = await requestAnswer(row, base, { offset: 0, limit: TR.MAX_JUNIT_DETAIL, everyRun: true });
+    const answer = await requestAnswer(row, base, req.user, { offset: 0, limit: TR.MAX_JUNIT_DETAIL, everyRun: true });
     return res.type('application/xml').send(junitOf(answer));
   }
-  return res.json(await requestAnswer(row, base, page));
+  return res.json(await requestAnswer(row, base, req.user, page));
 }
 
 module.exports = { launchLimiter, resultsLimiter, launchHandler, readHandler, resultsHandler, inTurns, SLICE_MS };
