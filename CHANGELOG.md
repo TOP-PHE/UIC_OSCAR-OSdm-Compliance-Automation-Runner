@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **VPS: the runner container is on a network of its own with the server** (#1468). Deployment files, a test and CI, no version.
+  - With runs isolated in `oscar-runner` (`COMPOSE_PROFILES=isolated`), that container named no network and was on the default one, where Prometheus and Alertmanager are when the metrics overlay is used. The overlay already keeps Grafana, Loki and Promtail off the server's network for the same reason: code a run executes should reach the server and its provider, nothing else of the host.
+  - `docker-compose.yml`: a network `runs`; `oscar-runner` on it alone, `oscar` on it and on the default network. Not `internal`: a run calls its provider from the runner.
+  - It takes effect when the two containers are next started; the next promotion does it. *OSCAR - Server Hardening*, 4.1, has the two commands that show it.
+  - Checked: `runner-network.test.js` (the merged networks of every service), and the CI job that reads the compose files as Docker Compose does.
 - **On the VPS too, the server's and the runner's root file systems are read-only** (#1446; maintainer's request, 2026-11-25, after #1441 did it on Kubernetes). Deployment files, CI and guides, no version.
   - `docker-compose.yml`: `read_only: true` on `oscar` and `oscar-runner`, a `tmpfs` on `/tmp` (1 GB) and `HOME=/tmp` for both. What they write was on volumes already: `./data`, `run-workspaces`, Alertmanager's volume (metrics overlay).
   - **Proved in CI** (`ci-kubernetes.yml`, job *kind*): the real compose file, in isolated mode as production, with the image the job built and the simulator: `smoke.sh` passes its scenario, both containers read `ReadonlyRootfs`, neither can write its root, no log holds a refused write. `smoke.sh` reads the Test Manager's activation link with `docker exec` when `OSCAR_CONTAINER` names a container.
