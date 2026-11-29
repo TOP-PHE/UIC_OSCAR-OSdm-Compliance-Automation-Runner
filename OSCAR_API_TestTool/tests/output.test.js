@@ -78,10 +78,11 @@ test('the report of results holding such text is plain, line by line', () => {
 test('the command line prints through it, on both outputs', () => {
   const source = fs.readFileSync(TOOL, 'utf8');
   // Two places write: the two functions that make a line plain, and the usage text, which is the tool's own.
-  assert.equal(source.split('process.stdout.write(').length - 1, 2);
-  assert.equal(source.split('process.stderr.write(').length - 1, 1);
-  assert.ok(source.includes('process.stdout.write(`${printable(line)}'));
-  assert.ok(source.includes('process.stderr.write(`${printable(line)}'));
+  const writing = source.split(LF).filter((line) => line.includes('process.stdout.write(') || line.includes('process.stderr.write('));
+  assert.equal(writing.length, 3);
+  assert.equal(writing.filter((line) => line.includes('stdout') && line.includes('printable(line)')).length, 1);
+  assert.equal(writing.filter((line) => line.includes('stderr') && line.includes('printable(line)')).length, 1);
+  assert.equal(writing.filter((line) => line.includes('stdout') && line.includes('USAGE')).length, 1);
   // And as a process: a file name holding a command, said on the error output.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-test-out-'));
   try {
