@@ -1,8 +1,21 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.631",
+  "current_release": "2026.632",
   "releases": [
+    {
+      "release": "2026.632",
+      "date": "2026-11-29",
+      "server": "1.11.591",
+      "collection": "OTST_V2.0.275",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.632 (current_release): server 1.11.591 and collection OTST_V2.0.275 (#1458, security review of November 2026, first lot). Nothing to do on a server: no migration, no setting. A data file that holds a systemInfoParameters key other than coachId and productId keeps working: the key is left out of the runs, with one WARNING line in the run log.",
+        "Server 1.11.591 (#1458): Test Config draws every value it reads from the data file, the Test Framework and Test Data through the page's escaper. A save checks what it adds (every writer of a data file, utils/datafileSaveChecks.js): a scenario code is plain text, a list id a whole number or a short word; what a file already holds stays saveable. systemInfoParameters holds coachId and productId only, in the save and in the run's copy, and follows the {{ rule. The Test Framework's overrule codes are words. The OSDM endpoint cannot hold {{. A tester shares, and stops sharing, with certifiers the runs they started.",
+        "Collection OTST_V2.0.275 (#1458): setSystemInfoParameters() sets the listed keys only (coachId, productId), each null, a number or plain text, and logs a WARNING for anything else."
+      ]
+    },
     {
       "release": "2026.631",
       "date": "2026-11-25",

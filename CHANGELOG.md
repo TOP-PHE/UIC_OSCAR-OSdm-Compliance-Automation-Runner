@@ -703,6 +703,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.591] / [collection-OTST_V2.0.275] — 2026-11-29
+
+**A data file's identifiers and system parameters are checked when it is saved; a tester shares their own runs** (#1458; security review of November 2026, first lot).
+
+**Release 2026.632 (`current_release`)**: this section. **What to do with this release:** nothing on a server (no migration, no setting). A data file that holds a `systemInfoParameters` key other than `coachId` and `productId` keeps working: the key is left out of the runs, with one WARNING line in the run log, and can be removed from the file at leisure.
+
+- **Test Config draws every value it reads through the page's escaper**: the codes shown in words (19 places: passenger categories, overrule codes, classes, flexibilities…), the ids of a scenario's passenger and fulfillment lists, a train set's travel and service classes, a passenger's family number, the framework's age ranges and session limit, and an error's text. Constants read as before.
+- **A save checks the identifiers it adds** (`utils/datafileIdentifiers.js`): a scenario code is plain text (no `< > " ' \` &`, no control character, 200 characters at most), the id of a list entry and each id a scenario names a whole number or a short word (letters, digits, `_ . : -`). The refusal names the place (`scenario 4, its code`), never the value. **What the stored file already holds stays saveable**: only what a save adds is refused, as for the `{{` rule.
+- **`systemInfoParameters` holds the ids the by-id System Info requests read, `coachId` and `productId`, and nothing else** (`utils/systemInfoParameters.js`). Each of its keys becomes a variable of every run of the company, so no other name may stand there.
+  - A save may not add another key, nor a value that is not null, a number or plain text.
+  - The run's copy of the data file carries the listed keys only (`withListedSystemInfo()` in `server.js`), whatever the stored file holds; the stored file is not changed.
+  - The collection sets the listed keys only and logs a WARNING for the others (`setSystemInfoParameters()`, collection OTST_V2.0.275). Its list is pinned to the server's, and both to the variables the request files of `01-System Infos Requests` read.
+  - Its values follow the `{{` rule like the rest of the file (`TEST_MANAGER_ROOT_KEYS` keeps `knownDeviations` only): a save may not add a template there, and a run is not started while the file holds one.
+- **Every writer of a data file makes the same checks** through `saveChecksRefusal()` (`utils/datafileSaveChecks.js`): the save, the upload and the configuration import, the restore, the scenario copy and the checklist's scenarios. A test refuses a route that calls one check on its own.
+- **The Test Framework's overrule codes are words** (`frameworkCodesProblem()`, at the three writers of a framework): letters, digits, `_ . : -`, 64 characters at most.
+- **The OSDM endpoint is an address**: API Config and Providers refuse `{{` in it (`companyEndpointChange()`), and a run is not started on a stored endpoint that holds it (`refusedApiBase()`).
+- **Sharing with certifiers**: a tester shares, and stops sharing, the runs they started, one run or their part of a batch. A Test Manager's run, or an API account's, which a tester reads, answers 403 (`sharesRun()` in `runs.js`); a batch with none of their runs too. The Dashboard already offered the action on their own runs only.
+- Tests: `datafile-save-checks.test.js` (the two modules, the collection's function, the lists pinned together, the writers, the page), the Test Manager's save and upload through the routes, the run's copy, the four sharing routes. A sharing rule that admits everyone and a run copy that keeps every key each fail them.
+
+---
+
 ## [server-1.11.590] — 2026-11-25
 
 **Trivy scans the run and cluster images, the Dockerfiles and manifests, and every week the published and pinned images** (#1453; auditor's point; maintainer's choices, 2026-11-25). Collection unchanged at OTST_V2.0.274.

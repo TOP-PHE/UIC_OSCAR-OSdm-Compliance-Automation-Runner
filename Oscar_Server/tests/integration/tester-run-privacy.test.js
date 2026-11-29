@@ -20,7 +20,7 @@ const express = require('express');
 const jwt     = require('jsonwebtoken');
 const request = require('supertest');
 const { randomUUID: uuidv4 } = require('node:crypto');
-const { run } = require('../../src/db/db');
+const { run, get } = require('../../src/db/db');
 
 const app = express();
 app.use(express.json());
@@ -127,5 +127,38 @@ describe('a tester reads their own runs and the Test Managers\', never a colleag
     expect((await request(app).post(`/v1/runs/${runs.A}/share`).set(as('B'))).status).toBe(404);
     expect((await request(app).post(`/v1/runs/${runs.A}/share`).set(as('A'))).status).toBe(200);
     expect((await request(app).delete(`/v1/runs/${runs.A}/share`).set(as('A'))).status).toBe(200);
+  });
+
+  // Reading is not sharing: a tester reads a Test Manager's runs, and shares their own.
+  test('a tester reads the run of a Test Manager, and neither shares it nor stops its sharing', async () => {
+    const shared = () => get('SELECT shared_with_certifier_at AS at FROM runs WHERE id = ?', [runs.TM]).at;
+    expect((await request(app).get(`/v1/runs/${runs.TM}`).set(as('A'))).status).toBe(200);
+    const refused = await request(app).post(`/v1/runs/${runs.TM}/share`).set(as('A'));
+    expect(refused.status).toBe(403);
+    expect(shared()).toBeNull();
+    expect((await request(app).post(`/v1/runs/${runs.TM}/share`).set(as('TM'))).status).toBe(200);
+    expect((await request(app).delete(`/v1/runs/${runs.TM}/share`).set(as('A'))).status).toBe(403);
+    expect(shared()).not.toBeNull();
+    expect((await request(app).delete(`/v1/runs/${runs.TM}/share`).set(as('TM'))).status).toBe(200);
+  });
+
+  test('in a batch, a tester shares and stops sharing their own runs only', async () => {
+    const batch = uuidv4();
+    run('UPDATE runs SET batch_id = ? WHERE id IN (?, ?)', [batch, runs.TM, runs.A]);
+    const at = (id) => get('SELECT shared_with_certifier_at AS at FROM runs WHERE id = ?', [id]).at;
+    const mine = await request(app).post(`/v1/runs/batch/${batch}/share`).set(as('A'));
+    expect(mine.status).toBe(200);
+    expect(mine.body.runs.map((r) => r.id)).toEqual([runs.A]);
+    expect([at(runs.A) !== null, at(runs.TM)]).toEqual([true, null]);
+    expect((await request(app).post(`/v1/runs/batch/${batch}/share`).set(as('TM'))).body.shared).toBe(2);
+    expect((await request(app).delete(`/v1/runs/batch/${batch}/share`).set(as('A'))).status).toBe(200);
+    expect([at(runs.A), at(runs.TM) !== null]).toEqual([null, true]);
+    // A batch of a Test Manager's runs alone: seen, none of them the tester's.
+    run('UPDATE runs SET batch_id = NULL WHERE id = ?', [runs.A]);
+    expect((await request(app).post(`/v1/runs/batch/${batch}/share`).set(as('A'))).status).toBe(403);
+    expect((await request(app).delete(`/v1/runs/batch/${batch}/share`).set(as('A'))).status).toBe(403);
+    expect(at(runs.TM)).not.toBeNull();
+    expect((await request(app).delete(`/v1/runs/batch/${batch}/share`).set(as('TM'))).status).toBe(200);
+    run('UPDATE runs SET batch_id = NULL WHERE id = ?', [runs.TM]);
   });
 });

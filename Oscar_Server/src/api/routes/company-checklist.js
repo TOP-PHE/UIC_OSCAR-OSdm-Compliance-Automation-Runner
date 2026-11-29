@@ -53,7 +53,9 @@ const { offerOptionDiscoveryProblem } = require('../../utils/offerOptionDiscover
 const { traceContextProblem } = require('../../../public/js/trace-context');
 const CS = require('../../utils/checklistScenarios');
 const { applyCopy } = require('../../utils/scenarioCopy');
-const { templatesAddedBy, saveRefusal, frameworkTemplateProblem } = require('../../utils/datafileTemplates');
+const { frameworkTemplateProblem } = require('../../utils/datafileTemplates');
+const { saveChecksRefusal } = require('../../utils/datafileSaveChecks');
+const { frameworkCodesProblem } = require('../../utils/datafileIdentifiers');
 const { withDatafileLock } = require('../../utils/datafileLock');
 const { writeDatafile } = require('../../utils/datafileWrite');
 const { Refusal, readDatafile, readCatalogue, testDataChoices } = require('../helpers/catalogueSource');
@@ -189,7 +191,7 @@ function copyReferenceScenarios(req, companyId) {
       codes: plan.copy.map(c => c.code), tripMap: plan.tripMap, frameworkConfig: framework, resources, email: req.user.email,
     });
     if (result.errors) throw new Refusal(400, result.errors.join(' '));
-    const templateRefusal = saveRefusal(templatesAddedBy(stored, result.datafile));
+    const templateRefusal = saveChecksRefusal(stored, result.datafile);
     if (templateRefusal) throw new Refusal(400, templateRefusal);
     if (!('scenariosToRun' in result.datafile)) result.datafile.scenariosToRun = [];
     const company = get('SELECT id, slug FROM companies WHERE id = ?', [companyId]);
@@ -288,7 +290,7 @@ router.post('/checklists/:id/apply', limiter, guard, async (req, res) => {
   // #936 / #937: the distribution modes and fare declarations, as the Test Framework route checks them.
   const modesProblem = distributionModesProblem(proposedFramework.distributionModes) || fareDeclarationsProblem(proposedFramework.fares)
     || offerOptionDiscoveryProblem(proposedFramework) || traceContextProblem(proposedFramework.traceContext)
-    || frameworkTemplateProblem(proposedFramework);
+    || frameworkTemplateProblem(proposedFramework) || frameworkCodesProblem(proposedFramework);
   if (modesProblem) return problem(res, 400, 'Bad Request', `${modesProblem} Nothing was changed.`);
   let testDataOutcome;
   try {

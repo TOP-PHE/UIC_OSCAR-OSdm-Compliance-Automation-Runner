@@ -57,7 +57,10 @@ const { viewForTester } = require('./datafileOwnership');
 
 const OPEN = '{'.repeat(2);
 const SEP = String.fromCodePoint(0);            // between a place and a text, in a map key
-const TEST_MANAGER_ROOT_KEYS = Object.freeze(['systemInfoParameters', 'knownDeviations']);
+// knownDeviations is the server's own projection of the findings. (Until
+// 1.11.591 systemInfoParameters was left out too: its values become
+// variables of every run, so they are held to the rule like any other text.)
+const TEST_MANAGER_ROOT_KEYS = Object.freeze(['knownDeviations']);
 const MAX_SHOWN = 3;            // places named in a message
 const MAX_KEPT = 20;            // places kept once found; more are only counted
 const SAME_PLACE_LIMIT = 5000;  // stored templates up to which "the same place" is looked at

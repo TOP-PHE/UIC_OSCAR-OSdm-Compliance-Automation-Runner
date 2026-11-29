@@ -133,6 +133,11 @@ function companyEndpointChange(role, requested, stored) {
   if (!requested) return { write: null };   // absent or empty: nothing asked, as before
   if (typeof requested !== 'string') return { status: 400, detail: 'api_base must be a string.' };
   const endpoint = requested.trim();
+  // Bruno fills in "{{…}}" wherever the address is used: in every request's
+  // URL, with the values of the run of whoever started it.
+  if (role === 'test_manager' && endpoint.includes('{{')) {
+    return { status: 400, detail: 'The OSDM API endpoint contains "{{", which the test engine would replace with the value of a variable in every request. Enter the address itself.' };
+  }
   if (role === 'test_manager') return { write: endpoint };
   if (endpoint === (stored || '')) return { write: null, echoed: true };
   return { status: 403, detail: 'Only Test Managers can change the OSDM API endpoint.' };

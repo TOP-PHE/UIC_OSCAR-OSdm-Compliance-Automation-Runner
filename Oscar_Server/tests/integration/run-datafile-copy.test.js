@@ -172,3 +172,27 @@ describe('the runner\'s checks read the data file once per version (#1235)', () 
     expect(runDatafile.runCopy('company-0', 'v1', make).from).toBe('file');
   });
 });
+
+describe('the copy of a run carries the listed systemInfoParameters only', () => {
+  test('other keys, and values that are not ids, are left out; the stored file is not changed', async () => {
+    const c = seedCompany('sysinfo');
+    const stored = { scenarios: [{ code: 'S1' }], systemInfoParameters: { coachId: 'C-1', productId: { a: 1 }, api_base: 'https://elsewhere.example', __intrusionTag: 't' } };
+    storeDatafile(c, stored);
+    const withoutFramework = await runCopy(c);
+    expect(withoutFramework.status).toBe(200);
+    expect(withoutFramework.body.systemInfoParameters).toEqual({ coachId: 'C-1' });
+    storeFramework(c, { osdmVersion: '3.8.0' });
+    const withFramework = await runCopy(c);
+    expect(withFramework.body.systemInfoParameters).toEqual({ coachId: 'C-1' });
+    expect(withFramework.body.scenarios[0].osdmVersion).toBe('3.8.0');
+    const { decryptFromFile } = require('../../src/utils/at-rest');
+    expect(JSON.parse(decryptFromFile(c.filePath).toString('utf8'))).toEqual(stored);
+  });
+
+  test('a file with the listed keys only is served as it is stored', async () => {
+    const c = seedCompany('sysinfo-plain');
+    const stored = { scenarios: [{ code: 'S1' }], systemInfoParameters: { coachId: null, productId: null } };
+    storeDatafile(c, stored);
+    expect((await runCopy(c)).text).toBe(JSON.stringify(stored));
+  });
+});

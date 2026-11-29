@@ -775,6 +775,9 @@ async function recordRunVersions(runId, datafilePath, scenarioCode) {
 // already reports it. ALLOW_PRIVATE_TARGETS turns this off for a dev/self-host.
 async function refusedApiBase(apiBase) {
   if (!apiBase) return null;
+  if (String(apiBase).includes('{{')) {
+    return 'This run was not started: the OSDM endpoint (API Config) contains "{{", which the test engine would replace with the value of a variable in every request. Ask your Test Manager to enter the address itself.';
+  }
   const refusal = await usableUrlRefusal(apiBase, 'OSDM endpoint (API Config)');
   if (!refusal) return null;
   if (refusal.includes('could not be resolved within')) return `This run was not started. ${refusal}`;

@@ -63,7 +63,7 @@ function templatesCompany() {
       [scenario('BEN_1', BEN, 40),         'ben'],
     ];
     const df = { scenarios: [], tripRequirements: [], passengersList: [], purchaserList: [], requestedFulfillmentOptionsList: [],
-                 scenariosToRun: parts.map(([s]) => s.code), systemInfoParameters: { owner: 'company' } };
+                 scenariosToRun: parts.map(([s]) => s.code), systemInfoParameters: { productId: 'company' } };
     for (const [s, tag] of parts) {
       df.scenarios.push(s);
       df.tripRequirements.push({ id: s.tripRequirementId, tag, tripType: 'SEARCH' });

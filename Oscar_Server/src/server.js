@@ -485,6 +485,19 @@ function withFrameworkWarnings(plaintext, companyId) {
   }
 }
 
+// The run's copy carries the listed systemInfoParameters only: each key
+// becomes a variable of the run, and no other name may replace one of the
+// run's own. The stored file is not changed. A file that cannot be read as
+// JSON is served as it is: Bruno's own read reports it.
+function withListedSystemInfo(plaintext, companyId) {
+  let datafile;
+  try { datafile = JSON.parse(plaintext.toString('utf8')); } catch { return plaintext; }
+  const removed = require('./utils/systemInfoParameters').withAllowedSystemInfo(datafile);
+  if (removed === 0) return plaintext;
+  log.warn({ companyId, removed }, 'run datafile: systemInfoParameters keys outside the list left out of the run copy');
+  return Buffer.from(JSON.stringify(datafile), 'utf8');
+}
+
 // #717: each trip requirement learns the days its Test Data trains run, so
 // the run can choose a date they all run on, and the notes it should log.
 // Like the framework warnings, the run's copy only; never the stored file.
@@ -576,7 +589,7 @@ function runCopyAnswer(company, filePath, decryptFromFile) {
   let kept;
   try {
     kept = metrics.timeRunWork('datafile_copy', () => runDatafile.runCopy(company.id, runCopyVersion(company.id, filePath), () => {
-      const body = withTripCalendars(withFrameworkWarnings(decryptFromFile(filePath), company.id), company.id);
+      const body = withTripCalendars(withFrameworkWarnings(withListedSystemInfo(decryptFromFile(filePath), company.id), company.id), company.id);
       return { body, holdsTemplates: runCopyHoldsTemplates(body) };
     }));
   } catch (err) {

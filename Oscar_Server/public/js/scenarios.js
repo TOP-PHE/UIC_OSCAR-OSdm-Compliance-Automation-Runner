@@ -3864,7 +3864,7 @@ function buildPassengersSection(idx, sc, paxGroup) {
           <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:#546e7a;font-weight:600">Family group
             <select class="param-input param-select" data-action="set-pax-family" data-pidx="${esc(pIdx)}" data-pi="${esc(pi)}" ${readOnly?'disabled':''}>
               <option value="" ${famN==null?'selected':''}>— no family —</option>
-              ${familyGroups.map(g => `<option value="${g.n}" ${famN===g.n?'selected':''}>Family ${g.n}${g.lastName ? ' — ' + esc(g.lastName) : ''} (${g.count} member${g.count===1?'':'s'})</option>`).join('')}
+              ${familyGroups.map(g => `<option value="${esc(g.n)}" ${famN===g.n?'selected':''}>Family ${esc(g.n)}${g.lastName ? ' — ' + esc(g.lastName) : ''} (${g.count} member${g.count===1?'':'s'})</option>`).join('')}
               <option value="__new__" ${famN!=null && !familyGroups.some(g => g.n===famN) ? 'selected' : ''}>+ New family (Family ${nextFamilyNum})</option>
             </select>
             <span style="font-size:10px;color:#90a4ae;font-weight:400">Members share the same last name. Edit one member's last name — the others update automatically.</span>
@@ -3894,13 +3894,13 @@ function buildPassengersSection(idx, sc, paxGroup) {
     <select class="param-input param-select" style="max-width:180px;font-size:12px"
       data-action="change-pax-category" data-pidx="${esc(pIdx)}" data-pi="${esc(pi)}" data-scenidx="${esc(idx)}" ${readOnly ? 'disabled' : ''}>
       ${catOptions.map(c =>
-        `<option value="${esc(c)}" ${c===cat?'selected':''}>${c.replaceAll('_',' ')}${allowedPaxCats.includes(c) ? '' : ' (not in framework)'}</option>`
+        `<option value="${esc(c)}" ${c===cat?'selected':''}>${esc(c.replaceAll('_',' '))}${allowedPaxCats.includes(c) ? '' : ' (not in framework)'}</option>`
       ).join('')}
     </select>
     ${genderSelect}
     <span style="font-size:12px;color:#78909c" data-pax-display="${esc(pIdx)}-${esc(pi)}">${esc(p.firstName||'')} ${esc(p.lastName||'')}</span>
     ${famN != null ? `<span data-pax-family-badge="${esc(pIdx)}-${esc(pi)}" title="Part of Family ${famN} — shares last name with other family members" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px;background:#f3e5f5;color:#6a1b9a;border:1px solid #ce93d8">👪 F${famN}</span>` : `<span data-pax-family-badge="${esc(pIdx)}-${esc(pi)}"></span>`}
-    ${ageRange ? `<span style="font-size:11px;color:#90a4ae">age ${ageRange.min}-${ageRange.max}</span>` : ''}
+    ${ageRange ? `<span style="font-size:11px;color:#90a4ae">age ${esc(ageRange.min)}-${esc(ageRange.max)}</span>` : ''}
     <button class="btn btn-sm btn-secondary" data-action="toggle-pax-edit" data-pidx="${esc(pIdx)}" data-pi="${esc(pi)}" data-verb="${paxVerb}" style="font-size:11px;padding:2px 8px;margin-left:auto" title="${paxVerb} full details, reduction cards, loyalty cards">${paxVerb} ${isEditOpen ? '▴' : '▾'}</button>
     ${!readOnly && passengers.length > 1 ? `<button class="btn btn-sm" data-action="remove-pax" data-pidx="${esc(pIdx)}" data-pi="${esc(pi)}" style="font-size:11px;padding:2px 6px;color:#c62828;background:#ffebee;border:1px solid #ef9a9a" title="Remove">✕</button>` : ''}
   </div>
@@ -3912,7 +3912,7 @@ function buildPassengersSection(idx, sc, paxGroup) {
     addPassengerRow = `
         <div style="margin-top:12px;padding-top:12px;border-top:1px solid #eceff1;display:flex;gap:8px;align-items:center">
           <select id="add-pax-type-${esc(pIdx)}" class="param-input param-select" style="max-width:180px;font-size:12px">
-            ${allowedPaxCats.map(c => `<option value="${esc(c)}">${c.replaceAll('_',' ')}</option>`).join('')}
+            ${allowedPaxCats.map(c => `<option value="${esc(c)}">${esc(c.replaceAll('_',' '))}</option>`).join('')}
           </select>
           <button class="btn btn-sm btn-primary" data-action="add-pax" data-pidx="${esc(pIdx)}" data-scenidx="${esc(idx)}" style="font-size:12px" ${allowedPaxCats.length===0?'disabled':''}>➕ Add Passenger</button>
           ${allowedPaxCats.length===0 ? '<span style="font-size:11px;color:#e65100">⚠ No passenger types in framework — configure Step 1 first.</span>' : ''}
@@ -3921,7 +3921,7 @@ function buildPassengersSection(idx, sc, paxGroup) {
 
   return `
   <div class="param-section">
-    <div class="param-section-head" data-action="toggle-param-section">👥 Passengers (list #${sc.passengersListId} — ${passengers.length} passenger${passengers.length!==1?'s':''})<span class="ps-arrow">▶</span></div>
+    <div class="param-section-head" data-action="toggle-param-section">👥 Passengers (list #${esc(sc.passengersListId)} — ${passengers.length} passenger${passengers.length!==1?'s':''})<span class="ps-arrow">▶</span></div>
     <div class="param-section-body">
       <div style="padding:12px 14px">
         ${rows || '<div style="color:#90a4ae;font-size:13px">No passengers defined.</div>'}
@@ -4367,7 +4367,7 @@ function buildFulfillmentSection(idx, sc, fulfGroup) {
 
   return `
   <div class="param-section">
-    <div class="param-section-head" data-action="toggle-param-section">🎫 Fulfillment Options (list #${sc.requestedFulfillmentOptionsListId})<span class="ps-arrow">▶</span></div>
+    <div class="param-section-head" data-action="toggle-param-section">🎫 Fulfillment Options (list #${esc(sc.requestedFulfillmentOptionsListId)})<span class="ps-arrow">▶</span></div>
     <div class="param-section-body">
       <div class="param-grid" style="padding:12px 14px">
         <div class="param-field">
@@ -5429,13 +5429,13 @@ function renderWizardStep1() {
       <div class="irops-panel-title">⚡ IROPS Reason Codes — ${type[0]+type.slice(1).toLowerCase()}</div>
       <div style="margin-bottom:6px;font-size:11px;color:#f57f17">Mandatory (always included):</div>
       <div class="pill-group">
-        ${WIZ_IROPS_MANDATORY.map(c=>`<div class="pill mandatory">✓ ${c.replaceAll('_',' ')}</div>`).join('')}
+        ${WIZ_IROPS_MANDATORY.map(c=>`<div class="pill mandatory">✓ ${esc(c.replaceAll('_',' '))}</div>`).join('')}
       </div>
       <div style="margin:10px 0 6px;font-size:11px;color:#78909c">Optional (tick if your system supports it):</div>
       <div class="pill-group">
         ${WIZ_IROPS_OPTIONAL.map(c=>`
           <div class="pill${codes.includes(c)?' selected':''}" data-action="fw-toggle-irops" data-type="${key}" data-code="${esc(c)}">
-            ${c.replaceAll('_',' ')}
+            ${esc(c.replaceAll('_',' '))}
           </div>`).join('')}
       </div>
     </div>`;
@@ -5492,7 +5492,7 @@ ${distributionPanelHtml(fw)}
       <div style="padding:12px 14px">
         <div class="param-field" style="max-width:280px">
           <label class="param-label">Max concurrent scenarios per company <span class="param-hint">(optional) — applies across all users</span></label>
-          <input class="param-input" type="number" min="1" max="10" value="${fw.concurrentSessionLimit || 1}"
+          <input class="param-input" type="number" min="1" max="10" value="${esc(fw.concurrentSessionLimit || 1)}"
             data-action="fw-concurrent-limit" style="width:80px">
           <div style="font-size:11px;color:#90a4ae;margin-top:4px">How many scenarios run simultaneously. Default: 1. Set higher to run multiple scenarios in parallel.</div>
         </div>
@@ -5540,7 +5540,7 @@ ${traceContextPanelHtml(fw)}
           <div class="fw-subsection">
             <div class="fw-subsection-label">Sub-modes</div>
             <div class="pill-group">
-              ${WIZ_RAIL_SUBMODES.map(m=>`<div class="pill${(fw.rail.subModes||[]).includes(m)?' selected':''}" data-action="fw-pill" data-mode="rail" data-group="subModes" data-val="${m}">${m.replaceAll('_',' ')}</div>`).join('')}
+              ${WIZ_RAIL_SUBMODES.map(m=>`<div class="pill${(fw.rail.subModes||[]).includes(m)?' selected':''}" data-action="fw-pill" data-mode="rail" data-group="subModes" data-val="${m}">${esc(m.replaceAll('_',' '))}</div>`).join('')}
             </div>
           </div>
           <div class="fw-subsection">
@@ -5561,7 +5561,7 @@ ${traceContextPanelHtml(fw)}
           <div class="fw-subsection">
             <div class="fw-subsection-label">Sub-modes</div>
             <div class="pill-group">
-              ${WIZ_PT_SUBMODES.map(m=>`<div class="pill${(fw.pt.subModes||[]).includes(m)?' selected':''}" data-action="fw-pill" data-mode="pt" data-group="subModes" data-val="${m}">${m.replaceAll('_',' ')}</div>`).join('')}
+              ${WIZ_PT_SUBMODES.map(m=>`<div class="pill${(fw.pt.subModes||[]).includes(m)?' selected':''}" data-action="fw-pill" data-mode="pt" data-group="subModes" data-val="${m}">${esc(m.replaceAll('_',' '))}</div>`).join('')}
             </div>
           </div>
         </div>
@@ -5576,7 +5576,7 @@ ${traceContextPanelHtml(fw)}
           <div class="fw-subsection">
             <div class="fw-subsection-label">Sub-modes</div>
             <div class="pill-group">
-              ${WIZ_SHARED_SUBMODES.map(m=>`<div class="pill${(fw.shared.subModes||[]).includes(m)?' selected':''}" data-action="fw-pill" data-mode="shared" data-group="subModes" data-val="${m}">${m.replaceAll('_',' ')}</div>`).join('')}
+              ${WIZ_SHARED_SUBMODES.map(m=>`<div class="pill${(fw.shared.subModes||[]).includes(m)?' selected':''}" data-action="fw-pill" data-mode="shared" data-group="subModes" data-val="${m}">${esc(m.replaceAll('_',' '))}</div>`).join('')}
             </div>
           </div>
         </div>
@@ -5643,7 +5643,7 @@ ${traceContextPanelHtml(fw)}
     <div class="fw-section-body open">
       <div class="fw-subsection-label" style="margin-bottom:8px">Select supported passenger types</div>
       <div class="pill-group" style="margin-bottom:16px">
-        ${WIZ_PAX_TYPES.map(p=>`<div class="pill${(fw.passengerTypes||[]).includes(p)?' selected':''}" data-action="fw-pax-type" data-val="${esc(p)}">${p.replaceAll('_',' ')}</div>`).join('')}
+        ${WIZ_PAX_TYPES.map(p=>`<div class="pill${(fw.passengerTypes||[]).includes(p)?' selected':''}" data-action="fw-pax-type" data-val="${esc(p)}">${esc(p.replaceAll('_',' '))}</div>`).join('')}
       </div>
       <div class="fw-subsection">
         <div class="fw-subsection-label" style="margin-bottom:8px">
@@ -5656,7 +5656,7 @@ ${traceContextPanelHtml(fw)}
             const dflt  = WIZ_PAX_DEFAULT_AGES[p] || { min: 0, max: 99 };
             const range = fw.passengerAgeRanges?.[p] ? fw.passengerAgeRanges[p] : dflt;
             return `<div class="pax-age-row" id="pax-age-${esc(p)}" style="${sel?'':'display:none'}">
-              <span class="pax-age-label">${p.replaceAll('_',' ')}</span>
+              <span class="pax-age-label">${esc(p.replaceAll('_',' '))}</span>
               <label class="pax-age-pair">Min age
                 <input type="number" min="0" max="120" value="${range.min}" data-action="fw-pax-age" data-paxtype="${esc(p)}" data-bound="min">
               </label>
@@ -5729,13 +5729,13 @@ ${traceContextPanelHtml(fw)}
         <div class="fw-subsection">
           <div class="fw-subsection-label">Fulfillment type — which delivery mechanisms does the system support?</div>
           <div class="pill-group">
-            ${WIZ_FULFIL_TYPES.map(t=>`<div class="pill${(fw.fulfillment.types||[]).includes(t)?' selected':''}" data-action="fw-pill" data-mode="fulfillment" data-group="types" data-val="${esc(t)}">${t.replaceAll('_',' ')}</div>`).join('')}
+            ${WIZ_FULFIL_TYPES.map(t=>`<div class="pill${(fw.fulfillment.types||[]).includes(t)?' selected':''}" data-action="fw-pill" data-mode="fulfillment" data-group="types" data-val="${esc(t)}">${esc(t.replaceAll('_',' '))}</div>`).join('')}
           </div>
         </div>
         <div class="fw-subsection" style="margin-top:10px">
           <div class="fw-subsection-label">Fulfillment media — how is the document delivered?</div>
           <div class="pill-group">
-            ${WIZ_FULFIL_MEDIA.map(m=>`<div class="pill${(fw.fulfillment.media||[]).includes(m)?' selected':''}" data-action="fw-pill" data-mode="fulfillment" data-group="media" data-val="${esc(m)}">${m.replaceAll('_',' ')}</div>`).join('')}
+            ${WIZ_FULFIL_MEDIA.map(m=>`<div class="pill${(fw.fulfillment.media||[]).includes(m)?' selected':''}" data-action="fw-pill" data-mode="fulfillment" data-group="media" data-val="${esc(m)}">${esc(m.replaceAll('_',' '))}</div>`).join('')}
           </div>
         </div>
         <div style="font-size:11px;color:#90a4ae;margin-top:10px;line-height:1.5">Scenarios can only request the fulfillment type/media declared here — leave a category empty to allow the full OSDM set.</div>
@@ -5747,7 +5747,7 @@ ${traceContextPanelHtml(fw)}
   } catch(e) {
     document.getElementById('wizard-body').innerHTML = `
       <div class="msg msg-err" style="display:block;margin:0">
-        ⚠️ Error rendering Test Framework form: <code>${e.message}</code><br>
+        ⚠️ Error rendering Test Framework form: <code>${esc(e.message)}</code><br>
         <small>Please reload the page (Ctrl+Shift+R) and try again.</small>
       </div>`;
     console.error('[wizard] renderWizardStep1 error:', e);
@@ -7826,8 +7826,8 @@ function renderWizardStep3() {
           <div><span class="param-label">Services (${d.services.length})</span><br><code style="font-size:11px">${svcList}</code></div>
         </div>
         <div style="margin-top:8px;font-size:11px;color:#78909c">
-          Travel classes: ${(d.travelClasses||[]).join(', ')||'—'} &nbsp;·&nbsp;
-          Service classes: ${(d.serviceClasses||[]).join(', ')||'—'}
+          Travel classes: ${esc((d.travelClasses||[]).join(', '))||'—'} &nbsp;·&nbsp;
+          Service classes: ${esc((d.serviceClasses||[]).join(', '))||'—'}
         </div>
       </div>`;
     }
@@ -7870,7 +7870,7 @@ function renderWizardStep3() {
     if (isHuman) {
       genderSelect = `
       <select class="param-input param-select" style="max-width:130px;font-size:12px;margin-right:6px"
-        data-action="wiz-pax-gender" data-type="${type}" title="Default gender applied to every ${type.replaceAll('_',' ')} generated — 'None' omits the field from offer requests">
+        data-action="wiz-pax-gender" data-type="${type}" title="Default gender applied to every ${esc(type.replaceAll('_',' '))} generated — 'None' omits the field from offer requests">
         <option value=""       ${!g                ?'selected':''}>— None (omit) —</option>
         <option value="MALE"   ${g==='MALE'        ?'selected':''}>Male</option>
         <option value="FEMALE" ${g==='FEMALE'      ?'selected':''}>Female</option>
@@ -7878,7 +7878,7 @@ function renderWizardStep3() {
       </select>`;
     }
     return `<div class="pax-counter-row">
-      <span class="pax-counter-label">${type.replaceAll('_',' ')} <small style="font-weight:400;color:#90a4ae;letter-spacing:0">(${abbr})</small></span>
+      <span class="pax-counter-label">${esc(type.replaceAll('_',' '))} <small style="font-weight:400;color:#90a4ae;letter-spacing:0">(${abbr})</small></span>
       <span class="pax-counter-age">${ageHint}</span>
       <div class="pax-counter-ctrl">
         ${genderSelect}
@@ -7941,7 +7941,7 @@ function renderWizardStep3() {
         <div class="param-field" style="min-width:180px">
           <label class="param-label">Desired flexibility</label>
           <select class="param-input param-select" data-action="wiz-flexibility">
-            ${fwFilter(WIZ_FLEXIBILITIES, fw.offerCriteria?.flexibilities).map(f=>`<option value="${esc(f)}" ${sc.desiredFlexibility===f?'selected':''}>${f.replaceAll('_',' ')}</option>`).join('')}
+            ${fwFilter(WIZ_FLEXIBILITIES, fw.offerCriteria?.flexibilities).map(f=>`<option value="${esc(f)}" ${sc.desiredFlexibility===f?'selected':''}>${esc(f.replaceAll('_',' '))}</option>`).join('')}
           </select>
         </div>
         ${(() => {
@@ -7957,7 +7957,7 @@ function renderWizardStep3() {
           <label class="param-label">Overrule code <span class="param-hint">(IROPS reason)</span></label>
           <select class="param-input param-select" data-action="wiz-overrule">
             <option value="">— none —</option>
-            ${codes.map(c => `<option value="${esc(c)}" ${sc.overruleCode===c?'selected':''}>${c.replaceAll('_',' ')}</option>`).join('')}
+            ${codes.map(c => `<option value="${esc(c)}" ${sc.overruleCode===c?'selected':''}>${esc(c.replaceAll('_',' '))}</option>`).join('')}
           </select>
           ${codes.length === 0 ? '<div style="font-size:11px;color:#e65100;margin-top:4px">⚠ No IROPS codes configured in Framework Step 1.</div>' : ''}
         </div>`;
@@ -8111,7 +8111,7 @@ function renderWizardStep3() {
       <div class="fw-subsection-label" style="margin-bottom:8px">Service class</div>
       <div class="pill-group" style="margin-bottom:14px">
         ${availSC.length
-          ? availSC.map(c=>`<div class="pill${(sc.serviceClasses||[]).includes(c)?' selected':''}" data-action="wiz-scen-array" data-field="serviceClasses" data-val="${esc(c)}">${c.replaceAll('_',' ')}</div>`).join('')
+          ? availSC.map(c=>`<div class="pill${(sc.serviceClasses||[]).includes(c)?' selected':''}" data-action="wiz-scen-array" data-field="serviceClasses" data-val="${esc(c)}">${esc(c.replaceAll('_',' '))}</div>`).join('')
           : '<span style="font-size:12px;color:#b0bec5">No service classes available — define them in Step 1 or select a train.</span>'}
       </div>
       <div class="fw-subsection-label" style="margin-bottom:8px">Travel class</div>
@@ -8120,7 +8120,7 @@ function renderWizardStep3() {
       </div>
       <div class="fw-subsection-label" style="margin-bottom:8px">Flexibilities</div>
       <div class="pill-group">
-        ${[...new Set([...WIZ_FLEXIBILITIES, ...(sc.flexibilities||[])])].map(f=>`<div class="pill${(sc.flexibilities||[]).includes(f)?' selected':''}" data-action="wiz-scen-array" data-field="flexibilities" data-val="${esc(f)}">${f.replaceAll('_',' ')}</div>`).join('')}
+        ${[...new Set([...WIZ_FLEXIBILITIES, ...(sc.flexibilities||[])])].map(f=>`<div class="pill${(sc.flexibilities||[]).includes(f)?' selected':''}" data-action="wiz-scen-array" data-field="flexibilities" data-val="${esc(f)}">${esc(f.replaceAll('_',' '))}</div>`).join('')}
       </div>
     </div>
   </div>
@@ -8131,11 +8131,11 @@ function renderWizardStep3() {
     <div class="fw-section-body open">
       <div class="fw-subsection-label" style="margin-bottom:8px">Fulfillment type</div>
       <div class="pill-group" style="margin-bottom:14px">
-        ${fwFilter(WIZ_FULFIL_TYPES, fw.fulfillment?.types).map(t=>`<div class="pill${(sc.fulfillmentTypes||[]).includes(t)?' selected':''}" data-action="wiz-scen-array" data-field="fulfillmentTypes" data-val="${t}">${t.replaceAll('_',' ')}</div>`).join('')}
+        ${fwFilter(WIZ_FULFIL_TYPES, fw.fulfillment?.types).map(t=>`<div class="pill${(sc.fulfillmentTypes||[]).includes(t)?' selected':''}" data-action="wiz-scen-array" data-field="fulfillmentTypes" data-val="${t}">${esc(t.replaceAll('_',' '))}</div>`).join('')}
       </div>
       <div class="fw-subsection-label" style="margin-bottom:8px">Fulfillment media</div>
       <div class="pill-group">
-        ${fwFilter(WIZ_FULFIL_MEDIA, fw.fulfillment?.media).map(m=>`<div class="pill${(sc.fulfillmentMedia||[]).includes(m)?' selected':''}" data-action="wiz-scen-array" data-field="fulfillmentMedia" data-val="${m}">${m.replaceAll('_',' ')}</div>`).join('')}
+        ${fwFilter(WIZ_FULFIL_MEDIA, fw.fulfillment?.media).map(m=>`<div class="pill${(sc.fulfillmentMedia||[]).includes(m)?' selected':''}" data-action="wiz-scen-array" data-field="fulfillmentMedia" data-val="${m}">${esc(m.replaceAll('_',' '))}</div>`).join('')}
       </div>
     </div>
   </div>
