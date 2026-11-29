@@ -65,6 +65,18 @@ async function storedResults(dir) {
  * or oversized file, and more files or bytes than a run sends.
  * @throws {ResultRefusal} with the HTTP status to answer
  */
+// The work of one run, one piece after the other. A piece that fails does not
+// stop the next; the entry goes once nothing waits.
+const runLocks = new Map();
+function withRunLock(runId, work) {
+  const before = runLocks.get(runId) || Promise.resolve();
+  const mine = before.then(work, work);
+  const settled = mine.then(() => {}, () => {});
+  runLocks.set(runId, settled);
+  settled.then(() => { if (runLocks.get(runId) === settled) runLocks.delete(runId); });
+  return mine;
+}
+
 async function storeRunResult(runId, name, content) {
   const dir = incomingDir(runId);
   if (!dir) throw new ResultRefusal(400, 'Invalid run id.');
@@ -72,13 +84,18 @@ async function storeRunResult(runId, name, content) {
   if (problem) throw new ResultRefusal(400, `"${String(name).slice(0, 80)}" is ${problem}.`);
   if (!Buffer.isBuffer(content) || content.length === 0) throw new ResultRefusal(400, 'The file is empty.');
   if (content.length > MAX_RESULT_BYTES) throw new ResultRefusal(413, `A result file holds at most ${MAX_RESULT_BYTES} bytes.`);
-  await fs.promises.mkdir(dir, { recursive: true });
-  const stored = await storedResults(dir);
-  if (stored.some(f => f.name === name)) throw new ResultRefusal(409, `${name} was sent already.`);
-  if (stored.length >= MAX_RESULT_FILES) throw new ResultRefusal(413, `A run sends at most ${MAX_RESULT_FILES} result files.`);
-  const total = stored.reduce((sum, f) => sum + f.size, 0);
-  if (total + content.length > MAX_RUN_RESULT_BYTES) throw new ResultRefusal(413, `A run's result files hold at most ${MAX_RUN_RESULT_BYTES} bytes together.`);
-  await encryptToFileAsync(content, path.join(dir, name));
+  // What the run already sent is read, then the file is written: one file of
+  // a run at a time, or two arriving together would each read the same state
+  // and both pass the limits (#1462).
+  return withRunLock(runId, async () => {
+    await fs.promises.mkdir(dir, { recursive: true });
+    const stored = await storedResults(dir);
+    if (stored.some(f => f.name === name)) throw new ResultRefusal(409, `${name} was sent already.`);
+    if (stored.length >= MAX_RESULT_FILES) throw new ResultRefusal(413, `A run sends at most ${MAX_RESULT_FILES} result files.`);
+    const total = stored.reduce((sum, f) => sum + f.size, 0);
+    if (total + content.length > MAX_RUN_RESULT_BYTES) throw new ResultRefusal(413, `A run's result files hold at most ${MAX_RUN_RESULT_BYTES} bytes together.`);
+    await encryptToFileAsync(content, path.join(dir, name));
+  });
 }
 
 /** The names of the result files a run sent, sorted. */

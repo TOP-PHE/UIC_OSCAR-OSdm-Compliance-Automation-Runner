@@ -82,29 +82,82 @@ function runAnswer(r, base, withDetail = false) {
   };
 }
 
-// The test request as stored, with each provider's runs as they are now.
-function requestAnswer(row, base, withDetail = false) {
-  const batches = JSON.parse(row.batches || '[]');
-  const asked = JSON.parse(row.request);
-  const everyRun = [];
-  const providers = batches.map((b) => {
-    const company = get('SELECT name FROM companies WHERE id = ?', [b.company_id]);
-    const runs = b.batch_id
+// ── The answer is built in turns (#1462) ─────────────────────────────────────
+// A request may hold thousands of runs, and a run's answer counts its checks
+// and, the first time, decrypts its log. Built in one piece, a large request
+// held the server's one thread for seconds. So: so many milliseconds of work,
+// then the turn goes to the other requests. The waits are the point, one
+// after the other (Sonar's S9382 is about awaits that could run at once).
+const SLICE_MS = 15;
+const nextTurn = () => new Promise((resolve) => { setImmediate(resolve); });
+async function inTurns(items, work) {
+  const out = [];
+  let since = Date.now();
+  for (const item of items) {
+    if (Date.now() - since >= SLICE_MS) {
+      await nextTurn();
+      since = Date.now();
+    }
+    out.push(work(item));
+  }
+  return out;
+}
+
+// Each provider's batch with its runs as stored, in the order they were queued.
+function batchesOf(row) {
+  return JSON.parse(row.batches || '[]').map((b) => ({
+    batch: b,
+    name: get('SELECT name FROM companies WHERE id = ?', [b.company_id])?.name || null,
+    rows: b.batch_id
       ? all(`SELECT id, status, error_message, scenario_code, queued_at, started_at, completed_at FROM runs
               WHERE batch_id = ? AND company_id = ? AND user_id = ? ORDER BY +queued_at ASC, id ASC`,
-      [b.batch_id, b.company_id, row.user_id]).map(r => runAnswer(r, base, withDetail))
-      : [];
-    everyRun.push(...runs);
-    return { id: b.company_id, name: company?.name || null, batch_id: b.batch_id, not_found: b.not_found || [], ...TR.summaryOf(runs), runs };
-  });
-  return {
+      [b.batch_id, b.company_id, row.user_id])
+      : [],
+  }));
+}
+
+// The runs of one provider as the answer lists them: all of them, or with
+// `page` the part of them that falls in it, each with its detail. `before`
+// is the number of runs of the providers before this one.
+async function listedRuns(rows, plain, base, page, before) {
+  if (!page) return plain;
+  const from = Math.max(page.offset - before, 0);
+  const to = Math.min(page.offset + page.limit - before, rows.length);
+  const detailed = from < to ? await inTurns(rows.slice(from, to), (r) => runAnswer(r, base, true)) : [];
+  if (!page.everyRun) return detailed;
+  return plain.map((run, i) => (i >= from && i < to ? detailed[i - from] : run));
+}
+
+// The test request as stored, with each provider's runs as they are now.
+// Verdicts and counts are always those of the whole request. With `page`
+// ({ offset, limit }), the runs listed are that part of the request, in the
+// answer's own order, each with where it failed and warned, and `page` in
+// the answer says where the next part starts; with `page.everyRun`, every
+// run is listed and those of the page alone carry their detail (JUnit).
+async function requestAnswer(row, base, page = null) {
+  const asked = JSON.parse(row.request);
+  const batches = batchesOf(row);
+  const providers = [];
+  const everyRun = [];
+  for (const b of batches) {
+    const plain = await inTurns(b.rows, (r) => runAnswer(r, base));
+    const runs = await listedRuns(b.rows, plain, base, page, everyRun.length);
+    everyRun.push(...plain);
+    providers.push({ id: b.batch.company_id, name: b.name, batch_id: b.batch.batch_id, not_found: b.batch.not_found || [], ...TR.summaryOf(plain), runs });
+  }
+  const answer = {
     id: row.id,
     reference: row.reference,
     created_at: row.created_at,
     asked: { scenarios: asked.scenarios || null, selection: asked.selection || null, suite: asked.suite || null },
     ...TR.summaryOf(everyRun),
-    providers,
   };
+  if (page && !page.everyRun) {
+    const next = page.offset + page.limit;
+    answer.page = { offset: page.offset, limit: page.limit, runs: everyRun.length, next: next < everyRun.length ? next : null };
+  }
+  answer.providers = providers;
+  return answer;
 }
 
 const requestRow = (id, accountId) => get('SELECT * FROM test_request WHERE id = ? AND user_id = ?', [id, accountId]);
@@ -192,10 +245,10 @@ function findSuite(request, account) {
 }
 
 // A request asked again with its Idempotency-Key: the same answer (200), or a refusal.
-function answerAgain(res, earlier, hash, base) {
+async function answerAgain(res, earlier, hash, base) {
   if (earlier.request_hash !== hash) return problem(res, 422, 'Unprocessable Entity', 'This Idempotency-Key was used for another request.');
   if (!earlier.batches) return problem(res, 409, 'Conflict', 'This request is still being made: ask again in a moment.');
-  return res.status(200).location(`/v1/api/test-requests/${earlier.id}`).json(requestAnswer(earlier, base));
+  return res.status(200).location(`/v1/api/test-requests/${earlier.id}`).json(await requestAnswer(earlier, base));
 }
 
 // One batch per provider with something to run: [{ company_id, batch_id, not_found }].
@@ -258,7 +311,7 @@ async function launchHandler(req, res) {
   run('UPDATE test_request SET batches = ? WHERE id = ?', [JSON.stringify(batches), id]);
   auditLog(account.id, account.companyId, req.user.email,
     `test_request_launched:${id}:${batches.filter(b => b.batch_id).length} provider(s)`);
-  return res.status(202).location(`/v1/api/test-requests/${id}`).json(requestAnswer(requestRow(id, account.id), base));
+  return res.status(202).location(`/v1/api/test-requests/${id}`).json(await requestAnswer(requestRow(id, account.id), base));
 }
 
 const pause = ms => new Promise(resolve => { setTimeout(resolve, ms); });
@@ -311,20 +364,35 @@ async function readHandler(req, res) {
   // The answer is built once, as the request is now.
   const row = requestRow(id, accountId);
   if (!row) return res.status(404).json(NOT_FOUND);
-  return res.json(requestAnswer(row, Tokens.oscarBase(req)));
+  return res.json(await requestAnswer(row, Tokens.oscarBase(req)));
 }
 
-// GET /v1/api/test-requests/:id/results (?format=junit): where each run failed
-// and warned, as JSON, or as JUnit XML for a CI tool. Results only (D4).
-function resultsHandler(req, res) {
+// Results are the heaviest read: so many a minute for an account (#1462).
+const resultsLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `test-results:${req.apiAccount?.id || req.user?.id}`,
+  message: { status: 429, title: 'Too Many Requests', detail: 'At most 20 results reads a minute for an account.' },
+});
+
+// GET /v1/api/test-requests/:id/results (?format=junit, ?offset=, ?limit=):
+// where each run failed and warned, as JSON, or as JUnit XML for a CI tool.
+// Results only (D4). As JSON, the detail of `limit` runs from `offset` (100
+// by default, 200 at most), and `page.next` for the rest. As JUnit, every
+// run, the first 500 with their detail.
+async function resultsHandler(req, res) {
   if (!req.apiAccount) return res.status(404).json(NOT_FOUND);
   const format = req.query.format === undefined ? 'json' : req.query.format;
   if (format !== 'json' && format !== 'junit') return problem(res, 400, 'Bad Request', 'format must be json or junit.');
+  const page = TR.pageOf(req.query);
+  if (!page) return problem(res, 400, 'Bad Request', `offset must be a whole number from 0, and limit one from 1 to ${TR.MAX_PAGE}.`);
   const row = requestRow(String(req.params.id), req.apiAccount.id);
   if (!row?.batches) return res.status(404).json(NOT_FOUND);
-  const answer = requestAnswer(row, Tokens.oscarBase(req), true);
-  if (format === 'junit') return res.type('application/xml').send(junitOf(answer));
-  return res.json(answer);
+  const base = Tokens.oscarBase(req);
+  if (format === 'junit') {
+    const answer = await requestAnswer(row, base, { offset: 0, limit: TR.MAX_JUNIT_DETAIL, everyRun: true });
+    return res.type('application/xml').send(junitOf(answer));
+  }
+  return res.json(await requestAnswer(row, base, page));
 }
 
-module.exports = { launchLimiter, launchHandler, readHandler, resultsHandler };
+module.exports = { launchLimiter, resultsLimiter, launchHandler, readHandler, resultsHandler, inTurns, SLICE_MS };

@@ -30,6 +30,7 @@ const { resolveAccessToken } = require('../../worker/access-token');
 const { credentialsFor } = require('../../utils/testerCredentials');
 const { osdmGet, buildTesterHeaders, mergeDedicatedHeaders, traceSettingsFor, withTraceHeaders } = require('../../utils/osdm-client');
 const log = require('../../utils/logger').child({ module: 'places' });
+const P = require('../../utils/placesCache');
 
 const router = express.Router();
 router.use(requireAuth, enforceTenant);
@@ -39,29 +40,15 @@ router.use(requireAuth, enforceTenant);
 // vendor from pinning the handler or exhausting memory. If a cap is hit we log
 // it loudly so truncation is never silent.
 const MAX_PAGES = 100;
-const MAX_PLACES = 100000;
 
-/**
- * Normalize an OSDM Place/StopPlace to the compact shape we cache and search.
- * OSDM: Place = { objectType, id (URN), ... }; StopPlace adds required name.
- * Falls back to id when a place carries no name (non-StopPlace subtypes).
- */
-function normalizePlace(p) {
-  if (!p || typeof p !== 'object' || !p.id) return null;
-  return {
-    id: String(p.id),
-    name: (typeof p.name === 'string' && p.name.trim()) ? p.name.trim() : String(p.id),
-    objectType: p.objectType ? String(p.objectType) : ''
-  };
+// What is cached, without its list: the lookup is asked at each keystroke and
+// must not read the stored JSON each time (#1462). The list itself is read
+// once per version and kept ready to search (utils/placesCache.js).
+function cacheMeta(companyId) {
+  return get('SELECT place_count, cached_at FROM places_cache WHERE company_id = ?', [companyId])
+    || { place_count: 0, cached_at: null };
 }
-
-function readCache(companyId) {
-  const row = get('SELECT places_json, place_count, cached_at FROM places_cache WHERE company_id = ?', [companyId]);
-  if (!row) return { places: [], place_count: 0, cached_at: null };
-  let places = [];
-  try { places = JSON.parse(row.places_json) || []; } catch (_) { places = []; }
-  return { places, place_count: row.place_count, cached_at: row.cached_at };
-}
+const storedList = (companyId) => get('SELECT places_json FROM places_cache WHERE company_id = ?', [companyId])?.places_json;
 
 // ── POST /v1/company/places/refresh ───────────────────────────────────────────
 router.post('/places/refresh', async (req, res) => {
@@ -96,7 +83,7 @@ router.post('/places/refresh', async (req, res) => {
   // no new ids (covers both true pagination and a vendor that ignores `page`
   // and returns the full list every time). First call is page-less to get the
   // vendor's default page/full list.
-  const seen = new Map();
+  const gathered = P.createCollector();
   let capHit = false;
   for (let page = 0; page <= MAX_PAGES; page++) {
     const path = page === 0 ? 'places' : `places?page=${page}`;
@@ -124,19 +111,15 @@ router.post('/places/refresh', async (req, res) => {
     const places = (r.json && Array.isArray(r.json.places)) ? r.json.places : [];
     let added = 0;
     for (const p of places) {
-      const np = normalizePlace(p);
-      if (np && !seen.has(np.id)) {
-        seen.set(np.id, np);
-        added++;
-        if (seen.size >= MAX_PLACES) { capHit = true; break; }
-      }
+      if (gathered.add(p)) added++;
+      if (gathered.full()) { capHit = true; break; }
     }
-    if (capHit) { log.warn({ companyId, cap: MAX_PLACES }, 'places cap hit — cache truncated'); break; }
+    if (capHit) { log.warn({ companyId, bound: gathered.full(), places: P.MAX_PLACES, characters: P.MAX_CHARS }, 'places cap hit — cache truncated'); break; }
     if (added === 0) break; // no new ids this page → exhausted (or vendor ignores `page`)
     if (page === MAX_PAGES) { capHit = true; log.warn({ companyId, cap: MAX_PAGES }, 'places page cap hit — cache may be incomplete'); }
   }
 
-  const list = Array.from(seen.values());
+  const list = gathered.list();
   run(
     `INSERT INTO places_cache (company_id, places_json, place_count, cached_at)
      VALUES (?, ?, ?, datetime('now'))
@@ -146,6 +129,7 @@ router.post('/places/refresh', async (req, res) => {
        cached_at   = excluded.cached_at`,
     [companyId, JSON.stringify(list), list.length]
   );
+  P.forget(companyId);          // the list kept ready to search is the one before
   log.info({ companyId, count: list.length }, 'places cache refreshed');
 
   const fresh = get('SELECT place_count, cached_at FROM places_cache WHERE company_id = ?', [companyId]);
@@ -159,7 +143,7 @@ router.get('/places', (req, res) => {
   const companyId = resolveCompanyScope(req, res);
   if (companyId === null) return;
 
-  const cache = readCache(companyId);
+  const cache = cacheMeta(companyId);
   const q = (req.query.q || '').toString().trim().toLowerCase();
   if (!q) {
     return res.json({ place_count: cache.place_count, cached_at: cache.cached_at });
@@ -169,23 +153,12 @@ router.get('/places', (req, res) => {
   if (!Number.isInteger(limit) || limit < 1) limit = 20;
   if (limit > 50) limit = 50;
 
-  const scored = [];
-  for (const p of cache.places) {
-    const name = (p.name || '').toLowerCase();
-    const id   = (p.id || '').toLowerCase();
-    const inName = name.indexOf(q);
-    const inId   = id.indexOf(q);
-    if (inName === -1 && inId === -1) continue;
-    // Rank: name-prefix (0) < name-substring (1) < id match (2); then by name.
-    let rank;
-    if (inName === 0) rank = 0;
-    else if (inName > 0) rank = 1;
-    else rank = 2;
-    scored.push({ p, rank, pos: inName === -1 ? inId : inName });
-  }
-  scored.sort((a, b) => (a.rank - b.rank) || (a.pos - b.pos) || a.p.name.localeCompare(b.p.name));
-  const results = scored.slice(0, limit).map(s => s.p);
-  return res.json({ places: results, place_count: cache.place_count, cached_at: cache.cached_at });
+  if (cache.cached_at === null) return res.json({ places: [], place_count: 0, cached_at: null });
+  const index = P.indexFor(companyId, cache.cached_at, () => storedList(companyId));
+  const body = { places: P.search(index, q.slice(0, P.MAX_NAME), limit), place_count: cache.place_count, cached_at: cache.cached_at };
+  // A list kept before the cache had bounds: too large to search.
+  if (index.tooLarge) body.refresh_needed = true;
+  return res.json(body);
 });
 
 module.exports = router;

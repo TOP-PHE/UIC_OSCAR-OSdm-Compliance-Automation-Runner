@@ -147,3 +147,15 @@ test('the client: GET only, the key in the header, no redirect, nothing outside 
   assert.match((await getFromOscar(config, '/v1/api/key', { fetchImpl: slow, timeoutMs: 20 })).failure, /did not answer/);
   clearTimeout(alive);
 });
+
+// OSCAR 1.11.593: the results come by pages of runs.
+test('the results of a test request: the format, and the page of runs asked', () => {
+  const p = (args) => pathFor(toolNamed('oscar_get_test_request_results'), args);
+  assert.deepEqual(p({ test_request_id: 'tr-1' }), { path: '/v1/api/test-requests/tr-1/results' });
+  assert.deepEqual(p({ test_request_id: 'tr-1', format: 'junit' }), { path: '/v1/api/test-requests/tr-1/results?format=junit' });
+  assert.deepEqual(p({ test_request_id: 'tr-1', limit: 50, offset: 100 }), { path: '/v1/api/test-requests/tr-1/results?limit=50&offset=100' });
+  for (const args of [{ test_request_id: 'tr-1', limit: 0 }, { test_request_id: 'tr-1', limit: 201 }, { test_request_id: 'tr-1', offset: -1 },
+    { test_request_id: 'tr-1', offset: '5' }, { test_request_id: 'tr-1', page: 2 }]) {
+    assert.ok(p(args).error, JSON.stringify(args));
+  }
+});

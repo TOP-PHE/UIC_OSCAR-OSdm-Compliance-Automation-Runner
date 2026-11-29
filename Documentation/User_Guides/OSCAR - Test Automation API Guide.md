@@ -253,9 +253,27 @@ There are 50 failures and 50 warnings at most per run (`truncated` says when
 there were more), and each text is one line. Request and response bodies and
 the rest of the log are never in the API: open `run_url` in OSCAR.
 
+**The detail comes by pages of runs** (server 1.11.593). The answer lists the
+runs of one page, 100 by default, in its own order (provider after provider),
+and says where the next page starts:
+
+```json
+"page": { "offset": 0, "limit": 100, "runs": 240, "next": 100 }
+```
+
+- Ask the next page with `?offset=100` (and `&limit=`, 1 to 200); `next` is
+  `null` on the last one. A request of 100 runs or fewer is one page.
+- The verdict and the counts, of the request and of each provider, are those
+  of the **whole** request on every page: one page is enough to decide.
+- An account reads results 20 times a minute at most (429 beyond).
+- The example client (`OSCAR_API_TestTool` 0.2.0) reads every page and gives
+  the whole results, as before.
+
 **JUnit XML** for your CI's test report: `…/results?format=junit`.
 
-- One test suite per provider, and one test case per run.
+- One test suite per provider, and one test case per run, in one file
+  whatever the number of runs. From 1.11.593 the first 500 runs carry their
+  failed checks and warnings; the runs after them carry their verdict.
 - A failed run is a `<failure>`; a run without result is an `<error>`; a
   cancelled or unfinished run is `<skipped>`.
 - Warnings and known deviations are in `<system-out>`, because JUnit has no

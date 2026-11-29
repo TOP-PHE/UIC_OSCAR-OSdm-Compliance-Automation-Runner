@@ -289,3 +289,32 @@ test('the filter values are OSCAR\'s own (when the repository is there)', { skip
   assert.deepEqual(FILTERS, { categories: [...RF.CATEGORIES], modes: [...RF.MODES], groups: [...K.GROUPS], forms: [...RF.FORMS] });
   assert.deepEqual([...LAST_RUNS], [...RF.LAST_RUNS]);
 });
+
+// OSCAR 1.11.593: the results come by pages of runs.
+test('results by pages: every page is read, its runs go to their provider; one answer without pages reads as before', async () => {
+  const { allResults } = require('../src/run');
+  const runOf = n => ({ id: `r${n}`, scenario_code: `S${n}`, verdict: 'passed' });
+  const pages = {
+    '/r': { verdict: 'failed', counts: { passed: 5 }, page: { offset: 0, limit: 2, runs: 5, next: 2 },
+      providers: [{ name: 'alpha', runs: [runOf(1), runOf(2)] }, { name: 'beta', runs: [] }] },
+    '/r?offset=2&limit=2': { verdict: 'failed', counts: { passed: 5 }, page: { offset: 2, limit: 2, runs: 5, next: 4 },
+      providers: [{ name: 'alpha', runs: [runOf(3)] }, { name: 'beta', runs: [runOf(4)] }] },
+    '/r?offset=4&limit=2': { verdict: 'failed', counts: { passed: 5 }, page: { offset: 4, limit: 2, runs: 5, next: null },
+      providers: [{ name: 'alpha', runs: [] }, { name: 'beta', runs: [runOf(5)] }] },
+  };
+  const asked = [];
+  const client = { call: async (method, where) => { asked.push(`${method} ${where}`); return { body: structuredClone(pages[where]) }; } };
+  const whole = await allResults(client, '/r');
+  assert.deepEqual(asked, ['GET /r', 'GET /r?offset=2&limit=2', 'GET /r?offset=4&limit=2']);
+  assert.deepEqual(whole.providers.map(p => p.runs.map(r => r.scenario_code)), [['S1', 'S2', 'S3'], ['S4', 'S5']]);
+  assert.equal(whole.page, undefined);
+  assert.equal(whole.verdict, 'failed');
+  // An OSCAR before 1.11.593, or a request of one page: one call.
+  const one = { call: async () => ({ body: { verdict: 'passed', providers: [{ name: 'alpha', runs: [runOf(1)] }] } }) };
+  assert.deepEqual((await allResults(one, '/r')).providers[0].runs, [runOf(1)]);
+  // A server that never ends its pages is not followed for ever.
+  let calls = 0;
+  const endless = { call: async () => { calls += 1; return { body: { page: { limit: 1, next: calls }, providers: [{ runs: [runOf(calls)] }] } }; } };
+  await allResults(endless, '/r');
+  assert.equal(calls, 500);
+});

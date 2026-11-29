@@ -127,6 +127,72 @@ describe('a run sends its result files', () => {
     expect(empty.status).toBe(400);
   });
 
+  // #1462: the run's secret is checked before a byte of the body is read.
+  // A real client on a real port: the body is announced, never sent.
+  describe('the secret before the body', () => {
+    const http = require('node:http');
+    let listener;
+    beforeAll(async () => {
+      listener = internalApp.listen(0, '127.0.0.1');
+      await new Promise((resolve) => listener.once('listening', resolve));
+    });
+    afterAll(async () => {
+      listener.closeAllConnections();
+      await new Promise((resolve) => listener.close(resolve));
+    });
+    // A PUT whose headers are sent and whose body is not: the status, or the
+    // request itself when `held` (no answer comes while the body is awaited).
+    function announce(runId, name, headers, { held = false, body = null } = {}) {
+      return new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port: listener.address().port, method: 'PUT',
+          path: `/v1/runs/${runId}/results/${name}`, headers: { 'Content-Type': 'application/octet-stream', ...headers } }, (res) => {
+          res.resume();
+          res.once('end', () => resolve(res.statusCode));
+        });
+        req.on('error', (err) => (held ? undefined : reject(err)));
+        if (body) req.end(body); else req.flushHeaders();
+        if (held) resolve(req);
+      });
+    }
+
+    test('without it, a body announced over the limit is refused as any other: 403, not 413', async () => {
+      const { runId, secret } = seedRun();
+      const tooLong = { 'Content-Length': String(runResults.MAX_RESULT_BYTES + 1) };
+      expect(await announce(runId, NAME, tooLong)).toBe(403);
+      expect(await announce(runId, NAME, { ...tooLong, 'X-OSCAR-Run-Secret': 'f'.repeat(64) })).toBe(403);
+      expect(await announce('not-a-run', NAME, tooLong)).toBe(400);
+      // (With the secret the parser refuses the size, once the body it reads
+      // off has come: not something to wait for here.)
+      expect(typeof secret).toBe('string');
+      expect(await runResults.listRunResults(runId)).toEqual([]);
+    });
+
+    test('at most two result files of a run are being received at a time; the next waits its turn', async () => {
+      const { runId, secret } = seedRun();
+      const headers = { 'X-OSCAR-Run-Secret': secret };
+      const held = [];
+      for (let i = 0; i < 2; i++) held.push(await announce(runId, `held${i}_Report.html`, { ...headers, 'Content-Length': '10' }, { held: true }));
+      // A third, whole, file: refused once the two are being received.
+      let status = 0;
+      for (let i = 0; i < 40 && status !== 429; i++) {
+        status = await announce(runId, `third${i}_Report.html`, { ...headers, 'Content-Length': '1' }, { body: 'x' });
+        if (status !== 429) await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(status).toBe(429);
+      // Another run is not concerned.
+      const other = seedRun();
+      expect(await announce(other.runId, 'a_Report.html', { 'X-OSCAR-Run-Secret': other.secret, 'Content-Length': '1' }, { body: 'x' })).toBe(201);
+      // The two give up: the run sends again.
+      for (const req of held) req.destroy();
+      status = 0;
+      for (let i = 0; i < 40 && status !== 201; i++) {
+        status = await announce(runId, `after${i}_Report.html`, { ...headers, 'Content-Length': '1' }, { body: 'x' });
+        if (status !== 201) await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(status).toBe(201);
+    });
+  });
+
   test('the public port has no result route', async () => {
     const { runId, secret } = seedRun();
     const res = await request(app).put(`/v1/runs/${runId}/results/${NAME}`).set('X-OSCAR-Run-Secret', secret)

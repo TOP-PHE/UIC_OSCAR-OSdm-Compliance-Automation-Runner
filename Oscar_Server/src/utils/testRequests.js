@@ -155,7 +155,30 @@ function waitOf(value) {
   return n <= MAX_WAIT_S ? n : null;
 }
 
+// A results read gives the detail of so many runs at a time (#1462): a
+// request may hold thousands of runs, each with up to 50 failed checks and
+// 50 warnings.
+const DEFAULT_PAGE = 100;
+const MAX_PAGE = 200;
+// The JUnit file names every run; the first so many come with their detail.
+const MAX_JUNIT_DETAIL = 500;
+
+/** One whole number of a query, within its bounds; the fallback when absent; null when not one. */
+function numberOf(value, fallback, min, max) {
+  if (value === undefined || value === '') return fallback;
+  if (typeof value !== 'string' || !/^\d{1,7}$/.test(value)) return null;
+  const n = Number(value);
+  return n >= min && n <= max ? n : null;
+}
+
+/** The ?offset= and ?limit= of a results read: { offset, limit }, or null when one is not a number in range. */
+function pageOf(query) {
+  const offset = numberOf(query?.offset, 0, 0, 9999999);
+  const limit = numberOf(query?.limit, DEFAULT_PAGE, 1, MAX_PAGE);
+  return offset === null || limit === null ? null : { offset, limit };
+}
+
 module.exports = {
-  MAX_PROVIDERS, MAX_SCENARIOS, MAX_REFERENCE, MAX_WAIT_S, NOT_A_RESULT,
-  requestOf, hashOf, idempotencyKeyOf, verdictOf, summaryOf, waitOf,
+  MAX_PROVIDERS, MAX_SCENARIOS, MAX_REFERENCE, MAX_WAIT_S, NOT_A_RESULT, DEFAULT_PAGE, MAX_PAGE, MAX_JUNIT_DETAIL,
+  requestOf, hashOf, idempotencyKeyOf, verdictOf, summaryOf, waitOf, pageOf,
 };

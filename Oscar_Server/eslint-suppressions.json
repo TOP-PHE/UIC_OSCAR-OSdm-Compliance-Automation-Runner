@@ -110,7 +110,7 @@
   },
   "src/api/routes/company-places.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "src/api/routes/company-providers.js": {

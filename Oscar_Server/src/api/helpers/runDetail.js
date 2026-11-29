@@ -33,15 +33,22 @@ const { flushRunLogs } = require('../../worker/runLog');
 const { problemOf } = require('../../utils/findingSuggestions');
 const { isWarningLine } = require('../../utils/aiAnalysis');
 const { knownDeviationOf } = require('../../utils/coveragePoints');
+const { createSizedCache } = require('../../utils/sizedCache');
 
 const MAX_FAILURES = 50;
 const MAX_WARNINGS = 50;
 const MAX_TEXT = 500;
 const MAX_EVENTS = 2000;
 const MAX_KEPT = 5000;
+// And so many characters of JSON in all (#1462): a run's detail is up to 50
+// failures and 50 warnings of 500 characters each, and 5,000 of those would
+// be hundreds of megabytes.
+const MAX_KEPT_CHARS = 32 * 1024 * 1024;
 const FINISHED = new Set(['COMPLETED', 'FAILED']);
 
-const kept = new Map();
+// The finished runs' details, the least recently used going first once there
+// are too many or they are too large (utils/sizedCache.js).
+const kept = createSizedCache({ maxEntries: MAX_KEPT, maxChars: MAX_KEPT_CHARS });
 
 /** One line of at most 500 characters, or null. */
 function oneLine(value) {
@@ -118,21 +125,14 @@ function warningsOf(runId) {
  */
 function detailOf(run) {
   const finished = FINISHED.has(run.status);
-  if (finished && kept.has(run.id)) {
-    const detail = kept.get(run.id);
-    kept.delete(run.id);
-    kept.set(run.id, detail);
-    return detail;
-  }
+  const known = finished ? kept.get(run.id) : undefined;
+  if (known) return known;
   // A run still going writes its log in batches: write what waits first.
   if (!finished) flushRunLogs();
   const f = failuresOf(run.id);
   const w = warningsOf(run.id);
   const detail = { failures: f.list, warnings: w.warnings, deviations: w.deviations, truncated: { failures: f.truncated, warnings: w.truncated } };
-  if (finished) {
-    kept.set(run.id, detail);
-    while (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value);
-  }
+  if (finished) kept.set(run.id, detail);
   return detail;
 }
 
@@ -141,4 +141,7 @@ function forgetDetails() {
   kept.clear();
 }
 
-module.exports = { detailOf, forgetDetails, oneLine, MAX_FAILURES, MAX_WARNINGS, MAX_TEXT };
+/** What is kept: { entries, chars } (tests, and a look at the memory). */
+const keptDetails = () => kept.stats();
+
+module.exports = { detailOf, forgetDetails, keptDetails, oneLine, MAX_FAILURES, MAX_WARNINGS, MAX_TEXT, MAX_KEPT, MAX_KEPT_CHARS };

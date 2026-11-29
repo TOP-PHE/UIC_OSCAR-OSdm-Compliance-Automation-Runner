@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.633",
+  "current_release": "2026.634",
   "releases": [
+    {
+      "release": "2026.634",
+      "date": "2026-11-29",
+      "server": "1.11.593",
+      "collection": "OTST_V2.0.275",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.634 (current_release): server 1.11.593 (#1462, security review of November 2026, third lot), on top of 2026.633. Nothing to do on a server: no migration, no setting. A client of the test automation API that reads the results of a request of more than 100 runs follows page.next (the example client 0.2.0 and the MCP server 0.3.0 do); the verdict and the counts are whole on every page.",
+        "Server 1.11.593 (#1462): the results of a test request are built in turns and come by pages of runs (offset, limit, page.next; 100 runs by default, 200 at most; JUnit names every run, the first 500 with their detail), with 20 results reads a minute for an account and kept details bounded in size. The stop place lookup parses the cached list once per version, and a refresh keeps a bounded list. On the internal port a run's secret is checked before the body is read, and one result file of a run is stored at a time. Collection unchanged."
+      ]
+    },
     {
       "release": "2026.633",
       "date": "2026-11-29",

@@ -1652,6 +1652,36 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   `run_artifacts` or `run_suites` for a finished run must forget its kept
   counts.** A test that reads the count statements calls
   `forgetRunCounts()` first.
+- **One caller does not hold the thread or the memory** (#1462, 1.11.593).
+  Three places where a caller chose the size of the work:
+  - **A test request's answer is built in turns** (`inTurns()` in
+    `api-test-requests.js`: 15 ms of work, then `setImmediate`), so
+    `requestAnswer()` is async and every caller awaits it. **Its detail
+    comes by pages** (`TR.pageOf()`: `offset`, `limit` 100 by default, 200 at
+    most; `page.next` in the answer); verdicts and counts are always the
+    whole request's. JUnit lists every run and details the first
+    `TR.MAX_JUNIT_DETAIL` (`page.everyRun`). `resultsLimiter`: 20 a minute an
+    account. A new reader of results follows `page.next`
+    (`allResults()` in `OSCAR_API_TestTool`, the MCP tool's `limit` /
+    `offset`).
+  - **What is kept in memory has a size, not only a count**
+    (`utils/sizedCache.js`: entries and characters of JSON, a value over an
+    eighth of the room not kept). `runDetail.js` uses it (5,000 runs,
+    32 MB). A new cache of values of any size uses it too.
+  - **The place lookup reads no JSON per keystroke** (`utils/placesCache.js`):
+    `indexFor(companyId, cached_at, readJson)` parses once per version, keeps
+    four companies; the refresh calls `forget()` (two refreshes within one
+    second have the same `cached_at`). `createCollector()` bounds what a
+    refresh keeps (id 200, name 200, type 40, 8 MB of JSON). The search is
+    pinned to the former code on drawn lists: change both or neither.
+  - **A run's call with a body: the secret first** (`runSecretFirst()` in
+    `server.js`, ahead of `express.raw` / `express.json` on the internal
+    port). body-parser answers 413 only once the body it reads off has come:
+    a test cannot wait for it on a body that is announced and never sent.
+    `withRunLock()` (`runResults.js`) stores one file of a run at a time.
+  - Lowering a function under the complexity limit leaves an unused entry
+    in `eslint-suppressions.json`, and the lint then exits 2: run it with
+    `--prune-suppressions` and commit the file.
 - **A batch is chosen at launch** (#1029, PR 1 = 1.11.431). `POST /v1/runs`
   takes `selection: { base, categories, groups, forms, lastRun }`; without it
   the run list runs, as before (every other caller, the API key's included).

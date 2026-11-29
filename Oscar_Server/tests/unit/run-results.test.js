@@ -73,6 +73,22 @@ describe('keeping a run\'s result files', () => {
     await expect(R.storeRunResult(runId, 'one_more_Report.html', Buffer.from('x'))).rejects.toMatchObject({ status: 413 });
   });
 
+  // #1462: the count is read, then the file written; together, each read the same count.
+  test('the limits hold for files that arrive together: one file of a run at a time', async () => {
+    const runId = newRun();
+    const sent = await Promise.allSettled(
+      Array.from({ length: R.MAX_RESULT_FILES + 30 }, (_, i) => R.storeRunResult(runId, `p${i}_Report.html`, Buffer.from('x'))));
+    expect(sent.filter((s) => s.status === 'fulfilled')).toHaveLength(R.MAX_RESULT_FILES);
+    expect(sent.filter((s) => s.status === 'rejected').every((s) => s.reason.status === 413)).toBe(true);
+    expect(await R.listRunResults(runId)).toHaveLength(R.MAX_RESULT_FILES);
+    // The same name twice at once: kept once, refused once.
+    const other = newRun();
+    const twice = await Promise.allSettled([1, 2].map(() => R.storeRunResult(other, 'same_Report.html', Buffer.from('x'))));
+    expect(twice.map((s) => s.status).sort()).toEqual(['fulfilled', 'rejected']);
+    // A refused file does not stop the next one of the run.
+    await expect(R.storeRunResult(other, 'next_Report.html', Buffer.from('x'))).resolves.toBeUndefined();
+  });
+
   test('a bad name, an empty file, a body that is not bytes and a bad run id are refused', async () => {
     const runId = newRun();
     await expect(R.storeRunResult(runId, '../oscar.db', Buffer.from('x'))).rejects.toMatchObject({ status: 400 });

@@ -196,10 +196,30 @@ async function launch(settings, client, io) {
   return made.id;
 }
 
+// The results come by pages of runs (OSCAR 1.11.593): `page.next` says where
+// the next part starts, null at the end. Every page is read, one after the
+// other, and its runs go to their provider: the whole results, as an OSCAR
+// before 1.11.593 gave them in one answer. The verdict and the counts of each
+// page are those of the whole request.
+const MAX_PAGES = 500;
+async function allResults(client, where) {
+  const { body: results } = await client.call('GET', where);
+  let next = results.page?.next ?? null;
+  for (let pages = 1; next !== null && pages < MAX_PAGES; pages++) {
+    const { body: more } = await client.call('GET', `${where}?offset=${next}&limit=${results.page.limit}`);
+    (more.providers || []).forEach((provider, i) => {
+      if (results.providers?.[i]) results.providers[i].runs.push(...(provider.runs || []));
+    });
+    next = more.page?.next ?? null;
+  }
+  delete results.page;
+  return results;
+}
+
 // Reads the results, prints them, writes the files asked: the exit code.
 async function report(settings, client, io, id) {
   const where = `/v1/api/test-requests/${encodeURIComponent(id)}/results`;
-  const { body: results } = await client.call('GET', where);
+  const results = await allResults(client, where);
   for (const line of reportOf(results)) io.out(line);
   if (settings.json) {
     io.writeFile(settings.json, JSON.stringify(results, null, 2) + '\n');
@@ -235,4 +255,4 @@ async function runTool(settings, client, io) {
   return { code: await report(settings, client, io, id), id };
 }
 
-module.exports = { runTool, providerIdsOf, requestBodyOf, reportOf, exitOf, waitForVerdict, textOf, EXIT, WAIT_S };
+module.exports = { runTool, providerIdsOf, requestBodyOf, reportOf, exitOf, waitForVerdict, allResults, textOf, EXIT, WAIT_S };
