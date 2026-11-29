@@ -264,6 +264,25 @@ async function cleanUp(runId, o) {
   return clean;
 }
 
+/** A run of an answer, run to its end: Bruno's code, or NOT_STARTED_CODE when it could not be started. */
+async function codeOf(run, o) {
+  if (run.problem) {
+    o.log(`[kept-pod] ${run.runId} not started: ${run.problem}`);
+    return NOT_STARTED_CODE;
+  }
+  try {
+    return await oneRun(run, o);
+  } catch (err) {
+    o.log(`[kept-pod] ${run.runId} failed: ${err?.message || err}`);
+    return NOT_STARTED_CODE;
+  }
+}
+
+/** What the pod reports of a run that ended, with the value the server gave for it (#1476), if any. */
+function endOf(runId, code, clean, endNonce) {
+  return endNonce ? { runId, code, clean, nonce: endNonce } : { runId, code, clean };
+}
+
 /**
  * The kept pod's loop. Resolves with the code to end with: 0 when told to
  * stop, 1 when the server did not answer or refused, 2 on wrong inputs.
@@ -316,18 +335,9 @@ async function keptPod({
       log(`[kept-pod] ends after ${runs} run(s): ${run.problem}`);
       return 1;
     }
-    let code = NOT_STARTED_CODE;
-    if (run.problem) {
-      log(`[kept-pod] ${run.runId} not started: ${run.problem}`);
-    } else {
-      try {
-        code = await oneRun(run, o);
-      } catch (err) {
-        log(`[kept-pod] ${run.runId} failed: ${err?.message || err}`);
-      }
-    }
+    const code = await codeOf(run, o);
     const clean = await cleanUp(run.runId, o);
-    ended = { runId: run.runId, code, clean, ...(answer.endNonce ? { nonce: answer.endNonce } : {}) };
+    ended = endOf(run.runId, code, clean, answer.endNonce);
     runs += 1;
   }
 }
