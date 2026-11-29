@@ -330,16 +330,24 @@ app.use(helmet({
 // (utils/corsPolicy); the same-origin app is unaffected. Set ALLOWED_ORIGINS to
 // permit a cross-origin UI host.
 const { corsOptions } = require('./utils/corsPolicy');
+const { asRunDocument, withInlineIcon } = require('./utils/runDocument');
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').filter(Boolean);
 if (ALLOWED_ORIGINS.length === 0 && process.env.NODE_ENV === 'production') {
   log.warn('ALLOWED_ORIGINS is not set — CORS is fail-closed (same-origin only). Set ALLOWED_ORIGINS to permit a cross-origin UI host.');
 }
 app.use(cors(corsOptions(ALLOWED_ORIGINS)));
 
+// #1466: a write comes from OSCAR's own pages (or from a client that is not a
+// browser). Ahead of the body parsers: a request refused here is not read.
+app.use(require('./api/middleware/sameOrigin').sameOriginWrites({ allowedOrigins: ALLOWED_ORIGINS, log }));
+
 // #1371: 1 MB for every route. The data file save reads up to 5 MB with a
 // parser of its own, after its authorisation (utils/bodyLimits.js).
 app.use(generalJsonParser());
-app.use(express.urlencoded({ extended: true }));
+// #1466: a form body is read only where a standard asks for one, the token
+// endpoint of the test automation API (RFC 6749). Every other route reads
+// JSON, or a multipart upload after its own authorisation.
+app.use('/v1/api/oauth/token', express.urlencoded({ extended: false, limit: '32kb' }));
 
 // ── File-download rate limiter (CodeQL js/missing-rate-limiting) ──────────────
 // Both /data/:filename and /artifacts/:runId/:filename perform filesystem
@@ -979,7 +987,9 @@ app.get('/artifacts/:runId/:filename', fileDownloadLimiter, (req, res) => {
     plaintext = Buffer.from(replaceEmails(plaintext.toString('utf8'), emails, run.sharedView.distributor.name), 'utf8');
   }
   const isHtml = filename.toLowerCase().endsWith('.html');
+  if (isHtml) plaintext = withInlineIcon(plaintext);
   res.setHeader('Content-Type', isHtml ? 'text/html; charset=utf-8' : 'application/json');
+  asRunDocument(res);
   res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
   res.setHeader('Content-Length', String(plaintext.length));
   return res.end(plaintext);

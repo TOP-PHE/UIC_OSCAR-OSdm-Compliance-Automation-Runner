@@ -70,9 +70,17 @@ router.post('/confirm', limiter, requireAuth, validate([code]), (req, res) => {
   if (Mfa.isOn(row)) return problem(res, 409, 'Two-factor authentication is already on.');
   const result = Mfa.confirmSetup(row.id, req.body.code);
   if (!result.ok) return refuse(res, result);
-  const session = issueSession(req, res, userRow(row.id), { mfa: true, eventType: 'mfa_enabled', signIn: false });
+  const session = renewedSession(req, res, row.id, { mfa: true, eventType: 'mfa_enabled', signIn: false });
   return res.json({ ...Mfa.stateOf(userRow(row.id), req.user.role), ...session });
 });
+
+// #1466: the session renewed for someone already signed in is the cookie
+// alone. The answer names the user and the company, not the token: a page
+// has no use for it, and what a page cannot read cannot be taken from it.
+function renewedSession(req, res, userId, options) {
+  const { token: _token, ...session } = issueSession(req, res, userRow(userId), options);
+  return session;
+}
 
 router.delete('/', limiter, requireAuth, validate([password, code]), async (req, res) => {
   const row = userRow(req.user.id);
@@ -84,7 +92,7 @@ router.delete('/', limiter, requireAuth, validate([password, code]), async (req,
   const result = Mfa.checkCode(row.id, req.body.code);
   if (!result.ok) return refuse(res, result);
   Mfa.removeFactor(row.id);
-  const session = issueSession(req, res, userRow(row.id), { eventType: 'mfa_disabled', signIn: false });
+  const session = renewedSession(req, res, row.id, { eventType: 'mfa_disabled', signIn: false });
   return res.json({ ...Mfa.stateOf(userRow(row.id), req.user.role), ...session });
 });
 

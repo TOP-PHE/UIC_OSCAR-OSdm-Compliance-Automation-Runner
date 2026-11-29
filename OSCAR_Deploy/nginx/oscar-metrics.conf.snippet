@@ -33,7 +33,8 @@ location ~* ^/metrics(/|$) {
 }
 
 # Internal SSO check — called by `auth_request` below, NOT directly
-# reachable from clients. nginx forwards the user's oscar_session cookie
+# reachable from clients. nginx forwards the user's session cookie
+# (__Host-oscar_session since OSCAR 1.11.594; the whole Cookie header goes)
 # (and any Authorization: Bearer header) to OSCAR /v1/auth/sso-check,
 # which validates the JWT and returns 200 + X-User-Email + X-User-Role
 # if the user is an administrator, 401 otherwise.

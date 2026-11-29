@@ -1262,8 +1262,9 @@ curl -i https://oscar.example.org/data/anyslug-datafile.json
 # Expected: HTTP/1.1 401 Unauthorized  (or 404 if slug doesn't exist)
 
 # 3. Admin run list — should show only data-lifecycle entries plus the notice.
-#    Login as admin first, copy the oscar_session cookie, then:
-curl -s -H "Cookie: oscar_session=<paste>" https://oscar.example.org/v1/runs | python3 -m json.tool | head
+#    Login as admin first, copy the __Host-oscar_session cookie (its name
+#    since 1.11.594, #1466), then:
+curl -s -H "Cookie: __Host-oscar_session=<paste>" https://oscar.example.org/v1/runs | python3 -m json.tool | head
 # Expected: JSON with "notice" field about issue #60 and runs only in
 #   DELETION_REQUESTED / DELETED_BY_ADMIN status.
 ```

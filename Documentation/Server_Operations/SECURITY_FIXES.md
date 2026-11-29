@@ -120,7 +120,15 @@ An attacker cannot distinguish between a new and existing email address.
 
 **Finding:** All state-changing endpoints lack CSRF tokens.
 
-**Resolution:** Not applicable. The API uses `Authorization: Bearer <token>` header authentication, not cookies. Cross-site requests from a malicious page cannot include the Bearer header (blocked by CORS + same-origin policy). CSRF protection would be required if we migrate to httpOnly cookie-based auth in the future.
+**Resolution (first, April 2026):** Not applicable at the time: the API was called with an `Authorization: Bearer <token>` header only, which a page of another site cannot add.
+
+**Resolution (since 1.11.594, #1466):** the session is an httpOnly cookie, so the question applies, and is answered three ways:
+
+- The cookie is `SameSite=Strict`: a page of another *site* does not send it.
+- In production the cookie is named `__Host-oscar_session`: only OSCAR's own host can set it, over https. Another host of the same domain can neither set nor replace it.
+- A request that changes something (POST, PUT, PATCH, DELETE) and names an `Origin` is taken only from OSCAR's own host or from `ALLOWED_ORIGINS` (`src/api/middleware/sameOrigin.js`). That covers a page of another host of the same domain, which is the same *site* and whose requests carry the cookie. Form bodies are read only by the token endpoint of the test automation API.
+
+No CSRF token is used: the `Origin` header is set by the browser, not by the page, and every browser OSCAR supports sends it on a write.
 
 ---
 

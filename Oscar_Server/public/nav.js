@@ -22,13 +22,13 @@
 (function (global) {
   'use strict';
 
-  // ── Universal auth-injecting fetch wrapper ──────────────────────────────────
-  // Every page that loads nav.js automatically gets a fetch() that:
-  //   - includes credentials so the oscar_session httpOnly cookie travels
-  //   - injects Authorization: Bearer <token> from localStorage as a fallback
-  //     for dev/HTTP environments where the Secure cookie attribute is blocked
-  // This way scattered fetch(url, {}) calls in scenarios.js, dashboard.html,
-  // etc. don't need to know about auth — they just work.
+  // ── Universal fetch wrapper ─────────────────────────────────────────────────
+  // Every page that loads nav.js automatically gets a fetch() that includes
+  // credentials, so the httpOnly session cookie travels. The session is that
+  // cookie alone (#1466): no page keeps the token, and none sends it as a
+  // header. A token left in localStorage by an earlier version is removed
+  // here, on every page.
+  try { localStorage.removeItem('oscar_token'); } catch (_e) { /* no storage: nothing was kept */ }
   // ── Provider selection (#540) ────────────────────────────────────────────────
   // A distributor's member may work in one of its providers. The choice is kept
   // per browser tab (sessionStorage) and sent with each API request as the
@@ -76,14 +76,6 @@
       init = init || {};
       // Don't override credentials if the caller already set one (e.g. CORS)
       if (init.credentials == null) init.credentials = 'same-origin';
-      // Inject Authorization header unless the caller already provided one
-      var bearer = null;
-      try { bearer = localStorage.getItem('oscar_token'); } catch (_e) {}
-      if (bearer) {
-        var hdrs = new Headers(init.headers || {});
-        if (!hdrs.has('Authorization')) hdrs.set('Authorization', 'Bearer ' + bearer);
-        init.headers = hdrs;
-      }
       // #540: the selected provider travels with the request, unless the
       // caller named one itself.
       var provider = selectedProvider();
@@ -119,7 +111,6 @@
           var isAuthEndpoint = /\/v1\/auth\/(login|register|password-reset|verify)/.test(url);
           if (res.status === 401 && !isAuthEndpoint && localStorage.getItem('oscar_user')) {
             localStorage.removeItem('oscar_user');
-            localStorage.removeItem('oscar_token');
             localStorage.removeItem('oscar_company');
             // One-shot toast via sessionStorage; index.html reads & clears it.
             sessionStorage.setItem('oscar_login_message', 'Your session has expired. Please sign in again.');
@@ -464,7 +455,6 @@
       .finally(function () {
         localStorage.removeItem('oscar_user');
         localStorage.removeItem('oscar_company');
-        localStorage.removeItem('oscar_token'); // remove legacy key if still present
         localStorage.removeItem('oscar_version_info'); // refresh on next login
         window.location.href = '/';
       });

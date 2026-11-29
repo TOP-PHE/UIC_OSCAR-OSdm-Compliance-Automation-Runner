@@ -11,7 +11,6 @@
 // where its inline script stood, so it runs at the same moment as before.
 
 const user = JSON.parse(localStorage.getItem('oscar_user') || '{}');
-const token = localStorage.getItem('oscar_token') || '';
 if (!localStorage.getItem('oscar_user')) window.location.href = '/';
 
 const isAdmin   = user.role === 'administrator';
@@ -29,7 +28,10 @@ if (!isAdmin && !isCertif && !isTestMgr) {
 // Send Bearer header on every admin API call. The auth middleware accepts
 // both httpOnly cookie AND Authorization: Bearer — the cookie is the prod
 // path, this is the dev/HTTP fallback.
-const authHeaders = { Authorization: 'Bearer ' + token };
+// #1466: the session is the httpOnly cookie, which the browser sends by
+// itself. The pages keep no token, so there is no header to add; the name
+// stays for the requests that spread it.
+const authHeaders = {};
 let companies = [];       // excludes platform-root — used for Create User form
 let allCompanies = [];    // full list including platform-root — used for user-table dropdowns
 let userSearchTimer = null;

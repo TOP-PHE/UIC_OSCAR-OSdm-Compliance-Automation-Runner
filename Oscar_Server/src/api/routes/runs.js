@@ -45,6 +45,7 @@ const { auditLog } = require('../helpers/shared');
 const queue = require('../../worker/queue');
 const { resolveRunList, visibleCodes } = require('../../utils/datafileOwnership');
 const { getRunSelection } = require('../../utils/runSelections');
+const { asRunDocument, withInlineIcon } = require('../../utils/runDocument');
 const runner = require('../../worker/runner');
 const { flushRunLogs } = require('../../worker/runLog');
 const RF = require('../../utils/runFilters');
@@ -1310,7 +1311,9 @@ router.get('/:id/artifacts/:aid', artifactReadLimiter, (req, res) => {
 
   if (runRow.sharedView) plaintext = Buffer.from(sharedTextOf(runRow)(plaintext.toString('utf8')), 'utf8');
   const mime = artifact.type === 'html_report' ? 'text/html' : 'application/json';
+  if (mime === 'text/html') plaintext = withInlineIcon(plaintext);
   res.setHeader('Content-Type', mime);
+  asRunDocument(res);
   res.setHeader('Content-Disposition', `inline; filename="${artifact.filename}"`);
   res.setHeader('Content-Length', String(plaintext.length));
   return res.end(plaintext);

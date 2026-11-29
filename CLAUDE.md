@@ -1162,6 +1162,40 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   as stations and operator (#1116, `isUrnRef()` in `scenarios.js`): OSDM's
   `StopPlaceRef` and `CompanyRef` are plain strings, and providers use
   schemes of their own (`urn:x_cze:cisjr:…`, `urn:x_bileto:code:…`).
+- **A browser's session is the httpOnly cookie alone** (#1466, 1.11.594).
+  - **The cookie's name and attributes are `utils/sessionCookie.js`**:
+    `__Host-oscar_session` in production (Secure, `Path=/`, no `Domain`: only
+    OSCAR's own host can set it), `oscar_session` elsewhere (plain http, where
+    a browser refuses the prefix). The earlier name is not read in
+    production. Read the cookie through `sessionTokenOf(req)`
+    (`middleware/auth.js`), set and clear it through `setSessionCookie()` /
+    `clearSessionCookie()` (`helpers/sessions.js`): never by name.
+  - **No page keeps or sends the session token.** `nav.js` removes a stored
+    `oscar_token` on every page; `authHeaders` in `admin.js` and
+    `scenarios.js` is empty. An answer that renews the session of a signed-in
+    user sets the cookie and carries no `token` (`renewedSession()` in
+    `me-mfa.js`); only the sign-in answers do, for tools. **A new route that
+    issues a session to a signed-in user does the same.**
+  - **A write names OSCAR's own origin, or none** (`middleware/sameOrigin.js`,
+    ahead of the body parsers): the `Origin` of a POST, PUT, PATCH or DELETE
+    must be the host asked (`Host`, `X-Forwarded-Host`), `APP_URL`'s, or one
+    of `ALLOWED_ORIGINS`; hosts are compared, not schemes. No `Origin` passes
+    (not a browser), unless `Sec-Fetch-Site: cross-site`. `SameSite=Strict`
+    does not stop a page of another host of the same domain: this does.
+  - **A form body is read by `POST /v1/api/oauth/token` only.** A new route
+    that takes a form mounts its own `express.urlencoded`.
+  - **A file a run wrote is served through `asRunDocument(res)`**
+    (`utils/runDocument.js`): `sandbox` in its policy, so an origin of its
+    own and no script. There `'self'` is no longer OSCAR: an HTML report must
+    hold what it shows. `withInlineIcon()` puts the one image the collection's
+    report loads (`/oscar-icon.svg`) in the document; a test fails when the
+    report writes another `<img>`.
+  - **To check pages in a browser** on a throwaway server: sign in through
+    the form (seed users with a real bcrypt hash), or in development set
+    `document.cookie = 'oscar_session=<a JWT signed with the stored secret>'`
+    and `localStorage.oscar_user`. Production mode works on
+    `http://localhost` (Chromium takes a `__Host-` cookie there). With
+    `MSYS_NO_PATHCONV=1`, curl writes to `nul`, not `/dev/null`.
 - **A session follows the stored user** (1.11.455). `sessionUser()`
   (`middleware/auth.js`) reads the user at each request: missing, not
   `active`, another role or company than the token's, or a token signed

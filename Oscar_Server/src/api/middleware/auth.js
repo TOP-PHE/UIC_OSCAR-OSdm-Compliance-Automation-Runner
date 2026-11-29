@@ -12,7 +12,8 @@
  * Attaches req.user = { id, email, companyId, role } on success.
  *
  * Token source priority:
- *   1. oscar_session httpOnly cookie (set by /v1/auth/login and /v1/auth/logout)
+ *   1. the session httpOnly cookie (set by /v1/auth/login and /v1/auth/logout;
+ *      __Host-oscar_session in production, utils/sessionCookie.js)
  *   2. Authorization: Bearer <token> header (API clients, backward-compat)
  *
  * Revoked tokens (jti in token_blacklist) are rejected with 401.
@@ -27,6 +28,7 @@ const jwt = require('jsonwebtoken');
 const { get } = require('../../db/db');
 const { looksLikeKey } = require('../../utils/apiKeys');
 const { ROLE: API_ACCOUNT_ROLE } = require('../../utils/apiAccounts');
+const { tokenFrom } = require('../../utils/sessionCookie');
 
 const ROLE_MAP = {
   admin: 'company_user',
@@ -100,16 +102,19 @@ function sessionUser(payload) {
 /** SQL fragment that ends every session signed before now (seconds, as JWT iat). */
 const END_SESSIONS_SQL = "sessions_valid_after = CAST(strftime('%s','now') AS INTEGER)";
 
-function requireAuth(req, res, next) {
-  // 1. Try httpOnly cookie
-  const cookies     = parseCookies(req.headers.cookie);
-  const cookieToken = cookies.oscar_session || null;
-
-  // 2. Fall back to Authorization: Bearer header
+/**
+ * The session token a request carries: the httpOnly cookie first (its name is
+ * utils/sessionCookie.js, #1466), else the Authorization: Bearer header.
+ */
+function sessionTokenOf(req) {
+  const cookieToken = tokenFrom(parseCookies(req.headers.cookie));
   const header      = req.headers['authorization'] || '';
   const bearerToken = header.startsWith('Bearer ') ? header.slice(7) : null;
+  return { cookieToken, bearerToken, token: cookieToken || bearerToken };
+}
 
-  const token = cookieToken || bearerToken;
+function requireAuth(req, res, next) {
+  const { cookieToken, bearerToken, token } = sessionTokenOf(req);
 
   if (!token) {
     return res.status(401).json({ status: 401, title: 'Unauthorized', detail: 'Missing Bearer token.' });
@@ -183,11 +188,7 @@ function requireNotRole(...excludedRoles) {
  */
 function userFromRequest(req) {
   try {
-    const cookies = parseCookies(req.headers.cookie);
-    const cookieToken = cookies.oscar_session || null;
-    const header      = req.headers['authorization'] || '';
-    const bearerToken = header.startsWith('Bearer ') ? header.slice(7) : null;
-    const token = cookieToken || bearerToken;
+    const { token } = sessionTokenOf(req);
     if (!token) return null;
     const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     if (payload.jti) {
@@ -201,4 +202,4 @@ function userFromRequest(req) {
   }
 }
 
-module.exports = { END_SESSIONS_SQL, sessionUser, requireAuth, requireRole, requireNotRole, normalizeRole, isPlatformRole, isTestManagerOrAbove, userFromRequest };
+module.exports = { END_SESSIONS_SQL, sessionUser, sessionTokenOf, requireAuth, requireRole, requireNotRole, normalizeRole, isPlatformRole, isTestManagerOrAbove, userFromRequest };

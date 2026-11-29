@@ -11,12 +11,10 @@
 // where its inline script stood, so it runs at the same moment as before.
 
 // ── Auth guard ────────────────────────────────────────────────────────────────
-// Auth guard — the source of truth is the httpOnly oscar_session cookie set
-// at login / verify-email. JS can't read it (httpOnly), so we use the
-// presence of oscar_user in localStorage as the client-side proxy for "I
-// have a session". Bearer-header fetches still use oscar_token if present
-// (legacy flows), but the cookie auth handles everything else.
-const token = localStorage.getItem('oscar_token') || '';
+// Auth guard — the source of truth is the httpOnly session cookie set at
+// sign-in. JS cannot read it (httpOnly), so the presence of oscar_user in
+// localStorage stands for "I have a session". The pages keep no token
+// (#1466).
 if (!localStorage.getItem('oscar_user')) window.location.href = '/';
 
 const user    = JSON.parse(localStorage.getItem('oscar_user')    || '{}');

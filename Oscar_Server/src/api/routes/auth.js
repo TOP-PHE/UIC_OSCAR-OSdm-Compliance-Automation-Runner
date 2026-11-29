@@ -24,7 +24,7 @@ const jwt     = require('jsonwebtoken');
 const crypto  = require('node:crypto');
 const { randomUUID: uuidv4 } = crypto;
 const { get, run, transaction } = require('../../db/db');
-const { requireAuth, normalizeRole, END_SESSIONS_SQL } = require('../middleware/auth');
+const { requireAuth, normalizeRole, sessionTokenOf, END_SESSIONS_SQL } = require('../middleware/auth');
 const { sendVerificationEmail, sendPasswordResetEmail, sendAccountNotice } = require('../../utils/mailer');
 const AccessRequests = require('../../utils/accessRequests');
 const { isApiAccountRole } = require('../../utils/apiAccounts');
@@ -35,7 +35,7 @@ const { validate, v } = require('../middleware/validate');
 const Mfa = require('../helpers/mfa');
 const LoginLock = require('../helpers/loginLock');
 const { durationText } = require('../../utils/loginLock');
-const { authClientMeta, logAuthEvent, logUserEvent, issueSession } = require('../helpers/sessions');
+const { authClientMeta, logAuthEvent, logUserEvent, issueSession, clearSessionCookie } = require('../helpers/sessions');
 const log = require('../../utils/logger').child({ module: 'auth' });
 
 const rateLimit = require('express-rate-limit');
@@ -579,15 +579,8 @@ router.get('/me', sessionReadLimiter, requireAuth, (req, res) => {
 // oscar_session cookie. Works for both cookie-authenticated and Bearer-token
 // clients: we verify the token from either source, then blacklist its jti.
 router.post('/logout', requireAuth, (req, res) => {
-  // Extract raw token — try cookie first, then Authorization header.
-  const rawCookie = (req.headers.cookie || '').split(';')
-    .map(c => c.trim().split('='))
-    .find(([k]) => k === 'oscar_session');
-  const authHeader = req.headers['authorization'] || '';
-  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  const rawToken = rawCookie
-    ? decodeURIComponent(rawCookie.slice(1).join('='))
-    : bearerToken;
+  // The token requireAuth just verified: the cookie first, then the header.
+  const rawToken = sessionTokenOf(req).token;
 
   if (rawToken) {
     try {
@@ -603,9 +596,7 @@ router.post('/logout', requireAuth, (req, res) => {
     } catch (_) { /* if decode fails just clear the cookie */ }
   }
 
-  // Clear the session cookie
-  res.clearCookie('oscar_session', { httpOnly: true, secure: process.env.NODE_ENV === 'production',
-    sameSite: 'Strict', path: '/' });
+  clearSessionCookie(res);
   return res.json({ logged_out: true });
 });
 

@@ -446,14 +446,14 @@ All events record the acting user's ID, email, company context, and timestamp.
 
 ### 9.14 CSRF Protection
 
-CSRF protection is not required. The API uses `Authorization: Bearer <token>` header authentication, not cookies. Cross-site requests from a malicious page cannot include the Bearer header (blocked by CORS and the same-origin policy).
+A signed-in browser is known by an httpOnly cookie (`__Host-oscar_session` in production, `SameSite=Strict`). A request that changes something and names an `Origin` is taken only from OSCAR's own host or from `ALLOWED_ORIGINS` (#1466, `src/api/middleware/sameOrigin.js`); a client that is not a browser names none and authenticates with its own credentials (a Bearer token or an API key). No CSRF token is used.
 
 ### 9.15 Client-Side Token Handling
 
-JWT tokens are stored in `localStorage`. To mitigate XSS risk:
-- The Content Security Policy (`script-src-attr 'none'`) blocks inline script injection via HTML attributes
-- Token format is validated on read — if it doesn't match the `header.payload.signature` Base64url pattern, `localStorage` is cleared and the user is redirected to login
-- `JSON.parse` of stored user/company data is wrapped in `try/catch` to handle corrupted localStorage gracefully
+The pages keep no session token (#1466, 1.11.594): the session is the httpOnly cookie alone, which no script can read. `localStorage` holds only who is signed in (`oscar_user`, `oscar_company`), for the menus; the server decides every access from the cookie.
+- The Content Security Policy is `script-src 'self'`: no inline script runs, and `script-src-attr 'none'` blocks script in HTML attributes
+- `JSON.parse` of the stored user and company is wrapped in `try/catch`, so a damaged `localStorage` sends the user to the sign-in page
+- An HTML report of a run is served with `sandbox` in its policy: it is shown as a document with an origin of its own
 
 ### 9.16 Child Process Environment
 
