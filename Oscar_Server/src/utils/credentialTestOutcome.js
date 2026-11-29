@@ -83,10 +83,39 @@ function cleanTokenError(message, secrets = []) {
   let text = String(message || 'The token could not be obtained.');
   const quoted = text.indexOf(' Body: ');
   if (quoted !== -1) text = text.slice(0, quoted);
-  for (const secret of secrets) {
-    if (typeof secret === 'string' && secret.length >= 4) text = text.split(secret).join('***');
-  }
+  for (const form of secretForms(secrets)) text = text.split(form).join('***');
   return text.slice(0, MAX_ERROR_LENGTH);
+}
+
+/**
+ * The forms a saved secret may come back in when a token endpoint quotes the
+ * request it refused: as it is, URL-encoded (a form body, a query), in base64
+ * with or without padding, and each pair "a:b" in base64 (the Basic header
+ * holds the client id and secret that way). The longest first, so that a
+ * form holding another is replaced whole.
+ */
+function secretForms(secrets) {
+  const plain = [...new Set((Array.isArray(secrets) ? secrets : []).filter((s) => typeof s === 'string' && s.length >= 4))];
+  const forms = new Set();
+  const inBase64 = (value) => {
+    const bytes = Buffer.from(value, 'utf8');
+    const padded = bytes.toString('base64');
+    return [padded, padded.replace(/=+$/, ''), bytes.toString('base64url')];
+  };
+  for (const secret of plain) {
+    forms.add(secret);
+    const encoded = encodeURIComponent(secret);
+    forms.add(encoded);
+    forms.add(encoded.split('%20').join('+'));
+    for (const form of inBase64(secret)) forms.add(form);
+  }
+  for (const a of plain) {
+    for (const b of plain) {
+      if (a === b) continue;
+      for (const form of inBase64(`${a}:${b}`)) forms.add(form);
+    }
+  }
+  return [...forms].filter((form) => form.length >= 4).sort((x, y) => y.length - x.length);
 }
 
 /**
