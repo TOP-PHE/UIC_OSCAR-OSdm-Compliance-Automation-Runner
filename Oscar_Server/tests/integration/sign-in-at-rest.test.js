@@ -281,15 +281,21 @@ describe('a password reset request answers first, the same for every address', (
   test('an account: answered while the mail server has not answered yet; the link sent works', async () => {
     const user = addUser();
     const mail = pending();
-    mailer.sendPasswordResetEmail.mockImplementation(() => { answeredFirst.push(lastRes.headersSent); return mail.promise; });
+    // What the server hands the mailer: the address and the link, as its owner receives them.
+    const handed = [];
+    mailer.sendPasswordResetEmail.mockImplementation((message) => {
+      handed.push(message);
+      answeredFirst.push(lastRes.headersSent);
+      return mail.promise;
+    });
     const res = await ask(user.email);
     expect([res.status, res.body]).toEqual([200, ANSWER]);
     mail.resolve({});
     await authRouter._afterAnswers();
     expect(answeredFirst).toEqual([true]);
-    const sent = mailer.sendPasswordResetEmail.mock.calls[0][0];
-    expect(sent.to).toBe(user.email);
-    const token = new URL(sent.resetUrl).searchParams.get('token');
+    expect(handed).toHaveLength(1);
+    expect(handed[0].to).toBe(user.email);
+    const token = new URL(handed[0].resetUrl).searchParams.get('token');
     expect(get('SELECT token FROM password_reset_tokens WHERE user_id = ?', [user.id]).token).toBe(keptToken(token));
     expect((await request(app).post('/v1/auth/password-reset/confirm').send({ token, password: 'Another-Pwd-456' })).status).toBe(200);
     expect(all(`SELECT event_type FROM auth_events WHERE email = ? AND event_type = 'password_reset_requested'`, [user.email])).toHaveLength(1);
