@@ -35,6 +35,33 @@ describe('replaceEmails', () => {
   });
 });
 
+// The name is an administrator's to choose: written into a report's file, it
+// must stay a name there.
+describe('nameAs', () => {
+  const { nameAs } = require('../../src/utils/sharedRunView');
+  const hostile = `A&B <img src=x onerror=alert(1)> "quoted" 'single' \\ end`;
+
+  test('in an HTML file: text, never markup', () => {
+    const html = nameAs(hostile, 'html');
+    expect(html).toBe('A&amp;B &lt;img src=x onerror=alert(1)&gt; &quot;quoted&quot; &#39;single&#39; \\ end');
+    expect(html).not.toMatch(/[<>"']/);
+    expect(replaceEmails('<td>ann@uic.example</td>', ['ann@uic.example'], nameAs('<b>UIC</b>', 'html'))).toBe('<td>&lt;b&gt;UIC&lt;/b&gt;</td>');
+  });
+
+  test('in a JSON file: inside a string, which it does not end', () => {
+    const text = replaceEmails('{"by":"ann@uic.example","n":1}', ['ann@uic.example'], nameAs(hostile, 'json'));
+    expect(JSON.parse(text)).toEqual({ by: hostile, n: 1 });
+    expect(JSON.parse(`"${nameAs('line\nbreak\ttab', 'json')}"`)).toBe('line\nbreak\ttab');
+  });
+
+  test('for a value the answer encodes itself: as it is', () => {
+    expect(nameAs(hostile)).toBe(hostile);
+    expect(nameAs(hostile, 'text')).toBe(hostile);
+    expect(nameAs(null, 'html')).toBe('');
+    expect(nameAs(undefined)).toBe('');
+  });
+});
+
 describe('sharedRunRow', () => {
   const view = { distributor: { id: 'd', name: 'UIC' }, provider: { id: 'p', name: 'CHAPS' } };
 

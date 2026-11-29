@@ -996,13 +996,15 @@ app.get('/artifacts/:runId/:filename', fileDownloadLimiter, (req, res) => {
     return res.status(500).send('Artifact decryption failed');
   }
 
-  // #901: the distributor's people are named by the distributor in a shared run's reports.
-  if (run.sharedView) {
-    const { replaceEmails } = require('./utils/sharedRunView');
-    const emails = require('./api/helpers/run-shares').distributorEmails(run.sharedView.distributor.id);
-    plaintext = Buffer.from(replaceEmails(plaintext.toString('utf8'), emails, run.sharedView.distributor.name), 'utf8');
-  }
+  // #901: the distributor's people are named by the distributor in a shared
+  // run's reports, the name written as an HTML or a JSON file takes it.
   const isHtml = filename.toLowerCase().endsWith('.html');
+  if (run.sharedView) {
+    const { replaceEmails, nameAs } = require('./utils/sharedRunView');
+    const emails = require('./api/helpers/run-shares').distributorEmails(run.sharedView.distributor.id);
+    const name = nameAs(run.sharedView.distributor.name, isHtml ? 'html' : 'json');
+    plaintext = Buffer.from(replaceEmails(plaintext.toString('utf8'), emails, name), 'utf8');
+  }
   if (isHtml) plaintext = withInlineIcon(plaintext);
   res.setHeader('Content-Type', isHtml ? 'text/html; charset=utf-8' : 'application/json');
   asRunDocument(res);

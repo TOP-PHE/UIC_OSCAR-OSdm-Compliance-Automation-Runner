@@ -134,12 +134,27 @@ function readableRun(req) {
 
 // What a text of a shared run becomes for the company it is shared with: the
 // distributor's people named by the distributor. Identity for an own run.
-function sharedTextOf(runRow) {
+// `kind` says where the text goes ('html' or 'json' for a report's file):
+// the name is written as that kind of text takes it (utils/sharedRunView.js).
+function sharedTextOf(runRow, kind) {
   const view = runRow?.sharedView;
   if (!view) return (text) => text;
-  const { replaceEmails } = require('../../utils/sharedRunView');
+  const { replaceEmails, nameAs } = require('../../utils/sharedRunView');
   const emails = require('../helpers/run-shares').distributorEmails(view.distributor.id);
-  return (text) => replaceEmails(text, emails, view.distributor.name);
+  const name = nameAs(view.distributor.name, kind);
+  return (text) => replaceEmails(text, emails, name);
+}
+
+// The texts of a check and of its request that a run's data may have filled:
+// in a shared run they are rewritten as the bodies are.
+const CHECK_TEXTS = ['assertion_key', 'assertion_name', 'error_msg', 'expected_value', 'actual_value'];
+const REQUEST_TEXTS = ['http_url', 'request_name'];
+function shownTexts(row, keys, shown) {
+  const out = { ...row };
+  for (const key of keys) {
+    if (typeof out[key] === 'string') out[key] = shown(out[key]);
+  }
+  return out;
 }
 
 /**
@@ -1095,9 +1110,9 @@ router.get('/:id/assertions', (req, res) => {
       if (category) { assertSql += ' AND category = ?'; assertParams.push(category); }
       if (domain) { assertSql += ' AND domain = ?'; assertParams.push(domain); }
       assertSql += ' ORDER BY id ASC';
-      const assertions = all(assertSql, assertParams);
+      const assertions = all(assertSql, assertParams).map((a) => shownTexts(a, CHECK_TEXTS, shown));
       return {
-        ...r,
+        ...shownTexts(r, REQUEST_TEXTS, shown),
         request_body:     shown(colDecrypt(r.request_body)),
         request_headers:  shown(colDecrypt(r.request_headers)),
         response_body:    shown(colDecrypt(r.response_body)),
@@ -1309,8 +1324,11 @@ router.get('/:id/artifacts/:aid', artifactReadLimiter, (req, res) => {
     return res.status(500).json({ status: 500, title: 'Decryption failed', detail: 'The stored file could not be read.' });
   }
 
-  if (runRow.sharedView) plaintext = Buffer.from(sharedTextOf(runRow)(plaintext.toString('utf8')), 'utf8');
   const mime = artifact.type === 'html_report' ? 'text/html' : 'application/json';
+  if (runRow.sharedView) {
+    const shown = sharedTextOf(runRow, mime === 'text/html' ? 'html' : 'json');
+    plaintext = Buffer.from(shown(plaintext.toString('utf8')), 'utf8');
+  }
   if (mime === 'text/html') plaintext = withInlineIcon(plaintext);
   res.setHeader('Content-Type', mime);
   asRunDocument(res);
