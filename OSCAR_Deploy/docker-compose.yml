@@ -68,6 +68,10 @@ services:
     ports:
       # Bind to localhost only — front with nginx for HTTPS termination.
       - "127.0.0.1:3001:3001"
+    # #1468: on the default network (with Prometheus and Alertmanager, when
+    # the metrics overlay is used) and on "runs", which it shares with the
+    # runner container alone.
+    networks: [default, runs]
     volumes:
       # Persist SQLite DB, artifacts, and datafiles across container restarts.
       - ./data:/app/data
@@ -145,6 +149,10 @@ services:
       - run-workspaces:/app/run-workspaces
     depends_on:
       - oscar
+    # #1468: on "runs" alone. Code a run executes reaches the server (the
+    # run's own calls) and the providers; not Prometheus, Alertmanager, or
+    # anything else on the host's other networks.
+    networks: [runs]
     restart: unless-stopped
     logging: *logging
     # Read-only (#1446): Bruno writes in the run's folder and /tmp only.
@@ -178,6 +186,11 @@ services:
   # restarts those labelled autoheal=true), and Promtail reads the log files.
   # No auto-update agent either: the release workflow starts the image it
   # built (notes below).
+
+# #1468: the server and the runner container, and nothing else. Not
+# "internal": a run calls its provider, on the internet, from the runner.
+networks:
+  runs:
 
 volumes:
   # The runs' working folders: the oscar and oscar-runner containers share

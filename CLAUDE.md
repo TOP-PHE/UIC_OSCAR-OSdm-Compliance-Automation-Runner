@@ -1964,6 +1964,10 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   **refuses to start while it sees a server secret or the database**
   (`startupProblem()`). It must not load anything that opens the database:
   `worker/childEnv.js` holds the env allowlist for both.
+  **The runner container's network** (#1468): `oscar-runner` is on the
+  compose network `runs` alone, `oscar` on `default` and `runs`; no other
+  service joins `runs` (`runner-network.test.js`, and the docker-host CI job).
+  A new service the runs must not reach stays off it.
   **On the VPS** (part 3, 1.11.483): compose service `oscar-runner`
   (profile `isolated`), same image, no env_file / data / collection, volume
   `run-workspaces` shared. Not `network_mode: service:oscar` (a recreated
