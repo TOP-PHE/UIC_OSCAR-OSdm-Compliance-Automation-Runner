@@ -5,11 +5,16 @@
 #    You may obtain a copy of the License at
 #        http://www.apache.org/licenses/LICENSE-2.0
 
-# Prometheus reads OSCAR's /metrics with the bearer token METRICS_TOKEN of
-# oscar-secrets (without it, /metrics answers 404), twice, as on the VPS
+# Prometheus reads OSCAR's /metrics with the bearer token METRICS_TOKEN
+# (without it, /metrics answers 404), twice, as on the VPS
 # (OSCAR_Deploy/prometheus/prometheus.yml): OSCAR's own figures, and the OSDM
 # simulator's, which OSCAR relays (?source=simulator). The jobs keep the
 # VPS's names: its alerts and dashboards select them.
+#
+# #1479: the token is read from a Secret of its own, oscar-metrics, which
+# holds that one key: what the monitoring is pointed at is the metrics token
+# and nothing else of OSCAR. It is a copy of the token the server has in
+# oscar-secrets; the guide makes it, and both change together.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -30,7 +35,7 @@ spec:
       authorization:
         type: Bearer
         credentials:
-          name: oscar-secrets
+          name: oscar-metrics
           key: METRICS_TOKEN
       relabelings:
         - targetLabel: job
@@ -45,7 +50,7 @@ spec:
       authorization:
         type: Bearer
         credentials:
-          name: oscar-secrets
+          name: oscar-metrics
           key: METRICS_TOKEN
       relabelings:
         - targetLabel: job
