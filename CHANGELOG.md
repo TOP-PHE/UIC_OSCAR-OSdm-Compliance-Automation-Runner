@@ -718,6 +718,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.597] — 2026-11-29
+
+Issue #1476. Release 2026.638 (`current_release`). Kept run pods (`RUN_KEPT_PODS`, pod mode, off by default): a run's end carries a value given for that run. No migration, no setting; the collection is unchanged. **The run image and the server are of the same release.**
+
+### Server 1.11.597
+- **With each run it hands to a kept pod, the server gives a value made for that run** (`endNonce`, beside `run` in the answer of `POST /v1/run-pods/next`; `worker/keptPods.js` `handRun()`).
+  - The pod's program sends it back with the run's end (`ended.nonce`), and the end is taken only with it (`afterRun()`, compared in constant time). The value ends its run once.
+  - An end without it, with another, or with the value of the run before is a call the pod's program never makes: the pod and every pod of its company are stopped, as for the other such calls (alert `OscarKeptPodProtocolFault`), and the run's end is not taken.
+  - It is in the *run* answer only: not in the run's inputs, the events or the snapshot the metrics read.
+- **The pod's program keeps the value to itself** (`run-pod/keptPod.js`): it stays in the loop that asks for the next run. A run's environment, arguments, folder, output and result files never hold it, nor does the pod's log.
+- **In the run image, Node is execute-only for the pod's user** (`OSCAR_Deploy/kubernetes/Dockerfile.run`). A process started from a file its user cannot read is closed to the other processes of that user: what a run starts cannot read the inputs or the memory of the pod's program. Every program of the image is Node.
+- **The run image and the server go together.** A run image older than this release sends no value: the second run of its batch stops the pods of its company. A server older than the image gives none and asks for none. The guides' release steps already set both to the same release.
+- **Checked:**
+  - `kept-pods.test.js`: a value per run, in the answer only; an end without it, with another, cut short, empty, not text, or with the value of the run before stops the pod and its company's pods, and the end is not taken; the value ends its run once.
+  - `kept-pods-port.test.js`: the body of a pod's call with the value (text of 100 characters at most), and through the internal port an end without it.
+  - `kept-pod.test.js`, the pod's program against a stand-in port: each run's value is sent back with that run's end and no other; it is in no environment, argument, output, result or log line; a value that is not one is not sent; a server that gives none is told the end as before.
+  - Removing the server's check, or putting the value in a run's environment, fails those tests.
+  - Cluster CI (`ci/kept-pods.sh`, on kind and on k3s): a batch of three runs in one kept pod as before, and from another process of that pod the program's inputs and memory are refused.
+- **Documentation:** *OSCAR - k3s on one VPS* (section 9, Kept run pods), *OSCAR - Kubernetes and OpenShift Deployment Guide*.
+
+---
+
 ## [server-1.11.596] — 2026-11-29
 
 Issue #1474. Release 2026.637 (`current_release`). A run's processes end with it, and the runner container asks the server only what a run asks. No migration, no setting; the collection is unchanged.

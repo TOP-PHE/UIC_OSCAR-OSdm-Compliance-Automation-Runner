@@ -73,6 +73,31 @@ expect "launch" 202 "$code"
 mapfile -t run_ids < <(jq -r '.runs[].id' "$work/out")
 [ "${#run_ids[@]}" = 3 ] || fail "expected 3 runs, got: $(cat "$work/out")"
 
+# #1476: what a run starts is another process of the pod, as the pod's user.
+# Such a process cannot read the inputs of the pod's own program.
+step "the kept pod's program keeps its inputs to itself"
+pod=""
+for _ in $(seq 1 90); do
+  pod=$(kubectl -n "$RUNS_NAMESPACE" get pods -l app.kubernetes.io/managed-by=oscar-dispatcher \
+    --field-selector=status.phase=Running -o name | grep 'oscar-pod-' | head -n 1 || true)
+  if [ -n "$pod" ]; then break; fi
+  sleep 1
+done
+[ -n "$pod" ] || fail "no kept pod is running"
+# The same command reads its own inputs, so a refusal below is about the
+# program's, not about the command.
+kubectl -n "$RUNS_NAMESPACE" exec "$pod" -- sh -c 'cat /proc/self/environ > /dev/null' \
+  || fail "a command could not be run in $pod"
+if kubectl -n "$RUNS_NAMESPACE" exec "$pod" -- sh -c 'cat /proc/1/environ > /dev/null' 2> "$work/environ.err"; then
+  fail "another process of $pod can read its program's inputs"
+fi
+grep -qi 'permission denied' "$work/environ.err" \
+  || { cat "$work/environ.err" >&2; fail "reading the program's inputs in $pod did not end with a refusal"; }
+if kubectl -n "$RUNS_NAMESPACE" exec "$pod" -- sh -c 'head -c 1 /proc/1/mem > /dev/null' 2> /dev/null; then
+  fail "another process of $pod can open its program's memory"
+fi
+echo "refused, as it should be: $(tr -d '\r' < "$work/environ.err" | head -n 1)"
+
 for run_id in "${run_ids[@]}"; do
   status=QUEUED
   for _ in $(seq 1 120); do

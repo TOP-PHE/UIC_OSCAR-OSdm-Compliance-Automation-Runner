@@ -74,7 +74,7 @@ describe('POST /v1/run-pods/next', () => {
     expect(keptPods.handRun(batch, theRun)).toBe(pod.podId);
     const res = await answer;
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ action: 'run', run: theRun });
+    expect(res.body).toEqual({ action: 'run', run: theRun, endNonce: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
   });
 
   test('after a run sent its results, the pod waits again; the batch ends: stop', async () => {
@@ -86,7 +86,7 @@ describe('POST /v1/run-pods/next', () => {
     const sent = await request(internalApp).put(`/v1/runs/${theRun.runId}/results/.bru_results_1a2b3c4d.json`)
       .set('X-OSCAR-Run-Secret', runSecret).set('Content-Type', 'application/octet-stream').send(Buffer.from('{"results":[]}'));
     expect(sent.status).toBe(201);
-    const { answer } = await call(pod, { ended: { runId: theRun.runId, code: 0 } });
+    const { answer } = await call(pod, { ended: { runId: theRun.runId, nonce: keptPods._endNonceOf(theRun.runId), code: 0 } });
     expect(keptPods.snapshot()[0]).toMatchObject({ podId: pod.podId, state: 'waiting', runs: 1, waiting: true });
     keptPods.endBatch(batch);
     const res = await answer;
@@ -100,7 +100,7 @@ describe('POST /v1/run-pods/next', () => {
     const first = await call(pod);
     keptPods.handRun(batch, theRun);
     await first.answer;
-    const res = await request(internalApp).post(URL).set('X-OSCAR-Pod-Secret', pod.secret).send({ ended: { runId: theRun.runId, code: 0 } });
+    const res = await request(internalApp).post(URL).set('X-OSCAR-Pod-Secret', pod.secret).send({ ended: { runId: theRun.runId, nonce: keptPods._endNonceOf(theRun.runId), code: 0 } });
     expect(res.body).toEqual({ action: 'stop', reason: 'abnormal-end' });
   });
 
@@ -156,6 +156,43 @@ describe('POST /v1/run-pods/next', () => {
     expect(podCallOf({ ended: { code: 0, clean: false } })).toBeNull();
   });
 
+  test('podCallOf(): the value given with the run is read as text, whatever it holds (#1476)', () => {
+    const runId = uuidv4();
+    const nonce = 'n'.repeat(43);
+    expect(podCallOf({ ended: { runId, code: 0, nonce } })).toEqual({ ended: { runId, code: 0, clean: true, nonce } });
+    expect(podCallOf({ ended: { runId, code: 1, clean: false, nonce: '' } })).toEqual({ ended: { runId, code: 1, clean: false, nonce: '' } });
+    expect(podCallOf({ ended: { runId, code: 0, nonce: 'x'.repeat(100) } }).ended.nonce).toHaveLength(100);
+    // Not text, or longer than any value: the body is not a pod's call.
+    for (const value of [42, null, true, ['n'], { n: 1 }, 'x'.repeat(101)]) {
+      expect(podCallOf({ ended: { runId, code: 0, nonce: value } })).toBeNull();
+    }
+    expect(podCallOf({ ended: { runId, code: 0, nonce, other: 1 } })).toBeNull();
+  });
+
+  test('an end without the value given with the run: the pod is stopped, the end not taken (#1476)', async () => {
+    const { batch, run: theRun, runSecret } = seedBatch();
+    const pod = keptPods.open(batch);
+    const first = await call(pod);
+    keptPods.handRun(batch, theRun);
+    const handed = (await first.answer).body;
+    expect(handed.endNonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    await request(internalApp).put(`/v1/runs/${theRun.runId}/results/.bru_results_1a2b3c4d.json`)
+      .set('X-OSCAR-Run-Secret', runSecret).set('Content-Type', 'application/octet-stream').send(Buffer.from('{}'));
+    const ends = [];
+    const off = keptPods.on('ended', (e) => ends.push(e));
+    const res = await request(internalApp).post(URL).set('X-OSCAR-Pod-Secret', pod.secret)
+      .send({ ended: { runId: theRun.runId, code: 0 } });
+    off();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ action: 'stop', reason: 'protocol' });
+    expect(ends).toEqual([]);
+    expect(keptPods.snapshot()).toEqual([]);
+    // The value itself, sent after, opens nothing: the pod is no longer known.
+    const late = await request(internalApp).post(URL).set('X-OSCAR-Pod-Secret', pod.secret)
+      .send({ ended: { runId: theRun.runId, code: 0, nonce: handed.endNonce } });
+    expect(late.status).toBe(403);
+  });
+
   test('an end that says the pod is no longer clean: stop', async () => {
     const { batch, run: theRun, runSecret } = seedBatch();
     const pod = keptPods.open(batch);
@@ -165,7 +202,7 @@ describe('POST /v1/run-pods/next', () => {
     await request(internalApp).put(`/v1/runs/${theRun.runId}/results/.bru_results_1a2b3c4d.json`)
       .set('X-OSCAR-Run-Secret', runSecret).set('Content-Type', 'application/octet-stream').send(Buffer.from('{}'));
     const res = await request(internalApp).post(URL).set('X-OSCAR-Pod-Secret', pod.secret)
-      .send({ ended: { runId: theRun.runId, code: 0, clean: false } });
+      .send({ ended: { runId: theRun.runId, nonce: keptPods._endNonceOf(theRun.runId), code: 0, clean: false } });
     expect(res.body).toEqual({ action: 'stop', reason: 'not-clean' });
   });
 

@@ -44,6 +44,13 @@ COPY --chown=0:0 Oscar_Server/src/run-pod/ /opt/run-pod/
 # The work folder (an emptyDir in the pod, the root file system read-only)
 # belongs to group 0 too: OpenShift runs any uid in group 0.
 RUN mkdir -p /work && chown 1000:0 /work && chmod 0770 /work
+
+# Node is execute-only for the pod's user (#1476). A process started from a
+# file its user cannot read is not open to the other processes of that user:
+# what a run starts cannot read the environment or the memory of the pod's
+# own program (its inputs, and what the server gives it for one run only).
+# Every program of this image is Node, so this covers them all.
+RUN chmod 0711 /usr/local/bin/node
 ENV HOME=/tmp NODE_ENV=production
 WORKDIR /work
 USER 1000

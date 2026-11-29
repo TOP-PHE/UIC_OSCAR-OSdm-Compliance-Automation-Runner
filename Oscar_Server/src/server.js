@@ -856,22 +856,32 @@ keptPods.on('stop', ({ podId, companyId, batchId, reason, why }) => {
   }
 });
 // The body of a pod's call: nothing on its first call, else the end of the
-// run it was given, and whether the pod is still clean after it (#1318).
+// run it was given, whether the pod is still clean after it (#1318), and the
+// value that was given with that run (#1476: `nonce`; an end without it is
+// read, and refused by worker/keptPods.js as a call its program never makes).
 // { ended } (null on a first call), or null when it is anything else.
-const ENDED_KEYS = new Set(['runId', 'code', 'clean']);
+const ENDED_KEYS = new Set(['runId', 'code', 'clean', 'nonce']);
+const MAX_END_NONCE_LENGTH = 100;
+// The end of a run as a pod reports it, or null when it is not one.
+function endedOf(e) {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
+  if (!Object.keys(e).every((k) => ENDED_KEYS.has(k)) || !Object.hasOwn(e, 'runId') || !Object.hasOwn(e, 'code')) return null;
+  if (typeof e.runId !== 'string' || !SAFE_RUNID_RE_FOR_REFRESH.test(e.runId)) return null;
+  if (!Number.isInteger(e.code) || e.code < 0 || e.code > 255) return null;
+  if (Object.hasOwn(e, 'clean') && typeof e.clean !== 'boolean') return null;
+  const ended = { runId: e.runId, code: e.code, clean: e.clean !== false };
+  if (!Object.hasOwn(e, 'nonce')) return ended;
+  if (typeof e.nonce !== 'string' || e.nonce.length > MAX_END_NONCE_LENGTH) return null;
+  return { ...ended, nonce: e.nonce };
+}
 function podCallOf(body) {
   if (body === undefined || body === null) return { ended: null };
   if (typeof body !== 'object' || Array.isArray(body)) return null;
   const keys = Object.keys(body);
   if (keys.length === 0) return { ended: null };
   if (keys.length !== 1 || keys[0] !== 'ended') return null;
-  const e = body.ended;
-  if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
-  if (!Object.keys(e).every((k) => ENDED_KEYS.has(k)) || !Object.hasOwn(e, 'runId') || !Object.hasOwn(e, 'code')) return null;
-  if (typeof e.runId !== 'string' || !SAFE_RUNID_RE_FOR_REFRESH.test(e.runId)) return null;
-  if (!Number.isInteger(e.code) || e.code < 0 || e.code > 255) return null;
-  if (Object.hasOwn(e, 'clean') && typeof e.clean !== 'boolean') return null;
-  return { ended: { runId: e.runId, code: e.code, clean: e.clean !== false } };
+  const ended = endedOf(body.ended);
+  return ended ? { ended } : null;
 }
 // A run's output, sent by the kept pod that runs it (#1318), with the run's
 // own secret. Used in order, once each batch (worker/runOutput.js).
@@ -897,7 +907,7 @@ async function keptPodNextHandler(req, res) {
   if (req.get('X-Forwarded-For') || req.get('Forwarded') || req.get('X-Real-IP')) return refuse();
   const call = podCallOf(req.body);
   if (!call) {
-    return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'The body is empty, or { "ended": { "runId", "code" } }.' });
+    return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'The body is empty, or { "ended": { "runId", "code", "nonce" } }.' });
   }
   const closed = new AbortController();
   res.on('close', () => { if (!res.writableFinished) closed.abort(); });

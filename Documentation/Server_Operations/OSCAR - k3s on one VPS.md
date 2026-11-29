@@ -1110,6 +1110,14 @@ What it keeps to:
   company, and fires the critical alert `OscarKeptPodProtocolFault`:
   something in that pod read its secret. Look at that company's last runs
   before you go on.
+- A run's end is taken only with a value the server gave the pod's program
+  for that run (#1476, server 1.11.597). The program keeps it to itself:
+  nothing a run starts is given it, and in the run image no process of a run
+  can read the program's inputs or memory. **The run image and the server
+  must be of the same release**: a run image older than 1.11.597 sends no
+  value, and its batch's second run stops the pods of its company (alert
+  `OscarKeptPodProtocolFault`). The release block of this section sets both
+  together.
 - An intrusion, another endpoint or new credentials stop the pods concerned.
 - A run alone, not in a batch, keeps a pod of its own.
 - A pod that took a run and writes no line within 3 minutes is given up, and

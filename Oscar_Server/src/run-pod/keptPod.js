@@ -30,7 +30,10 @@
  *     group of its own), the work folder removed, /tmp emptied, and the pod's
  *     processes listed: one the run left behind is stopped too, and the pod
  *     says it is no longer clean, which the server answers with stop;
- *   - reports the run's end on its next call.
+ *   - reports the run's end on its next call, with the value the server gave
+ *     with that run (#1476: `endNonce`). The value stays in this program: it
+ *     is in no run's environment, folder or output, so nothing a run starts
+ *     can report an end in this program's place.
  * It ends on stop (0), and on no answer, a refusal or an answer it cannot read
  * (1): it never calls again after a call that got no answer, since the server
  * would read that call as one made during a run. A call whose connection was
@@ -46,6 +49,8 @@ const L = require('./runLayout');
 const { OutputSender } = require('./outputSender');
 
 const POD_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
+// A run's end value, as the server makes it (worker/keptPods.js).
+const END_NONCE_RE = /^[A-Za-z0-9_-]{43}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The server holds a call 30 s at most (worker/keptPods.js IDLE_MS).
 const NEXT_TIMEOUT_MS = 90 * 1000;
@@ -127,7 +132,11 @@ async function answerOf(res) {
     return { failed: 'an answer that is not JSON' };
   }
   if (body?.action === 'stop' && typeof body.reason === 'string') return { action: 'stop', reason: body.reason.slice(0, 40) };
-  if (body?.action === 'run' && body.run && typeof body.run === 'object' && !Array.isArray(body.run)) return { action: 'run', run: body.run };
+  if (body?.action === 'run' && body.run && typeof body.run === 'object' && !Array.isArray(body.run)) {
+    // A server older than this image gives no value, and asks for none.
+    const endNonce = typeof body.endNonce === 'string' && END_NONCE_RE.test(body.endNonce) ? body.endNonce : null;
+    return { action: 'run', run: body.run, endNonce };
+  }
   return { failed: 'an answer it cannot read' };
 }
 
@@ -255,6 +264,25 @@ async function cleanUp(runId, o) {
   return clean;
 }
 
+/** A run of an answer, run to its end: Bruno's code, or NOT_STARTED_CODE when it could not be started. */
+async function codeOf(run, o) {
+  if (run.problem) {
+    o.log(`[kept-pod] ${run.runId} not started: ${run.problem}`);
+    return NOT_STARTED_CODE;
+  }
+  try {
+    return await oneRun(run, o);
+  } catch (err) {
+    o.log(`[kept-pod] ${run.runId} failed: ${err?.message || err}`);
+    return NOT_STARTED_CODE;
+  }
+}
+
+/** What the pod reports of a run that ended, with the value the server gave for it (#1476), if any. */
+function endOf(runId, code, clean, endNonce) {
+  return endNonce ? { runId, code, clean, nonce: endNonce } : { runId, code, clean };
+}
+
 /**
  * The kept pod's loop. Resolves with the code to end with: 0 when told to
  * stop, 1 when the server did not answer or refused, 2 on wrong inputs.
@@ -307,18 +335,9 @@ async function keptPod({
       log(`[kept-pod] ends after ${runs} run(s): ${run.problem}`);
       return 1;
     }
-    let code = NOT_STARTED_CODE;
-    if (run.problem) {
-      log(`[kept-pod] ${run.runId} not started: ${run.problem}`);
-    } else {
-      try {
-        code = await oneRun(run, o);
-      } catch (err) {
-        log(`[kept-pod] ${run.runId} failed: ${err?.message || err}`);
-      }
-    }
+    const code = await codeOf(run, o);
     const clean = await cleanUp(run.runId, o);
-    ended = { runId: run.runId, code, clean };
+    ended = endOf(run.runId, code, clean, answer.endNonce);
     runs += 1;
   }
 }

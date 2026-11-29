@@ -185,7 +185,7 @@ describe('the counters, where they are written', () => {
       const a = runOf();
       pool.launchKeptRun({ batch, run: a });
       await call;
-      call = keptPods.ask(secret, '10.42.0.17', { runId: a.runId, code: 0 });
+      call = keptPods.ask(secret, '10.42.0.17', { runId: a.runId, nonce: keptPods._endNonceOf(a.runId), code: 0 });
       await new Promise((r) => setImmediate(r));
       const b = runOf();
       pool.launchKeptRun({ batch, run: b });

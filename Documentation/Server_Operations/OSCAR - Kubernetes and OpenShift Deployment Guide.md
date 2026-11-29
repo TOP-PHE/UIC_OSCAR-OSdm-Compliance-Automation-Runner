@@ -591,7 +591,10 @@ Details to know:
   without pod mode, stops every run. What it keeps to, how to switch it and
   what to watch: *OSCAR - k3s on one VPS*, section 9, *Kept run pods*. The
   CI checks it on kind and k3s (`ci/kept-pods.sh`: a batch of three runs in
-  one pod).
+  one pod). From server 1.11.597 (#1476) the run image must be of the
+  server's release: the server gives the pod's program a value with each
+  run and takes the run's end only with it, which an older run image does
+  not send.
 - **OSCAR's namespace is named in four places**: the dispatcher's
   RoleBinding and the network policy in `runs/`, and `RUN_SERVER_URL` and
   `RUN_RESULTS_URL` in the component. They say `oscar`; patch all four for

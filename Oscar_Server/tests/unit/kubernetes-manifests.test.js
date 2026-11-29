@@ -246,6 +246,19 @@ describe('the run image (option 4)', () => {
     expect(fromOf(runImage)[0]).toMatch(/@sha256:[0-9a-f]{64}$/);
   });
 
+  // #1476: started from a file its user cannot read, a process is closed to
+  // the other processes of that user. Set as root, before the pod's user.
+  test('Node is execute-only for the pod\'s user, and the kept pods\' CI asks a pod for its program\'s inputs', () => {
+    const lines = runImage.split('\n');
+    const mode = lines.indexOf('RUN chmod 0711 /usr/local/bin/node');
+    expect(mode).toBeGreaterThan(-1);
+    expect(mode).toBeLessThan(lines.indexOf('USER 1000'));
+    expect(mode).toBeGreaterThan(lines.findIndex(l => l.includes('bru --version')));
+    const ci = read('ci/kept-pods.sh');
+    expect(ci).toContain("sh -c 'cat /proc/1/environ > /dev/null'");
+    expect(ci).toContain("grep -qi 'permission denied'");
+  });
+
   test('Bruno is installed as the server image installs it', () => {
     const install = (text) => text.split('\n')
       .filter(l => /npm ci --omit=dev --ignore-scripts|ln -s \/opt\/bruno-cli|bru --version/.test(l)).map(l => l.trim());
