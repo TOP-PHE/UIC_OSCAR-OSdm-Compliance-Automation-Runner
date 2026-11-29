@@ -28,12 +28,15 @@
 const crypto = require('node:crypto');
 const { HttpError, sendJson, readBody, parseJsonObject } = require('./http');
 const { AccountError } = require('./accounts');
+const { callerKey } = require('./addresses');
 
 const KEY_HEADER_PATTERN = /^bearer +(\S{1,512})$/i;
 // Printable ASCII, so that an actor name cannot start a line of its own.
 const ACTOR = /^[\x21-\x7E][\x20-\x7E]{0,119}$/;
 const WINDOW_MS = 15 * 60 * 1000;
 const FAILURES_PER_ADDRESS = 10;
+// #1464: the refused keys written to the audit in one window, every address together.
+const REFUSAL_LINES_PER_WINDOW = 200;
 const MAX_ACCOUNT_BODY = 1024;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -46,25 +49,45 @@ function requireMethod(req, ...allowed) {
   if (!allowed.includes(req.method)) throw methodNotAllowed(allowed);
 }
 
-// Failures counted in a fixed window, per address; the table cannot grow without end.
-function createFailureCounter(limit, now) {
+// Failures counted in a fixed window, per address (an IPv6 caller by its /64).
+// The table cannot grow without end: when it is full, the address first seen
+// leaves it. #1464: an address is never blocked because the table is full,
+// only for its own failures.
+function createFailureCounter(limit, now, maxLines = REFUSAL_LINES_PER_WINDOW) {
   const MAX_TRACKED = 10000;
   let windowStart = now();
   let counts = new Map();
+  let lines = 0;
   const turn = () => {
     if (now() - windowStart >= WINDOW_MS) {
       windowStart = now();
       counts = new Map();
+      lines = 0;
     }
   };
   return {
-    blocked(key) {
+    blocked(address) {
       turn();
-      return (counts.get(key) || 0) >= limit || (!counts.has(key) && counts.size >= MAX_TRACKED);
+      return (counts.get(callerKey(address)) || 0) >= limit;
     },
-    fail(key) {
+    /** Count one more failure; returns how many this address has in the window. */
+    fail(address) {
       turn();
-      if (counts.has(key) || counts.size < MAX_TRACKED) counts.set(key, (counts.get(key) || 0) + 1);
+      const key = callerKey(address);
+      if (!counts.has(key) && counts.size >= MAX_TRACKED) counts.delete(counts.keys().next().value);
+      const n = (counts.get(key) || 0) + 1;
+      counts.set(key, n);
+      return n;
+    },
+    /**
+     * Whether a failure, the nth of its address, is written to the audit:
+     * the first of an address and the one that blocks it, up to `maxLines` a
+     * window. 'last' for the line after which no more is written.
+     */
+    written(n) {
+      if ((n !== 1 && n !== limit) || lines >= maxLines) return null;
+      lines += 1;
+      return lines === maxLines ? 'last' : 'line';
     },
   };
 }
@@ -98,8 +121,11 @@ function createAdmin({ keySha256, accounts, stats = null, metrics = null, now = 
     const match = KEY_HEADER_PATTERN.exec(req.headers.authorization || '');
     const same = crypto.timingSafeEqual(digest(match ? match[1] : ''), expected);
     if (!match || !same) {
-      failures.fail(address);
-      accounts.audit({ by: '?', action: 'admin_key_refused', address });
+      // #1464: not one audit line per refused key, which any caller could
+      // write without end.
+      const written = failures.written(failures.fail(address));
+      if (written) accounts.audit({ by: '?', action: 'admin_key_refused', address });
+      if (written === 'last') accounts.audit({ by: 'system', action: 'admin_key_refusals_not_written', until: new Date(now() + WINDOW_MS).toISOString() });
       throw new HttpError(401, 'ADMIN_KEY_REFUSED', 'The administration key is missing or wrong', undefined, { 'WWW-Authenticate': 'Bearer' });
     }
     const actor = req.headers['x-admin-actor'];
@@ -187,4 +213,4 @@ function createAdmin({ keySha256, accounts, stats = null, metrics = null, now = 
   return { handle };
 }
 
-module.exports = { createAdmin, isKeyDigest };
+module.exports = { createAdmin, isKeyDigest, createFailureCounter, REFUSAL_LINES_PER_WINDOW };

@@ -117,23 +117,29 @@ function search(index, q, limit) {
   const most = Math.min(Math.max(Number.isInteger(limit) ? limit : 20, 1), MAX_LIMIT);
   const ranks = [[], [], []];
   for (let i = 0; i < index.places.length; i++) {
-    const inName = index.names[i].indexOf(q);
-    const inId = inName === -1 ? index.ids[i].indexOf(q) : -1;
-    if (inName === -1 && inId === -1) continue;
-    let rank = 2;
-    if (inName === 0) rank = 0; else if (inName > 0) rank = 1;
-    ranks[rank].push({ p: index.places[i], pos: inName === -1 ? inId : inName });
+    const hit = hitAt(index, i, q);
+    if (hit) ranks[hit.rank].push({ p: index.places[i], pos: hit.pos });
   }
   const found = [];
   for (const rank of ranks) {
     if (found.length >= most) break;
-    rank.sort((a, b) => (a.pos - b.pos) || String(a.p.name).localeCompare(String(b.p.name)));
-    for (const hit of rank) {
-      if (found.length >= most) break;
-      found.push(hit.p);
-    }
+    rank.sort(byPositionThenName);
+    found.push(...rank.slice(0, most - found.length).map((hit) => hit.p));
   }
   return found;
 }
+
+// Where `q` is found in the place at `i`: its rank (0 a name that starts with
+// it, 1 a name that holds it, 2 an id that holds it) and its position there;
+// null when neither holds it. The id is looked at only when the name has not.
+function hitAt(index, i, q) {
+  const inName = index.names[i].indexOf(q);
+  if (inName === 0) return { rank: 0, pos: 0 };
+  if (inName > 0) return { rank: 1, pos: inName };
+  const inId = index.ids[i].indexOf(q);
+  return inId === -1 ? null : { rank: 2, pos: inId };
+}
+
+const byPositionThenName = (a, b) => (a.pos - b.pos) || String(a.p.name).localeCompare(String(b.p.name));
 
 module.exports = { normalizePlace, createCollector, indexFor, forget, search, MAX_PLACES, MAX_ID, MAX_NAME, MAX_TYPE, MAX_CHARS, KEPT, MAX_LIMIT };

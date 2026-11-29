@@ -19,7 +19,7 @@ const path = require('node:path');
 const { SECRETS, REAL_SECRETS, PROVIDERS_DIR, tempDir, writeClientsFile, basic, call, offerRequest, bookingRequest } = require('./helpers');
 const { ConfigError, loadProviders, loadSettings } = require('../src/config');
 const { createAccounts, ACCOUNTS_FILE, AUDIT_FILE } = require('../src/accounts');
-const { createAdmin } = require('../src/admin');
+const { createAdmin, createFailureCounter, REFUSAL_LINES_PER_WINDOW } = require('../src/admin');
 const { createTokenService } = require('../src/tokens');
 const { createStore } = require('../src/store');
 const { createApp } = require('../src/app');
@@ -42,7 +42,7 @@ function modeAndText(file) {
 }
 
 // A simulator on a data folder with the administration key, and its clock.
-async function startWithData({ dataDir = tempDir(), clientsFile = writeClientsFile(REAL_SECRETS) } = {}) {
+async function startWithData({ dataDir = tempDir(), clientsFile = writeClientsFile(REAL_SECRETS), appOptions = {} } = {}) {
   const clock = { ms: Date.parse('2026-11-02T09:00:00Z') };
   const now = () => clock.ms;
   const accounts = createAccounts({ dataDir, providers, clientsFile, now });
@@ -56,6 +56,7 @@ async function startWithData({ dataDir = tempDir(), clientsFile = writeClientsFi
     store: createStore({ limits: { offer: 50, trip: 50, booking: 5, fulfillment: 50, idempotency: 50 }, ttlMs: 3600000, now }),
     limits,
     now,
+    ...appOptions,
   });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -401,3 +402,81 @@ test('the routes answer 404 and 405 like the rest of the simulator', async () =>
   }
 });
 
+
+// ── #1464: who may call, and what refusals leave behind ─────────────────────
+
+test('SIM_ADMIN_ADDRESSES: only the addresses listed reach the administration API', async () => {
+  const sim = await startWithData({ appOptions: { trustProxy: true, adminAddresses: ['203.0.113.10', '2001:db8::10'] } });
+  try {
+    const from = (address, key = KEY) => request(sim.base, 'GET', '/admin/api/accounts', { key, headers: { 'X-Forwarded-For': address } });
+    assert.equal((await from('203.0.113.10')).status, 200);
+    assert.equal((await from('2001:DB8::10')).status, 200);
+    // Another address gets what a simulator without the API answers, with the right key too...
+    const other = await from('198.51.100.7');
+    assert.equal(other.status, 404);
+    assert.equal(other.body.code, 'NOT_FOUND');
+    // ... and its wrong keys are neither counted nor written.
+    for (let i = 0; i < 15; i += 1) assert.equal((await from('198.51.100.7', 'wrong')).status, 404);
+    assert.equal(sim.accounts.auditTail().some((e) => e.action === 'admin_key_refused'), false);
+    // The OSDM routes are open to every address, as before.
+    const { token } = await tokenWith(sim.base, 'gamma', SECRETS.gamma[0].client_id, SECRETS.gamma[0].client_secret);
+    assert.equal((await versions(sim.base, 'gamma', token)).status, 200);
+  } finally {
+    await sim.close();
+  }
+  assert.deepEqual(loadSettings({}, '/b').adminAddresses, []);
+  assert.deepEqual(loadSettings({ SIM_ADMIN_ADDRESSES: '203.0.113.10 2001:DB8::10' }, '/b').adminAddresses, ['203.0.113.10', '2001:db8::10']);
+  assert.throws(() => loadSettings({ SIM_ADMIN_ADDRESSES: 'oscar.example.org' }, '/b'), /SIM_ADMIN_ADDRESSES must list IP addresses only/);
+});
+
+test('refused keys: an address is blocked for its own failures only, and the table never refuses a new one', () => {
+  const clock = { ms: 0 };
+  const failures = createFailureCounter(3, () => clock.ms);
+  assert.equal(failures.blocked('198.51.100.7'), false);
+  assert.deepEqual([1, 2, 3].map(() => failures.fail('198.51.100.7')), [1, 2, 3]);
+  assert.equal(failures.blocked('198.51.100.7'), true);
+  // More addresses fail than the table follows.
+  for (let i = 0; i < 10500; i += 1) failures.fail(`10.1.${(i >> 8) & 255}.${i & 255}`);
+  assert.equal(failures.blocked('203.0.113.10'), false, 'an address that never failed is not blocked');
+  // An IPv6 caller is one caller whatever address of its /64 it uses.
+  failures.fail('2001:db8:1:2::1');
+  failures.fail('2001:db8:1:2::2');
+  assert.equal(failures.fail('2001:db8:1:2::3'), 3);
+  assert.equal(failures.blocked('2001:db8:1:2::ffff'), true);
+  clock.ms = 15 * 60 * 1000;
+  assert.equal(failures.blocked('2001:db8:1:2::ffff'), false, 'the window turned');
+});
+
+test('refused keys: the audit takes the first of an address and the one that blocks it, a bounded number a window', async () => {
+  const lines = createFailureCounter(10, () => 0, 4);
+  // The 1st and the 10th failure of an address are written, the others not.
+  assert.deepEqual([1, 2, 5, 9, 10, 11].map((n) => lines.written(n)), ['line', null, null, null, 'line', null]);
+  // The fourth line of the window is the last; nothing after it.
+  assert.deepEqual([1, 1, 1].map((n) => lines.written(n)), ['line', 'last', null]);
+  assert.ok(REFUSAL_LINES_PER_WINDOW >= 100);
+
+  const sim = await startWithData();
+  try {
+    for (let i = 0; i < 12; i += 1) await request(sim.base, 'GET', '/admin/api/accounts', { key: 'wrong' });
+    const refusals = sim.accounts.auditTail().filter((e) => e.action === 'admin_key_refused');
+    assert.equal(refusals.length, 2, 'twelve refused keys, two lines');
+    // Blocked as before: the right key gets 429 from that address.
+    assert.equal((await request(sim.base, 'GET', '/admin/api/accounts')).status, 429);
+  } finally {
+    await sim.close();
+  }
+});
+
+test('an account cannot take a name every object has a member of', async () => {
+  const sim = await startWithData();
+  try {
+    for (const clientId of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      const refused = await request(sim.base, 'POST', '/admin/api/accounts/gamma', { body: { clientId } });
+      assert.equal(refused.status, 400, clientId);
+      assert.equal(refused.body.code, 'INVALID_CLIENT_ID');
+    }
+    assert.equal((await request(sim.base, 'POST', '/admin/api/accounts/gamma', { body: { clientId: 'proto-typical' } })).status, 201);
+  } finally {
+    await sim.close();
+  }
+});

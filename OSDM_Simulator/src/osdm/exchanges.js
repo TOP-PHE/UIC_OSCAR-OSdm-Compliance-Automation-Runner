@@ -34,8 +34,11 @@ const { buildOfferCollection } = require('./offers');
 const variants = require('./variants');
 const { currencyOf, heldIdsOf } = require('./bookings');
 const afterSales = require('./afterSales');
+const { charsOf } = require('../store');
 
 const MAX_FULFILLMENT_IDS = 20;
+// #1464: the exchange offers a booking keeps; the oldest go first.
+const MAX_KEPT_OFFERS = 64;
 
 const bad = (detail) => new HttpError(400, 'VALIDATION_ERROR', 'The exchange request is not valid', detail);
 const conflict = (detail) => new HttpError(409, 'CONFLICT', 'Conflict', detail);
@@ -156,11 +159,31 @@ function createExchangeOffers(booking, body, provider, nowMs, known) {
     throw new HttpError(404, 'NO_EXCHANGE_OFFER', 'No exchange offer', 'No offer matches the request.');
   }
   const state = exchangesOf(booking);
-  return remembered.map((entry) => {
+  const exchangeOffers = remembered.map((entry) => {
     const exchangeOffer = exchangeOfferFrom(booking, entry, given, overruleCode, provider);
-    state.offers.set(exchangeOffer.offerId, { exchangeOffer, entry, fulfillmentIds: fulfillments.map((f) => f.id) });
+    // #1464: what is kept has a size, counted with the booking's.
+    const chars = charsOf(exchangeOffer) + charsOf(entry.trips);
+    state.offers.set(exchangeOffer.offerId, { exchangeOffer, entry, fulfillmentIds: fulfillments.map((f) => f.id), chars });
     return exchangeOffer;
   });
+  while (state.offers.size > MAX_KEPT_OFFERS) state.offers.delete(state.offers.keys().next().value);
+  return exchangeOffers;
+}
+
+/**
+ * #1464: the characters of what the booking keeps of its exchanges, which its
+ * own JSON text does not hold: the offers kept, and the offer of an operation
+ * when it is no longer among them.
+ */
+function keptChars(booking) {
+  const state = booking[EXCHANGES];
+  if (!state) return 0;
+  let chars = 0;
+  for (const kept of state.offers.values()) chars += kept.chars;
+  for (const { kept } of state.operations.values()) {
+    if (state.offers.get(kept.exchangeOffer.offerId) !== kept) chars += kept.chars;
+  }
+  return chars;
 }
 
 /** #959: the trips the exchange offers given cover, each once. */
@@ -268,5 +291,5 @@ function confirmExchange(booking, pending, provider, nowMs, bookOffer) {
 
 module.exports = {
   createExchangeOffers, createExchangeOperation, findExchangeOperation, deleteExchangeOperation,
-  pendingExchange, confirmExchange, tripsOfExchangeOffers,
+  pendingExchange, confirmExchange, tripsOfExchangeOffers, keptChars, MAX_KEPT_OFFERS,
 };

@@ -723,6 +723,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [simulator-0.78.0] — 2026-11-29
+
+Issue #1464. Simulator 0.78.0. Server and collection unchanged. Limits on what one caller may take of the simulator, which every company's runs share: the work of a request, the working time in a minute, and the room of what is kept.
+
+### Simulator 0.78.0
+- **An offer request is held to 240 passenger legs**: its passengers times the legs of the trips it asks, both directions of each pair for a return (`checkPassengerLegs()`, `offers.js`).
+  - More is `400 VALIDATION_ERROR`, and the answer says what to ask instead.
+  - The largest request of the simulator data file asks 20. The limits there were until now (19 passengers, 4 trips, 6 legs, 4 outbound trips) allowed 3,648 together: an answer of 5.5 MB. The largest answer is now under 0.5 MB.
+- **A caller has a share of the working time** (`createWorkBudget()`, `app.js`): 20 s in a minute (`SIM_WORK_MS_PER_MINUTE`), by address and by account, then `429` with `Retry-After` until the minute turns.
+  - The simulator answers on one thread: the time it works for one caller is time the others wait.
+  - The wait for a request's body is not counted, and the health check is not either.
+  - The addresses of `SIM_TRUSTED_ADDRESSES` (the OSCAR servers) are not limited: all of a server's runs come from its one address.
+- **What is kept has a size** (`store.js`): each entry is counted for its JSON text.
+  - One account keeps 8 MB at most, every kind together (`SIM_MAX_STORE_MB_PER_CLIENT`); past it, its oldest entries go.
+  - All accounts keep 32 MB (`SIM_MAX_STORE_MB`); past it, the account that keeps the most gives up its oldest.
+  - An entry past its time to live is removed by the next entry of its account and by a sweep every minute. Until now it was only skipped when looked at, so an account that had stopped asking kept its last entries for good.
+  - A booking is counted again after each request that names it, with the exchange offers it keeps; it keeps 100 refund offers and 64 exchange offers at most, the oldest that are only proposed going first.
+  - The first answer kept for an `Idempotency-Key` is kept as its JSON text, not as a copy of the objects.
+- **An e-mail address is checked in one pass**, up to 254 characters (`isEmail()`, `persons.js`). The earlier pattern took a time that grew with the square of the length on some texts, and the text had no maximum. Same answer on every text of up to 8 characters over a six-character alphabet (2 million compared).
+- **A request path is taken as written or refused** (`pathAsWritten()`): a backslash, a `.` or `..` segment (also written `%2e`), a leading `//`, a tab or another host is `400 BAD_REQUEST`. Such a path was read as another one, which a proxy in front may read differently.
+- **`SIM_ADMIN_ADDRESSES`**: the addresses the administration API answers; any other gets `404`, whatever it sends. Optional; none listed = as before.
+- **The per-address tables** (`addresses.js`):
+  - The trusted addresses are counted apart. When more callers come than a table follows, the one first seen leaves it; a new caller is no longer refused for it.
+  - An IPv6 caller is counted by its /64.
+  - The administration API blocks an address for its own refused keys only. A refused key is written to the audit for an address's first and for the one that blocks it, 200 lines a window at most, then one line saying so.
+- **Account names**: the administration API refuses a name every JavaScript object has a member of (`constructor`, `__proto__`…), and the statistics keep their days, providers and accounts in maps without a prototype.
+- **The compose file rotates the container's log** (five files of 10 MB) and passes `SIM_ADMIN_ADDRESSES`.
+- **To install:** the code comes with the automatic update. The log rotation and `SIM_ADMIN_ADDRESSES` take effect at the next `docker compose up -d` on the simulator's host (bookings and tokens are lost); the guide's section 7, *Limits per caller, and what is kept*, has the commands. An OSCAR server that runs campaigns on the simulator must be in `SIM_TRUSTED_ADDRESSES`, as before.
+- **Checked:**
+  - `limits.test.js` (19 tests): the store's ceilings, sweep and resize; the passenger legs; the e-mail check; deep bodies; the path forms, also sent raw over HTTP; the tables; the working time with a clock of its own; what a booking keeps.
+  - `admin.test.js`: the address list, the refused keys, the account names. `stats.test.js`: reserved names counted like any other. `deploy.test.js`: the log rotation.
+  - Each new test fails when the line it guards is removed (11 mutations).
+  - On a local simulator: 150 of the largest bookings under their own key leave the process at 74 MB (it grew past the container's 256 MB before); another caller waits 71 ms at most while one asks the heaviest request without pause (6.8 s before).
+  - The 491 tests of the simulator pass but one, which fails on Windows only (a file mode), as on `main`.
+
+---
+
 ## [server-1.11.592] — 2026-11-29
 
 **An account's password and e-mail are its owner's, for platform accounts too; a company that has providers is not a new company** (#1460; security review of November 2026, second lot). Collection unchanged at OTST_V2.0.275.
