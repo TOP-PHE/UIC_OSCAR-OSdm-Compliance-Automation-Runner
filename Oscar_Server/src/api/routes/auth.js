@@ -130,17 +130,20 @@ let waitingForNone = [];
 function afterAnswer(what, work) {
   workGoingOn += 1;
   setImmediate(() => {
-    Promise.resolve().then(work)
-      .catch((err) => log.error({ err: err?.message }, `${what}: failed after the answer`))
-      .then(() => {
-        workGoingOn -= 1;
-        if (workGoingOn > 0) return;
-        const waiting = waitingForNone;
-        waitingForNone = [];
-        for (const resolve of waiting) resolve();
-      });
+    Promise.resolve()
+      .then(work)
+      .finally(workEnded)
+      .catch((err) => log.error({ err: err?.message }, `${what}: failed after the answer`));
   });
   return undefined;
+}
+// One piece of work ended, whatever became of it: those waiting for none are told.
+function workEnded() {
+  workGoingOn -= 1;
+  if (workGoingOn > 0) return;
+  const waiting = waitingForNone;
+  waitingForNone = [];
+  for (const resolve of waiting) resolve();
 }
 // Resolves once no work started after an answer is still going on (the tests wait on it).
 function afterAnswers() {
