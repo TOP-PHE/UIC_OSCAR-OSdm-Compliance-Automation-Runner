@@ -934,9 +934,17 @@ waits for it):
 ```bash
 until sudo kubectl -n monitoring get deployment kube-prometheus-stack-operator > /dev/null 2>&1; do sleep 5; done
 sudo kubectl -n monitoring rollout status deployment/kube-prometheus-stack-operator --timeout=600s
+sudo kubectl -n oscar get secret oscar-metrics > /dev/null 2>&1 || sudo kubectl -n oscar get secret oscar-secrets -o jsonpath='{.data.METRICS_TOKEN}' | base64 -d | sudo kubectl -n oscar create secret generic oscar-metrics --from-file=METRICS_TOKEN=/dev/stdin
 sudo kubectl apply -k OSCAR_Deploy/kubernetes/monitoring/oscar
 sudo kubectl -n monitoring get pods
 ```
+
+The third line copies the token `/metrics` asks for into a Secret of its own,
+`oscar-metrics`, which is the one Prometheus is pointed at (#1479): it holds
+that token and nothing else of OSCAR. It does nothing when the Secret is
+there. If you ever change `METRICS_TOKEN` in `oscar-secrets`, delete
+`oscar-metrics` and run that line again: the two must hold the same token, or
+Prometheus gets 404 from `/metrics`.
 
 **4. Grafana.** Sign in to OSCAR as an administrator, then Admin →
 *Dashboard* → *Grafana* (`https://oscar-test.example.org/grafana/`). As on
@@ -1070,10 +1078,14 @@ cp -r OSCAR_Deploy/kubernetes/monitoring/stack OSCAR_Deploy/kubernetes/monitorin
 sed -i "s/oscar.example.org/$HOST/g" OSCAR_Deploy/kubernetes/monitoring/site/kube-prometheus-stack.yaml OSCAR_Deploy/kubernetes/monitoring/site/grafana-ingress.yaml
 grep -rn "example.org" OSCAR_Deploy/kubernetes/monitoring/site
 sudo kubectl apply -k OSCAR_Deploy/kubernetes/monitoring/site
+sudo kubectl -n oscar get secret oscar-metrics > /dev/null 2>&1 || sudo kubectl -n oscar get secret oscar-secrets -o jsonpath='{.data.METRICS_TOKEN}' | base64 -d | sudo kubectl -n oscar create secret generic oscar-metrics --from-file=METRICS_TOKEN=/dev/stdin
 sudo kubectl apply -k OSCAR_Deploy/kubernetes/monitoring/oscar
 ```
 
 - The `grep` prints nothing.
+- The line with `oscar-metrics` makes the Secret Prometheus reads the metrics
+  token from (8a step 3) when it is not there yet: an installation made
+  before it existed gets it here, once.
 - What did not move prints `unchanged`. A new chart `version` is installed by
   k3s within minutes; new dashboards and alert rules come with
   `monitoring/oscar`.
