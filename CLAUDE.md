@@ -1121,13 +1121,25 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   administrator's invitation into a company with a Test Manager becomes an
   assigned request (`placeInCompany()`, 202). **A first Test Manager only
   into a new company** (`isNewCompany()`: no user, run, framework, Test
-  Data, finding or data file), for an invitation and an access request:
+  Data, finding or data file, **and no provider**, #1460: a provider is a
+  company of its own, with its own runs and files), for an invitation and
+  an access request:
   otherwise the administrator could empty a company and bring in its own.
   On a company account the administrator changes no e-mail, moves no one
   into a company and names no Test Manager where one is
   (`companyAccountRefusal()`, 409), and neither sets nor receives a
   password (`reset-password` / `generate-reset-link` 403; `send-reset` mails
-  the owner). **A Test Manager changes no account's e-mail either** (1.11.472,
+  the owner). **The password and the e-mail of every account are its
+  owner's since 1.11.592** (#1460): `reset-password` answers 403 whatever
+  the role, an e-mail change 409 for a certifier or an administrator too,
+  and `generate-reset-link` only answers on a server with no mail server
+  configured (`isSmtpConfigured()`), for a platform account. A company
+  account is not made a certifier or an administrator (409: it would leave
+  its company's rules; the person is invited as one), and the owner of a
+  platform account is told when its role changes (`roleChangeNotice()`,
+  never awaited). A new admin route that acts on someone else's account
+  goes through `companyAccountRefusal()`, or says why it need not.
+  **A Test Manager changes no account's e-mail either** (1.11.472,
   `PATCH /v1/company/users/:id` 409; the same e-mail passes). Certifiers, like administrators, belong to the platform
   company (migration 50), named UIC since 1.11.467 (migration 51; slug
   `platform-root` unchanged). **Two companies never share a name** (1.11.470,

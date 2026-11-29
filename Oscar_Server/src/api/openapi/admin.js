@@ -81,10 +81,10 @@ module.exports = {
       responses: { 200: { description: '{ refused: true }' }, 401: r401, 403: r403, 404: { description: 'No such request waiting' }, 429: r429 } },
   },
   '/v1/admin/users/{id}/reset-password': {
-    post: { tags, summary: 'Set a platform account\'s password', security: bearer,
-      description: `${ADMIN} Administrators and certifiers only: a company account's password is its owner's (403; use send-reset). Body: { new_password } (at least 12 characters, with an upper-case letter, a lower-case letter and a digit). Answer: { id, email, password_reset }; the password is never returned.`,
-      parameters: [userId], requestBody: jsonBody('{ new_password }'),
-      responses: { 200: { description: 'Password set' }, 400: { description: 'Password refused' }, 401: r401, 403: { description: 'Administrators only, and a platform account only' }, 404: r404User, 429: r429 } },
+    post: { tags, summary: 'Refused: a password is its owner\'s', security: bearer,
+      description: `${ADMIN} Answers 403 for every account since 1.11.592 (#1460): an administrator sets no password. Use send-reset, which sends the account's owner a link.`,
+      parameters: [userId],
+      responses: { 401: r401, 403: { description: 'An account\'s password is its owner\'s' }, 404: r404User, 429: r429 } },
   },
   '/v1/admin/users/{id}/mfa/reset': {
     post: { tags, summary: 'Reset a user\'s second factor (a lost phone)', security: bearer,
@@ -99,10 +99,10 @@ module.exports = {
       responses: { 200: { description: 'Sent' }, 401: r401, 403: r403, 404: r404User, 429: r429 } },
   },
   '/v1/admin/users/{id}/generate-reset-link': {
-    post: { tags, summary: 'A password-reset link to hand to the user, without e-mail', security: bearer,
-      description: `${ADMIN} Administrators and certifiers only (403 for a company account). Replaces any earlier link of the user. The link is single-use and expires after 24 hours; it is returned to the administrator only, to be passed on out-of-band. Answer: { id, email, resetUrl, expires_at, note }.`,
+    post: { tags, summary: 'A password-reset link to hand to the user, on a server that sends no e-mail', security: bearer,
+      description: `${ADMIN} Only on a server with no mail server configured (issue #15), and only for an administrator's or a certifier's account: where OSCAR sends e-mail it answers 403 (#1460; use send-reset), and for a company account always. Replaces any earlier link of the user. The link is single-use and expires after 24 hours. In production it is built from APP_URL (503 without it). Audited. Answer: { id, email, resetUrl, expires_at, note }.`,
       parameters: [userId],
-      responses: { 200: { description: 'The link' }, 401: r401, 403: { description: 'Administrators only, and a platform account only' }, 404: r404User, 429: r429 } },
+      responses: { 200: { description: 'The link' }, 401: r401, 403: { description: 'Administrators only; a platform account only; never where the server sends e-mail' }, 404: r404User, 429: r429, 503: { description: 'APP_URL is not set' } } },
   },
   '/v1/admin/activity': {
     get: { tags, summary: 'Server activity: totals, runs, logins', security: bearer,

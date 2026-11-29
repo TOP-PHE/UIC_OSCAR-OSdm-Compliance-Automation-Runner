@@ -191,12 +191,12 @@ function debouncedLoadUsers() {
   userSearchTimer = setTimeout(loadUsers, 250);
 }
 
-// Set a password or hand over a reset link: platform accounts (administrators,
-// certifiers) only. The server refuses both for a company account.
+// Hand over a reset link: platform accounts (administrators, certifiers) only,
+// and only on a server that cannot send e-mail (the server refuses it
+// elsewhere, #1460). A password is never set from here: its owner chooses it.
 function platformPasswordButtons(u) {
   if (isTestMgr || u.role === 'company_user' || u.role === 'test_manager') return '';
-  return `<button class="btn btn-small btn-secondary" data-action="reset-pwd" data-user-id="${esc(u.id)}" data-email="${esc(u.email)}">Reset PWD</button>
-        <button class="btn btn-small btn-secondary" data-action="reset-link" data-user-id="${esc(u.id)}" data-email="${esc(u.email)}" title="Generate a self-service reset URL the user can click to set their own password — useful when SMTP is broken.">Reset Link</button>`;
+  return `<button class="btn btn-small btn-secondary" data-action="reset-link" data-user-id="${esc(u.id)}" data-email="${esc(u.email)}" title="For a server with no mail server configured: a reset URL to hand to the account's owner. Where OSCAR sends e-mail, use Send reset e-mail.">Reset Link</button>`;
 }
 
 async function loadUsers() {
@@ -385,19 +385,6 @@ async function sendReset(userId, email) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { showMsg(data.detail || data.title || 'The e-mail could not be sent.', false); return; }
   showMsg(`Reset e-mail sent to ${email}.`, true);
-}
-
-async function resetPwd(userId, email) {
-  const newPwd = prompt(`New password for ${email}:`);
-  if (!newPwd) return;
-  const res = await fetch(`${USERS_API_BASE}/${userId}/reset-password`, {
-    method: 'POST',
-    headers: { ...authHeaders, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ new_password: newPwd })
-  });
-  const data = await res.json();
-  if (!res.ok) { showMsg(data.detail || data.title || 'Password reset failed.', false); return; }
-  showMsg(`Password reset for ${email}`, true);
 }
 
 // Admin-only "out-of-band" reset helper (issue #15 workaround when SMTP is
@@ -975,7 +962,6 @@ document.getElementById('users-tbody').addEventListener('click', function(e) {
   if (action === 'save-user') saveUser(userId).catch(oscarReportError);
   else if (action === 'approve-user') approveUser(userId, el.dataset.email).catch(oscarReportError);
   else if (action === 'send-reset') sendReset(userId, el.dataset.email).catch(oscarReportError);
-  else if (action === 'reset-pwd') resetPwd(userId, el.dataset.email).catch(oscarReportError);
   else if (action === 'reset-link') generateResetLink(userId, el.dataset.email).catch(oscarReportError);
   else if (action === 'reset-mfa') resetMfa(userId, el.dataset.email).catch(oscarReportError);
   else if (action === 'delete-user') deleteUser(userId, el.dataset.email).catch(oscarReportError);

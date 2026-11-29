@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.632",
+  "current_release": "2026.633",
   "releases": [
+    {
+      "release": "2026.633",
+      "date": "2026-11-29",
+      "server": "1.11.592",
+      "collection": "OTST_V2.0.275",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.633 (current_release): server 1.11.592 (#1460, security review of November 2026, second lot), on top of 2026.632. Nothing to do on a server: no migration, no setting. On Manage Users, an administrator no longer finds Reset PWD: Send reset e-mail sends the account's owner a link.",
+        "Server 1.11.592 (#1460): an account's password and e-mail are its owner's, for a certifier's or an administrator's account as for a company account. An administrator sets no password (reset-password answers 403), changes no e-mail (409) and is handed a reset link only on a server with no mail server configured. A company account is not made a certifier or an administrator (409). The owner of a platform account is told by e-mail when its role changes. A company that has a provider is not a new company: an administrator alone brings no first Test Manager into it. Collection unchanged."
+      ]
+    },
     {
       "release": "2026.632",
       "date": "2026-11-29",

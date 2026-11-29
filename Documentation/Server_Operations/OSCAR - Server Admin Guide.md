@@ -740,7 +740,7 @@ Once you log in as **administrator**, the top navigation exposes a set of admin-
 
 `/admin.html?tab=users` and `?tab=companies`. Create, rename, reassign, soft-delete users and companies. Notable details:
 
-- **Reset password** for any user (since v1.6) — choose between sending an email reset link (requires SMTP configured) or generating an out-of-band link you copy-paste into Slack/Teams (works even when SMTP is down — issue #15 workaround).
+- **Reset password** for any user: *Send reset e-mail* sends the account's owner a link, and the owner chooses the password. An administrator sets no password and changes no e-mail, for any account (1.11.592, #1460; a company account's since 1.11.466). *Reset Link*, for a certifier's or an administrator's account, hands the link to you instead, but only on a server with no mail server configured (the first days of an installation, issue #15): where OSCAR sends e-mail it is refused. A company account is not made a certifier or an administrator: invite the person as one. The owner of a platform account is told by e-mail when its role changes.
 - **Privacy toggle** on each company (`share_reports_with_certifier`) controls whether `certification_user` accounts can see that company's runs. Default = on, matching legacy behaviour.
 - **2FA badge and Reset 2FA** (server 1.11.578): a badge marks the accounts whose two-factor authentication is on; *Reset 2FA* removes it (a lost phone), see 13.5.
 
@@ -1154,7 +1154,7 @@ be flipped by an Administrator, a Certifier, or another company.
 | Allowed | Not allowed |
 |---|---|
 | Create / edit / delete users and companies | Read any company's run results |
-| Reset passwords, generate one-shot reset links | Read any company's HTTP traffic / artifacts |
+| Send an account's owner a password reset link | Read any company's HTTP traffic / artifacts |
 | Configure the server (SMTP, alerts, runtime tuning) | Read any company's test framework or data file |
 | View aggregate run counts (Server Activity tab) | Read any company's test scenarios |
 | Confirm or restore tester-flagged deletions | Read any company's per-tester credentials (always encrypted) |
