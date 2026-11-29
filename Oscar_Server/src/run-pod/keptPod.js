@@ -30,7 +30,10 @@
  *     group of its own), the work folder removed, /tmp emptied, and the pod's
  *     processes listed: one the run left behind is stopped too, and the pod
  *     says it is no longer clean, which the server answers with stop;
- *   - reports the run's end on its next call.
+ *   - reports the run's end on its next call, with the value the server gave
+ *     with that run (#1476: `endNonce`). The value stays in this program: it
+ *     is in no run's environment, folder or output, so nothing a run starts
+ *     can report an end in this program's place.
  * It ends on stop (0), and on no answer, a refusal or an answer it cannot read
  * (1): it never calls again after a call that got no answer, since the server
  * would read that call as one made during a run. A call whose connection was
@@ -46,6 +49,8 @@ const L = require('./runLayout');
 const { OutputSender } = require('./outputSender');
 
 const POD_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
+// A run's end value, as the server makes it (worker/keptPods.js).
+const END_NONCE_RE = /^[A-Za-z0-9_-]{43}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The server holds a call 30 s at most (worker/keptPods.js IDLE_MS).
 const NEXT_TIMEOUT_MS = 90 * 1000;
@@ -127,7 +132,11 @@ async function answerOf(res) {
     return { failed: 'an answer that is not JSON' };
   }
   if (body?.action === 'stop' && typeof body.reason === 'string') return { action: 'stop', reason: body.reason.slice(0, 40) };
-  if (body?.action === 'run' && body.run && typeof body.run === 'object' && !Array.isArray(body.run)) return { action: 'run', run: body.run };
+  if (body?.action === 'run' && body.run && typeof body.run === 'object' && !Array.isArray(body.run)) {
+    // A server older than this image gives no value, and asks for none.
+    const endNonce = typeof body.endNonce === 'string' && END_NONCE_RE.test(body.endNonce) ? body.endNonce : null;
+    return { action: 'run', run: body.run, endNonce };
+  }
   return { failed: 'an answer it cannot read' };
 }
 
@@ -318,7 +327,7 @@ async function keptPod({
       }
     }
     const clean = await cleanUp(run.runId, o);
-    ended = { runId: run.runId, code, clean };
+    ended = { runId: run.runId, code, clean, ...(answer.endNonce ? { nonce: answer.endNonce } : {}) };
     runs += 1;
   }
 }

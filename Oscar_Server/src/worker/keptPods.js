@@ -24,10 +24,15 @@
  *   soon as the batch has nothing left (endBatch);
  * - its secret is bound to its address: the dispatcher's word
  *   (bindAddress), else the address of its first call;
+ * - a run's end is taken only with the value given for that run (#1476):
+ *   each *run* answer carries one (`endNonce`), which the pod's program keeps
+ *   to itself and sends back with the end. A run's processes are never given
+ *   it, so the pod's secret alone does not report an end;
  * - a call its own program never makes stops it and every pod of its
  *   company: a second call while one is held, a call during a run that does
- *   not report that run's end, the end of another run, another address. A
- *   compromised Bruno that read its pod's secret would make one;
+ *   not report that run's end, the end of another run, an end without the
+ *   run's value, another address. A compromised Bruno that read its pod's
+ *   secret would make one;
  * - an intrusion, another endpoint, new credentials stop the pods concerned
  *   (revokeCompany, revokeUser).
  *
@@ -67,6 +72,16 @@ const STOP = Object.freeze({
 
 // The secret: 32 random bytes in base64url, 43 characters.
 const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
+// A run's end value: as long, made for each run handed to a pod.
+const newEndNonce = () => crypto.randomBytes(32).toString('base64url');
+
+/** Whether `given` is the value `expected`, compared in constant time. */
+function sameNonce(given, expected) {
+  if (typeof given !== 'string' || typeof expected !== 'string' || expected === '') return false;
+  const a = crypto.createHash('sha256').update(given, 'utf8').digest();
+  const b = crypto.createHash('sha256').update(expected, 'utf8').digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 const _byId = new Map();     // podId -> entry, oldest first
 const _byHash = new Map();   // sha256(secret) -> entry
@@ -125,7 +140,7 @@ function open(batch) {
   const secret = crypto.randomBytes(32).toString('base64url');
   const entry = {
     id: crypto.randomUUID(), hash: sha256(secret), ...batchOf(batch),
-    address: '', state: 'new', runs: 0, runId: null, closing: false,
+    address: '', state: 'new', runs: 0, runId: null, endNonce: '', closing: false,
     waiter: null, asking: false, timer: null, stopped: null,
   };
   _byId.set(entry.id, entry);
@@ -157,6 +172,10 @@ async function resultsReceived(runId) {
 async function afterRun(entry, ended) {
   if (!ended) return violation(entry, 'a call during a run that does not report its end');
   if (ended.runId !== entry.runId) return violation(entry, 'the end of another run');
+  // #1476: the value given with this run, which only the pod's program holds.
+  // A run image older than the server sends none: the two are released together.
+  if (!sameNonce(ended.nonce, entry.endNonce)) return violation(entry, 'the end of a run without the value given for it');
+  entry.endNonce = '';
   const received = await resultsReceived(ended.runId);
   const clean = ended.clean !== false;
   emit('ended', { podId: entry.id, ...batchOf(entry), runId: ended.runId, code: ended.code, resultsReceived: received, clean });
@@ -189,9 +208,10 @@ async function settle(entry, ended) {
 
 /**
  * A pod's call: `secret` from X-OSCAR-Pod-Secret, `address` the caller's,
- * `ended` null on a first call, else { runId, code, clean } of the run it was
- * given (clean false: the pod is no longer clean, #1318).
- * Resolves to { action: 'run', run }, { action: 'stop', reason }, or null
+ * `ended` null on a first call, else { runId, code, clean, nonce } of the run
+ * it was given (clean false: the pod is no longer clean, #1318; nonce: the
+ * `endNonce` of that run's answer, #1476).
+ * Resolves to { action: 'run', run, endNonce }, { action: 'stop', reason }, or null
  * when the call is refused (no such pod, or another address). Held until a
  * run is handed to the pod or its wait ends; `signal` ends the hold when the
  * pod's connection closes first.
@@ -263,9 +283,10 @@ function handRun(batch, run) {
     entry.waiter = null;
     entry.state = 'running';
     entry.runId = run.runId;
+    entry.endNonce = newEndNonce();
     entry.runs += 1;
     arm(entry, run.deadlineSeconds * 1000 + RUN_MARGIN_MS, STOP.DEADLINE);
-    waiter.resolve({ action: 'run', run: { ...run } });
+    waiter.resolve({ action: 'run', run: { ...run }, endNonce: entry.endNonce });
     return entry.id;
   }
   return null;
@@ -352,6 +373,14 @@ function snapshot() {
   }));
 }
 
+/** Tests only: the value a pod must send back with the end of the run it holds. */
+function _endNonceOf(runId) {
+  for (const entry of _byId.values()) {
+    if (entry.runId === runId) return entry.endNonce;
+  }
+  return undefined;
+}
+
 /** Tests only. */
 function _clear() {
   for (const entry of _byId.values()) clearTimeout(entry.timer);
@@ -363,5 +392,5 @@ function _clear() {
 
 module.exports = {
   MAX_RUNS, IDLE_MS, FIRST_CALL_MS, RUN_MARGIN_MS, STOP,
-  open, bindAddress, ask, handRun, endBatch, forget, fault, revokeCompany, revokeUser, on, configure, snapshot, _clear,
+  open, bindAddress, ask, handRun, endBatch, forget, fault, revokeCompany, revokeUser, on, configure, snapshot, _clear, _endNonceOf,
 };

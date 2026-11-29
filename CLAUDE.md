@@ -2245,6 +2245,20 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   30 s (`CONNECT_RETRY_DELAYS_MS`, `keptPod.js`). k3s puts a new pod's
   network policy in place a little after it starts, and the pod's first
   call, half a second in, was refused. Any other failure still ends the pod.
+  **A run's end carries the value given for that run** (#1476, 1.11.597):
+  `handRun()` makes an `endNonce` per run, sent beside `run` in the *run*
+  answer; `keptPod.js` keeps it in the loop (never in `oneRun()`: no
+  environment, folder or output holds it) and sends it back as
+  `ended.nonce`; `afterRun()` takes an end only with it (`sameNonce()`),
+  else it is a call the program never makes. `podCallOf()` reads `nonce` as
+  text of at most 100 characters, so a wrong one reaches that rule. **The run
+  image and the server go together**: an image older than 1.11.597 sends no
+  value and its second run stops its company's pods; a server older than the
+  image gives none and asks for none. In the run image **Node is
+  execute-only** (`chmod 0711`, `Dockerfile.run`): a process started from a
+  file its user cannot read is not dumpable, so another process of that user
+  cannot read `/proc/1/environ` or `/proc/1/mem`; `ci/kept-pods.sh` asks a
+  kept pod for both. Tests reach a run's value with `keptPods._endNonceOf()`.
   **A pod of one run meets it too** (#1326, 1.11.551 / OTST_V2.0.266):
   under a batch its data file read, 19 s after the run started, was refused
   for 2.5 s, while the provider was already reached (OSCAR's side of the

@@ -98,6 +98,7 @@ describe('a run of a batch', () => {
     expect(answer).toEqual({
       action: 'run',
       run: { ...a.run, env: { OSCAR_RUN_SECRET: a.run.env.OSCAR_RUN_SECRET, OSCAR_ACCESS_TOKEN: 'tok' } },
+      endNonce: keptPods._endNonceOf(a.run.runId),
     });
     await tick();
     expect([a.seen.started, a.seen.pod]).toEqual([1, [ADDRESS]]);
@@ -110,7 +111,7 @@ describe('a run of a batch', () => {
     await podCall(started[0]);
     expect(runOutput.deliver(a.run.runId, { seq: 0, parts: [['out', 'line 1\n'], ['err', 'warn 1\n'], ['out', 'line 2\n']] }).status).toBe(200);
     results.add(a.run.runId);
-    await podCall(started[0], { runId: a.run.runId, code: 1, clean: true });
+    await podCall(started[0], { runId: a.run.runId, nonce: keptPods._endNonceOf(a.run.runId), code: 1, clean: true });
     await tick();
     expect([a.seen.out, a.seen.err, a.seen.close]).toEqual(['line 1\nline 2\n', 'warn 1\n', [1]]);
     expect(runOutput.deliver(a.run.runId, { seq: 1, parts: [['out', 'late\n']] }).status).toBe(409);
@@ -122,7 +123,7 @@ describe('a run of a batch', () => {
     await podCall(started[0]);
     results.add(a.run.runId);
     queued = 1;
-    const { answer: next } = await hold(started[0], { runId: a.run.runId, code: 0, clean: true });
+    const { answer: next } = await hold(started[0], { runId: a.run.runId, nonce: keptPods._endNonceOf(a.run.runId), code: 0, clean: true });
     await tick();
     const b = launch(batch, runOf(batch));
     expect(started).toHaveLength(1);
@@ -151,7 +152,7 @@ describe('a run of a batch', () => {
     await podCall(started[0]);                       // takes a
     results.add(a.run.runId);
     // The first pod takes b too, after a: the second is still starting, for nothing.
-    expect((await podCall(started[0], { runId: a.run.runId, code: 0, clean: true })).run.runId).toBe(b.run.runId);
+    expect((await podCall(started[0], { runId: a.run.runId, nonce: keptPods._endNonceOf(a.run.runId), code: 0, clean: true })).run.runId).toBe(b.run.runId);
     const c = launch(batch, runOf(batch));
     expect(started).toHaveLength(2);                 // c waits for the pod already starting
     expect((await podCall(started[1])).run.runId).toBe(c.run.runId);
@@ -248,7 +249,7 @@ describe('the end of a batch', () => {
     await podCall(started[0]);
     results.add(a.run.runId);
     // The runner said it on its way before it launched it: launched, it is no longer.
-    expect(await podCall(started[0], { runId: a.run.runId, code: 0, clean: true })).toEqual({ action: 'stop', reason: STOP.BATCH_DONE });
+    expect(await podCall(started[0], { runId: a.run.runId, nonce: keptPods._endNonceOf(a.run.runId), code: 0, clean: true })).toEqual({ action: 'stop', reason: STOP.BATCH_DONE });
   });
 
   test('a run still queued, or on its way, keeps the pod waiting for it', async () => {
@@ -257,7 +258,7 @@ describe('the end of a batch', () => {
     await podCall(started[0]);
     results.add(a.run.runId);
     queued = 1;
-    const { answer: waiting } = await hold(started[0], { runId: a.run.runId, code: 0, clean: true });
+    const { answer: waiting } = await hold(started[0], { runId: a.run.runId, nonce: keptPods._endNonceOf(a.run.runId), code: 0, clean: true });
     expect(keptPods.snapshot()[0]).toMatchObject({ waiting: true });
     // The run leaves the queue for the runner, which says it is on its way.
     const b = runOf(batch);
@@ -277,7 +278,7 @@ describe('the end of a batch', () => {
     await podCall(started[0]);
     results.add(a.runId);
     // The batch ends with the run's end, before the runner releases it.
-    expect(await podCall(started[0], { runId: a.runId, code: 0, clean: true })).toEqual({ action: 'stop', reason: STOP.BATCH_DONE });
+    expect(await podCall(started[0], { runId: a.runId, nonce: keptPods._endNonceOf(a.runId), code: 0, clean: true })).toEqual({ action: 'stop', reason: STOP.BATCH_DONE });
   });
 
   test('a run on its way when a pod finishes keeps that pod waiting for it, nothing queued', async () => {
@@ -287,7 +288,7 @@ describe('the end of a batch', () => {
     results.add(a.run.runId);
     const b = runOf(batch);
     pool.announce(b.runId, batch);
-    const { answer } = await hold(started[0], { runId: a.run.runId, code: 0, clean: true });
+    const { answer } = await hold(started[0], { runId: a.run.runId, nonce: keptPods._endNonceOf(a.run.runId), code: 0, clean: true });
     expect(keptPods.snapshot()[0]).toMatchObject({ waiting: true });
     launch(batch, b);
     expect((await answer).run.runId).toBe(b.runId);
@@ -299,7 +300,7 @@ describe('the end of a batch', () => {
     await podCall(started[0]);
     results.add(a.run.runId);
     queued = 1;
-    const { answer: waiting } = await hold(started[0], { runId: a.run.runId, code: 0, clean: true });
+    const { answer: waiting } = await hold(started[0], { runId: a.run.runId, nonce: keptPods._endNonceOf(a.run.runId), code: 0, clean: true });
     const b = runOf(batch);
     queued = 0;
     pool.announce(b.runId, batch);
@@ -313,7 +314,7 @@ describe('the end of a batch', () => {
     const a = launch(batch, runOf(batch));
     await podCall(started[0]);
     results.add(a.run.runId);
-    await hold(started[0], { runId: a.run.runId, code: 0, clean: true });
+    await hold(started[0], { runId: a.run.runId, nonce: keptPods._endNonceOf(a.run.runId), code: 0, clean: true });
     expect(keptPods.snapshot()[0]).toMatchObject({ waiting: true });
   });
 

@@ -173,6 +173,50 @@ describe('a pod kept for the runs of one batch', () => {
     expect(pod.lines.at(-1)).toBe('[kept-pod] ends after 2 run(s): told to stop (batch-done)');
   });
 
+  // #1476: the server gives a value with each run, and takes the run's end
+  // only with it. The value stays in the pod's program.
+  test('the value given with a run is sent back with that run\'s end, and with no other', async () => {
+    const a = runAnswer();
+    const b = runAnswer({ code: 1 });
+    const c = runAnswer();
+    const [na, nb] = [randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')];
+    a.answer.json.endNonce = na;
+    b.answer.json.endNonce = nb;                              // c: a server that gives none
+    script = [a.answer, b.answer, c.answer];
+    const pod = await startPod();
+    expect(pod.code).toBe(0);
+    expect(nextCalls().map((call) => JSON.parse(call.body))).toEqual([
+      {},
+      { ended: { runId: a.run.runId, code: 0, clean: true, nonce: na } },
+      { ended: { runId: b.run.runId, code: 1, clean: true, nonce: nb } },
+      { ended: { runId: c.run.runId, code: 0, clean: true } },
+    ]);
+  });
+
+  test('nothing a run starts is given the value: not its environment, its arguments, its output, its results or the pod\'s log', async () => {
+    const a = runAnswer();
+    const nonce = randomBytes(32).toString('base64url');
+    a.answer.json.endNonce = nonce;
+    script = [a.answer];
+    const pod = await startPod();
+    expect(endedOf(nextCalls()[1]).nonce).toBe(nonce);
+    expect(JSON.stringify(fakes.started(a.run.runId))).not.toContain(nonce);
+    const others = calls.filter((call) => call.url !== '/v1/run-pods/next');
+    expect(others.length).toBeGreaterThan(0);
+    expect(JSON.stringify(others)).not.toContain(nonce);
+    expect(pod.lines.join('\n')).not.toContain(nonce);
+  });
+
+  test.each([
+    ['too short', 'short'], ['too long', 'n'.repeat(44)], ['not text', 42], ['with other characters', `${'n'.repeat(42)}!`],
+  ])('a value that is %s is not one: none is sent back', async (_name, value) => {
+    const a = runAnswer();
+    a.answer.json.endNonce = value;
+    script = [a.answer];
+    await startPod();
+    expect(endedOf(nextCalls()[1])).toEqual({ runId: a.run.runId, code: 0, clean: true });
+  });
+
   test('Bruno\'s code is reported as it is; a run past its deadline is stopped and reported as such', async () => {
     const three = runAnswer({ code: 3 });
     const late = runAnswer({ sleepMs: 30_000 }, { deadlineSeconds: 1 });

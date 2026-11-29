@@ -12,7 +12,7 @@
  * server's record of them and the rules decided on #1309.
  */
 
-const { randomUUID } = require('node:crypto');
+const { randomUUID, randomBytes } = require('node:crypto');
 const keptPods = require('../../src/worker/keptPods');
 const runSecrets = require('../../src/utils/runSecrets');
 
@@ -101,7 +101,7 @@ describe('a pod for one batch', () => {
   test('its first call waits; a run of its batch is handed to it, with the run\'s inputs', async () => {
     const batch = batchOf();
     const { pod, run, answer } = await podWithRun(batch);
-    expect(answer).toEqual({ action: 'run', run });
+    expect(answer).toEqual({ action: 'run', run, endNonce: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
     expect(keptPods.snapshot()[0]).toMatchObject({ podId: pod.podId, state: 'running', runs: 1, runId: run.runId, address: POD });
   });
 
@@ -146,16 +146,47 @@ describe('a pod for one batch', () => {
   });
 });
 
+describe('the value given with a run (#1476)', () => {
+  test('is made for each run, and is in the run answer only: not in the run\'s inputs, the events or the snapshot', async () => {
+    const batch = batchOf();
+    const seen = [];
+    for (let i = 0; i < 5; i++) {
+      const { answer, run } = await podWithRun(batch);
+      expect(answer.endNonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(JSON.stringify(answer.run)).not.toContain(answer.endNonce);
+      expect(JSON.stringify(run)).not.toContain(answer.endNonce);
+      seen.push(answer.endNonce);
+    }
+    expect(new Set(seen).size).toBe(5);
+    keptPods.revokeCompany(batch.companyId);
+    const told = JSON.stringify([stops, ended, keptPods.snapshot()]);
+    for (const value of seen) expect(told).not.toContain(value);
+  });
+
+  test('ends its run once: sent again, the call is refused and the end is not taken twice', async () => {
+    const batch = batchOf();
+    const { pod, run, answer } = await podWithRun(batch);
+    results.add(run.runId);
+    const end = { runId: run.runId, code: 0, nonce: answer.endNonce };
+    const { answer: next } = await hold(pod, end);
+    expect(ended).toHaveLength(1);
+    // The pod's own call is held; the same end from elsewhere is a second call.
+    expect(await keptPods.ask(pod.secret, POD, end)).toEqual({ action: 'stop', reason: STOP.PROTOCOL });
+    expect(await next).toEqual({ action: 'stop', reason: STOP.PROTOCOL });
+    expect(ended).toHaveLength(1);
+  });
+});
+
 describe('after a run', () => {
   test('a run that ended normally, its results received: the pod waits for the next one', async () => {
     const batch = batchOf();
     const { pod, run } = await podWithRun(batch);
     results.add(run.runId);
-    const { answer: next } = await hold(pod, { runId: run.runId, code: 1 });
+    const { answer: next } = await hold(pod, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code: 1 });
     expect(ended).toEqual([{ podId: pod.podId, ...batch, runId: run.runId, code: 1, resultsReceived: true, clean: true }]);
     const second = runOf(batch);
     expect(keptPods.handRun(batch, second)).toBe(pod.podId);
-    expect(await next).toEqual({ action: 'run', run: second });
+    expect(await next).toEqual({ action: 'run', run: second, endNonce: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
     expect(keptPods.snapshot()[0].runs).toBe(2);
   });
 
@@ -168,7 +199,7 @@ describe('after a run', () => {
       expect(keptPods.handRun(batch, run)).toBe(pod.podId);
       expect((await call).run.runId).toBe(run.runId);
       results.add(run.runId);
-      call = (await hold(pod, { runId: run.runId, code: 0 })).answer;
+      call = (await hold(pod, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code: 0 })).answer;
     }
     expect(await call).toEqual({ action: 'stop', reason: STOP.MAX_RUNS });
     expect(keptPods.snapshot()).toEqual([]);
@@ -179,7 +210,7 @@ describe('after a run', () => {
       const batch = batchOf();
       const { pod, run } = await podWithRun(batch);
       if (received) results.add(run.runId);
-      expect(await keptPods.ask(pod.secret, POD, { runId: run.runId, code })).toEqual({ action: 'stop', reason: STOP.ABNORMAL_END });
+      expect(await keptPods.ask(pod.secret, POD, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code })).toEqual({ action: 'stop', reason: STOP.ABNORMAL_END });
       expect(keptPods.snapshot()).toEqual([]);
       expect(stops.at(-1)).toMatchObject({ podId: pod.podId, reason: STOP.ABNORMAL_END });
     }
@@ -189,7 +220,7 @@ describe('after a run', () => {
     const batch = batchOf();
     const { pod, run } = await podWithRun(batch);
     results.add(run.runId);
-    expect(await keptPods.ask(pod.secret, POD, { runId: run.runId, code: 0, clean: false }))
+    expect(await keptPods.ask(pod.secret, POD, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code: 0, clean: false }))
       .toEqual({ action: 'stop', reason: STOP.NOT_CLEAN });
     expect(ended).toEqual([expect.objectContaining({ runId: run.runId, code: 0, resultsReceived: true, clean: false })]);
     expect(stops).toEqual([expect.objectContaining({ podId: pod.podId, reason: STOP.NOT_CLEAN })]);
@@ -201,7 +232,7 @@ describe('after a run', () => {
       const batch = batchOf();
       const { pod, run } = await podWithRun(batch);
       results.add(run.runId);
-      const { answer } = await hold(pod, { runId: run.runId, code: 0, ...(clean === undefined ? {} : { clean }) });
+      const { answer } = await hold(pod, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code: 0, ...(clean === undefined ? {} : { clean }) });
       expect(keptPods.snapshot().find((p) => p.podId === pod.podId)).toMatchObject({ state: 'waiting', waiting: true });
       keptPods.endBatch(batch);
       expect(await answer).toEqual({ action: 'stop', reason: STOP.BATCH_DONE });
@@ -213,7 +244,7 @@ describe('after a run', () => {
     const { pod, run } = await podWithRun(batch);
     let answerResults;
     keptPods.configure({ hasResults: () => new Promise((resolve) => { answerResults = resolve; }) });
-    const asked = keptPods.ask(pod.secret, POD, { runId: run.runId, code: 2 });
+    const asked = keptPods.ask(pod.secret, POD, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code: 2 });
     await Promise.resolve();
     keptPods.revokeCompany(batch.companyId);
     answerResults(true);
@@ -225,9 +256,9 @@ describe('after a run', () => {
     const { pod, run } = await podWithRun(batch);
     let answerResults;
     keptPods.configure({ hasResults: () => new Promise((resolve) => { answerResults = resolve; }) });
-    const first = keptPods.ask(pod.secret, POD, { runId: run.runId, code: 0 });
+    const first = keptPods.ask(pod.secret, POD, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code: 0 });
     await Promise.resolve();
-    expect(await keptPods.ask(pod.secret, POD, { runId: run.runId, code: 0 })).toEqual({ action: 'stop', reason: STOP.PROTOCOL });
+    expect(await keptPods.ask(pod.secret, POD, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code: 0 })).toEqual({ action: 'stop', reason: STOP.PROTOCOL });
     answerResults(true);
     expect(await first).toEqual({ action: 'stop', reason: STOP.PROTOCOL });
     expect(keptPods.snapshot()).toEqual([]);
@@ -237,12 +268,12 @@ describe('after a run', () => {
     const batch = batchOf();
     const first = await podWithRun(batch);
     keptPods.configure({ hasResults: async () => { throw new Error('disk'); } });
-    expect(await keptPods.ask(first.pod.secret, POD, { runId: first.run.runId, code: 0 })).toMatchObject({ reason: STOP.ABNORMAL_END });
+    expect(await keptPods.ask(first.pod.secret, POD, { runId: first.run.runId, nonce: keptPods._endNonceOf(first.run.runId), code: 0 })).toMatchObject({ reason: STOP.ABNORMAL_END });
     keptPods.configure({ hasResults: async () => true });
     keptPods.configure({ hasResults: null });
     const second = await podWithRun(batch);
     results.add(second.run.runId);
-    expect(await keptPods.ask(second.pod.secret, POD, { runId: second.run.runId, code: 0 })).toMatchObject({ reason: STOP.ABNORMAL_END });
+    expect(await keptPods.ask(second.pod.secret, POD, { runId: second.run.runId, nonce: keptPods._endNonceOf(second.run.runId), code: 0 })).toMatchObject({ reason: STOP.ABNORMAL_END });
   });
 });
 
@@ -258,7 +289,7 @@ describe('the end of a pod', () => {
     expect(await answer).toEqual({ action: 'stop', reason: STOP.BATCH_DONE });
     expect(keptPods.snapshot().map((p) => p.podId).sort()).toEqual([busy.pod.podId, otherPod.podId].sort());
     results.add(busy.run.runId);
-    expect(await keptPods.ask(busy.pod.secret, POD, { runId: busy.run.runId, code: 0 })).toEqual({ action: 'stop', reason: STOP.BATCH_DONE });
+    expect(await keptPods.ask(busy.pod.secret, POD, { runId: busy.run.runId, nonce: keptPods._endNonceOf(busy.run.runId), code: 0 })).toEqual({ action: 'stop', reason: STOP.BATCH_DONE });
     expect(keptPods.snapshot().map((p) => p.podId)).toEqual([otherPod.podId]);
   });
 
@@ -294,7 +325,7 @@ describe('the end of a pod', () => {
     const { pod, run } = await podWithRun(batch);
     results.add(run.runId);
     jest.advanceTimersByTime(run.deadlineSeconds * 1000);
-    const { answer } = await hold(pod, { runId: run.runId, code: 0 });
+    const { answer } = await hold(pod, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code: 0 });
     jest.advanceTimersByTime(IDLE_MS - 1);
     expect(keptPods.snapshot()).toHaveLength(1);
     jest.advanceTimersByTime(1);
@@ -317,7 +348,7 @@ describe('the end of a pod', () => {
     expect(keptPods.snapshot()).toHaveLength(1);
     jest.advanceTimersByTime(1);
     expect(stops).toEqual([expect.objectContaining({ podId: pod.podId, runId: run.runId, reason: STOP.DEADLINE })]);
-    expect(await keptPods.ask(pod.secret, POD, { runId: run.runId, code: 0 })).toBeNull();
+    expect(await keptPods.ask(pod.secret, POD, { runId: run.runId, nonce: keptPods._endNonceOf(run.runId), code: 0 })).toBeNull();
   });
 });
 
@@ -366,6 +397,39 @@ describe('a call the pod\'s program never makes stops it and every pod of its co
     await caseOf(async (batch) => {
       const pod = keptPods.open(batch);
       return keptPods.ask(pod.secret, POD, { runId: randomUUID(), code: 0 });
+    });
+  });
+
+  // #1476: the pod's secret and the run's id do not report an end. The value
+  // given with the run does, and only the pod's program holds it.
+  test.each([
+    ['without the value given for the run', () => ({})],
+    ['with another value', () => ({ nonce: randomBytes(32).toString('base64url') })],
+    ['with a value cut short', (given) => ({ nonce: given.slice(0, -1) })],
+    ['with an empty value', () => ({ nonce: '' })],
+    ['with a value that is not text', () => ({ nonce: 42 })],
+  ])('the end of a run %s', async (_name, extra) => {
+    await caseOf(async (batch) => {
+      const { pod, run, answer } = await podWithRun(batch);
+      results.add(run.runId);
+      const told = await keptPods.ask(pod.secret, POD, { runId: run.runId, code: 0, ...extra(answer.endNonce) });
+      expect(stops.find((s) => s.reason === STOP.PROTOCOL).why).toBe('the end of a run without the value given for it');
+      expect(ended).toEqual([]);                            // the run's end is not taken
+      return told;
+    });
+  });
+
+  test('the end of a run with the value of the run before it', async () => {
+    await caseOf(async (batch) => {
+      const { pod, run, answer } = await podWithRun(batch);
+      results.add(run.runId);
+      const { answer: next } = await hold(pod, { runId: run.runId, code: 0, nonce: answer.endNonce });
+      const second = runOf(batch);
+      expect(keptPods.handRun(batch, second)).toBe(pod.podId);
+      const handed = await next;
+      expect(handed.endNonce).not.toBe(answer.endNonce);
+      results.add(second.runId);
+      return keptPods.ask(pod.secret, POD, { runId: second.runId, code: 0, nonce: answer.endNonce });
     });
   });
 
@@ -422,7 +486,7 @@ describe('a call that is refused', () => {
     const { answer: again } = await hold(pod, null);
     const run = runOf(batch);
     expect(keptPods.handRun(batch, run)).toBe(pod.podId);
-    expect(await again).toEqual({ action: 'run', run });
+    expect(await again).toEqual({ action: 'run', run, endNonce: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
   });
 
   test('a call whose connection was already closed holds nothing', async () => {
@@ -445,7 +509,7 @@ describe('revocation', () => {
     expect(await answer).toEqual({ action: 'stop', reason: STOP.REVOKED });
     expect(keptPods.snapshot().map((p) => p.podId)).toEqual([other.podId]);
     expect(stops.find((s) => s.podId === busy.pod.podId)).toMatchObject({ reason: STOP.REVOKED, runId: busy.run.runId });
-    expect(await keptPods.ask(busy.pod.secret, POD, { runId: busy.run.runId, code: 0 })).toBeNull();
+    expect(await keptPods.ask(busy.pod.secret, POD, { runId: busy.run.runId, nonce: keptPods._endNonceOf(busy.run.runId), code: 0 })).toBeNull();
   });
 
   test('revokeUser() stops one user\'s pods for one company only', () => {
@@ -494,7 +558,7 @@ describe('listeners', () => {
     const run = runOf(batch);
     keptPods.on('waiting', (e) => keptPods.handRun(e, run));
     const pod = keptPods.open(batch);
-    expect(await keptPods.ask(pod.secret, POD, null)).toEqual({ action: 'run', run });
+    expect(await keptPods.ask(pod.secret, POD, null)).toEqual({ action: 'run', run, endNonce: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
   });
 
   test('a listener that throws changes no answer', async () => {
