@@ -78,7 +78,8 @@ router.post('/confirm', limiter, requireAuth, validate([code]), (req, res) => {
 // alone. The answer names the user and the company, not the token: a page
 // has no use for it, and what a page cannot read cannot be taken from it.
 function renewedSession(req, res, userId, options) {
-  const { token: _token, ...session } = issueSession(req, res, userRow(userId), options);
+  const session = { ...issueSession(req, res, userRow(userId), options) };
+  delete session.token;
   return session;
 }
 
