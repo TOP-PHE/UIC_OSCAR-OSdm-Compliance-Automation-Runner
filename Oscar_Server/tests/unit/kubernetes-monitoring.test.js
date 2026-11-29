@@ -369,7 +369,8 @@ describe('what OSCAR adds (monitoring/oscar)', () => {
     const jobs = {};
     for (const ep of serviceMonitor.spec.endpoints) {
       expect(service.spec.ports.map(p => p.name)).toContain(ep.port);
-      expect(ep.authorization).toEqual({ type: 'Bearer', credentials: { name: 'oscar-secrets', key: 'METRICS_TOKEN' } });
+      // #1479: from a Secret of its own, which holds the token alone.
+      expect(ep.authorization).toEqual({ type: 'Bearer', credentials: { name: 'oscar-metrics', key: 'METRICS_TOKEN' } });
       expect(secretKeys).toMatch(/^METRICS_TOKEN=/m);
       const job = ep.relabelings.find(r => r.targetLabel === 'job').replacement;
       jobs[job] = ep;
@@ -457,6 +458,50 @@ describe('what OSCAR adds (monitoring/oscar)', () => {
     const ids = k8sDashboard.panels.map(p => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const p of k8sDashboard.panels) expect(p.gridPos.x + p.gridPos.w).toBeLessThanOrEqual(24);
+  });
+});
+
+// #1479: what the monitoring may read of OSCAR's Secrets.
+describe('the metrics token in a Secret of its own, and the stack\'s rights on Secrets', () => {
+  const MAKE = "kubectl -n oscar get secret oscar-secrets -o jsonpath='{.data.METRICS_TOKEN}' | base64 -d";
+  const INTO = 'kubectl -n oscar create secret generic oscar-metrics --from-file=METRICS_TOKEN=/dev/stdin';
+
+  test('the guides and the CI make it from the server\'s token, before OSCAR\'s part is applied', () => {
+    const k8sGuide = read('Documentation/Server_Operations/OSCAR - Kubernetes and OpenShift Deployment Guide.md');
+    for (const [name, text, prefix] of [['k3s guide', guide, 'sudo '], ['Kubernetes guide', k8sGuide, ''], ['CI', k3sSteps, '']]) {
+      const made = text.indexOf(`${prefix}${MAKE}`);
+      expect([name, made > -1]).toEqual([name, true]);
+      expect([name, text.includes(`${prefix}${INTO}`)]).toEqual([name, true]);
+      const applied = text.indexOf(`${prefix}kubectl apply -k OSCAR_Deploy/kubernetes/monitoring/oscar`, made);
+      expect([name, applied > made]).toEqual([name, true]);
+    }
+    // The k3s guide makes it at the installation (8a) and at a release (9), only when missing.
+    expect(guide.split(`sudo ${MAKE}`)).toHaveLength(3);
+    expect(guide.split('sudo kubectl -n oscar get secret oscar-metrics > /dev/null 2>&1 || ')).toHaveLength(3);
+  });
+
+  test('kube-state-metrics has every collector of the chart but secrets', () => {
+    const collectors = values['kube-state-metrics'].collectors;
+    expect(collectors).not.toContain('secrets');
+    expect(collectors).toHaveLength(27);
+    expect(new Set(collectors).size).toBe(27);
+    expect(collectors).toEqual(expect.arrayContaining(['pods', 'deployments', 'jobs', 'nodes', 'namespaces', 'persistentvolumeclaims', 'statefulsets', 'daemonsets']));
+    expect([...collectors].sort()).toEqual(collectors);
+  });
+
+  test('Grafana\'s rights are its own namespace\'s, where its sidecars look', () => {
+    expect(values.grafana.rbac).toEqual({ namespaced: true });
+    expect(values.grafana.sidecar.dashboards.searchNamespace).toBe('monitoring');
+    expect(helmChart.spec.targetNamespace).toBe('monitoring');
+  });
+
+  test('the CI asks the cluster: the Secret holds the token alone, and only the operator may read OSCAR\'s Secrets', () => {
+    const check = read('OSCAR_Deploy/kubernetes/ci/check-monitoring.sh');
+    expect(check).toContain(`kubectl -n oscar get secret oscar-metrics -o json | jq -r '.data | keys | join(",")')" = METRICS_TOKEN`);
+    expect(check).toContain('kubectl -n monitoring get serviceaccounts');
+    expect(check).toContain('kubectl auth can-i "$verb" secrets -n oscar --as "system:serviceaccount:monitoring:$account"');
+    expect(check).toContain('for verb in get list watch; do');
+    expect(check).toContain('[ "$may" = " kube-prometheus-stack-operator" ]');
   });
 });
 

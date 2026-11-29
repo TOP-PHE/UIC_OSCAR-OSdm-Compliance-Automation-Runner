@@ -676,6 +676,9 @@ jobs:
             kubectl -n monitoring rollout status "$1" --timeout=600s
           }
           ready deployment/kube-prometheus-stack-operator
+          # #1479: the metrics token in a Secret of its own, as the guide makes it.
+          kubectl -n oscar get secret oscar-secrets -o jsonpath='{.data.METRICS_TOKEN}' | base64 -d \
+            | kubectl -n oscar create secret generic oscar-metrics --from-file=METRICS_TOKEN=/dev/stdin
           kubectl apply -k OSCAR_Deploy/kubernetes/monitoring/oscar
           for w in deployment/kube-prometheus-stack-kube-state-metrics daemonset/kube-prometheus-stack-prometheus-node-exporter \
             deployment/kube-prometheus-stack-grafana statefulset/prometheus-kube-prometheus-stack-prometheus \

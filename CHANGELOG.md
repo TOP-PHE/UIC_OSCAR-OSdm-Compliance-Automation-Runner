@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Monitoring on a cluster: the metrics token in a Secret of its own** (#1479). Deployment files, CI, tests and documentation; no version.
+  - The ServiceMonitor reads `METRICS_TOKEN` from the Secret `oscar-metrics`, which holds that one key, instead of `oscar-secrets`. The guides make it from the server's token (one line; the k3s guide makes it only when it is missing). The two hold the same token: change it in both.
+  - The chart's values (`monitoring/stack`): kube-state-metrics has every collector of the chart but `secrets`; Grafana's rights are those of its own namespace (`grafana.rbac.namespaced`).
+  - The k3s CI asks the cluster (`ci/check-monitoring.sh`): `oscar-metrics` holds the token alone, the ServiceMonitor names it, and of the service accounts of `monitoring` only the operator, which builds Prometheus's configuration from it, may read a Secret of OSCAR's namespace.
+  - **An installed k3s** gets it at its next release (k3s guide, section 9, step 3: the line that makes `oscar-metrics`). Until that line is run, Prometheus cannot read `/metrics`.
 - **The example client prints plain text** (#1472). `OSCAR_API_TestTool` 0.2.1; server and collection unchanged.
   - The results of a test request name failed checks and their messages, which can hold text that came from the provider under test. The tool is made to run in a CI pipeline, and a CI system reads what a step prints: several take lines of a given form as commands (Azure Pipelines `##vso[…]` and `##[…]`, GitHub Actions `::name::` at the start of a line, TeamCity `##teamcity[…]`), and a terminal takes control sequences.
   - Every line the tool prints, on the output and on the error output, goes through `printable()` (`src/output.js`): a control character becomes a space (also a line break inside a value, so one line stays one line), `##` is written `# #`, and `::` at the start of a line `: :`.

@@ -5409,6 +5409,15 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     memory figures on a run-shaped pod of its own. OSCAR's namespace `oscar`
     is now also written in the Alloy Role, `config.alloy`, the ServiceMonitor
     and the ForwardAuth address. Pinned by `kubernetes-monitoring.test.js`.
+    **The ServiceMonitor reads `METRICS_TOKEN` from `oscar-metrics`** (#1479),
+    a Secret holding that one key, made by the guides from the server's
+    token in `oscar-secrets` (the two change together). kube-state-metrics
+    has every collector of its chart but `secrets` (a collector is a right
+    to list, cluster-wide: on a new chart version compare with its list),
+    and `grafana.rbac.namespaced` is true. `check-monitoring.sh` asks the
+    cluster with `kubectl auth can-i … --as` for every service account of
+    `monitoring`: only the operator may read OSCAR's Secrets (it builds
+    Prometheus's configuration, and its chart has no namespaced role).
     **Alertmanager's Secret is never written by the server** (maintainer,
     2026-11-09: a Kubernetes right for the internet-facing server was
     refused). Admin → *Alerting* → *Apply* writes the VPS's file only. On a

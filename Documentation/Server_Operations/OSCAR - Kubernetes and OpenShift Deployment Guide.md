@@ -377,13 +377,19 @@ and 404 to anything else.
 monitoring included): once its CRDs are there,
 
 ```bash
+kubectl -n oscar get secret oscar-secrets -o jsonpath='{.data.METRICS_TOKEN}' | base64 -d | kubectl -n oscar create secret generic oscar-metrics --from-file=METRICS_TOKEN=/dev/stdin
 kubectl apply -k OSCAR_Deploy/kubernetes/monitoring/oscar
 ```
 
-gives, from [`monitoring/oscar`](../../OSCAR_Deploy/kubernetes/monitoring/oscar/):
-- the ServiceMonitor (namespace `oscar`): `/metrics` with `METRICS_TOKEN`,
-  as the VPS's jobs `oscar-server` and `osdm-simulator`, so their alerts and
-  dashboards work as they are;
+The first line, once: the metrics token in a Secret of its own,
+`oscar-metrics`, which the ServiceMonitor names (#1479). What the monitoring
+is pointed at then holds that token and nothing else of OSCAR. The two Secrets
+hold the same token: change it in both.
+
+They give, from [`monitoring/oscar`](../../OSCAR_Deploy/kubernetes/monitoring/oscar/):
+- the ServiceMonitor (namespace `oscar`): `/metrics` with the `METRICS_TOKEN`
+  of `oscar-metrics`, as the VPS's jobs `oscar-server` and `osdm-simulator`,
+  so their alerts and dashboards work as they are;
 - the VPS's alerts as PrometheusRules (`prometheus-rules.yaml`, generated from
   `OSCAR_Deploy/prometheus/alerts/` by `monitoring/generate-rules.js`), and two
   for the run pods of pod mode (`cluster-rules.yaml`): one near its
