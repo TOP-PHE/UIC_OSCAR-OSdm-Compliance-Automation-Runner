@@ -176,3 +176,20 @@ test('a provider that is not known, or a request with no provider, is not counte
   stats.flush();
   assert.equal(fs.existsSync(path.join(dataDir, STATS_FILE)), false);
 });
+
+test('an account named like a member of every object is counted like any other (#1464)', () => {
+  const dataDir = tempDir();
+  const stats = createStats({ dataDir, providers, flushMs: 0 });
+  const names = ['__proto__', 'constructor', 'toString'];
+  for (const client of names) stats.record({ provider: 'gamma', client, method: 'POST', segments: ['offers'], status: 200 });
+  // No object got a member from it.
+  assert.equal(({}).requests, undefined);
+  assert.equal('offers' in {}, false);
+  const day = new Date().toISOString().slice(0, 10);
+  const counted = (s) => s.query({ from: day, to: day }).providers.find((p) => p.provider === 'gamma').accounts.map((a) => [a.clientId, a.requests, a.offers]);
+  assert.deepEqual(counted(stats), [['__proto__', 1, 1], ['constructor', 1, 1], ['toString', 1, 1]]);
+  // And the file gives the same back.
+  stats.flush();
+  assert.deepEqual(counted(createStats({ dataDir, providers, flushMs: 0 })), counted(stats));
+  assert.equal(({}).requests, undefined);
+});

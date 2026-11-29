@@ -18,6 +18,7 @@
  */
 
 const http = require('node:http');
+const { setInterval, clearInterval } = require('node:timers');
 const { ConfigError, loadProviders, loadClients, loadSettings } = require('./src/config');
 const { createTokenService } = require('./src/tokens');
 const { createStore } = require('./src/store');
@@ -31,6 +32,7 @@ const { version } = require('./package.json');
 // What came from the caller is reduced to printable ASCII before it is
 // written, so that a request cannot start a log line of its own.
 const printable = (value) => String(value).replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7E]/g, '?');
+const MEGABYTE = 1024 * 1024;
 
 function logLine(entry) {
   const parts = [new Date().toISOString(), printable(entry.method), printable(entry.path), entry.status, `${entry.ms}ms`];
@@ -69,7 +71,14 @@ function start(env = process.env, baseDir = __dirname) {
   const store = createStore({
     limits: { offer: settings.limits.offersPerClient, trip: settings.limits.offersPerClient, booking: settings.limits.bookingsPerClient, fulfillment: settings.limits.offersPerClient, idempotency: settings.limits.offersPerClient },
     ttlMs: settings.limits.ttlSeconds * 1000,
+    // #1464: what is kept has a size, by account and in all.
+    maxCharsPerScope: settings.limits.storeMbPerClient * MEGABYTE,
+    maxChars: settings.limits.storeMb * MEGABYTE,
   });
+  // #1464: what is past its time to live is removed every minute, also for an
+  // account that asks nothing any more.
+  const sweeper = setInterval(() => store.sweep(), 60000);
+  sweeper.unref();
   // #1005: read by OSCAR through the administration API only.
   const metrics = createMetrics({ version, store, dataDir: settings.dataDir, hostProc: settings.hostProc });
   const { clients, accounts, admin, stats } = accountsOf(settings, providers, metrics);
@@ -84,9 +93,11 @@ function start(env = process.env, baseDir = __dirname) {
     store,
     limits: settings.limits,
     trustProxy: settings.trustProxy,
+    adminAddresses: settings.adminAddresses,
     log: logLine,
   });
   const server = http.createServer(app);
+  server.on('close', () => clearInterval(sweeper));
   // The counts of the last minute are written when the server stops.
   if (stats) server.on('close', () => stats.close());
   // A slow or silent caller does not hold a connection for long.

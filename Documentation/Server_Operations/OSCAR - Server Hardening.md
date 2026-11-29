@@ -228,6 +228,20 @@ Each run's log shows `[runner-agent] started bru in <run id>` in
 `docker logs oscar-runner`. To go back: `RUN_ISOLATION=local` in `.env`, then
 `up -d` (the runner may keep running; it is not used).
 
+**The runner's network** (#1468). The runner container is on a network of its
+own, `runs`, which it shares with the `oscar` container alone: code a run
+executes reaches the server (the run's calls) and the providers, not
+Prometheus, Alertmanager or anything else on the host's other networks. It
+takes effect when the two containers are next started (a promotion does it).
+To check, on the VPS:
+
+```bash
+sudo docker inspect oscar-runner --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}'
+# → one network, whose name ends in _runs
+sudo docker inspect oscar --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}'
+# → two networks: …_default and …_runs
+```
+
 Isolated mode needs server 1.11.486 or later. Before it, the server sent the
 runner's calls (data file, schema, token refresh) to https, and every run
 stopped at its first offer request with "Required scenario variable … is

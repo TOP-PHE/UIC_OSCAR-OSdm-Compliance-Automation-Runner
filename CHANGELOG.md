@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **VPS: the runner container is on a network of its own with the server** (#1468). Deployment files, a test and CI, no version.
+  - With runs isolated in `oscar-runner` (`COMPOSE_PROFILES=isolated`), that container named no network and was on the default one, where Prometheus and Alertmanager are when the metrics overlay is used. The overlay already keeps Grafana, Loki and Promtail off the server's network for the same reason: code a run executes should reach the server and its provider, nothing else of the host.
+  - `docker-compose.yml`: a network `runs`; `oscar-runner` on it alone, `oscar` on it and on the default network. Not `internal`: a run calls its provider from the runner.
+  - It takes effect when the two containers are next started; the next promotion does it. *OSCAR - Server Hardening*, 4.1, has the two commands that show it.
+  - Checked: `runner-network.test.js` (the merged networks of every service), and the CI job that reads the compose files as Docker Compose does.
 - **On the VPS too, the server's and the runner's root file systems are read-only** (#1446; maintainer's request, 2026-11-25, after #1441 did it on Kubernetes). Deployment files, CI and guides, no version.
   - `docker-compose.yml`: `read_only: true` on `oscar` and `oscar-runner`, a `tmpfs` on `/tmp` (1 GB) and `HOME=/tmp` for both. What they write was on volumes already: `./data`, `run-workspaces`, Alertmanager's volume (metrics overlay).
   - **Proved in CI** (`ci-kubernetes.yml`, job *kind*): the real compose file, in isolated mode as production, with the image the job built and the simulator: `smoke.sh` passes its scenario, both containers read `ReadonlyRootfs`, neither can write its root, no log holds a refused write. `smoke.sh` reads the Test Manager's activation link with `docker exec` when `OSCAR_CONTAINER` names a container.
@@ -758,6 +763,8 @@ Issue #1466. Release 2026.635 (`current_release`). Collection unchanged. How a s
   - `two-factor.test.js`: the renewed session is read from the cookie, the answer names no token.
   - In a browser, on two throwaway servers (development, and production on `http://localhost`, where Chromium takes a `__Host-` cookie): sign-in through the form, every menu page read, a Test Framework and a train saved from Test Config, the administration page as an administrator, sign-out; no token in `localStorage`, the cookie not readable by a script. A report holding a script, styles and the icon: the script does not run, the cookie and the storage are refused to it, the styles and the icon show. A session of before a restart goes back to the sign-in page with "Your session has expired".
 
+---
+
 ## [server-1.11.593] — 2026-11-29
 
 **The server's thread and memory: test request results by pages, the stop place lookup, a run's result files** (#1462; security review of November 2026, third lot). Collection unchanged at OTST_V2.0.275. Example client 0.2.0, MCP server 0.3.0.
@@ -775,6 +782,43 @@ Issue #1466. Release 2026.635 (`current_release`). Collection unchanged. How a s
 - **One result file of a run is stored at a time** (`withRunLock()` in `runResults.js`): the count and the total are read, then the file is written, so files arriving together each passed the limits of 50 files and 200 MB.
 - **Followers:** the example client reads every page (`allResults()`, OSCAR_API_TestTool 0.2.0); the MCP tool `oscar_get_test_request_results` takes `limit` and `offset` (OSCAR_MCP 0.3.0); OpenAPI and the *Test Automation API Guide* § 7 describe the pages.
 - Tests: `sized-cache.test.js`, `places-cache.test.js`, the pages, the JUnit detail and the limit in `api-test-results.test.js`, the internal port with a real client that announces a body and does not send it, 80 result files stored together, the example client's and the MCP tool's pages. `eslint-suppressions.json`: one function fewer over the complexity limit (`company-places.js`).
+
+---
+
+## [simulator-0.78.0] — 2026-11-29
+
+Issue #1464. Simulator 0.78.0. Server and collection unchanged. Limits on what one caller may take of the simulator, which every company's runs share: the work of a request, the working time in a minute, and the room of what is kept.
+
+### Simulator 0.78.0
+- **An offer request is held to 240 passenger legs**: its passengers times the legs of the trips it asks, both directions of each pair for a return (`checkPassengerLegs()`, `offers.js`).
+  - More is `400 VALIDATION_ERROR`, and the answer says what to ask instead.
+  - The largest request of the simulator data file asks 20. The limits there were until now (19 passengers, 4 trips, 6 legs, 4 outbound trips) allowed 3,648 together: an answer of 5.5 MB. The largest answer is now under 0.5 MB.
+- **A caller has a share of the working time** (`createWorkBudget()`, `app.js`): 20 s in a minute (`SIM_WORK_MS_PER_MINUTE`), by address and by account, then `429` with `Retry-After` until the minute turns.
+  - The simulator answers on one thread: the time it works for one caller is time the others wait.
+  - The wait for a request's body is not counted, and the health check is not either.
+  - The addresses of `SIM_TRUSTED_ADDRESSES` (the OSCAR servers) are not limited: all of a server's runs come from its one address.
+- **What is kept has a size** (`store.js`): each entry is counted for its JSON text.
+  - One account keeps 8 MB at most, every kind together (`SIM_MAX_STORE_MB_PER_CLIENT`); past it, its oldest entries go.
+  - All accounts keep 32 MB (`SIM_MAX_STORE_MB`); past it, the account that keeps the most gives up its oldest.
+  - An entry past its time to live is removed by the next entry of its account and by a sweep every minute. Until now it was only skipped when looked at, so an account that had stopped asking kept its last entries for good.
+  - A booking is counted again after each request that names it, with the exchange offers it keeps; it keeps 100 refund offers and 64 exchange offers at most, the oldest that are only proposed going first.
+  - The first answer kept for an `Idempotency-Key` is kept as its JSON text, not as a copy of the objects.
+- **An e-mail address is checked in one pass**, up to 254 characters (`isEmail()`, `persons.js`). The earlier pattern took a time that grew with the square of the length on some texts, and the text had no maximum. Same answer on every text of up to 8 characters over a six-character alphabet (2 million compared).
+- **A request path is taken as written or refused** (`pathAsWritten()`): a backslash, a `.` or `..` segment (also written `%2e`), a leading `//`, a tab or another host is `400 BAD_REQUEST`. Such a path was read as another one, which a proxy in front may read differently.
+- **`SIM_ADMIN_ADDRESSES`**: the addresses the administration API answers; any other gets `404`, whatever it sends. Optional; none listed = as before.
+- **The per-address tables** (`addresses.js`):
+  - The trusted addresses are counted apart. When more callers come than a table follows, the one first seen leaves it; a new caller is no longer refused for it.
+  - An IPv6 caller is counted by its /64.
+  - The administration API blocks an address for its own refused keys only. A refused key is written to the audit for an address's first and for the one that blocks it, 200 lines a window at most, then one line saying so.
+- **Account names**: the administration API refuses a name every JavaScript object has a member of (`constructor`, `__proto__`…), and the statistics keep their days, providers and accounts in maps without a prototype.
+- **The compose file rotates the container's log** (five files of 10 MB) and passes `SIM_ADMIN_ADDRESSES`.
+- **To install:** the code comes with the automatic update. The log rotation and `SIM_ADMIN_ADDRESSES` take effect at the next `docker compose up -d` on the simulator's host (bookings and tokens are lost); the guide's section 7, *Limits per caller, and what is kept*, has the commands. An OSCAR server that runs campaigns on the simulator must be in `SIM_TRUSTED_ADDRESSES`, as before.
+- **Checked:**
+  - `limits.test.js` (19 tests): the store's ceilings, sweep and resize; the passenger legs; the e-mail check; deep bodies; the path forms, also sent raw over HTTP; the tables; the working time with a clock of its own; what a booking keeps.
+  - `admin.test.js`: the address list, the refused keys, the account names. `stats.test.js`: reserved names counted like any other. `deploy.test.js`: the log rotation.
+  - Each new test fails when the line it guards is removed (11 mutations).
+  - On a local simulator: 150 of the largest bookings under their own key leave the process at 74 MB (it grew past the container's 256 MB before); another caller waits 71 ms at most while one asks the heaviest request without pause (6.8 s before).
+  - The 491 tests of the simulator pass but one, which fails on Windows only (a file mode), as on `main`.
 
 ---
 

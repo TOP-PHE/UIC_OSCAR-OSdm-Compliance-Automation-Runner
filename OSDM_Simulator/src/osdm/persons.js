@@ -29,8 +29,28 @@ const { HttpError } = require('../http');
 const GENDERS = ['MALE', 'FEMALE', 'X'];
 const REQUESTED = 'passengerSpecifications[ANY].dateOfBirth AND passengerSpecifications[ANY].detail.contact.phoneNumber';
 const REQUESTED_FIELDS = ['dateOfBirth', 'phoneNumber'];
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^\+?\d[\d ()-]{5,19}$/;
+// RFC 5321 gives an address 254 characters at most.
+const MAX_EMAIL = 254;
+const MAX_PHONE = 30;
+
+/**
+ * Whether a text has the form of an e-mail address: no space, one "@" with
+ * text before it, and after it a domain with a dot that neither starts nor
+ * ends it. Read in one pass (#1464): the earlier pattern took a time that
+ * grew with the square of the length on some texts, and the text had no
+ * maximum length.
+ */
+function isEmail(value) {
+  if (typeof value !== 'string' || value.length > MAX_EMAIL || /\s/.test(value)) return false;
+  const at = value.indexOf('@');
+  if (at <= 0 || at !== value.lastIndexOf('@')) return false;
+  const domain = value.slice(at + 1);
+  const dot = domain.indexOf('.', 1);
+  return dot !== -1 && dot < domain.length - 1;
+}
+
+const isPhone = (value) => typeof value === 'string' && value.length <= MAX_PHONE && PHONE.test(value);
 
 const refused = (field, pointer, detail) => new HttpError(400, 'INVALID_PERSON_DATA', 'Person data not valid',
   `${field}: ${detail}`, {}, { pointers: [{ requestPointer: pointer }] });
@@ -54,10 +74,10 @@ function checkDetail(detail, pointer, { requireNames = false } = {}) {
     if (typeof value !== 'string' || value.trim() === '') throw refused(field, `${pointer}/${field}`, 'is required and must not be empty');
   }
   const { email, phoneNumber } = contactOf(detail);
-  if (email !== undefined && (typeof email !== 'string' || !EMAIL.test(email))) {
+  if (email !== undefined && !isEmail(email)) {
     throw refused('email', `${pointer}/contact/email`, `"${String(email).slice(0, 60)}" is not an e-mail address`);
   }
-  if (phoneNumber !== undefined && (typeof phoneNumber !== 'string' || !PHONE.test(phoneNumber))) {
+  if (phoneNumber !== undefined && !isPhone(phoneNumber)) {
     throw refused('phoneNumber', `${pointer}/contact/phoneNumber`, `"${String(phoneNumber).slice(0, 60)}" is not a phone number`);
   }
 }
@@ -120,5 +140,5 @@ function checkDemanded(booking, passenger) {
 
 module.exports = {
   REQUESTED, checkPassengerPatch, checkPurchaser, asksForInformation, markRequestedInformation,
-  showRequestedInformation, checkDemanded,
+  showRequestedInformation, checkDemanded, isEmail, MAX_EMAIL,
 };

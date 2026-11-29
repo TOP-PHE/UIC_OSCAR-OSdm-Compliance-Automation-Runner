@@ -58,6 +58,11 @@ const MAX_PASSENGERS = 19;
 const MAX_TRIPS = 4;
 const MAX_LEGS = 6;
 const MAX_REF_LENGTH = 120;
+// #1464: an answer is built for each passenger on each leg of each trip asked
+// (of each pair of trips, for a return), so their product is what a request
+// costs the simulator. The largest request of the simulator data file asks
+// 20; the three limits above, taken together, allowed 3,648.
+const MAX_PASSENGER_LEGS = 240;
 const OFFER_LIFETIME_MS = 30 * 60 * 1000;
 
 const FLEXIBILITIES = [
@@ -984,6 +989,15 @@ function buildNonTripCollection(request, providerAsIs, nowMs) {
   return { response, remembered, trips: [] };
 }
 
+// #1464: refuse a request that asks more passenger legs than one answer holds.
+function checkPassengerLegs(passengers, pairs) {
+  const legsOf = (trip) => (Array.isArray(trip?.legs) && trip.legs.length > 0 ? trip.legs.length : 1);
+  const legs = pairs.reduce((n, pair) => n + legsOf(pair.trip) + (pair.inboundTrip ? legsOf(pair.inboundTrip) : 0), 0);
+  if (passengers.length * legs > MAX_PASSENGER_LEGS) {
+    throw bad(`${passengers.length} passengers on ${legs} legs (every trip asked, and both directions of a return) is more than one request may ask: at most ${MAX_PASSENGER_LEGS} passenger legs. Ask fewer trips or passengers at a time.`);
+  }
+}
+
 function buildOfferCollection(asked, providerAsIs, nowMs, known = {}) {
   if (isNonTripRequest(asked)) return buildNonTripCollection(asked, providerAsIs, nowMs);
   const trips = tripsOf(asked, providerAsIs, known);
@@ -1009,6 +1023,7 @@ function buildOfferCollection(asked, providerAsIs, nowMs, known = {}) {
   const pairs = outboundTrips.length > 0
     ? outboundTrips.flatMap((outbound) => trips.map((inbound) => ({ trip: outbound, inboundTrip: inbound })))
     : trips.map((trip) => ({ trip }));
+  checkPassengerLegs(passengers, pairs);
   // #1046: a request asking for fare parts only gets no product offer.
   const productsAsked = !asksOnlyFares(criteria);
   const built = offersOfPairs(beyondHorizon || !productsAsked ? [] : pairs, {
@@ -1040,4 +1055,4 @@ function buildOfferCollection(asked, providerAsIs, nowMs, known = {}) {
   return { response, remembered, trips: allTrips };
 }
 
-module.exports = { buildOfferCollection, productsOf, tripFromSearch, OFFER_LIFETIME_MS };
+module.exports = { buildOfferCollection, productsOf, tripFromSearch, OFFER_LIFETIME_MS, MAX_PASSENGER_LEGS };
