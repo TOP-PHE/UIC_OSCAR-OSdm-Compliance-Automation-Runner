@@ -2054,6 +2054,28 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   with `NODE_ENV=production`. Switching: `OSCAR - Server
   Hardening` 4.1. In isolated mode `oscar_run_processes` counts nothing (the
   processes are the runner's).
+  **A run's processes end with it, and the runner container asks only what
+  a run asks** (#1474, 1.11.596). `launchLocal()` starts each process as the
+  leader of a process group (`worker/processGroup.js`: `groupOptions()`,
+  `leadsGroup()`, `signalGroup()`, `endGroup()`; POSIX only, `node:` modules
+  only since the agent loads it). `killRun()` and the agent's `stop()` signal
+  the group; what is left of it is killed at the process's 'exit' (a process
+  it started may hold its output open, and 'close' would wait). A group is
+  signalled only for a child started there with a pid above 1: a test's
+  stand-in or a `RemoteProcess` goes through its own `kill()`. The agent
+  removes what a run left outside its group (`runner-agent/leftovers.js`,
+  from `/proc`: descends from the agent and from no run going; at each
+  'exit' and every 30 s), **only where it is pid 1 on Linux**: neither
+  compose nor the pod gives it an init, and a `docker exec` or a probe has
+  parent 0, so it is left alone. A removed process stays a zombie until the
+  container restarts (Node collects only its own children). **From the
+  runner container's address the server answers a run's three calls and 404
+  to the rest** (`api/middleware/runnerCalls.js`, mounted first, by
+  `req.socket.remoteAddress`, never a forwarding header): a new call a run
+  makes to the public port goes in its `RUN_CALLS`. Not with the runner in
+  the server's pod (shared loopback). The POSIX tests of
+  `runner-agent.test.js` are skipped on Windows; the kind job's compose step
+  checks both on real Docker (a `setsid sleep` left behind, four addresses).
   **No address a run uses may name the loopback once `RUN_SERVER_URL` is
   set** (1.11.523): the deployment files set `JSON_SCHEMA_URL` to
   `127.0.0.1:3001`, and from the move to isolated runs every run logged

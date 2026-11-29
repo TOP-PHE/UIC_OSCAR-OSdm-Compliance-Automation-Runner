@@ -268,6 +268,10 @@ function fromRunAgentContainer(req) {
   return isRunAgentPeer(req.socket?.remoteAddress);
 }
 
+// #1474: that container gets those three answers and no other. Before
+// anything else looks at the request, and by the connection's address alone.
+app.use(require('./api/middleware/runnerCalls').runnerCalls({ fromRunner: isRunAgentPeer, log }));
+
 if (process.env.NODE_ENV === 'production') {
   app.use((req, res, next) => {
     // /metrics is scraped by Prometheus over plain HTTP from inside the

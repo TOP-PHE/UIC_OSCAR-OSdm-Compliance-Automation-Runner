@@ -242,6 +242,32 @@ sudo docker inspect oscar --format '{{range $name, $_ := .NetworkSettings.Networ
 # → two networks: …_default and …_runs
 ```
 
+**What the runner may ask the server** (#1474, server 1.11.596). From the
+runner container's address the server answers the three calls a run makes
+(its data file, the data file's schema, a renewed access token; each needs the
+run's secret) and answers 404 to anything else, whatever the request's headers
+say: the pages, the API and the sign-in are not for the place where the runs'
+code executes. To check, on the VPS:
+
+```bash
+sudo docker exec oscar-runner node -e 'fetch("http://oscar:3001/health").then((r) => console.log(r.status))'
+# → 404
+```
+
+With the runner in the server's pod (Kubernetes, OpenShift) the two share the
+pod's loopback, and the server cannot tell their requests apart: this holds on
+the VPS. A pod per run reaches the server's internal port only, which serves
+a run's calls and nothing else.
+
+**A run's processes end with it** (#1474). Each process of a run leads a
+process group: stopping a run stops what it started, and what it started ends
+when it ends. A process a run left behind in the runner container outside its
+group is ended within 30 seconds, with a line in `docker logs oscar-runner`:
+`[runner-agent] removed N process(es) a run left behind`. That line is worth a
+look: an ordinary run leaves nothing. A command started by hand with
+`docker exec oscar-runner …` is left alone while it lasts; one put in the
+background (`&`) is ended once the command that started it returns.
+
 Isolated mode needs server 1.11.486 or later. Before it, the server sent the
 runner's calls (data file, schema, token refresh) to https, and every run
 stopped at its first offer request with "Required scenario variable … is

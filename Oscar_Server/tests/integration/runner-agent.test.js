@@ -39,7 +39,14 @@ console.log('secret=' + (process.env.OSCAR_RUN_SECRET || 'none'));
 console.log('enc=' + (process.env.ENCRYPTION_KEY || 'none'));
 console.log('other=' + (process.env.SENT_BY_SERVER || 'none'));
 console.error('to stderr');
-if (mode === 'sleep') setTimeout(() => {}, 60000); else process.exit(3);
+// "started": it starts a process of its own, which holds this one's output.
+if (mode === 'sleep-started' || mode === 'exit-started') {
+  const started = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'inherit' });
+  console.log('started=' + started.pid);
+}
+if (mode === 'sleep' || mode === 'sleep-started') setTimeout(() => {}, 60000);
+else if (mode === 'exit-started') setTimeout(() => process.exit(0), 200);
+else process.exit(3);
 `, { mode: 0o755 });
 
 const savedBru = process.env.BRU_CMD;
@@ -130,6 +137,120 @@ describe('the agent starts a run\'s processes', () => {
     expect(await until(() => pid > 0)).toBe(true);
     proc._socket.destroy();
     expect(await until(() => !alive(pid))).toBe(true);
+  });
+});
+
+// #1474: process groups exist on POSIX systems only (the agent's containers).
+const onPosix = process.platform === 'win32' ? test.skip : test;
+const numberAfter = (label, text) => Number(new RegExp(`${label}=(\\d+)`).exec(text)?.[1] || 0);
+
+describe('a run\'s processes end with it (#1474)', () => {
+  onPosix('stopping a run stops what its process started', async () => {
+    const cwd = runFolder();
+    const proc = new RemoteProcess({ host: '127.0.0.1', port, token: TOKEN }, { kind: 'bru', args: ['sleep-started'], cwd, env: {} });
+    let out = '';
+    proc.stdout.on('data', (c) => { out += c.toString(); });
+    const closed = new Promise((resolve) => proc.on('close', resolve));
+    expect(await until(() => numberAfter('started', out) > 0)).toBe(true);
+    const [pid, started] = [numberAfter('pid', out), numberAfter('started', out)];
+    expect(alive(pid) && alive(started)).toBe(true);
+    proc.kill('SIGTERM');
+    await closed;
+    expect(await until(() => !alive(pid) && !alive(started))).toBe(true);
+  });
+
+  onPosix('what its process started ends with it, and the run does not wait for it', async () => {
+    const res = await runRemote({ kind: 'bru', args: ['exit-started'], cwd: runFolder(), env: {} });
+    expect(res.code).toBe(0);                             // within the test's time, not the 60 s of what it started
+    const started = numberAfter('started', res.out);
+    expect(started).toBeGreaterThan(0);
+    expect(await until(() => !alive(started))).toBe(true);
+  });
+
+  onPosix('a connection that drops stops what the process started too', async () => {
+    const proc = new RemoteProcess({ host: '127.0.0.1', port, token: TOKEN }, { kind: 'bru', args: ['sleep-started'], cwd: runFolder(), env: {} });
+    proc.on('error', () => {});
+    let out = '';
+    proc.stdout.on('data', (c) => { out += c.toString(); });
+    expect(await until(() => numberAfter('started', out) > 0)).toBe(true);
+    proc._socket.destroy();
+    expect(await until(() => !alive(numberAfter('pid', out)) && !alive(numberAfter('started', out)))).toBe(true);
+  });
+
+  describe('what a run left behind is looked for', () => {
+    let sweeping;
+    let sweepPort;
+    const sweeps = [];
+
+    beforeAll(async () => {
+      sweeping = createAgent({ token: TOKEN, workspacesDir: workspaces, log: {}, sweepMs: 40,
+        leftovers: ({ live }) => { sweeps.push([...live]); return 0; } });
+      await new Promise((resolve) => sweeping.listen(0, '127.0.0.1', resolve));
+      sweepPort = sweeping.address().port;
+    });
+    afterAll(() => new Promise((resolve) => sweeping.close(resolve)));
+
+    test('again and again while the agent listens, and no more once it is closed', async () => {
+      sweeps.length = 0;
+      expect(await until(() => sweeps.length >= 3)).toBe(true);
+      expect(sweeps.every((live) => live.length === 0)).toBe(true);
+
+      let count = 0;
+      const other = createAgent({ token: TOKEN, workspacesDir: workspaces, log: {}, sweepMs: 20, leftovers: () => { count += 1; return 0; } });
+      await new Promise((resolve) => other.listen(0, '127.0.0.1', resolve));
+      expect(await until(() => count >= 2)).toBe(true);
+      await new Promise((resolve) => other.close(resolve));
+      const atClose = count;
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      expect(count).toBe(atClose);
+    });
+
+    onPosix('a run going is given as such: its processes are not looked at', async () => {
+      const proc = new RemoteProcess({ host: '127.0.0.1', port: sweepPort, token: TOKEN }, { kind: 'bru', args: ['sleep'], cwd: runFolder(), env: {} });
+      let out = '';
+      proc.stdout.on('data', (c) => { out += c.toString(); });
+      const closed = new Promise((resolve) => proc.on('close', resolve));
+      expect(await until(() => numberAfter('pid', out) > 0)).toBe(true);
+      const pid = numberAfter('pid', out);
+      sweeps.length = 0;
+      expect(await until(() => sweeps.length >= 2)).toBe(true);
+      expect(sweeps.every((live) => live.includes(pid))).toBe(true);
+      proc.kill('SIGKILL');
+      await closed;
+      sweeps.length = 0;
+      expect(await until(() => sweeps.length >= 1)).toBe(true);
+      expect(sweeps.some((live) => live.includes(pid))).toBe(false);
+    });
+
+    onPosix('the search runs when a run\'s process ends, without waiting for the next round', async () => {
+      const found = [];
+      // Rounds an hour apart: the one search of this test is the process's end.
+      const quiet = createAgent({ token: TOKEN, workspacesDir: workspaces, log: {}, sweepMs: 3_600_000,
+        leftovers: ({ live }) => { found.push([...live]); return 0; } });
+      await new Promise((resolve) => quiet.listen(0, '127.0.0.1', resolve));
+      try {
+        const proc = new RemoteProcess({ host: '127.0.0.1', port: quiet.address().port, token: TOKEN },
+          { kind: 'bru', args: ['exit'], cwd: runFolder(), env: {} });
+        let out = '';
+        proc.stdout.on('data', (c) => { out += c.toString(); });
+        await new Promise((resolve) => proc.on('close', resolve));
+        expect(found).toHaveLength(1);
+        expect(found[0]).not.toContain(numberAfter('pid', out));
+      } finally {
+        await new Promise((resolve) => quiet.close(resolve));
+      }
+    });
+
+    test('a search that fails, or finds something, never stops the agent', async () => {
+      const warned = [];
+      let calls = 0;
+      const odd = createAgent({ token: TOKEN, workspacesDir: workspaces, log: { warn: (line) => warned.push(line) }, sweepMs: 20,
+        leftovers: () => { calls += 1; if (calls === 1) throw new Error('unreadable'); return calls === 2 ? 3 : 0; } });
+      await new Promise((resolve) => odd.listen(0, '127.0.0.1', resolve));
+      expect(await until(() => calls >= 3)).toBe(true);
+      await new Promise((resolve) => odd.close(resolve));
+      expect(warned).toEqual(['[runner-agent] removed 3 process(es) a run left behind']);
+    });
   });
 });
 

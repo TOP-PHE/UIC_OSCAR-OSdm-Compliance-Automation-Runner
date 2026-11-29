@@ -25,6 +25,12 @@
  * It refuses to start while it can see any of the server's secrets or its
  * database (startupProblem()): that is what makes it an isolation, so a
  * deployment that mounts too much is told at once.
+ *
+ * A run's processes end with it (#1474): each process started here leads a
+ * process group, which is what gets stopped (worker/processGroup.js), and
+ * what a run left behind outside its group is removed when the process ends
+ * and every LEFTOVERS_SWEEP_MS (leftovers.js; only where the agent is the
+ * container's first process).
  */
 
 const fs = require('node:fs');
@@ -33,6 +39,10 @@ const path = require('node:path');
 const P = require('./protocol');
 const { launchLocal } = require('../worker/launcher');
 const { childBaseEnv } = require('../worker/childEnv');
+const { signalGroup } = require('../worker/processGroup');
+const { removeLeftovers } = require('./leftovers');
+
+const LEFTOVERS_SWEEP_MS = 30_000;
 
 // What the agent must never hold: the server's secrets, and its database.
 // A server secret, or the file holding one (#1430): seeing either, the agent
@@ -57,19 +67,29 @@ function startupProblem(env = process.env, exists = fs.existsSync) {
 
 /**
  * Creates the agent's server (not listening yet).
- * @param {{ token: string, workspacesDir: string, maxProcesses?: number, log?: object }} options
+ * @param {{ token: string, workspacesDir: string, maxProcesses?: number, log?: object,
+ *           sweepMs?: number, leftovers?: Function }} options
  */
-function createAgent({ token, workspacesDir, maxProcesses = 60, log = console }) {
+function createAgent({ token, workspacesDir, maxProcesses = 60, log = console, sweepMs = LEFTOVERS_SWEEP_MS, leftovers = removeLeftovers }) {
   const running = new Set();
 
-  return net.createServer((socket) => {
+  // What the runs that are over left behind. The processes of the runs still
+  // going, and what descends from them, are not touched.
+  const sweep = () => {
+    const live = new Set([...running].filter((c) => c.exitCode === null && c.signalCode === null).map((c) => c.pid));
+    let removed = 0;
+    try { removed = leftovers({ live }); } catch { removed = 0; }
+    if (removed > 0) log.warn?.(`[runner-agent] removed ${removed} process(es) a run left behind`);
+  };
+
+  const server = net.createServer((socket) => {
     let child = null;
     let ended = false;
     const send = (msg) => { if (!socket.destroyed && !socket.writableEnded) socket.write(P.line(msg)); };
     const refuse = (reason) => { send({ t: 'refused', reason }); socket.end(); ended = true; };
     const stop = (signal) => {
       if (!child || child.exitCode !== null || child.signalCode !== null) return;
-      try { child.kill(signal); } catch { /* already gone */ }
+      signalGroup(child, signal);         // the process and what it started
     };
 
     socket.on('data', P.lineReader((text) => {
@@ -107,6 +127,9 @@ function createAgent({ token, workspacesDir, maxProcesses = 60, log = console })
         send({ t: 'refused', reason: `process error: ${String(err.message).slice(0, 200)}` });
         socket.end();
       });
+      // Ended: what it left outside its group goes now. Its output may still
+      // be held open by such a process, and 'close' would wait for it.
+      child.on('exit', sweep);
       child.on('close', (code, signal) => {
         running.delete(child);
         send({ t: 'exit', code, signal });
@@ -123,6 +146,14 @@ function createAgent({ token, workspacesDir, maxProcesses = 60, log = console })
     });
     socket.on('error', () => { /* 'close' follows */ });
   });
+
+  let timer = null;
+  server.on('listening', () => {
+    timer = setInterval(sweep, sweepMs);
+    timer.unref();
+  });
+  server.on('close', () => clearInterval(timer));
+  return server;
 }
 
 /* istanbul ignore next: the process entry point */

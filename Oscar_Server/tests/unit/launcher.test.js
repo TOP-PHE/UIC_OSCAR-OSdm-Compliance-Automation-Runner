@@ -16,6 +16,8 @@ jest.mock('child_process');
 const { spawn } = require('child_process');
 const path = require('node:path');
 const L = require('../../src/worker/launcher');
+// #1474: where process groups exist, the process leads one of its own.
+const group = process.platform === 'win32' ? {} : { detached: true };
 
 const saved = { iso: process.env.RUN_ISOLATION, bru: process.env.BRU_CMD };
 afterEach(() => {
@@ -47,13 +49,13 @@ describe('launch()', () => {
     spawn.mockReturnValueOnce('proc');
     expect(L.launch('bru', { args: ['run', '--env', 'E'], cwd: '/w/run', env: { A: '1' } })).toBe('proc');
     expect(spawn).toHaveBeenCalledWith('/usr/local/bin/bru', ['run', '--env', 'E'],
-      { cwd: '/w/run', shell: false, env: { A: '1' } });
+      { cwd: '/w/run', shell: false, env: { A: '1' }, ...group });
   });
 
   test('merge: the collection\'s mergeReport.js from the run\'s folder, run by this Node', () => {
     L.launch('merge', { args: ['E'], cwd: '/w/run', env: {} });
     expect(spawn).toHaveBeenCalledWith(process.execPath,
-      [path.join('/w/run', 'library-bruno', 'mergeReport.js'), 'E'], { cwd: '/w/run', shell: false, env: {} });
+      [path.join('/w/run', 'library-bruno', 'mergeReport.js'), 'E'], { cwd: '/w/run', shell: false, env: {}, ...group });
   });
 
   test('any other kind is refused: a path is never run', () => {

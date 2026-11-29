@@ -132,6 +132,7 @@ const WORKSPACES_DIR  = process.env.RUN_WORKSPACES_DIR
 // The list and childBaseEnv() live in worker/childEnv.js, shared with the
 // runner agent, which must not load this module (it opens the database).
 const { CHILD_ENV_ALLOWLIST, childBaseEnv } = require('./childEnv');
+const { signalGroup } = require('./processGroup');
 
 // ── Stream backpressure — cap log events per run to prevent OOM/DB bloat ─────
 // A pathological Bruno run could emit millions of log lines (e.g. infinite
@@ -157,24 +158,20 @@ const _activeProcs = new Map();   // runId → ChildProcess
 /**
  * Forcibly terminate the Bruno child process for a run, if one is alive.
  * SIGTERM first, then SIGKILL after a short grace period if it hasn't exited.
+ * The signal goes to the process's group (#1474), so what it started stops
+ * with it; a process on another machine is signalled through its own kill().
  * @param {string} runId
  * @returns {boolean} true if a live process was found and signalled
  */
 function killRun(runId) {
   const proc = _activeProcs.get(runId);
   if (!proc) return false;
-  try {
-    proc.kill('SIGTERM');
-    setTimeout(() => {
-      // Still tracked ⇒ it never emitted 'close' ⇒ escalate.
-      if (_activeProcs.has(runId)) {
-        try { proc.kill('SIGKILL'); } catch (_) { /* already gone */ }
-      }
-    }, 3000).unref();
-  } catch {
-    // kill() threw, so nothing was signalled.
-    return false;
-  }
+  // Nothing signalled: the process is already gone.
+  if (!signalGroup(proc, 'SIGTERM')) return false;
+  setTimeout(() => {
+    // Still tracked ⇒ it never emitted 'close' ⇒ escalate.
+    if (_activeProcs.has(runId)) signalGroup(proc, 'SIGKILL');
+  }, 3000).unref();
   return true;
 }
 
@@ -1036,7 +1033,7 @@ function onRunPodAddress(runId, address, proc) {
   }
   runSecrets.revoke(runId);
   logEvent(runId, 'error', `[runner] The run's secret was used from an address that is not its pod's (${address}): it is withdrawn and the run stopped.`);
-  try { proc.kill('SIGTERM'); } catch { /* already gone */ }
+  signalGroup(proc, 'SIGTERM');
 }
 
 // How a run's pod ended, from the exit code the dispatcher gives

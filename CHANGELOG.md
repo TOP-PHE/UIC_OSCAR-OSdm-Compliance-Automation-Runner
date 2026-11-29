@@ -713,6 +713,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.596] — 2026-11-29
+
+Issue #1474. Release 2026.637 (`current_release`). A run's processes end with it, and the runner container asks the server only what a run asks. No migration, no setting; the collection is unchanged.
+
+### Server 1.11.596
+- **Each process of a run leads a process group** (`worker/processGroup.js`, used by `launchLocal()` for Bruno and the report merger, so in the server's own mode and in the runner agent).
+  - Stopping a run (an emergency stop, a timeout, a silent run, the server's connection to the agent lost) signals the group: the process and what it started stop together. Before, the one process that had been started was signalled.
+  - When the process ends, what is left of its group ends too. A process it had started could keep its output open, and the run waited for it.
+  - POSIX systems only (the containers); on Windows a process is started and signalled as before. A process of another machine (`RemoteProcess`) and a test's stand-in are signalled through their own `kill()`; a group is signalled only for a child that was started here with a pid of its own.
+- **The runner agent removes what a run left behind** (`runner-agent/leftovers.js`). A process that left its group and outlived its run is a child of the container's first process, which is the agent: it descends from the agent and from no run still going. Those are looked for in `/proc` when a run's process ends and every 30 seconds, and ended, with one line: `[runner-agent] removed N process(es) a run left behind`.
+  - Only where the agent is the first process of a Linux container (the VPS's `oscar-runner`, the `runner` container of a pod); anywhere else nothing is looked at.
+  - A process started from outside (a health check, an operator's `docker exec`) has no parent in the container and is left alone while its command lasts.
+  - A process that was removed stays listed as ended until the container is next started: the agent collects only the processes it started. It holds no memory and no file.
+- **From the runner container's address, the server answers a run's three calls and no other** (`api/middleware/runnerCalls.js`, mounted before everything else): the data file, the data file's schema and the renewed access token, each still guarded by the run's secret. Any other request from that address is answered 404, whatever its headers say: the address is the connection's own, never a forwarding header. One log line a minute at most, with a count and no path.
+  - On the VPS in isolated mode, where the runner is a container of its own on the `runs` network (#1468). With the runner in the server's pod (Kubernetes, OpenShift) the two share the pod's loopback and cannot be told apart; a pod per run reaches the internal port, which serves a run's calls only.
+- **Checked:**
+  - `process-group.test.js` (21): the group as a POSIX system and as Windows load the module, the pids a group is never signalled for, what is left behind in a process table (a run going, a run over, a process from outside, an ended one, a table that loops), a `/proc` read from a folder.
+  - `runner-agent.test.js`, on a real agent and real processes (POSIX, so in CI): stopping a run stops what its process started; what it started ends with it and the run does not wait; a dropped connection stops both; the search runs at each end and in rounds, and never stops the agent.
+  - `runner-calls.test.js` (9) and `server.test.js`: the three calls go on to their routes, eleven others are answered 404, a forwarding header or another host opens nothing, and the same call is answered as before once the address is no longer the runner's.
+  - CI, on the VPS's compose file in isolated mode (job kind): from the runner container the schema is 200 and `/health`, `/v1/docs` and `/` are 404; a process left behind there in a session of its own is removed, and the agent says so; a scenario passes as before.
+- **Documentation:** *OSCAR - Server Hardening*, section 4.1.
+
+---
+
 ## [server-1.11.595] / [collection-OTST_V2.0.276] — 2026-11-29
 
 Issue #1467. Release 2026.636 (`current_release`). A provider's answer is looked at before anything reads it; a credential and a token are text, never templates; what is kept of a run names no secret.
