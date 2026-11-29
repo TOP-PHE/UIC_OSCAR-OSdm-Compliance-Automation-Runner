@@ -39,6 +39,9 @@ const afterSales = require('./afterSales');
 
 const REFUND_OFFER_LIFETIME_MS = 30 * 60 * 1000;
 const MAX_FULFILLMENT_IDS = 20;
+// #1464: the refund offers a booking keeps. Past it the oldest that is still
+// only proposed goes: a confirmed one is the record of a refund.
+const MAX_REFUND_OFFERS = 100;
 
 const bad = (detail) => new HttpError(400, 'VALIDATION_ERROR', 'The refund request is not valid', detail);
 const conflict = (detail) => new HttpError(409, 'CONFLICT', 'Conflict', detail);
@@ -202,8 +205,22 @@ function createRefundOffers(booking, body, provider, nowMs) {
     if (scoped?.length === 0) throw bad(`the refund specification names no part of fulfillment ${f.id}`);
     return buildRefundOffer(booking, f, overruleCode, provider, nowMs, scoped, statedFeeOf(spec, booking, provider));
   });
-  booking.refundOffers = [...(booking.refundOffers || []), ...offers];
+  booking.refundOffers = [...withinLimit(booking.refundOffers || [], offers.length), ...offers];
   return offers;
+}
+
+// #1464: the earlier refund offers that stay when `added` more come: past
+// MAX_REFUND_OFFERS, the oldest proposed ones are left out.
+function withinLimit(earlier, added) {
+  let over = earlier.length + added - MAX_REFUND_OFFERS;
+  if (over <= 0) return earlier;
+  return earlier.filter((offer) => {
+    if (over > 0 && offer.status !== 'CONFIRMED') {
+      over -= 1;
+      return false;
+    }
+    return true;
+  });
 }
 
 function findRefundOffer(booking, refundOfferId) {
@@ -260,4 +277,4 @@ function deleteRefundOffer(booking, refundOfferId) {
   booking.refundOffers = booking.refundOffers.filter((o) => o !== offer);
 }
 
-module.exports = { createRefundOffers, findRefundOffer, confirmRefundOffer, deleteRefundOffer, REFUND_OFFER_LIFETIME_MS };
+module.exports = { createRefundOffers, findRefundOffer, confirmRefundOffer, deleteRefundOffer, REFUND_OFFER_LIFETIME_MS, MAX_REFUND_OFFERS };

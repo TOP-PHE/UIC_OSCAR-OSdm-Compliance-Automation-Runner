@@ -45,3 +45,8 @@ test('the host\'s three files are mounted read-only where SIM_HOST_PROC reads th
   const mounts = [...COMPOSE.matchAll(/^\s*- \/proc\/(\w+):(\S+)$/gm)].map((m) => [m[1], m[2]]);
   assert.deepEqual(mounts, ['meminfo', 'loadavg', 'stat'].map((f) => [f, `${folder}/${f}:ro`]));
 });
+
+test('the container log is rotated, and the administration addresses come from the host file (#1464)', () => {
+  assert.match(COMPOSE, /^\s*logging:\n\s*driver: json-file\n\s*options:\n\s*max-size: "10m"\n\s*max-file: "5"$/m);
+  assert.match(COMPOSE, /^\s*SIM_ADMIN_ADDRESSES: \$\{SIM_ADMIN_ADDRESSES:-\}$/m);
+});

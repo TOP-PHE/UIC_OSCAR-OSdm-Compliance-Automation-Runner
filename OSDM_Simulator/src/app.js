@@ -21,8 +21,11 @@
  */
 
 const crypto = require('node:crypto');
+const { performance } = require('node:perf_hooks');
 const { HttpError, BASE_HEADERS, sendJson, sendProblem, readBody, parseJsonObject } = require('./http');
 const { clientMatches } = require('./config');
+const { charsOf } = require('./store');
+const { plainAddress, callerKey } = require('./addresses');
 const { buildOfferCollection, productsOf } = require('./osdm/offers');
 const { placeCollection, findPlaces, placeById, zoneCollection } = require('./osdm/nonTrip');
 const { createBooking, confirmBooking, releaseIfExpired, addOfferParts, addReservations, findPassenger, patchPassenger, setPurchaser, exchangedBookedOffer } = require('./osdm/bookings');
@@ -60,34 +63,81 @@ const notFound = () => new HttpError(404, 'NOT_FOUND', 'Not found');
 const NO_CONTENT = Symbol('no content');
 const notProvided = () => new HttpError(501, 'NOT_IMPLEMENTED', 'Not implemented', 'This simulator does not provide this OSDM resource.');
 const methodNotAllowed = (allowed) => new HttpError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed', undefined, { Allow: allowed.join(', ') });
+const tooManyRequests = () => new HttpError(429, 'TOO_MANY_REQUESTS', 'Too many requests', undefined, { 'Retry-After': '60' });
+// The callers a per-minute table follows at most.
+const MAX_TRACKED = 20000;
 
 // A fixed window per caller address. It protects the process, not the
 // credentials: those are long random secrets.
 // #1004: the addresses in `trusted` (the OSCAR servers, whose runs all come
 // from one address) get `trustedPerMinute` instead of `perMinute`.
+// #1464: the trusted addresses are counted apart, so that no number of other
+// callers takes their place; the others are counted by address, an IPv6
+// caller by its /64 (addresses.js).
 function createRateLimiter({ perMinute, trustedPerMinute = perMinute, trusted = new Set(), now }) {
-  const MAX_TRACKED = 20000;
   let windowStart = now();
   let counts = new Map();
+  let trustedCounts = new Map();
   return function allow(address) {
     if (now() - windowStart >= 60000) {
       windowStart = now();
       counts = new Map();
+      trustedCounts = new Map();
     }
-    // More distinct callers than can be tracked: refuse the new ones until the
-    // window turns, instead of letting the table grow.
-    if (!counts.has(address) && counts.size >= MAX_TRACKED) return false;
-    const n = (counts.get(address) || 0) + 1;
-    counts.set(address, n);
-    return n <= (trusted.has(plainAddress(address)) ? trustedPerMinute : perMinute);
+    const plain = plainAddress(address);
+    if (trusted.has(plain)) {
+      const n = (trustedCounts.get(plain) || 0) + 1;
+      trustedCounts.set(plain, n);
+      return n <= trustedPerMinute;
+    }
+    const key = callerKey(plain);
+    // More distinct callers than can be tracked: the one first seen leaves the
+    // table. The table cannot grow, and a new caller is not refused for it.
+    if (!counts.has(key) && counts.size >= MAX_TRACKED) counts.delete(counts.keys().next().value);
+    const n = (counts.get(key) || 0) + 1;
+    counts.set(key, n);
+    return n <= perMinute;
   };
 }
 
-// An IPv4 address as Node gives it on a dual-stack socket ("::ffff:1.2.3.4")
-// is the IPv4 address.
-function plainAddress(address) {
-  const text = String(address);
-  return text.toLowerCase().startsWith('::ffff:') && text.includes('.') ? text.slice(7) : text;
+// #1464: the simulator answers on one thread, so the time it works for one
+// caller is time the others wait. A caller that is not a trusted address has
+// `msPerMinute` of it in a minute, by address and by account; past it the
+// answer is 429 until the minute turns.
+function createWorkBudget({ msPerMinute = Infinity, now }) {
+  let windowStart = now();
+  let spent = new Map();
+  const turn = () => {
+    if (now() - windowStart >= 60000) {
+      windowStart = now();
+      spent = new Map();
+    }
+  };
+  return {
+    over(key) {
+      turn();
+      return (spent.get(key) || 0) >= msPerMinute;
+    },
+    add(key, ms) {
+      turn();
+      if (!spent.has(key) && spent.size >= MAX_TRACKED) spent.delete(spent.keys().next().value);
+      spent.set(key, (spent.get(key) || 0) + ms);
+    },
+  };
+}
+
+// The request target as the simulator reads it: the path it was written
+// with, or nothing. A target that reads as another path once parsed (a
+// backslash, a dot segment, a tab, another host) is one a proxy in front may
+// have read differently (#1464), so it is refused instead of being followed.
+const TARGET_BASE = 'https://simulator.invalid';
+function pathAsWritten(target) {
+  const text = String(target || '');
+  const url = new URL(text, TARGET_BASE);
+  if (url.origin !== TARGET_BASE || url.pathname.length > 512) throw new Error('not a path of this simulator');
+  const query = text.indexOf('?');
+  if ((query < 0 ? text : text.slice(0, query)) !== url.pathname) throw new Error('not written as it reads');
+  return url.pathname;
 }
 
 // Refuse a method the route does not have, naming the ones it has.
@@ -182,14 +232,32 @@ function servesTripSearch(provider, resource) {
 // `accounts` and `admin` (#930) are there only with a data folder: then
 // `clients` is the accounts' own Map, which an administrator changes while
 // the simulator runs.
-function createApp({ providers, clients, accounts = null, admin = null, stats = null, metrics = null, tokens, store, limits, trustProxy = false, now = Date.now, log = () => {} }) {
+// #1464: `adminAddresses`, when it lists any, are the only addresses the
+// administration API answers; `workClock` measures the working time.
+function createApp({
+  providers, clients, accounts = null, admin = null, stats = null, metrics = null, tokens, store, limits,
+  trustProxy = false, adminAddresses = [], now = Date.now, workClock = () => performance.now(), log = () => {},
+}) {
   const trusted = new Set(limits.trustedAddresses || []);
+  const adminFrom = new Set(adminAddresses);
   const allow = createRateLimiter({
     perMinute: limits.requestsPerMinute,
     trustedPerMinute: limits.trustedRequestsPerMinute,
     trusted,
     now,
   });
+  const budget = createWorkBudget({ msPerMinute: limits.workMsPerMinute, now });
+  // How long each request waited for its body: time of the caller, not of the simulator.
+  const waited = new WeakMap();
+
+  async function bodyBytesOf(req) {
+    const from = workClock();
+    try {
+      return await readBody(req, limits.bodyBytes);
+    } finally {
+      waited.set(req, (waited.get(req) || 0) + workClock() - from);
+    }
+  }
 
   function callerAddress(req) {
     if (trustProxy) {
@@ -203,7 +271,7 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
   // ── token endpoint (RFC 6749, client credentials) ─────────────────────────
   async function tokenEndpoint(req, res, provider, seen) {
     requireMethod(req, 'POST');
-    const raw = await readBody(req, limits.bodyBytes);
+    const raw = await bodyBytesOf(req);
     const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
     const params = type === 'application/json'
       ? parseJsonObject(raw)
@@ -254,7 +322,10 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
     return claims;
   }
 
-  const bodyOf = async (req) => parseJsonObject(await readBody(req, limits.bodyBytes));
+  const bodyOf = async (req) => parseJsonObject(await bodyBytesOf(req));
+
+  // #1464: the size of a booking is its JSON text and what it keeps of its exchanges.
+  const bookingChars = (booking) => charsOf(booking) + exchanges.keptChars(booking);
 
   function bookingOf(scope, bookingId) {
     const booking = store.get('booking', scope, bookingId);
@@ -266,8 +337,10 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
   // #604: a request carrying an Idempotency-Key gets, the second time, the
   // answer it got the first time, on a provider that keeps them. The same key
   // with another body (or for another request) is refused.
+  // #1464: the first answer is kept as its JSON text, which is what a caller
+  // gets of it and takes far less room than the objects.
   async function idempotent(req, provider, scope, what, answer) {
-    const raw = await readBody(req, limits.bodyBytes);
+    const raw = await bodyBytesOf(req);
     const key = req.headers['idempotency-key'];
     if (!provider.idempotency || key === undefined) return answer(parseJsonObject(raw));
     if (typeof key !== 'string' || key.length === 0 || key.length > 100) {
@@ -279,11 +352,12 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
       if (kept.fingerprint !== fingerprint) {
         throw new HttpError(409, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency key reused', 'This Idempotency-Key was used for another request.');
       }
-      return structuredClone(kept.answer);
+      return JSON.parse(kept.text);
     }
     const result = answer(parseJsonObject(raw));
     // The answer as it was: the booking changes afterwards.
-    store.put('idempotency', scope, key, { fingerprint, answer: structuredClone(result) });
+    const text = JSON.stringify(result);
+    store.put('idempotency', scope, key, { fingerprint, text }, text.length + fingerprint.length);
     return result;
   }
 
@@ -292,7 +366,7 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
     requireMethod(req, 'POST');
     return idempotent(req, provider, scope, 'POST /bookings', (body) => {
       const booking = createBooking(body, (offerId) => store.get('offer', scope, offerId), provider, now());
-      store.put('booking', scope, booking.id, booking);
+      store.put('booking', scope, booking.id, booking, bookingChars(booking));
       // #1299: a variant may answer without the trips (the stored booking keeps them).
       // #1300: a price changed at pre-booking is said by a problem.
       return { booking: variants.bookingAsAnswered(booking), ...variants.bookingProblems(booking) };
@@ -430,7 +504,19 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
     return { GET: bookingItself, DELETE: (provider, scope, bookingId) => deleteBooking(scope, bookingId) }[req.method];
   }
 
+  // #1464: a booking changes after it is stored (a purchaser, refund offers,
+  // an exchange, documents), so its size is counted again after each request
+  // that names it.
   async function bookingRoute(req, provider, scope, rest) {
+    try {
+      return await routeOfBooking(req, provider, scope, rest);
+    } finally {
+      const booking = rest[0] === undefined ? undefined : store.get('booking', scope, rest[0]);
+      if (booking) store.resize('booking', scope, rest[0], bookingChars(booking));
+    }
+  }
+
+  async function routeOfBooking(req, provider, scope, rest) {
     const [bookingId, part, partId, ...more] = rest;
     if (bookingId === undefined) return newBooking(req, provider, scope);
     if (part === undefined) return bookingMethod(req)(provider, scope, bookingId);
@@ -455,7 +541,10 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
       trip: (id) => store.get('trip', scope, id),
     };
     const { response, remembered, trips } = buildOfferCollection(await bodyOf(req), provider, now(), known);
-    for (const entry of remembered) store.put('offer', scope, entry.offer.offerId, entry);
+    // #1464: the offers of one answer share its trips and passengers, so each
+    // is counted for its share of the size of the answer.
+    const each = remembered.length > 0 ? charsOf(response) / remembered.length : 0;
+    for (const entry of remembered) store.put('offer', scope, entry.offer.offerId, entry, each);
     for (const trip of trips) store.put('trip', scope, trip.id, trip);
     return response;
   }
@@ -554,12 +643,9 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
   // `seen` collects, for the log line, the provider and the client as soon as
   // each is known, so that a refused request is attributed too.
   async function dispatch(req, res, seen) {
-    let pathname;
     let segments;
     try {
-      pathname = new URL(req.url, 'https://simulator.invalid').pathname;
-      if (pathname.length > 512) throw new Error('too long');
-      segments = pathname.split('/').filter(Boolean).map(decodeURIComponent);
+      segments = pathAsWritten(req.url).split('/').filter(Boolean).map(decodeURIComponent);
     } catch {
       throw new HttpError(400, 'BAD_REQUEST', 'The request path is not valid');
     }
@@ -569,14 +655,28 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
       sendJson(res, 200, { status: 'ok', version: VERSION, ...developmentOf(providers) });
       return 200;
     }
-    if (!allow(callerAddress(req))) {
-      metrics?.rateLimited(trusted.has(plainAddress(callerAddress(req))));
-      throw new HttpError(429, 'TOO_MANY_REQUESTS', 'Too many requests', undefined, { 'Retry-After': '60' });
+    const address = callerAddress(req);
+    const isTrusted = trusted.has(plainAddress(address));
+    if (!allow(address)) {
+      metrics?.rateLimited(isTrusted);
+      throw tooManyRequests();
     }
+    // #1464: the working time of a caller that is not a trusted address is
+    // counted, by address here and by account once the token is read.
+    const spends = (key) => {
+      if (isTrusted) return;
+      seen.spends = [...(seen.spends || []), key];
+      if (budget.over(key)) {
+        metrics?.rateLimited(false);
+        throw tooManyRequests();
+      }
+    };
+    spends(`address ${callerKey(address)}`);
     if (segments[0] === 'admin') {
       seen.admin = true;
-      if (!admin) throw notFound();
-      return admin.handle(req, res, segments.slice(1), seen, callerAddress(req));
+      // An address that is not listed gets what a simulator without the API answers.
+      if (!admin || (adminFrom.size > 0 && !adminFrom.has(plainAddress(address).toLowerCase()))) throw notFound();
+      return admin.handle(req, res, segments.slice(1), seen, address);
     }
     const provider = providers.get(segments[0]);
     if (!provider) throw notFound();
@@ -587,6 +687,7 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
     }
     const claims = authenticate(req, provider);
     seen.client = claims.clientId;
+    spends(`account ${provider.key} ${claims.clientId}`);
     seen.faults = faultsOf(req, claims);
     const answer = await osdmRoute(req, provider, seen.client, segments.slice(1));
     if (answer === NO_CONTENT) {
@@ -613,6 +714,7 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
 
   return async function handle(req, res) {
     const started = now();
+    const workFrom = workClock();
     const seen = {};
     let status;
     let failure;
@@ -622,6 +724,9 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
       status = answerError(req, res, error, seen.faults || []);
       if (!(error instanceof HttpError)) failure = error;
     }
+    // #1464: the time worked for this request, without the wait for its body.
+    const worked = Math.max(0, workClock() - workFrom - (waited.get(req) || 0));
+    for (const key of seen.spends || []) budget.add(key, worked);
     // The path without its query string; never a header, never a body.
     log({
       method: req.method,
@@ -640,4 +745,4 @@ function createApp({ providers, clients, accounts = null, admin = null, stats = 
   };
 }
 
-module.exports = { createApp, createRateLimiter, plainAddress };
+module.exports = { createApp, createRateLimiter, createWorkBudget, pathAsWritten, plainAddress };

@@ -83,9 +83,11 @@ function writeClientsFile(content = SECRETS) {
 
 /**
  * A simulator on a free local port, with a clock the test moves by hand.
- * Returns { base, clock, logs, store, close }.
+ * Returns { base, clock, logs, store, close }. `storeOptions` are more
+ * options of the store (its ceilings, #1464), `appOptions` more of the app
+ * (trustProxy, adminAddresses, workClock).
  */
-async function startSimulator({ limits = {}, store: givenStore } = {}) {
+async function startSimulator({ limits = {}, store: givenStore, storeOptions = {}, appOptions = {} } = {}) {
   const clock = { ms: Date.parse('2026-11-02T09:00:00Z') };
   const now = () => clock.ms;
   const providers = loadAllProviders();
@@ -94,6 +96,7 @@ async function startSimulator({ limits = {}, store: givenStore } = {}) {
     limits: { offer: allLimits.offersPerClient, trip: allLimits.offersPerClient, booking: allLimits.bookingsPerClient, fulfillment: allLimits.offersPerClient, idempotency: allLimits.offersPerClient },
     ttlMs: allLimits.ttlSeconds * 1000,
     now,
+    ...storeOptions,
   });
   const logs = [];
   const app = createApp({
@@ -104,6 +107,7 @@ async function startSimulator({ limits = {}, store: givenStore } = {}) {
     limits: allLimits,
     now,
     log: (entry) => logs.push(entry),
+    ...appOptions,
   });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
