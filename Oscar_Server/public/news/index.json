@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-29-run-results-hold-no-secret",
+    "date": "November 29, 2026",
+    "tag": "Security",
+    "title": "What is kept of a run holds no secret",
+    "summary": "The values of your company's dedicated headers are now masked in a run's requests and reports, like credentials. API Config refuses a credential that holds two opening curly braces.",
+    "content": "Three changes to what a run keeps and takes:\n\n- **Dedicated headers.** Their names are shown in a run's requests and in its HTML reports; their values are masked, as a token is. The values are the Test Manager's, in API Config.\n- **Credentials are text.** API Config refuses a token URL, client id, secret, requestor, subscription key or extra credential that holds two opening curly braces: the test engine would replace them by one of its own values. If one saved earlier holds them, the run says so and is not started: save it again without them.\n- **A provider's answer is looked at before anything reads it.** An answer that holds template text, markup meant to run in a browser, or a redirect to a private address stops the run at once, with one failed check. Nothing changes for an ordinary answer."
+  },
+  {
     "id": "2026-11-29-sign-in-once-more",
     "date": "November 29, 2026",
     "tag": "Security",

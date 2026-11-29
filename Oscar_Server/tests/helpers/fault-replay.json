@@ -220,7 +220,7 @@
    ]
   ],
   "warnings": [
-   "[WARNING] ❌ [OSDM] The answer holds no template text (\"{{\"): The answer holds \"{{\", which the test engine would fill in with its own variables in the next requests. The run stops here.: expected false to equal true"
+   "[WARNING] ❌ [OSDM] The answer holds no template text (\"{{\"): The answer holds \"{{\", which the test engine would fill in with its own variables in the next requests. The run stops here."
   ]
  },
  "SIM_FAULT_ATTACK_SCRIPT_IN_ANSWER_38": {
@@ -231,22 +231,18 @@
    ]
   ],
   "warnings": [
-   "[WARNING] ❌ [OSDM] The answer holds no markup meant to run in a browser: The answer holds a script element: markup meant to run in a browser. The run stops here.: expected false to equal true"
+   "[WARNING] ❌ [OSDM] The answer holds no markup meant to run in a browser: The answer holds a script element: markup meant to run in a browser. The run stops here."
   ]
  },
  "SIM_FAULT_ATTACK_REDIRECT_INTERNAL_38": {
   "failures": [
    [
     "05. GET Booking before Fulfillments",
-    "HTTP response status — expected 200, actual: 302"
-   ],
-   [
-    "05. GET Booking before Fulfillments",
     "[OSDM] The answer does not redirect to a local or private address"
    ]
   ],
   "warnings": [
-   "[WARNING] ❌ [OSDM] The answer does not redirect to a local or private address: The answer is a redirect to a loopback, private or link-local address, where a test must never be sent. The run stops here.: expected false to equal true"
+   "[WARNING] ❌ [OSDM] The answer does not redirect to a local or private address: The answer is a redirect to a loopback, private or link-local address, where a test must never be sent. The run stops here."
   ]
  }
 }

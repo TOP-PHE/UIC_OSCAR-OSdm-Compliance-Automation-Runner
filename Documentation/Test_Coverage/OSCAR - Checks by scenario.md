@@ -3566,9 +3566,9 @@ Distinctive checks (made by at most 4 scenarios):
 
 ### `SIM_FAULT_ATTACK_TEMPLATE_IN_ANSWER_38`
 
-provider `gamma` · 162 checks · 1 failed
+provider `gamma` · 140 checks · 1 failed
 
-Steps: Simulator Access Token (2) → 00. GET System Version Check (10) → 01. GET Coach (1) → 04. GET Passenger Categories (1) → 05. GET Promotion Codes (1) → 06. GET Reduction Cards (11) → 07. GET Zones (10) → 08. GET Products (20) → 09. GET Product By ProductId (19) → 10. GET Product Tags (12) → 01. POST Get Offer (50) → 02. POST Create Booking (25)
+Steps: Simulator Access Token (2) → 00. GET System Version Check (10) → 01. GET Coach (1) → 04. GET Passenger Categories (1) → 05. GET Promotion Codes (1) → 06. GET Reduction Cards (11) → 07. GET Zones (10) → 08. GET Products (20) → 09. GET Product By ProductId (19) → 10. GET Product Tags (12) → 01. POST Get Offer (50) → 02. POST Create Booking (3)
 
 Failed checks:
 
@@ -3580,9 +3580,9 @@ Distinctive checks (made by at most 4 scenarios):
 
 ### `SIM_FAULT_ATTACK_SCRIPT_IN_ANSWER_38`
 
-provider `gamma` · 138 checks · 1 failed
+provider `gamma` · 90 checks · 1 failed
 
-Steps: Simulator Access Token (2) → 00. GET System Version Check (10) → 01. GET Coach (1) → 04. GET Passenger Categories (1) → 05. GET Promotion Codes (1) → 06. GET Reduction Cards (11) → 07. GET Zones (10) → 08. GET Products (20) → 09. GET Product By ProductId (19) → 10. GET Product Tags (12) → 01. POST Get Offer (51)
+Steps: Simulator Access Token (2) → 00. GET System Version Check (10) → 01. GET Coach (1) → 04. GET Passenger Categories (1) → 05. GET Promotion Codes (1) → 06. GET Reduction Cards (11) → 07. GET Zones (10) → 08. GET Products (20) → 09. GET Product By ProductId (19) → 10. GET Product Tags (12) → 01. POST Get Offer (3)
 
 Failed checks:
 
@@ -3594,13 +3594,12 @@ Distinctive checks (made by at most 4 scenarios):
 
 ### `SIM_FAULT_ATTACK_REDIRECT_INTERNAL_38`
 
-provider `gamma` · 187 checks · 2 failed
+provider `gamma` · 186 checks · 1 failed
 
-Steps: Simulator Access Token (2) → 00. GET System Version Check (10) → 01. GET Coach (1) → 04. GET Passenger Categories (1) → 05. GET Promotion Codes (1) → 06. GET Reduction Cards (11) → 07. GET Zones (10) → 08. GET Products (20) → 09. GET Product By ProductId (19) → 10. GET Product Tags (12) → 01. POST Get Offer (50) → 02. POST Create Booking (24) → 03. PATCH Multi Passenger (12) → 04. GET Passenger (11) → 05. GET Booking before Fulfillments (3)
+Steps: Simulator Access Token (2) → 00. GET System Version Check (10) → 01. GET Coach (1) → 04. GET Passenger Categories (1) → 05. GET Promotion Codes (1) → 06. GET Reduction Cards (11) → 07. GET Zones (10) → 08. GET Products (20) → 09. GET Product By ProductId (19) → 10. GET Product Tags (12) → 01. POST Get Offer (50) → 02. POST Create Booking (24) → 03. PATCH Multi Passenger (12) → 04. GET Passenger (11) → 05. GET Booking before Fulfillments (2)
 
 Failed checks:
 
-- 05. GET Booking before Fulfillments: HTTP response status — expected 200, actual: 302
 - 05. GET Booking before Fulfillments: [OSDM] The answer does not redirect to a local or private address
 
 Distinctive checks (made by at most 4 scenarios):

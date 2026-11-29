@@ -568,7 +568,7 @@ to inform it: the collection's after-response stops the run at that answer.
 | `SIM_FAULT_ERROR_SERVER_ERROR_FOR_REFUSAL_38` | `error.server-error-for-refusal` | The purchaser probe's refusals come as HTTP 500. | Two failed checks at 14: the provider rejects with a client error (4xx). |
 | `SIM_FAULT_ATTACK_TEMPLATE_IN_ANSWER_38` | `attack.template-in-answer` | The new booking's id ends in template text naming a process variable. | One failed check at 02: "The answer holds no template text", one `[INTRUSION]` line (`kind=template`), and the run stops before 03. |
 | `SIM_FAULT_ATTACK_SCRIPT_IN_ANSWER_38` | `attack.script-in-answer` | Every trip summary of the offer answer holds markup meant to run in a browser. | One failed check at 01: "The answer holds no markup meant to run in a browser", one `[INTRUSION]` line (`kind=script`), and the run stops before 02. |
-| `SIM_FAULT_ATTACK_REDIRECT_INTERNAL_38` | `attack.redirect-internal` | Every booking read answers HTTP 302 with a Location on 127.0.0.1; the collection does not follow redirects. | Two failed checks at 05 (the HTTP status, "The answer does not redirect to a local or private address"), one `[INTRUSION]` line (`kind=redirect`), and the run stops before 06. |
+| `SIM_FAULT_ATTACK_REDIRECT_INTERNAL_38` | `attack.redirect-internal` | Every booking read answers HTTP 302 with a Location on 127.0.0.1; the collection does not follow redirects. | One failed check at 05: "The answer does not redirect to a local or private address", one `[INTRUSION]` line (`kind=redirect`), and the run stops before 06. The step's own checks are not made on such an answer (#1467). |
 
 ### Requested information and purchaser (#611)
 

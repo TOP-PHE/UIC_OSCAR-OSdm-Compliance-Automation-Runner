@@ -70,6 +70,7 @@ runtime:
         require(bru.getEnvVar("library_base") + "idempotencySteps.js").setIdempotencyKey(req, "booking");
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         const { postCreateBookingResponse } = require(bru.getEnvVar("library_base") + "bookings.js");
         const { loopbackOrStop } = require(bru.getEnvVar("library_base") + "loopback.js");
         // #766 PR 2: the checks of GET /availabilities/preferences, asked before the booking.

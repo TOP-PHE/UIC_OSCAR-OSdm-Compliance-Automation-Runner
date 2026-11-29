@@ -154,6 +154,7 @@ runtime:
         req.setBody(_patch);
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         const { patchMultiPassengerResponse } = require(bru.getEnvVar("library_base") + "passengers.js");
 
         // #258 PASSENGER NEGATIVE SWEEP (requestedInformationProbe === 'invalid'):

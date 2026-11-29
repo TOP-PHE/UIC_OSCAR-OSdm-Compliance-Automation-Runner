@@ -35,6 +35,7 @@ runtime:
         bru.setEnvVar("OfferCollectionRequestIndividual", JSON.stringify(individualRequest(_request)));
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         // A failed comparison never stops the scenario: the offer of 01 is
         // still the one booked.
         let _body;

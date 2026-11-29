@@ -1162,6 +1162,40 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   as stations and operator (#1116, `isUrnRef()` in `scenarios.js`): OSDM's
   `StopPlaceRef` and `CompanyRef` are plain strings, and providers use
   schemes of their own (`urn:x_cze:cisjr:…`, `urn:x_bileto:code:…`).
+- **An answer is looked at before anything reads it, and what is kept of a
+  run names no secret** (#1467, 1.11.595 / OTST_V2.0.276).
+  - **Bruno runs a request's own after-response script before the
+    collection's** (its default "sandwich" order; `scripts.flow: sequential`
+    would reverse it for everything, which the collection's script does not
+    allow), and a script that throws ends them all. So **the first line of
+    every request file's after-response script is**
+    `if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;`
+    (`bruno-request-files.test.js` fails without it; `bruno-answer-refused.test.js`
+    runs each real script with a hostile answer). The collection's own look
+    (`checkAnswerThreats`) stays first in its script, and does not repeat a
+    refusal (`__answerRefusedAt`). A new request file starts with that line.
+  - On a refused answer the step's own checks are not made: the three
+    `SIM_FAULT_ATTACK_*` scenarios have fewer checks, one failed each.
+  - **A token and a credential are text**: `resolveAccessToken()` refuses a
+    token holding `{{`; `credentialsInput.js` refuses it in every field but
+    the custom token request (the server fills that one in); the runner
+    refuses a run on such a stored value (`refusedTesterValues()`).
+  - **Lines and checks are kept masked**: `worker/runLineSecrets.js` holds a
+    run's access token (renewed ones too), subscription key, extra credential
+    and run secret while it goes on (`holdRunSecrets()` in `processEnvOf()`,
+    forgotten in `executeRun()`'s `finally`); `logEvent()` and `storeCheck()`
+    mask them. A new value handed to a run's processes is held there too.
+  - **A company's dedicated headers are masked in what is kept**, by name and
+    by value: `runDedicatedHeaders()` (`structureResults.js`), and in the
+    reports `reportGenerator.js` (`_dedicatedHeaders()`, from `__extraHeaders`)
+    which notes the names in its capture (`meta.maskedHeaders`) for
+    `mergeReport.js`, a process without the run's variables.
+  - To regenerate a few sections of *Checks by scenario* from a partial
+    recording, take their head from `describeRecording()` and keep their
+    distinctive checks (counted over every scenario).
+  - **A heredoc in a Bash command halves doubled backslashes**, and a command
+    over about 8 KB fails to parse: write regular expressions with care in
+    test files made that way (or compare plain strings).
 - **A browser's session is the httpOnly cookie alone** (#1466, 1.11.594).
   - **The cookie's name and attributes are `utils/sessionCookie.js`**:
     `__Host-oscar_session` in production (Secure, `Path=/`, no `Domain`: only

@@ -23,6 +23,7 @@ runtime:
       code: 'require(bru.getEnvVar("library_base") + "displays.js").logStepStart(req);'
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         test("Status code is 204, offer is deleted", function () {
             expect(res.getStatus()).to.equal(204);
         });

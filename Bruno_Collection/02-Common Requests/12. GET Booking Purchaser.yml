@@ -24,6 +24,7 @@ runtime:
         require(bru.getEnvVar("library_base") + "displays.js").logStepStart(req);
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         // #258/#203 — purchaser create-or-update probe. We deliberately omitted
         // the purchaser from 02. POST Create Booking (bookingPurchaserMode =
         // deferred/invalid). OSDM offers POST (create) and PATCH (update) on

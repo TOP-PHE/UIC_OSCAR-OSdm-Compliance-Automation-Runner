@@ -740,6 +740,8 @@ const refreshAccessTokenHandler = ({ runCaller }) => async (req, res) => {
       { forceRefresh: force, onExpiry: (at) => { expiresAt = at; } }
     );
     res.setHeader('Cache-Control', 'no-store');
+    // #1467: the renewed token is one more value masked in the lines kept of the run.
+    require('./worker/runLineSecrets').holdRunSecrets(runId, [accessToken]);
     // #1327: the seconds the token has left, when known, so the run renews it
     // before it expires instead of at a few fixed steps only.
     const body = { access_token: accessToken, forced: force };

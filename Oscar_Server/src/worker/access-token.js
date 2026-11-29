@@ -60,7 +60,24 @@ function tellExpiry(opts, at) {
   try { opts.onExpiry(at); } catch { /* the token is returned all the same */ }
 }
 
+/**
+ * The access token of a tester, for a run or a call to the provider.
+ *
+ * #1467: a token is text, never a template. Whatever gave it (a token
+ * endpoint, the cache, a value typed in API Config), a token holding "{{" is
+ * refused here: the test engine would replace it by the value of one of its
+ * variables in the header of every request.
+ */
 async function resolveAccessToken(userRow, log, opts) {
+  const token = await tokenFor(userRow, log, opts);
+  if (typeof token === 'string' && token.includes('{{')) {
+    throw new Error('The access token contains "{{", which the test engine would replace by the value of one of its variables: it is not used. '
+      + 'A token endpoint that answers such a token, or a token typed so in API Config, has to be corrected.');
+  }
+  return token;
+}
+
+async function tokenFor(userRow, log, opts) {
   if (!userRow) throw new Error('User row not found — cannot resolve credentials.');
   const forceRefresh = !!opts?.forceRefresh;
   // Credentials go to the endpoint they were saved for, and to no other

@@ -71,9 +71,20 @@ const AUTH_FIELDS = new Set([
  * For a secret, three intentions: key absent = keep, truthy = encrypt and
  * store, null or "" = clear (issue #16). Every pasted value is trimmed (#440).
  */
+// #1467: a credential is text, never a template. The run hands these values
+// to the test engine, which replaces "{{name}}" by the value of a variable
+// wherever it reads one: a value holding it would send that variable to the
+// provider. The custom token request template is not one of them: its own
+// placeholders are filled in by the server, before any run.
+const NEVER_A_TEMPLATE = ['token_url', 'oauth_scope', 'oauth_extra', 'access_token', 'client_id', 'client_secret', 'requestor', 'subscription_key'];
+function templateRefusal(b) {
+  const field = NEVER_A_TEMPLATE.find((name) => typeof b[name] === 'string' && b[name].includes('{{'));
+  return field ? `${field} contains "{{", which the test engine would replace by the value of one of its variables. Remove it.` : null;
+}
+
 function credentialFieldsOf(body) {
   const b = body || {};
-  const refusal = settingsRefusal(b);
+  const refusal = settingsRefusal(b) || templateRefusal(b);
   if (refusal) return { error: refusal };
   const secret = (value) => (value ? encrypt(String(value).trim()) : null);
   const fields = {};

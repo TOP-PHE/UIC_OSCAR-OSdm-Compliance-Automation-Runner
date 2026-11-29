@@ -23,6 +23,7 @@ runtime:
       code: 'require(bru.getEnvVar("library_base") + "displays.js").logStepStart(req);'
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         // #613 F6: a confirmed refund offer cannot be deleted. OSDM answers 409
         // (DELETE /bookings/{id}/refund-offers/{id}); the old check expected 404.
         // The env var is the string "true" once 13. PATCH Refund Offer confirmed it.

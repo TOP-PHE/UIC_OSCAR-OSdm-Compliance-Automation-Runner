@@ -23,6 +23,7 @@ runtime:
       code: 'require(bru.getEnvVar("library_base") + "displays.js").logStepStart(req);'
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         const { validationLogger, displayFulFilledBooking } = require(bru.getEnvVar("library_base")+"displays.js");
         const { postCreateBookingResponse } = require(bru.getEnvVar("library_base")+"bookings.js");
 

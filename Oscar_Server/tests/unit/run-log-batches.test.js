@@ -185,7 +185,8 @@ describe('the runner and the live log write the waiting lines first', () => {
   test('executeRun() writes them however the run ended', () => {
     // Around the run's steps, only the run's moments are started and forgotten
     // (#1312), and the run left by the kept pods' pool (#1322).
-    expect(runner).toMatch(/async function executeRun\(job\) \{\s+(?:\/\/[^\n]*\s+)?runTimeline\.begin\(job\?\.runId\);\s+try \{\s+return await runSteps\(job\);\s+\} finally \{\s+runTimeline\.drop\(job\?\.runId\);\s+keptRunPool\.release\(job\?\.runId\);\s+flushRunLogs\(\);\s+\}\s+\}/);
+    // After the lines are written, the secrets held for masking them are forgotten (#1467).
+    expect(runner).toMatch(/async function executeRun\(job\) \{\s+(?:\/\/[^\n]*\s+)?runTimeline\.begin\(job\?\.runId\);\s+try \{\s+return await runSteps\(job\);\s+\} finally \{\s+runTimeline\.drop\(job\?\.runId\);\s+keptRunPool\.release\(job\?\.runId\);\s+flushRunLogs\(\);\s+(?:\/\/[^\n]*\s+)?forgetRunSecrets\(job\?\.runId\);\s+\}\s+\}/);
   });
 
   test('the live log route writes them before it reads', () => {

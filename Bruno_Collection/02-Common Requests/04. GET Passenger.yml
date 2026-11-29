@@ -58,6 +58,7 @@ runtime:
         bru.setEnvVar("patchGender",       data.updateGender || passengerGender.gender);
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         const { patchMultiPassengerResponse } = require(bru.getEnvVar("library_base") + "passengers.js");
         const { validationLogger } = require(bru.getEnvVar("library_base") + "displays.js");
 

@@ -23,6 +23,7 @@ runtime:
       code: 'require(bru.getEnvVar("library_base") + "displays.js").logStepStart(req);'
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         // /availabilities/place-map is the pre-booking seat-map step
         // (SEATMAP_AT_OFFER, issue #104). It is transaction-scoped: it needs an
         // OFFER + RESERVATION context (contextId=offerId, resourceId=

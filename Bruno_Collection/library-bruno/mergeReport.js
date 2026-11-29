@@ -173,11 +173,20 @@ function maskCredentialValue(v) {
   }
   return REDACTED;
 }
+// #1467: the names of the company's dedicated headers, as the run's own
+// capture gives them (reportGenerator.js writes them in its file): their
+// values are the Test Manager's, and are masked like a credential.
+const DEDICATED_HEADER_NAMES = new Set(
+  (Array.isArray(tmpData?.meta?.maskedHeaders) ? tmpData.meta.maskedHeaders : [])
+    .filter((name) => typeof name === 'string' && name !== '')
+    .map((name) => name.toLowerCase())
+);
 function redactHeaders(h) {
   if (!h || typeof h !== 'object') return h;
   const out = {};
   for (const [k, v] of Object.entries(h)) {
-    out[k] = SENSITIVE_HEADER_NAMES.has(String(k).toLowerCase()) ? maskCredentialValue(v) : v;
+    const name = String(k).toLowerCase();
+    out[k] = SENSITIVE_HEADER_NAMES.has(name) || DEDICATED_HEADER_NAMES.has(name) ? maskCredentialValue(v) : v;
   }
   return out;
 }

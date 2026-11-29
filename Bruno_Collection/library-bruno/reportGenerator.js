@@ -25,7 +25,7 @@ unless otherwise agreed by UIC."
  * entry per HTTP call (request/response bodies + captured assertions/logs) that
  * the collection-level after-response renders into the final HTML report.
  */
-module.exports = { initReport, appendRequest };
+module.exports = { initReport, appendRequest, _redactHeaders, _dedicatedHeaders };
 
 // ─── Credential redaction (issue #17) ────────────────────────────────────────
 // Same shape as the helpers in mergeReport.js and structureResults.js — kept
@@ -87,6 +87,26 @@ function _runSecrets() {
   return Array.from(new Set(out));
 }
 
+// #1467: a company's dedicated headers are the Test Manager's. Their names
+// are shown, their values are masked like a credential, in the request they
+// are sent with and wherever else a run's headers hold them. The run has
+// them as the variable __extraHeaders ([{ name, value }]); reading it gives
+// the values as they are sent.
+function _dedicatedHeaders() {
+  const names = [];
+  const values = [];
+  try {
+    const raw = typeof bru !== 'undefined' && bru.getEnvVar?.('__extraHeaders');
+    const list = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    for (const entry of Array.isArray(list) ? list : []) {
+      if (typeof entry?.name !== 'string' || entry.name === '') continue;
+      names.push(entry.name.toLowerCase());
+      if (typeof entry.value === 'string' && entry.value.length >= 8) values.push(entry.value);
+    }
+  } catch (_e) { /* no variable, or not a list: nothing more to mask */ }
+  return { names: Array.from(new Set(names)), values: Array.from(new Set(values)) };
+}
+
 function _maskSecretsInValue(v, secrets) {
   if (v == null || !secrets.length) return v;
   let s = String(v);
@@ -97,12 +117,13 @@ function _maskSecretsInValue(v, secrets) {
   return s;
 }
 
-function _redactHeaders(h) {
+function _redactHeaders(h, dedicated = _dedicatedHeaders()) {
   if (!h || typeof h !== 'object') return h;
-  const secrets = _runSecrets();
+  const secrets = [..._runSecrets(), ...dedicated.values];
   const out = {};
   for (const [k, v] of Object.entries(h)) {
-    out[k] = _SENSITIVE_HEADERS.has(String(k).toLowerCase())
+    const name = String(k).toLowerCase();
+    out[k] = _SENSITIVE_HEADERS.has(name) || dedicated.names.includes(name)
       ? _maskCredentialValue(v)
       : _maskSecretsInValue(v, secrets);
   }
@@ -304,16 +325,20 @@ function appendRequest(data) {
     // /artifacts/<runId>/report_<scenario>.html) was a third leak path.
     const _url = data.requestUrl || '';
     const _isAuth = data.group === 'auth' || _isAuthRequestUrl(_url);
+    // #1467: the names of the dedicated headers go with the capture, so that
+    // mergeReport.js, which has no variable of the run, masks them too.
+    const _dedicated = _dedicatedHeaders();
+    reportData.meta.maskedHeaders = Array.from(new Set([...(reportData.meta.maskedHeaders || []), ..._dedicated.names]));
     reportData.requests.push({
       requestName:     data.requestName     || '',
       requestMethod:   data.requestMethod   || '',
       requestUrl:      _url,
-      requestHeaders:  _redactHeaders(data.requestHeaders  || {}),
+      requestHeaders:  _redactHeaders(data.requestHeaders  || {}, _dedicated),
       requestBody:     _isAuth
         ? '[REDACTED — credential] (auth-endpoint request body — typically client_id / client_secret / grant_type)'
         : (data.requestBody || ''),
       responseStatus:  data.responseStatus  || 0,
-      responseHeaders: _redactHeaders(data.responseHeaders || {}),
+      responseHeaders: _redactHeaders(data.responseHeaders || {}, _dedicated),
       responseBody:    _isAuth
         ? '[REDACTED — credential] (auth-endpoint response body — typically access_token / refresh_token)'
         : (data.responseBody || ''),

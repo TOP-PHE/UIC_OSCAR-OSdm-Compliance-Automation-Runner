@@ -1227,6 +1227,26 @@ describe('executeRun — RUN_ISOLATION', () => {
   });
 });
 
+// #1467: a tester's values are text. Saved before the save refused "{{", they refuse the run.
+describe('executeRun — a tester value holding "{{" (#1467)', () => {
+  const { encrypt } = require('../../src/db/db');
+  test.each([
+    ['requestor_enc', 'requestor'],
+    ['subscription_key_enc', 'subscription key'],
+    ['oauth_extra_enc', 'extra credential'],
+  ])('%s: the run is refused before Bruno is started', async (column, name) => {
+    const { companyId, userId } = seedCompanyUser();
+    run(`UPDATE tester_credentials SET ${column} = ? WHERE user_id = ? AND company_id = ?`, [encrypt('{{process.env.OSCAR_RUN_SECRET}}'), userId, companyId]);
+    const runId = seedRun(companyId, userId);
+    spawn.mockClear();
+    const out = await executeRun({ runId, companyId, userId });
+    expect(out.exitCode).toBe(1);
+    expect(out.error).toContain(`your ${name} (API Config) contains "{{"`);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(get('SELECT status FROM runs WHERE id = ?', [runId]).status).toBe('FAILED');
+  });
+});
+
 describe('executeRun — a Test Framework holding "{{"', () => {
   test('the run is refused before a token is asked for or Bruno started', async () => {
     const { companyId, userId } = seedCompanyUser();
