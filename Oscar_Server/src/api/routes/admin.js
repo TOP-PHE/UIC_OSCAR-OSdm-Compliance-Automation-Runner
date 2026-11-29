@@ -28,7 +28,7 @@ const rateLimit = require('express-rate-limit');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { get, all, run, transaction, getConfig } = require('../../db/db');
 const { requireAuth, requireRole, normalizeRole, END_SESSIONS_SQL } = require('../middleware/auth');
-const { ALLOWED_ROLES, PLATFORM_SLUG, resolveRole, ensurePlatformCompany, auditLog } = require('../helpers/shared');
+const { ALLOWED_ROLES, PLATFORM_SLUG, resolveRole, ensurePlatformCompany, auditLog, linkTo } = require('../helpers/shared');
 const { membershipChanged } = require('../helpers/provider-access');
 const { validate, v } = require('../middleware/validate');
 const { sendTestEmail, sendAiAccessNotice, sendAccountNotice, isSmtpConfigured } = require('../../utils/mailer');
@@ -243,14 +243,13 @@ const ROLE_WORDS = { administrator: 'an administrator', certification_user: 'a c
 function roleChangeNotice(req, user, nextRole) {
   const before = normalizeRole(user.role);
   if (!nextRole || nextRole === before || !ROLE_WORDS[nextRole] || !ROLE_WORDS[before]) return;
-  const appUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   sendAccountNotice({
     to: user.email,
     subject: 'OSCAR — the role of your account changed',
     heading: 'The role of your account changed',
     lines: [`An OSCAR administrator changed your account from ${ROLE_WORDS[before]} to ${ROLE_WORDS[nextRole]}, and every session of your account ended.`,
       'If you did not expect this, tell the OSCAR administrators at once.'],
-    url: `${appUrl}/index.html`,
+    url: linkTo(req, '/index.html'),
   }).catch(err => log.warn({ err: err.message }, 'Role change notice not sent'));
 }
 
@@ -437,7 +436,6 @@ router.post('/users/:id/mfa/reset', (req, res) => {
   }
   Mfa.removeFactor(user.id);
   auditLog(req.user.id, null, req.user.email, `mfa_reset:${user.email}`);
-  const appUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   const next = Mfa.isRequired(normalizeRole(user.role))
     ? 'At your next sign-in OSCAR will ask you to set up two-factor authentication again, with your authenticator app.'
     : 'You can sign in with your password, and turn two-factor authentication on again from your account page.';
@@ -448,7 +446,7 @@ router.post('/users/:id/mfa/reset', (req, res) => {
     lines: ['An OSCAR administrator removed the second factor of your account, and every session of your account ended.',
       next,
       'If you did not ask for this, tell the OSCAR administrators at once.'],
-    url: `${appUrl}/index.html`,
+    url: linkTo(req, '/index.html'),
   }).catch(err => log.warn({ err: err.message }, 'Two-factor reset notice not sent'));
   return res.json({ id: user.id, email: user.email, mfa_reset: true });
 });
@@ -861,7 +859,6 @@ router.post('/ai-access-requests/:id/:decision', (req, res) => {
   run(`UPDATE ai_access_request SET state = ?, decided_by = ?, decided_at = datetime('now'), reason = ? WHERE id = ?`,
     [decision.to, req.user.id, decision.to === 'approved' ? null : reason, row.id]);
   auditLog(req.user.id, row.company_id, req.user.email, `${decision.event}:${row.user_email}`);
-  const appUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   const verdict = { approved: 'approved', refused: 'refused', revoked: 'withdrawn' }[decision.to];
   sendAiAccessNotice({
     to: row.user_email,
@@ -869,7 +866,7 @@ router.post('/ai-access-requests/:id/:decision', (req, res) => {
     heading: `AI analysis access ${verdict}`,
     lines: [`Your access to the AI analysis of results for ${row.company_name} was ${verdict} by an OSCAR administrator.`,
       ...(reason && decision.to !== 'approved' ? [`Reason: ${reason}`] : [])],
-    url: `${appUrl}/ai-analysis.html`,
+    url: linkTo(req, '/ai-analysis.html'),
   }).catch(err => log.warn({ err: err.message }, 'AI access decision notice not sent'));
   return res.json({ id: row.id, state: decision.to });
 });

@@ -59,11 +59,11 @@ describe('the internal port', () => {
     const ok = await request(internalApp).get(url).set('X-OSCAR-Run-Id', runId).set('X-OSCAR-Run-Secret', secret);
     expect(ok.status).toBe(200);
     expect(JSON.parse(ok.text).scenarios[0].code).toBe('A');
-    expect((await request(internalApp).get(url)).status).toBe(403);
-    expect((await request(app).get(url)).status).toBe(401);                 // the public port asks for a session
+    expect((await request(internalApp).get(url)).status).toBe(404);
+    expect((await request(app).get(url)).status).toBe(404);                 // the public port asks for a session, and says no more
     const proxied = await request(internalApp).get(url).set('X-OSCAR-Run-Id', runId).set('X-OSCAR-Run-Secret', secret)
       .set('X-Forwarded-For', '203.0.113.9');
-    expect(proxied.status).toBe(403);
+    expect(proxied.status).toBe(404);
   });
 
   test('refreshes a run\'s token with its secret only', async () => {
@@ -223,8 +223,8 @@ describe('the moments of a run\'s calls', () => {
     const { runId, slug, secret } = runInProgress();
     made.push(runId);
     const url = `/data/${slug}-datafile.json`;
-    expect((await request(internalApp).get(url).set('X-OSCAR-Run-Id', runId)).status).toBe(403);
-    expect((await request(internalApp).get(url).set('X-OSCAR-Run-Id', runId).set('X-OSCAR-Run-Secret', 'f'.repeat(64))).status).toBe(403);
+    expect((await request(internalApp).get(url).set('X-OSCAR-Run-Id', runId)).status).toBe(404);
+    expect((await request(internalApp).get(url).set('X-OSCAR-Run-Id', runId).set('X-OSCAR-Run-Secret', 'f'.repeat(64))).status).toBe(404);
     expect(stepsOf(runId)).toEqual(['prepare']);
     expect((await request(internalApp).get(url).set('X-OSCAR-Run-Id', runId).set('X-OSCAR-Run-Secret', secret)).status).toBe(200);
     expect(stepsOf(runId)).toEqual(['prepare', 'bruno_start']);
