@@ -21,6 +21,9 @@ Copy this folder anywhere: it needs nothing else from the repository.
   (RFC 7523). The private key stays on your PC; OSCAR holds only the public key.
 - **Reads results only**, as the API gives them. Logs and message content stay
   in OSCAR: each run in the report gives the address of its page.
+- **Reads every page of the results** (version 0.2.0). From OSCAR 1.11.593 the
+  results of a request of more than 100 runs come by pages; the tool follows
+  them and reports the whole request, as before.
 
 ## 1. Before the first run, in OSCAR
 

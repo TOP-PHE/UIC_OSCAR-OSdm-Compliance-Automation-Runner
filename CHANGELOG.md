@@ -708,6 +708,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.593] — 2026-11-29
+
+**The server's thread and memory: test request results by pages, the stop place lookup, a run's result files** (#1462; security review of November 2026, third lot). Collection unchanged at OTST_V2.0.275. Example client 0.2.0, MCP server 0.3.0.
+
+**Release 2026.634 (`current_release`)**: this section, on top of 2026.633. **What to do with this release:** nothing on a server (no migration, no setting). **For a client of the test automation API:** the results of a request of more than 100 runs come in several pages. Follow `page.next`, as the example client and the MCP server now do. The verdict and the counts are those of the whole request on every page, and the JUnit file still names every run.
+
+- **The results of a test request are built in turns** (`inTurns()` in `api-test-requests.js`): 15 ms of work, then the turn goes to the other requests. An answer counts each run's checks and, the first time, decrypts its log; for a request of hundreds of runs that was seconds of the server's one thread, for every company.
+- **Their detail comes by pages** (`GET /v1/api/test-requests/{id}/results?offset=&limit=`): the failures, warnings and deviations of `limit` runs from `offset` (100 by default, 200 at most), in the answer's own order, provider after provider. `page` is `{ offset, limit, runs, next }`; `next` is null at the end. Verdicts and counts are always those of the whole request. A value that is not a whole number in range is a 400. A request of 100 runs or fewer reads as before, with `page` added.
+- **JUnit names every run**, one test case each; the first 500 carry their detail, the others their verdict.
+- **20 results reads a minute for an account** (`resultsLimiter`), apart from the status read.
+- **The kept details have a size** (`utils/sizedCache.js`): 5,000 runs and 32 MB of JSON at most, the least recently used first; a detail larger than an eighth of that is read again when asked. A count alone did not bound memory.
+- **The stop place lookup of Test Config reads no JSON at each keystroke** (`utils/placesCache.js`): the cached list is parsed once per version and kept, with names and ids in lower case, for four companies. A lookup gives the places it gave before, in the same order (2,000 drawn lists compared with the former code).
+- **What a refresh keeps of a provider's list is bounded**: 100,000 places as before, an id of 200 characters at most (a longer one is not a reference: the place is left out), a name of 200, a type of 40, and 8 MB of JSON in all (`truncated` says so). A list stored before these bounds and larger than twice that is not searched: the lookup answers `refresh_needed`.
+- **On the internal port, a run's secret is checked before a byte of the body is read** (`runSecretFirst()`, ahead of the body parser, for the result files and the output): a caller without it never makes the server hold a body. At most two result files of a run are being received at a time (429 beyond: the run's program sends them one after the other).
+- **One result file of a run is stored at a time** (`withRunLock()` in `runResults.js`): the count and the total are read, then the file is written, so files arriving together each passed the limits of 50 files and 200 MB.
+- **Followers:** the example client reads every page (`allResults()`, OSCAR_API_TestTool 0.2.0); the MCP tool `oscar_get_test_request_results` takes `limit` and `offset` (OSCAR_MCP 0.3.0); OpenAPI and the *Test Automation API Guide* § 7 describe the pages.
+- Tests: `sized-cache.test.js`, `places-cache.test.js`, the pages, the JUnit detail and the limit in `api-test-results.test.js`, the internal port with a real client that announces a body and does not send it, 80 result files stored together, the example client's and the MCP tool's pages. `eslint-suppressions.json`: one function fewer over the complexity limit (`company-places.js`).
+
+---
+
 ## [simulator-0.78.0] — 2026-11-29
 
 Issue #1464. Simulator 0.78.0. Server and collection unchanged. Limits on what one caller may take of the simulator, which every company's runs share: the work of a request, the working time in a minute, and the room of what is kept.
@@ -742,6 +762,8 @@ Issue #1464. Simulator 0.78.0. Server and collection unchanged. Limits on what o
   - Each new test fails when the line it guards is removed (11 mutations).
   - On a local simulator: 150 of the largest bookings under their own key leave the process at 74 MB (it grew past the container's 256 MB before); another caller waits 71 ms at most while one asks the heaviest request without pause (6.8 s before).
   - The 491 tests of the simulator pass but one, which fails on Windows only (a file mode), as on `main`.
+
+---
 
 ## [server-1.11.592] — 2026-11-29
 

@@ -763,6 +763,35 @@ const runCallLimiter = require('express-rate-limit')({
   legacyHeaders: false,
   message: { status: 429, title: 'Too Many Requests', detail: 'Too many run calls in a short window.' },
 });
+// A run's call that carries a body is checked before a byte of that body is
+// read (#1462): the run's id, its secret and where the call comes from. The
+// body parser comes after this in the route, so a caller without the secret
+// never makes the server hold a body, a result file of 100 MB least of all.
+// With `uploads`, at most MAX_UPLOADS_IN_FLIGHT bodies of one run are being
+// received at a time: the run's own program sends its files one after the
+// other (run-pod/runPod.js), each held in memory while it is read.
+const MAX_UPLOADS_IN_FLIGHT = 2;
+const uploadsInFlight = new Map();
+const runSecretFirst = ({ runCaller, uploads = false }) => (req, res, next) => {
+  const { runId } = req.params;
+  if (!SAFE_RUNID_RE_FOR_REFRESH.test(runId || '')) {
+    return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'Invalid runId format.' });
+  }
+  if (verifiedRunCompany(req, runId, runCaller) === null) {
+    return res.status(403).json({ status: 403, title: 'Forbidden', detail: 'This endpoint requires the run secret.' });
+  }
+  if (!uploads) return next();
+  const inFlight = uploadsInFlight.get(runId) || 0;
+  if (inFlight >= MAX_UPLOADS_IN_FLIGHT) {
+    return res.status(429).json({ status: 429, title: 'Too Many Requests', detail: 'A run sends its result files one after the other.' });
+  }
+  uploadsInFlight.set(runId, inFlight + 1);
+  res.once('close', () => {
+    const left = (uploadsInFlight.get(runId) || 1) - 1;
+    if (left > 0) uploadsInFlight.set(runId, left); else uploadsInFlight.delete(runId);
+  });
+  return next();
+};
 const storeRunResultHandler = ({ runCaller }) => async (req, res) => {
   const { runId, name } = req.params;
   if (!SAFE_RUNID_RE_FOR_REFRESH.test(runId || '')) {
@@ -872,11 +901,11 @@ internalApp.use(metrics.httpDurationMiddlewareFor('internal'));
 internalApp.get('/data/:filename', runCallLimiter, runDatafileHandler({ runCaller: internalRunCaller, allowSession: false }));
 internalApp.get('/json_validator/datafile.schema.json', runCallLimiter, sendDatafileSchema);
 internalApp.post('/v1/runs/:runId/refresh-access-token', runCallLimiter, refreshAccessTokenHandler({ runCaller: internalRunCaller }));
-internalApp.put('/v1/runs/:runId/results/:name', runCallLimiter,
+internalApp.put('/v1/runs/:runId/results/:name', runCallLimiter, runSecretFirst({ runCaller: internalRunCaller, uploads: true }),
   express.raw({ type: () => true, limit: MAX_RESULT_BYTES }), storeRunResultHandler({ runCaller: internalRunCaller }));
 internalApp.post('/v1/run-pods/next', runCallLimiter, express.json({ limit: '1kb' }), keptPodNextHandler);
 // A batch is at most 64 KB of text; JSON may write a character as six.
-internalApp.post('/v1/runs/:runId/output', runCallLimiter, express.json({ limit: '512kb' }), runOutputHandler({ runCaller: internalRunCaller }));
+internalApp.post('/v1/runs/:runId/output', runCallLimiter, runSecretFirst({ runCaller: internalRunCaller }), express.json({ limit: '512kb' }), runOutputHandler({ runCaller: internalRunCaller }));
 internalApp.use((req, res) => res.status(404).json({ status: 404, title: 'Not Found', detail: 'Not a run call.' }));
 // Express tells an error handler by its four parameters.
 internalApp.use((err, req, res, _next) => {

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-29-test-request-results-by-pages",
+    "date": "November 29, 2026",
+    "tag": "Improvement",
+    "title": "Test automation API: the results of a large request come by pages",
+    "summary": "The results of a test request now give the detail of 100 runs at a time, with page.next for the rest. Verdicts and counts are those of the whole request on every page. The stop place lookup in Test Config answers faster.",
+    "content": "If your CI reads the results of a test request through the API, nothing changes for a request of 100 runs or fewer. For a larger one, the answer of GET /v1/api/test-requests/{id}/results carries the detail of 100 runs (limit, up to 200) and a page member: { offset, limit, runs, next }. Ask again with offset set to page.next until it is null. The verdict and the counts are those of the whole request on every page.\n\nThe JUnit report still names every run in one file; the first 500 runs carry their failed checks and warnings, the others their verdict. An account may read results 20 times a minute.\n\nThe example client (OSCAR_API_TestTool 0.2.0) and the MCP server (0.3.0) follow the pages by themselves: take the new version from the repository.\n\nIn Test Config, the stop place lookup no longer reads the whole cached list at each keystroke: it answers at once, also for a provider with many thousands of stop places.\n\nNothing is required of you unless a script of your own reads the results of requests of more than 100 runs."
+  },
+  {
     "id": "2026-11-29-an-account-password-is-its-owners",
     "date": "November 29, 2026",
     "tag": "Security",

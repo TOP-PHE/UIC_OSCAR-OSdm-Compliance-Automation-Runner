@@ -182,6 +182,45 @@ describe('places — refresh', () => {
     }
   });
 
+  // #1462: the list is the provider's; what is kept of it is bounded, and a
+  // lookup finds the new list at once (the one kept ready to search goes).
+  test('an id no reference can be is left out, long texts are cut, and the next lookup reads the new list', async () => {
+    const before = await request(app).get('/v1/company/places?q=alph').set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`);
+    expect(before.status).toBe(200);
+    const origFetch = global.fetch;
+    let call = 0;
+    global.fetch = async () => {
+      call++;
+      const places = call === 1 ? [
+        { objectType: 'StopPlace', id: 'urn:uic:stn:77', name: `Longname ${'n'.repeat(5000)}` },
+        { objectType: 'StopPlace', id: `urn:${'i'.repeat(5000)}`, name: 'Left out' },
+        { objectType: 'T'.repeat(5000), id: 'urn:uic:stn:78', name: 'Newplace' },
+      ] : [];
+      return { ok: true, status: 200, text: async () => JSON.stringify({ places }) };
+    };
+    try {
+      const res = await request(app).post('/v1/company/places/refresh').set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`);
+      expect(res.status).toBe(200);
+      expect(res.body.place_count).toBe(2);
+      const cached = JSON.parse(get('SELECT places_json FROM places_cache WHERE company_id = ?', [companyId]).places_json);
+      expect(cached.map(p => [p.id, p.name.length, p.objectType.length])).toEqual([['urn:uic:stn:77', 200, 9], ['urn:uic:stn:78', 8, 40]]);
+      const found = await request(app).get('/v1/company/places?q=newpl').set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`);
+      expect(found.body.places.map(p => p.id)).toEqual(['urn:uic:stn:78']);
+      expect(found.body.refresh_needed).toBeUndefined();
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
+  test('a stored list larger than a refresh can make is not searched: the lookup says to refresh', async () => {
+    const P = require('../../src/utils/placesCache');
+    run(`UPDATE places_cache SET places_json = ?, cached_at = '2020-01-01 00:00:00' WHERE company_id = ?`, [`[${'x'.repeat(2 * P.MAX_CHARS)}`, companyId]);
+    const res = await request(app).get('/v1/company/places?q=newpl').set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ places: [], refresh_needed: true });
+    run(`UPDATE places_cache SET places_json = '[]', cached_at = datetime('now') WHERE company_id = ?`, [companyId]);
+  });
+
   test('#733 — a provider without GET /places: 502 naming the vendor status', async () => {
     const origFetch = global.fetch;
     global.fetch = async () => ({ ok: false, status: 501, text: async () => JSON.stringify({ title: 'Not implemented', status: 501 }) });

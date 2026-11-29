@@ -151,3 +151,63 @@ test('format other than json or junit is a 400; another account reads nothing', 
   const otherToken = Tokens.issue(other.id, ['runs:read']).token;
   expect((await request(app).get(`/v1/api/test-requests/${requestId}/results`).set('Authorization', `Bearer ${otherToken}`)).status).toBe(404);
 });
+
+// #1462: the detail comes by pages; verdicts and counts stay those of the whole request.
+describe('the results by pages', () => {
+  const at = query => get$(`/v1/api/test-requests/${requestId}/results${query}`);
+
+  test('the detail of `limit` runs from `offset`, in the answer\'s own order, and where the next part starts', async () => {
+    const whole = await at('');
+    expect(whole.body.page).toEqual({ offset: 0, limit: 100, runs: 4, next: null });
+    const order = whole.body.providers[0].runs.map(r => r.scenario_code);
+    expect(order).toHaveLength(4);
+    const first = await at('?limit=3');
+    expect(first.body.page).toEqual({ offset: 0, limit: 3, runs: 4, next: 3 });
+    expect(first.body.providers[0].runs.map(r => r.scenario_code)).toEqual(order.slice(0, 3));
+    expect(first.body.providers[0].runs.every(r => Array.isArray(r.failures) && Array.isArray(r.warnings))).toBe(true);
+    const rest = await at('?offset=3&limit=3');
+    expect(rest.body.page).toEqual({ offset: 3, limit: 3, runs: 4, next: null });
+    expect(rest.body.providers[0].runs.map(r => r.scenario_code)).toEqual(order.slice(3));
+    // The whole request, whatever the page.
+    for (const res of [first, rest]) {
+      expect(res.body).toMatchObject({ state: whole.body.state, verdict: whole.body.verdict, counts: whole.body.counts });
+      expect(res.body.providers[0].counts).toEqual(whole.body.providers[0].counts);
+    }
+    const beyond = await at('?offset=50');
+    expect(beyond.body.page).toEqual({ offset: 50, limit: 100, runs: 4, next: null });
+    expect(beyond.body.providers[0].runs).toEqual([]);
+    expect(beyond.body.counts).toEqual(whole.body.counts);
+  });
+
+  test('an offset or a limit that is not a whole number in range is a 400', async () => {
+    for (const query of ['?offset=-1', '?limit=0', '?limit=201', '?offset=1&offset=2']) {
+      expect([query, (await at(query)).status]).toEqual([query, 400]);
+    }
+  });
+
+  test('the JUnit file names every run; only the first ones carry their detail', async () => {
+    const TR = require('../../src/utils/testRequests');
+    const order = (await get$(`/v1/api/test-requests/${requestId}`)).body.providers[0].runs.map(r => r.scenario_code);
+    const kept = TR.MAX_JUNIT_DETAIL;
+    TR.MAX_JUNIT_DETAIL = 1;
+    try {
+      const xml = (await at('?format=junit')).text;
+      expect(xml.split('<testcase ').length - 1).toBe(4);
+      expect(xml).toContain('tests="4"');
+      // A's failed check is told only where A is the run that keeps its detail.
+      expect(xml.includes('BOOKING_REFUSED')).toBe(order[0] === 'OTST_A');
+      expect(xml).toMatch(/name="OTST_A".*<failure message=/s);
+    } finally {
+      TR.MAX_JUNIT_DETAIL = kept;
+    }
+    expect((await at('?format=junit')).text).toContain('BOOKING_REFUSED');
+  });
+
+  test('so many results reads a minute for an account, then 429', async () => {
+    let status = 200;
+    for (let i = 0; i < 25 && status !== 429; i++) status = (await at('?limit=1')).status;
+    expect(status).toBe(429);
+    // The status read is another matter.
+    expect((await get$(`/v1/api/test-requests/${requestId}`)).status).toBe(200);
+  });
+});

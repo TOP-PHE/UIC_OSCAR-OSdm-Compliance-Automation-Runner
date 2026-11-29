@@ -107,11 +107,23 @@ const TOOLS = Object.freeze([
     description: `Where each run of a test request failed and warned (#1342): each failed check (step, check, message, expected, actual, HTTP status, OSDM problem code), each warning, each known deviation applied. Format junit gives JUnit XML. ${DATA_NOTE}`,
     inputSchema: {
       type: 'object',
-      properties: { test_request_id: idProperty('test request'), format: { type: 'string', enum: ['json', 'junit'] } },
+      properties: {
+        test_request_id: idProperty('test request'),
+        format: { type: 'string', enum: ['json', 'junit'] },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'As JSON: how many runs come with their detail (1 to 200, 100 by default).' },
+        offset: { type: 'integer', minimum: 0, description: 'As JSON: how many runs to skip; the answer\'s page.next gives the next one, null at the end.' },
+      },
       required: ['test_request_id'],
       additionalProperties: false,
     },
-    path: (a) => `/v1/api/test-requests/${encodeURIComponent(a.test_request_id)}/results${a.format ? '?format=' + a.format : ''}`,
+    path: (a) => {
+      const q = new URLSearchParams();
+      for (const name of ['format', 'limit', 'offset']) {
+        if (a[name] !== undefined) q.set(name, String(a[name]));
+      }
+      const query = q.toString();
+      return `/v1/api/test-requests/${encodeURIComponent(a.test_request_id)}/results${query ? '?' + query : ''}`;
+    },
   },
   {
     name: 'oscar_list_suites',
