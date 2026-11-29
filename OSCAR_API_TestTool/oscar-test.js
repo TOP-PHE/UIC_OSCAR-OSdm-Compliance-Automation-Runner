@@ -19,11 +19,18 @@ const fs = require('node:fs');
 const { argsOf, USAGE } = require('./src/args');
 const { clientFor, privateKeyOf, originOf, OscarError } = require('./src/oscar');
 const { runTool, textOf, EXIT } = require('./src/run');
+const { printable } = require('./src/output');
+
+// What the tool prints holds text it received (#1472): each line is written
+// as plain text, on the output and on the error output alike. The usage text
+// is the tool's own, with its line breaks.
+const say = line => process.stdout.write(`${printable(line)}\n`);
+const sayError = line => process.stderr.write(`${printable(line)}\n`);
 
 async function main() {
   const settings = argsOf(process.argv.slice(2), process.env);
   if (settings.error) {
-    process.stderr.write(`${settings.error}\n`);
+    sayError(settings.error);
     return EXIT.error;
   }
   if (settings.help) {
@@ -40,15 +47,14 @@ async function main() {
       scope: settings.whoami || settings.suites || settings.status ? 'runs:read' : 'runs:read runs:write',
     });
     const { code } = await runTool(settings, client, {
-      out: line => process.stdout.write(`${line}\n`),
+      out: say,
       readFile: file => textOf(fs.readFileSync(file)),
       writeFile: (file, text) => fs.writeFileSync(file, text),
     });
     return code;
   } catch (e) {
     if (e instanceof OscarError || e?.code === 'ENOENT') {
-      const text = e.code === 'ENOENT' ? 'File not found: ' + e.path : e.message;
-      process.stderr.write(text + '\n');
+      sayError(e.code === 'ENOENT' ? 'File not found: ' + e.path : e.message);
       return EXIT.error;
     }
     throw e;
@@ -56,6 +62,6 @@ async function main() {
 }
 
 main().then((code) => { process.exitCode = code; }, (e) => {
-  process.stderr.write(`Unexpected error: ${e?.message || e}\n`);
+  sayError(`Unexpected error: ${e?.message || e}`);
   process.exitCode = EXIT.error;
 });

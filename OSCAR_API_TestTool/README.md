@@ -21,6 +21,13 @@ Copy this folder anywhere: it needs nothing else from the repository.
   (RFC 7523). The private key stays on your PC; OSCAR holds only the public key.
 - **Reads results only**, as the API gives them. Logs and message content stay
   in OSCAR: each run in the report gives the address of its page.
+- **Prints plain text** (version 0.2.1). The messages of failed checks can
+  hold text that came from the provider under test, and a CI system reads
+  what a step prints. Every line goes through `src/output.js`: control
+  characters become spaces, `##` is written `# #` and a `::` at the start of a
+  line `: :`, so that no CI system takes a line for a command (Azure
+  Pipelines `##vso[…]`, GitHub Actions `::name::`, TeamCity). The JUnit and
+  JSON files are written as they are: a parser reads them.
 - **Reads every page of the results** (version 0.2.0). From OSCAR 1.11.593 the
   results of a request of more than 100 runs come by pages; the tool follows
   them and reports the whole request, as before.
