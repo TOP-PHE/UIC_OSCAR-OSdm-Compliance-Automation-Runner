@@ -226,8 +226,13 @@ until `state` is `finished`. Behind a proxy that cuts a call held open
 - **`verdict`**, once finished, is one of three values. Make the pipeline green
   on `passed` only.
   - `failed`: a run failed a check.
-  - `incomplete`: a run gave no result, or was cancelled.
+  - `incomplete`: a run gave no result, or was cancelled; or a provider's
+    results are no longer the account's to read (below).
   - `passed`: neither of those.
+- **What the account may still read** (server 1.11.599). A run deleted since
+  is no longer listed nor counted. A provider the account was since taken off
+  is listed with `withdrawn: true`, no name and no run, and the request then
+  reads `incomplete`.
 - **Each run** gives its verdict, `reason`, check counts and `run_url`:
 
 | Run verdict | Meaning |

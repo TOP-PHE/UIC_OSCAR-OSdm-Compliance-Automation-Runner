@@ -713,6 +713,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.599] — 2026-11-29
+
+Issue #1482. Release 2026.640 (`current_release`). A group of small corrections on the server. No migration, no setting; the collection is unchanged.
+
+### Server 1.11.599
+- **A cookie whose value is not percent-encoded text is left out** (`middleware/auth.js` `parseCookies()`), like a cookie whose name is not one. It made every signed-in route answer 500 for that browser.
+- **`GET /data/<name>` answers 404 to every refusal**, as for a name that does not exist: with no session, a session that may not read the file, or a wrong run secret. A provider's file already did (#540); a company's answered 401 or 403. On the internal port too.
+- **The address of a page in an e-mail is built from `APP_URL`** (`linkTo()`, `api/helpers/shared.js`): the notice of a role change, of a two-factor reset, of a decision on the AI analysis access, and the administrators' notice of a request for it. In production a server with no `APP_URL` sends the e-mail without its link; it used to take the address from the request.
+- **The author of a finding is the signed-in person** (`createFinding()`). A body may name a source (an import says "OSCAR analysis"): it is kept in front of who entered it, as "OSCAR analysis (entered by ada@example.org)". It used to stand in the author's place.
+- **A run shared with the operating company** (#901):
+  - its checks and its requests are rewritten as its bodies are (`GET /v1/runs/:id/assertions`: a check's key, name, message, expected and actual values, a request's name and address);
+  - the distributor's name is written as the report's file takes it (`nameAs()`, `utils/sharedRunView.js`): as text in an HTML report, inside a string in a JSON one.
+- **The results of a test request list the runs the account may still read** (`api-test-requests.js`): a run deleted since is not listed nor counted; a provider the account was since taken off is listed with `withdrawn: true`, no name and no run, and a finished request with such a provider is `incomplete`, never `passed`.
+- **The message of a token failure is cleaned of the saved credentials in the forms a request carries them** (`cleanTokenError()`): URL-encoded, in base64 with or without padding, and as the pair of a Basic header. The token watchdog's line of a run's log goes through the same cleaning.
+- **The password asked by the two-factor settings counts for the pause of the address's sign-in** (#1421; `POST /v1/me/mfa/setup`, `DELETE /v1/me/mfa`): a wrong one there counts as one at the sign-in, the tenth in 15 minutes pauses the address (429) and the owner is told, and while the address is paused nothing is compared. The pause's own rules do not change.
+- **Checked:** `auth-middleware.test.js`, `server.test.js` and `internal-run-port.test.js` (the refusals of `/data`), `link-to.test.js`, `findings-routes.test.js`, `run-shares.test.js` and `shared-run-view.test.js`, `api-test-requests.test.js`, `credential-test-outcome.test.js`, `two-factor.test.js`.
+- **Documentation:** the OpenAPI document (`/data/{filename}`, the test request's answer), *OSCAR - Server Admin Guide* 13.6, *OSCAR - Test Automation API Guide*.
+
+---
+
 ## [server-1.11.598] — 2026-11-29
 
 Issue #1477. Release 2026.639 (`current_release`). The session secret and the link tokens as the database keeps them; the two public forms that send a link answer first. Migration 64. No setting; the collection is unchanged. Nothing to do at the update: sessions go on, and links already sent keep working.

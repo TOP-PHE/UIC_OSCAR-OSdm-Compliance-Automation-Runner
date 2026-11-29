@@ -21,10 +21,10 @@ module.exports = {
   },
   '/data/{filename}': {
     get: { tags: ['Internal'], summary: 'A company\'s data file, as a run reads it', security: open,
-      description: `Called by a run's Bruno process with X-OSCAR-Run-Id and X-OSCAR-Run-Secret, for its own company only; the run's copy carries the Test Framework's warnings and the trains' calendars. Without a run secret, a signed-in Test Manager of the company (or of its distributor) gets the stored file as it is; testers read their own view from GET /v1/company/datafile. Every refusal about a provider reads as 404. No page calls it. ${FILE_LIMIT}`,
+      description: `Called by a run's Bruno process with X-OSCAR-Run-Id and X-OSCAR-Run-Secret, for its own company only; the run's copy carries the Test Framework's warnings and the trains' calendars. Without a run secret, a signed-in Test Manager of the company (or of its distributor) gets the stored file as it is; testers read their own view from GET /v1/company/datafile. Every refusal reads as 404, as for a name that does not exist (a provider's since #540, a company's since 1.11.599). No page calls it. ${FILE_LIMIT}`,
       parameters: [pathParam('filename', '<slug>-datafile.json', null),
         { name: 'X-OSCAR-Run-Id', in: 'header', required: false, description: 'The run, with its secret', schema: { type: 'string', format: 'uuid' } }, RUN_SECRET],
-      responses: { 200: { description: 'The data file (JSON)' }, 400: { description: 'Not a data file name' }, 401: { description: 'No run secret and not signed in' }, 403: { description: 'Not a Test Manager of that company' }, 404: { description: 'No such company or file, or another company\'s run' }, 429: { description: 'Too many reads' }, 500: { description: 'The file could not be decrypted' } } },
+      responses: { 200: { description: 'The data file (JSON)' }, 400: { description: 'Not a data file name' }, 404: { description: 'No such company or file, or a caller that may not read it' }, 429: { description: 'Too many reads' }, 500: { description: 'The file could not be decrypted' } } },
   },
   '/json_validator/datafile.schema.json': {
     get: { tags: ['Internal'], summary: 'The data file\'s JSON schema, from the installed Bruno collection', security: open,
