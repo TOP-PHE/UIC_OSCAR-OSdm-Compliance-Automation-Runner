@@ -1682,7 +1682,11 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   in as the MCP server does, `src/run.js` asks, waits and reports; guide
   § 10 checks a set-up with it step by step and quotes its messages and the
   server's refusals (`runLaunch.js`, `api-oauth.js`): change those texts,
-  change § 10 too.
+  change § 10 too. **Everything it prints goes through `printable()`**
+  (`src/output.js`, #1472, 0.2.1): results hold text a provider gave, and
+  the CI that runs the tool reads its output for commands (`##vso[…]`,
+  `::name::`). `oscar-test.js` writes through `say` / `sayError` only (a
+  test counts its `write(` calls); a new place that prints does the same.
 - **A page of runs is cut by runs, a batch must not be** (#986, 1.11.409).
   The dashboard groups `GET /v1/runs?limit=100` by batch, so a batch of 301
   read "100 scenarios". `whole_batches=1` adds the rest of each batch on the

@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The example client prints plain text** (#1472). `OSCAR_API_TestTool` 0.2.1; server and collection unchanged.
+  - The results of a test request name failed checks and their messages, which can hold text that came from the provider under test. The tool is made to run in a CI pipeline, and a CI system reads what a step prints: several take lines of a given form as commands (Azure Pipelines `##vso[…]` and `##[…]`, GitHub Actions `::name::` at the start of a line, TeamCity `##teamcity[…]`), and a terminal takes control sequences.
+  - Every line the tool prints, on the output and on the error output, goes through `printable()` (`src/output.js`): a control character becomes a space (also a line break inside a value, so one line stays one line), `##` is written `# #`, and `::` at the start of a line `: :`.
+  - The JUnit and JSON files are written as before: they are data, read by a parser.
+  - Checked: `tests/output.test.js` (5): ordinary text unchanged; each form of command; control characters and line breaks; a whole report built from such results, line by line; the command line itself, as a process. The tool's 26 tests pass.
 - **VPS: the runner container is on a network of its own with the server** (#1468). Deployment files, a test and CI, no version.
   - With runs isolated in `oscar-runner` (`COMPOSE_PROFILES=isolated`), that container named no network and was on the default one, where Prometheus and Alertmanager are when the metrics overlay is used. The overlay already keeps Grafana, Loki and Promtail off the server's network for the same reason: code a run executes should reach the server and its provider, nothing else of the host.
   - `docker-compose.yml`: a network `runs`; `oscar-runner` on it alone, `oscar` on it and on the default network. Not `internal`: a run calls its provider from the runner.
