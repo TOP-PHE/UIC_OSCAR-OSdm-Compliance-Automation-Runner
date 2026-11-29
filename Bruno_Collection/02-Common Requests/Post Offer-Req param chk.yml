@@ -29,6 +29,7 @@ runtime:
 
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         const { validationLogger } = require(bru.getEnvVar("library_base") + "displays.js");
         const { bruTest } = require(bru.getEnvVar("library_base") + "testCapture.js");
 

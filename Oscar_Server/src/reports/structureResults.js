@@ -23,7 +23,7 @@ const fs   = require('node:fs');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const { safeJoinUuid } = require('../utils/paths');
-const { db: database, run: dbRun, get, transaction, colEncrypt, decrypt } = require('../db/db');
+const { db: database, run: dbRun, get, transaction, colEncrypt, colDecrypt, decrypt } = require('../db/db');
 
 // Inline UUID regex (see comment in reports/diff.js) — Sonar's taint
 // analyzer (jssecurity:S6549) requires the validation to live in the
@@ -159,15 +159,44 @@ function maskSecretsInValue(v, secrets) {
   return s;
 }
 
-function redactHeaders(headersObj, secrets = []) {
+// #1467: `dedicatedNames` are the names (lower case) of the company's
+// dedicated headers. Their values are the Test Manager's (GET /v1/company
+// hides them from everyone else), so they are masked like a credential in
+// what is kept of a run, which testers, certifiers and an operating company
+// may read.
+function redactHeaders(headersObj, secrets = [], dedicatedNames = null) {
   if (!headersObj || typeof headersObj !== 'object') return headersObj;
   const out = {};
   for (const [k, v] of Object.entries(headersObj)) {
-    out[k] = SENSITIVE_HEADER_NAMES.has(String(k).toLowerCase())
-      ? maskCredentialValue(v)              // a known credential header: mask the whole value
+    const name = String(k).toLowerCase();
+    out[k] = SENSITIVE_HEADER_NAMES.has(name) || dedicatedNames?.has(name)
+      ? maskCredentialValue(v)              // a credential header, or a dedicated one: mask the whole value
       : maskSecretsInValue(v, secrets);     // any other header: mask only a credential substring
   }
   return out;
+}
+
+/**
+ * The dedicated headers of a run's company (#1467): { names, values }, the
+ * names in lower case, the values of 8 characters or more that are written
+ * as they are sent (one that holds a template is filled in by the run with
+ * values masked on their own). Empty when the company has none, or they
+ * cannot be read.
+ */
+function runDedicatedHeaders(runId) {
+  const names = new Set();
+  const values = [];
+  try {
+    const row = get('SELECT c.extra_headers FROM runs r JOIN companies c ON c.id = r.company_id WHERE r.id = ?', [runId]);
+    const list = row?.extra_headers ? JSON.parse(colDecrypt(row.extra_headers)) : [];
+    for (const entry of Array.isArray(list) ? list : []) {
+      if (typeof entry?.name !== 'string' || entry.name === '') continue;
+      names.add(entry.name.toLowerCase());
+      const value = typeof entry.value === 'string' ? entry.value : '';
+      if (value.length >= 8 && !value.includes('{{')) values.push(value);
+    }
+  } catch { /* headers that cannot be read are headers the run did not send */ }
+  return { names, values: [...new Set(values)] };
 }
 
 // The run's own resolved secrets, for value-based redaction. The access token
@@ -189,6 +218,13 @@ function runCredentialSecrets(runId) {
     } catch { /* a value we cannot decrypt is one we cannot match; skip it */ }
   }
   return [...new Set(out)];
+}
+
+// What a plan masks in the headers it keeps: the run's secrets by value, with
+// the values of the dedicated headers, and those headers by name (#1467).
+function secretsOfRun(runId) {
+  const dedicated = runDedicatedHeaders(runId);
+  return { runSecrets: [...new Set([...runCredentialSecrets(runId), ...dedicated.values])], dedicatedNames: dedicated.names };
 }
 
 // Auth endpoints (URL matches /token | /login | /auth | /logon | /oauth) carry
@@ -452,7 +488,7 @@ function planOf(runId, companyId, text) {
     // NEW-03: the run's own secrets, resolved once, for value-based header
     // redaction below (catches a credential carried under a tenant-chosen
     // header name that the name list cannot know about).
-    runSecrets: runCredentialSecrets(runId),
+    ...secretsOfRun(runId),
     // Prepared once for the whole run, not once a row.
     sql: {
       suite: db.prepare(SUITE_SQL),
@@ -502,14 +538,19 @@ function checksOf(entry) {
 
 function storeCheck(plan, ids, item, check) {
   const { suite, reqName } = item;
-  const category = classifyCategory(check.name);
+  // #1467: a check's name and what it says are kept without the run's own
+  // secrets. A name holds a value an answer gave (an id, a status); whatever
+  // made a secret reach one, the check is kept with it masked.
+  const clean = (value) => (typeof value === 'string' ? maskSecretsInValue(value, plan.runSecrets) : value);
+  const name = clean(check.name);
+  const category = classifyCategory(name);
   plan.sql.check.run(
     ids.requestId, ids.suiteId, plan.runId, plan.companyId,
-    `${suite}|${reqName}|${check.name}`, check.name, check.type,
-    category, classifyDomain(check.name, suite), classifyOfferPart(check.name),
-    classifySeverity(check.name, category, check.passed),
-    check.passed ? 1 : 0, check.error, check.expected, check.actual,
-    isParameterized(check.name) ? 1 : 0
+    `${suite}|${reqName}|${name}`, name, check.type,
+    category, classifyDomain(name, suite), classifyOfferPart(name),
+    classifySeverity(name, category, check.passed),
+    check.passed ? 1 : 0, clean(check.error), clean(check.expected), clean(check.actual),
+    isParameterized(name) ? 1 : 0
   );
 }
 
@@ -559,8 +600,8 @@ function startRequest(plan, work) {
   const resBody = isAuth
     ? `${REDACTED_MARKER} (auth-endpoint response body — typically access_token / refresh_token)`
     : serializeBounded(getResponseBody(entry));
-  const reqHeaders = serializeBounded(redactHeaders(getHeaders(entry.request), plan.runSecrets));
-  const resHeaders = serializeBounded(redactHeaders(getHeaders(entry.response), plan.runSecrets));
+  const reqHeaders = serializeBounded(redactHeaders(getHeaders(entry.request), plan.runSecrets, plan.dedicatedNames));
+  const resHeaders = serializeBounded(redactHeaders(getHeaders(entry.response), plan.runSecrets, plan.dedicatedNames));
 
   // Heuristic parent linkage: when this is a /bookings, /refund-offers,
   // /exchange-offers, or /fulfillments call, look up the most recent
@@ -702,4 +743,4 @@ async function extractStructuredResults(runId, companyId, {
   return { ...plan.counts };
 }
 
-module.exports = { extractStructuredResults, classifyVendorCapability, serializeBounded, redactHeaders, SLICE_MS };
+module.exports = { extractStructuredResults, classifyVendorCapability, serializeBounded, redactHeaders, runDedicatedHeaders, SLICE_MS };

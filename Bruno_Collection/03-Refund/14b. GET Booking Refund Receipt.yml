@@ -28,6 +28,7 @@ runtime:
         await require(bru.getEnvVar("library_base") + "fulfillmentSteps.js").waitBeforeReceiptPoll();
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         let _body;
         try { _body = res.getBody(); } catch (_e) { _body = null; }
         if (require(bru.getEnvVar("library_base") + "fulfillmentSteps.js").checkRefundReceiptPoll(res.getStatus(), _body) === "again") {

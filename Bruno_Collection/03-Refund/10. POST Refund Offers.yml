@@ -237,6 +237,7 @@ runtime:
         requestRefundOffersBody(bru.getEnvVar("overruleCode"), _refundDate, _refundSpecs);
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         const { validationLogger } = require(bru.getEnvVar("library_base")+"displays.js");
         const { postPatchRefundOfferResponse } = require(bru.getEnvVar("library_base")+"refunds.js");
 

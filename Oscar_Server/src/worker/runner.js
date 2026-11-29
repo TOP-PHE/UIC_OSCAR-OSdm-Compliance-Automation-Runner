@@ -49,6 +49,7 @@ const { normalizeRole } = require('../api/middleware/auth');
 const { safeJoinUuid } = require('../utils/paths');
 const { templatesForRunner, runRefusal, frameworkRunRefusal } = require('../utils/datafileTemplates');
 const runSecrets = require('../utils/runSecrets');
+const { holdRunSecrets, forgetRunSecrets, maskRunSecrets } = require('./runLineSecrets');
 const runTimeline = require('./runTimeline');
 const { usableUrlRefusal } = require('../utils/urlPolicy');
 const { versionRefusal } = require('../utils/osdmVersion');
@@ -219,8 +220,9 @@ function logEvent(runId, level, message, meta) {
     // body — metadata columns like category/phase/suite_name/http_status
     // remain plaintext so the structured-log filtering UI keeps working
     // without per-row decrypt/comparison cost).
+    // #1467: no line is kept with one of the run's own secrets in it.
     queueRunLogLine(
-      [runId, new Date().toISOString(), level, colEncrypt(String(message).slice(0, 4000)),
+      [runId, new Date().toISOString(), level, colEncrypt(maskRunSecrets(runId, String(message)).slice(0, 4000)),
        category || null, phase || null, suite_name || null, request_name || null, http_status || null,
        event_kind || 'log',
        Number.isInteger(attempt_index) ? attempt_index : null,
@@ -1185,6 +1187,8 @@ async function executeRun(job) {
     runTimeline.drop(job?.runId);
     keptRunPool.release(job?.runId);
     flushRunLogs();
+    // #1467: every line of the run is written; its secrets are no longer held.
+    forgetRunSecrets(job?.runId);
   }
 }
 
@@ -1301,6 +1305,8 @@ async function prepareRun(run) {
   let failed = await takeAccessToken(run);
   if (failed) return failed;
   takeTesterValues(run);
+  failed = refusedTesterValues(run);
+  if (failed) return failed;
   failed = await findDatafile(run);
   if (failed) return failed;
   failed = await makeWorkspace(run);
@@ -1332,6 +1338,19 @@ async function takeAccessToken(run) {
     const reason = tokenErrorText(err, userRow);
     return failRun(runId, reason, `Auth failed: ${reason}`);
   }
+}
+
+// #1467: the tester's values are text, never templates. A save refuses "{{"
+// in them (credentialsInput.js); this refuses a run on values saved before,
+// since the test engine would replace it by one of its variables in a header
+// of every request.
+function refusedTesterValues(run) {
+  const held = [['requestor', run.requestor], ['subscription key', run.subscriptionKey], ['extra credential', run.oauthExtra]]
+    .filter(([, value]) => value != null && String(value).includes('{{'))
+    .map(([name]) => name);
+  if (held.length === 0) return null;
+  const reason = `This run was not started: your ${held.join(' and your ')} (API Config) contains "{{", which the test engine would replace with the value of a variable. Save it again without it.`;
+  return failRun(run.runId, reason);
 }
 
 // The tester's own values and the company's dedicated headers.
@@ -1629,6 +1648,8 @@ function processEnvOf({ runId, companyRow, accessToken, subscriptionKey, oauthEx
   // The collection sends it back as a header on both loopback calls; the
   // routes bind it to this run's company. Revoked when the child exits.
   safeEnv.OSCAR_RUN_SECRET = runSecrets.issue(runId, companyRow.id);
+  // #1467: what the run's processes hold is masked in the lines kept of them.
+  holdRunSecrets(runId, [accessToken, subscriptionKey, oauthExtra == null ? null : String(oauthExtra), safeEnv.OSCAR_RUN_SECRET]);
   return safeEnv;
 }
 

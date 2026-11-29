@@ -1,8 +1,21 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.635",
+  "current_release": "2026.636",
   "releases": [
+    {
+      "release": "2026.636",
+      "date": "2026-11-29",
+      "server": "1.11.595",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.636 (current_release): server 1.11.595 and collection OTST_V2.0.276 (#1467, security review of November 2026, sixth lot), on top of 2026.635. No migration, no setting. A credential saved in API Config that holds two opening curly braces is refused; a run whose stored requestor, subscription key or extra credential holds them is not started until it is saved again.",
+        "Collection OTST_V2.0.276 (#1467): every request file looks at the answer on the first line of its own after-response script (answerThreats.js answerRefused), before anything reads it; the collection keeps its own look. Scenarios that meet no such answer make the same checks as before (11 scenarios replayed before and after); the three SIM_FAULT_ATTACK scenarios stop at their first line, without the checks of their step. The two HTML reports mask the values of the dedicated headers.",
+        "Server 1.11.595 (#1467): an access token holding template text is not used, whatever gave it; the run's access token, subscription key and run secret are masked in the lines kept of a run and in the names and messages of its checks; the values of a company's dedicated headers are masked in the requests kept, by name and by value."
+      ]
+    },
     {
       "release": "2026.635",
       "date": "2026-11-29",

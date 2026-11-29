@@ -201,3 +201,37 @@ describe('#663: step 13 of an exchange confirms it unless the Action is DELETE',
     expect(routing(action)).toBe(next);
   });
 });
+
+// #1467: the engine runs a request's own after-response script before the
+// collection's, and a script that throws ends them all. So the look at the
+// answer (answerThreats.js) is the first line of every request's script:
+// nothing reads an answer before it is looked at.
+describe('the look at an answer comes first (#1467)', () => {
+  const GUARD = 'if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;';
+  const afterResponseOf = (file) => {
+    const doc = yaml.load(fs.readFileSync(path.join(COLLECTION, file), 'utf8'));
+    const scripts = (doc && doc.runtime && Array.isArray(doc.runtime.scripts)) ? doc.runtime.scripts : [];
+    return scripts.filter(s => s && s.type === 'after-response');
+  };
+  const WITH_SCRIPT = FILES.filter(file => afterResponseOf(file).length > 0);
+
+  test('most request files have an after-response script', () => {
+    expect(WITH_SCRIPT.length).toBeGreaterThan(40);
+  });
+
+  test.each(WITH_SCRIPT)('%s: its after-response script starts with the look at the answer', (file) => {
+    const scripts = afterResponseOf(file);
+    expect(scripts).toHaveLength(1);
+    const [first] = String(scripts[0].code).split('\n');
+    expect(first.trim()).toBe(GUARD);
+  });
+
+  test('the collection keeps its own look, first in its after-response script', () => {
+    const text = fs.readFileSync(path.join(COLLECTION, 'opencollection.yml'), 'utf8');
+    const script = text.slice(text.indexOf('- type: after-response'));
+    const look = script.indexOf('checkAnswerThreats(res');
+    expect(look).toBeGreaterThan(0);
+    // Nothing of the answer is read by another module before it.
+    expect(script.slice(0, look)).not.toMatch(/require\([^)]*"(?!testCapture|answerThreats)[A-Za-z]+\.js"\)/);
+  });
+});

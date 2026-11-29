@@ -35,6 +35,7 @@ runtime:
         buildReturnOfferCollectionRequest();
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         const { postOfferResponse } = require(bru.getEnvVar("library_base")+"offers.js");
         const { displayOfferResponse } = require(bru.getEnvVar("library_base")+"displays.js");
         const { bruTest } = require(bru.getEnvVar("library_base")+"testCapture.js");

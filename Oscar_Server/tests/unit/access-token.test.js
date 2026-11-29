@@ -303,3 +303,22 @@ describe('resolveAccessToken — onExpiry', () => {
     expect(tok).toBe('fresh');
   });
 });
+
+// #1467: a token is text, never a template: the test engine would replace
+// "{{name}}" by the value of a variable in the header of every request.
+describe('resolveAccessToken — a token holding "{{" is not used (#1467)', () => {
+  test('a token typed in API Config', async () => {
+    await expect(
+      resolveAccessToken({ auth_mode: 'bearer', access_token_enc: 'enc:abc{{process.env.OSCAR_RUN_SECRET}}' }, log)
+    ).rejects.toThrow(/The access token contains "\{\{"/);
+  });
+
+  test('a token a token endpoint answered', async () => {
+    fetchToken.mockResolvedValueOnce({ token: 'tok-{{data_base_tmp}}', expiresIn: 600 });
+    const row = {
+      id: 'u1', user_id: 'u1', company_id: 'c1', auth_mode: 'oauth2', oauth_profile: 'oauth2_basic',
+      token_url: 'https://token', client_id_enc: 'enc:cid', client_secret_enc: 'enc:secret', oauth_scope: '',
+    };
+    await expect(resolveAccessToken(row, log)).rejects.toThrow(/The access token contains "\{\{"/);
+  });
+});

@@ -23,6 +23,7 @@ runtime:
   scripts:
     - type: after-response
       code: |-
+        if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
         // #208: clear, fail-fast handling of the token response (never logs the token).
         const { handleAccessTokenResponse } = require(bru.getEnvVar("library_base") + "auth.js");
         handleAccessTokenResponse(res, { vendor: "Sqills" });

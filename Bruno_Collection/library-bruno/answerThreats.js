@@ -284,6 +284,10 @@ function checkAnswerThreats(res, bruTest, expectFn, req) {
   let threat;
   try { threat = res ? threatOf(res) : null; } catch { threat = null; }
   if (!threat) return '';
+  // #1467: the step's own script already refused this answer (answerRefused):
+  // one failed check and one line, not two.
+  const refused = refusedAt();
+  if (refused !== '' && refused === stepNameOf(req)) return threat.kind;
   const check = CHECKS[threat.kind];
   try {
     bruTest(check.name, () => {
@@ -293,6 +297,42 @@ function checkAnswerThreats(res, bruTest, expectFn, req) {
   log(intrusionLine(threat.kind, stepNameOf(req), threat.said));
   try { bru.runner.stopExecution(); } catch { /* not in a runner context */ }
   return threat.kind;
+}
+
+// The step whose answer its own script refused (answerRefused), kept for the
+// collection's look at the same answer, which comes after.
+const REFUSED_AT = '__answerRefusedAt';
+function refusedAt() {
+  try { return String(bru.getVar(REFUSED_AT) || ''); } catch { return ''; }
+}
+
+/**
+ * For the first line of a request's own after-response script (#1467):
+ *
+ *   if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;
+ *
+ * The engine runs a request's script before the collection's, and a script
+ * that throws ends them all: a look made only by the collection's script
+ * comes after the request's script read the answer, or not at all. So each
+ * request's script looks first. True when the answer holds a threat: one
+ * failed check, one "[INTRUSION]" line, the run stopped, and the script
+ * uses nothing of the answer. Never throws.
+ */
+function answerRefused(res, req) {
+  let threat;
+  try { threat = res ? threatOf(res) : null; } catch { threat = null; }
+  if (!threat) return false;
+  const check = CHECKS[threat.kind];
+  const step = stepNameOf(req);
+  try {
+    require('./testCapture.js').bruTest(check.name, () => {
+      throw new Error(`${check.message(threat.reason)} The run stops here.`);
+    });
+  } catch { /* the check is recorded or not; the run stops either way */ }
+  log(intrusionLine(threat.kind, step, threat.said));
+  try { bru.setVar(REFUSED_AT, step); } catch { /* not in a runner context */ }
+  try { bru.runner.stopExecution(); } catch { /* not in a runner context */ }
+  return true;
 }
 
 /**
@@ -324,5 +364,5 @@ function stopOnScriptAnswer(r, label) {
 
 module.exports = {
   holdsTemplate, holdsScript, scriptReason, redirectReason, isInternalHost, threatOf, intrusionLine, checkAnswerThreats,
-  stopOnScriptAnswer,
+  stopOnScriptAnswer, answerRefused,
 };

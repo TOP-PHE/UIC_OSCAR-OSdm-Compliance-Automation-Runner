@@ -708,6 +708,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.595] / [collection-OTST_V2.0.276] — 2026-11-29
+
+Issue #1467. Release 2026.636 (`current_release`). A provider's answer is looked at before anything reads it; a credential and a token are text, never templates; what is kept of a run names no secret.
+
+### Collection OTST_V2.0.276
+- **The look at an answer is the first line of every request's own after-response script** (`answerThreats.js` `answerRefused(res, req)`, 54 request files).
+  - The collection already looked at each answer for template text, markup meant to run in a browser and redirects to private addresses, in its own after-response script. The engine runs a request's script before the collection's, and a script that throws ends them all: the look came after the request's script had read the answer, or not at all.
+  - On such an answer the request's script now stops at its first line: one failed check, one `[INTRUSION]` line, the run stopped, nothing read, kept or routed.
+  - The collection keeps its own look, for the requests without a script and as a second one; it does not repeat a refusal the step made (`__answerRefusedAt`).
+  - `bruno-request-files.test.js` fails on a request file whose after-response script does not start with it.
+- **Scenarios that meet no such answer make the same checks as before**: 11 scenarios replayed before and after on the simulator (sale, return, refund, exchange, reservation, idempotency, 19 passengers, a fare refund, a refusal, a wrong answer) give the same recording.
+- **The three `SIM_FAULT_ATTACK_*` scenarios** stop at the first line of their step: the template in a booking keeps 1 failed check (140 checks, 162 before), the markup 1 (90, 138 before), the redirect 1 instead of 2 (the HTTP status check of the step is no longer made). Their rows in *OSCAR - OSDM Simulator scenarios*, their sections in *Checks by scenario* (head and failed checks, from a recording of those scenarios; the whole document is regenerated at the next full recording) and `tests/helpers/fault-replay.json` follow.
+- **The HTML reports mask the dedicated headers' values**: `reportGenerator.js` reads their names and values from the run's `__extraHeaders` (`_dedicatedHeaders()`), masks them by name and by value, and writes the names in its capture (`meta.maskedHeaders`), which `mergeReport.js` reads to mask the same names.
+
+### Server 1.11.595
+- **A token is text**: `resolveAccessToken()` refuses a token holding `{{`, whatever gave it (a token endpoint, the cache, a value typed in API Config). The test engine would replace it by one of its variables in the header of every request.
+- **A credential is text**: API Config refuses `{{` in the token URL, scope, extra credential, access token, client id, client secret, requestor and subscription key (`templateRefusal()`, `credentialsInput.js`; also for the credentials of a Company API account). The custom token request keeps its own placeholders, which the server fills in. A run whose stored requestor, subscription key or extra credential holds `{{` is not started (`refusedTesterValues()`).
+- **The lines kept of a run hold none of its secrets** (`worker/runLineSecrets.js`): the access token (a renewed one too), the subscription key, the extra credential and the run secret are held in memory while the run goes on, and masked in each line before it is stored. Values of 8 characters or more; never a pattern built from a value.
+- **The checks kept hold none either**: a check's name, error, expected and actual values are stored with the run's secrets masked (`storeCheck()`).
+- **The dedicated headers' values are masked in the requests kept** (`structureResults.js`): by name (`runDedicatedHeaders()`, the company's `extra_headers`) and, for values of 8 characters or more that are written as sent, wherever a header holds them. `GET /v1/company` already hid them from everyone but the Test Manager; a run's requests, which testers, certifiers and an operating company read, showed them.
+- **Checked:**
+  - `bruno-answer-refused.test.js`: the look, alone and followed by the collection's; then the real after-response script of each of the 54 request files run with an answer that holds template text and is not shaped as the step expects: the run stops once, one check fails, nothing is kept, sent or routed. Removing the first line of a file fails it.
+  - `run-secrets-kept.test.js`: the lines, the dedicated headers (also read from a company of the database), each credential field, the two HTML reports (the merged one run as a process, with and without the names).
+  - `access-token.test.js`, `runner.test.js`: a token and each stored value holding `{{`.
+  - A replay with Bruno 4.2.1 on the simulator, before and after.
+
+---
+
 ## [server-1.11.594] — 2026-11-29
 
 Issue #1466. Release 2026.635 (`current_release`). Collection unchanged. How a signed-in browser talks to OSCAR: the session cookie, where a write comes from, what the pages keep, and how a run's report is shown.
