@@ -76,15 +76,15 @@ require('./db/db');
 // On first boot, generate a random secret and persist it. On subsequent boots,
 // reuse the stored secret. Admins can rotate via POST /v1/admin/rotate-jwt-secret
 // (which invalidates all current sessions intentionally).
+// #1477: kept encrypted under ENCRYPTION_KEY (utils/sessionSecret.js).
 const { get: dbGet, all: dbAll, run: dbRun, colDecrypt } = require('./db/db');
-let jwtRow = dbGet('SELECT value FROM server_config WHERE key = ?', ['JWT_SECRET']);
-if (!jwtRow) {
-  const newSecret = crypto.randomBytes(32).toString('hex');
-  dbRun('INSERT INTO server_config (key, value) VALUES (?, ?)', ['JWT_SECRET', newSecret]);
-  jwtRow = { value: newSecret };
-  log.info('JWT secret generated and persisted to DB');
-}
-process.env.JWT_SECRET = jwtRow.value;
+const SESSION_SECRET_LINES = {
+  made: ['info', 'The session secret was made and stored, encrypted'],
+  converted: ['info', 'The session secret was stored in clear by an earlier version: it is encrypted now, sessions go on'],
+  replaced: ['warn', 'The stored session secret could not be read with this ENCRYPTION_KEY: a new one was made, every session ends'],
+};
+const sessionSecretLine = SESSION_SECRET_LINES[require('./utils/sessionSecret').load()];
+if (sessionSecretLine) log[sessionSecretLine[0]](sessionSecretLine[1]);
 
 // #1363: where the mail server's settings come from, said once at the start.
 // A warning while they are still the ones saved from Server Config, or when

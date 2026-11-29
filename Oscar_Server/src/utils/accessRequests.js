@@ -29,6 +29,7 @@
 const crypto = require('node:crypto');
 const bcrypt = require('bcrypt');
 const { get, all, run, transaction } = require('../db/db');
+const { keptToken } = require('./linkTokens');
 const log = require('./logger').child({ module: 'access-requests' });
 
 const VERIFY_HOURS = 24;
@@ -59,9 +60,14 @@ function createRequest({ email, name, company }) {
     run('DELETE FROM access_request WHERE email = ?', [lowerEmail]);
     run(`INSERT INTO access_request (id, email, full_name, company_text, token, token_expires_at, state)
          VALUES (?, ?, ?, ?, ?, ?, 'unverified')`,
-      [crypto.randomUUID(), lowerEmail, clean(name, 120), clean(company, 160), token, hoursFromNow(VERIFY_HOURS)]);
+      [crypto.randomUUID(), lowerEmail, clean(name, 120), clean(company, 160), keptToken(token), hoursFromNow(VERIFY_HOURS)]);
   });
   return { token, url: `${appUrl()}/verify-email.html?token=${token}` };
+}
+
+/** The request of a link that could not be sent goes: its address may ask again. */
+function dropUnsent(token) {
+  run(`DELETE FROM access_request WHERE token = ? AND state = 'unverified'`, [keptToken(token)]);
 }
 
 // A request that holds its address: confirmed, or a link not expired yet.
@@ -73,7 +79,7 @@ function stillOpen(row) {
 
 /** The request a verification link stands for, or { status, detail }. */
 function requestOfToken(token) {
-  const row = get(`SELECT * FROM access_request WHERE token = ? AND state = 'unverified'`, [token]);
+  const row = get(`SELECT * FROM access_request WHERE token = ? AND state = 'unverified'`, [keptToken(token)]);
   if (!row) return { status: 404, detail: 'Invalid or already used confirmation link.' };
   if (new Date(row.token_expires_at) < new Date()) {
     run('DELETE FROM access_request WHERE id = ?', [row.id]);
@@ -149,7 +155,7 @@ async function invite({ email, companyId, role }, also = () => {}) {
     run(`INSERT INTO users (id, company_id, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?, 'active')`,
       [userId, companyId, lowerEmail, unusable, role]);
     run('INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, NULL)',
-      [crypto.randomUUID(), userId, token, hoursFromNow(ACTIVATION_HOURS)]);
+      [crypto.randomUUID(), userId, keptToken(token), hoursFromNow(ACTIVATION_HOURS)]);
     also();
   });
   return { user: { id: userId, email: lowerEmail, role }, activationUrl: `${appUrl()}/reset-password.html?token=${token}&welcome=1` };
@@ -183,7 +189,7 @@ function sendPasswordReset(user) {
   const token = crypto.randomUUID();
   run('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]);
   run('INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, NULL)',
-    [crypto.randomUUID(), user.id, token, hoursFromNow(24)]);
+    [crypto.randomUUID(), user.id, keptToken(token), hoursFromNow(24)]);
   const resetUrl = `${appUrl()}/reset-password.html?token=${token}`;
   const { sendPasswordResetEmail } = require('./mailer');
   Promise.resolve()
@@ -326,7 +332,7 @@ function noticeRefused(request) {
 }
 
 module.exports = {
-  createRequest, requestOfToken, verifyRequest, waitingRequests, requestsOfCompany,
+  createRequest, dropUnsent, requestOfToken, verifyRequest, waitingRequests, requestsOfCompany,
   assignRequest, confirmRequest, refuseRequest, activeTestManagers,
   invite, isNewCompany, sendPasswordReset, placeInCompany,
   noticeVerified, noticeAssigned, noticeActivated, noticeRefused,

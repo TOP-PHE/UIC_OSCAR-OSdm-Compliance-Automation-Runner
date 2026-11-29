@@ -116,6 +116,27 @@ function createUser({ companyId, email, passwordHash, role }) {
 
 const GENERIC_REQUEST_ANSWER = 'If your request can be handled, you will receive an e-mail with a link to confirm your address.';
 
+// #1477: the two public forms that send a link (an access request, a
+// password reset) answer first, then do their work. The answer's text, its
+// status and the time it takes are the same for every address: none of them
+// says whether the address has an account, or what the mail server did.
+//
+// The one exception is development with no mail server, where the link is
+// the answer (the mailer refuses that in production).
+const linkIsAnswered = () => !isSmtpConfigured() && process.env.NODE_ENV !== 'production';
+let workAfterAnswers = Promise.resolve();
+function afterAnswer(what, work) {
+  const done = new Promise((resolve) => {
+    setImmediate(() => {
+      Promise.resolve().then(work)
+        .catch((err) => log.error({ err: err?.message }, `${what}: failed after the answer`))
+        .then(resolve);
+    });
+  });
+  workAfterAnswers = Promise.all([workAfterAnswers, done]);
+  return undefined;
+}
+
 // ── POST /v1/auth/register/request ───────────────────────────────────────────
 router.post('/register/request',
   validate([
@@ -129,22 +150,29 @@ router.post('/register/request',
   ]),
   async (req, res) => {
     const { email, name, company } = req.body;
-    const created = AccessRequests.createRequest({ email, name, company });
-    if (!created) {
-      log.warn('Access request for an e-mail with an account, or a request still open — generic answer, nothing sent');
-      return res.json({ message: GENERIC_REQUEST_ANSWER });
+    // Development, no mail server: the link is the answer, as before.
+    if (linkIsAnswered()) {
+      const created = AccessRequests.createRequest({ email, name, company });
+      if (!created) return res.json({ message: GENERIC_REQUEST_ANSWER });
+      await sendVerificationEmail({ to: email.toLowerCase().trim(), verificationUrl: created.url });
+      return res.json({ message: 'DEV MODE — SMTP not configured. Verification URL returned directly.', verificationUrl: created.url });
     }
-    try {
-      const result = await sendVerificationEmail({ to: email.toLowerCase().trim(), verificationUrl: created.url });
-      if (result?.devMode) {
-        return res.json({ message: 'DEV MODE — SMTP not configured. Verification URL returned directly.', verificationUrl: created.url });
+    // #1477: the answer first, the same for every address; then the work.
+    res.json({ message: GENERIC_REQUEST_ANSWER });
+    return afterAnswer('access request', async () => {
+      const created = AccessRequests.createRequest({ email, name, company });
+      if (!created) {
+        log.warn('Access request for an e-mail with an account, or a request still open — generic answer, nothing sent');
+        return;
       }
-    } catch (err) {
-      run('DELETE FROM access_request WHERE token = ?', [created.token]);
-      log.error({ err: err.message }, 'Verification e-mail send FAILED');
-      return res.status(503).json({ status: 503, title: 'Service Unavailable', detail: 'The confirmation e-mail could not be sent. Please try again later.' });
-    }
-    return res.json({ message: GENERIC_REQUEST_ANSWER });
+      try {
+        await sendVerificationEmail({ to: email.toLowerCase().trim(), verificationUrl: created.url });
+      } catch (err) {
+        // Not sent: the request goes, so that the address may ask again.
+        AccessRequests.dropUnsent(created.token);
+        log.error({ err: err.message }, 'Verification e-mail send FAILED');
+      }
+    });
   });
 
 // ── POST /v1/auth/register/confirm ───────────────────────────────────────────
@@ -221,53 +249,58 @@ router.post('/password-reset/request',
       message: 'If an account exists for this email, a password-reset link has been sent.'
     };
 
-    const user = get('SELECT id, email, role FROM users WHERE email = ?', [lowerEmail]);
-    if (!user) {
-      log.warn({ email: lowerEmail }, 'Password-reset request for non-existent email — returning generic success');
-      return res.json(genericResponse);
+    // Development, no mail server: the link is the answer, as before.
+    if (linkIsAnswered()) {
+      const made = resetLinkFor(lowerEmail, requestedIp);
+      if (!made) return res.json(genericResponse);
+      await sendPasswordResetEmail({ to: made.user.email, resetUrl: made.resetUrl });
+      logAuthEvent({ userId: made.user.id, companyId: null, email: made.user.email, eventType: 'password_reset_requested' });
+      log.info({ email: made.user.email }, 'Dev mode — returning password-reset URL directly (no email sent)');
+      return res.json({ message: 'DEV MODE — SMTP not configured. Reset URL returned directly.', resetUrl: made.resetUrl });
     }
-    // A Company API account (#1342) has no password anyone may choose: no
-    // link is made for it, and the answer is the same as for any address.
-    if (isApiAccountRole(normalizeRole(user.role))) return res.json(genericResponse);
 
-    // Wipe any previous outstanding token for this user (one active link at a time)
-    run('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]);
-
-    const token     = uuidv4();
-    const id        = uuidv4();
-    const expiresAt = new Date(Date.now() + PASSWORD_RESET_EXPIRY_HOURS * 60 * 60 * 1000).toISOString();
-
-    run(
-      'INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, ?)',
-      [id, user.id, token, expiresAt, requestedIp]
-    );
-
-    const appUrl   = (process.env.APP_URL || 'http://localhost:3001').replace(/\/$/, '');
-    const resetUrl = `${appUrl}/reset-password.html?token=${token}`;
-
-    try {
-      const result = await sendPasswordResetEmail({ to: user.email, resetUrl });
-      logAuthEvent({ userId: user.id, companyId: null, email: user.email, eventType: 'password_reset_requested' });
-
-      // Dev-mode passthrough mirrors the registration flow.
-      if (result?.devMode) {
-        log.info({ email: user.email }, 'Dev mode — returning password-reset URL directly (no email sent)');
-        return res.json({
-          message: 'DEV MODE — SMTP not configured. Reset URL returned directly.',
-          resetUrl
-        });
+    // #1477: the answer first, the same for every address; then the work.
+    res.json(genericResponse);
+    return afterAnswer('password reset request', async () => {
+      const made = resetLinkFor(lowerEmail, requestedIp);
+      if (!made) return;
+      try {
+        await sendPasswordResetEmail({ to: made.user.email, resetUrl: made.resetUrl });
+        logAuthEvent({ userId: made.user.id, companyId: null, email: made.user.email, eventType: 'password_reset_requested' });
+        log.info({ email: made.user.email }, 'Password-reset email sent');
+      } catch (err) {
+        // The link stays: once the mail server works again, the account's
+        // owner asks again and this one is replaced.
+        log.error({ email: made.user.email, err: err.message }, 'Password-reset email send FAILED');
       }
-      log.info({ email: user.email }, 'Password-reset email sent');
-    } catch (err) {
-      // Don't roll back the token row — leaving it lets the admin
-      // still hand the user a reset URL via the admin "generate reset
-      // link" workaround if SMTP is broken. Log loudly.
-      log.error({ email: user.email, err: err.message }, 'Password-reset email send FAILED — token retained for admin workaround');
-    }
-
-    return res.json(genericResponse);
+    });
   }
 );
+
+// The link of a password reset for an address, made and kept (its token as
+// its SHA-256, utils/linkTokens.js): { user, resetUrl }, or null when no link
+// is made (no account, or a Company API account, which has no password).
+function resetLinkFor(lowerEmail, requestedIp) {
+  const user = get('SELECT id, email, role FROM users WHERE email = ?', [lowerEmail]);
+  if (!user) {
+    log.warn({ email: lowerEmail }, 'Password-reset request for non-existent email — returning generic success');
+    return null;
+  }
+  if (isApiAccountRole(normalizeRole(user.role))) return null;
+
+  const token     = uuidv4();
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_EXPIRY_HOURS * 60 * 60 * 1000).toISOString();
+  transaction(() => {
+    // One active link at a time.
+    run('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]);
+    run(
+      'INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, ?)',
+      [uuidv4(), user.id, keptToken(token), expiresAt, requestedIp]
+    );
+  });
+  const appUrl = (process.env.APP_URL || 'http://localhost:3001').replace(/\/$/, '');
+  return { user, resetUrl: `${appUrl}/reset-password.html?token=${token}` };
+}
 
 router.get('/password-reset/check-token', passwordResetTokenLimiter, (req, res) => {
   const { token } = req.query;
@@ -278,13 +311,13 @@ router.get('/password-reset/check-token', passwordResetTokenLimiter, (req, res) 
        FROM password_reset_tokens prt
        JOIN users u ON u.id = prt.user_id
       WHERE prt.token = ?`,
-    [token]
+    [keptToken(token)]
   );
   if (!row) {
     return res.status(404).json({ status: 404, title: 'Not Found', detail: 'Invalid or already used reset link.' });
   }
   if (new Date(row.expires_at) < new Date()) {
-    run('DELETE FROM password_reset_tokens WHERE token = ?', [token]);
+    run('DELETE FROM password_reset_tokens WHERE token = ?', [keptToken(token)]);
     return res.status(410).json({ status: 410, title: 'Link Expired', detail: 'This reset link has expired (24h limit). Request a new one.' });
   }
   return res.json({ email: row.email });
@@ -305,11 +338,11 @@ router.post('/password-reset/confirm',
     const { token, password } = req.body || {};
     const row = get(
       'SELECT id, user_id, expires_at FROM password_reset_tokens WHERE token = ?',
-      [token]
+      [keptToken(token)]
     );
     if (!row) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'Invalid or already used reset link.' });
     if (new Date(row.expires_at) < new Date()) {
-      run('DELETE FROM password_reset_tokens WHERE token = ?', [token]);
+      run('DELETE FROM password_reset_tokens WHERE id = ?', [row.id]);
       return res.status(410).json({ status: 410, title: 'Link Expired', detail: 'This reset link has expired (24h limit). Request a new one.' });
     }
 

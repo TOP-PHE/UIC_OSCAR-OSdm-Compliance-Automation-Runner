@@ -42,6 +42,9 @@ const { liveDatafilePath } = require('../../utils/datafileWrite');
 const { withDatafileLock } = require('../../utils/datafileLock');
 const path = require('node:path');
 const AccessRequests = require('../../utils/accessRequests');
+const { keptToken } = require('../../utils/linkTokens');
+const sessionSecret = require('../../utils/sessionSecret');
+const LoginLock = require('../helpers/loginLock');
 const alertmanagerConfig = require('../../utils/alertmanagerConfig');
 const mailSettings = require('../../utils/mailSettings');
 const bootstrapToken = require('../../utils/bootstrapToken');
@@ -101,7 +104,14 @@ function sanitizeUserRow(row) {
     company_slug: row.company_slug,
     created_at: row.created_at,
     mfa_enabled: Boolean(row.mfa_enabled_at),
+    // #1477: when the pause of this account's sign-in ends (#1421), or null.
+    sign_in_paused_until: pausedUntilText(row.email),
   };
+}
+
+function pausedUntilText(email) {
+  const until = LoginLock.pausedUntil(String(email || '').toLowerCase());
+  return until ? new Date(until * 1000).toISOString() : null;
 }
 
 router.get('/users', (req, res) => {
@@ -414,6 +424,23 @@ function accountPasswordRefusal(res) {
     detail: 'An account\'s password is its owner\'s: send them a reset e-mail instead.' });
 }
 
+// ── POST /v1/admin/users/:id/sign-in-pause/lift (#1477) ───────────────────────
+// Wrong passwords pause the sign-in of an address (#1421), the right password
+// included, for up to 24 hours. An administrator who knows the account's
+// owner is the one locked out lifts the pause: the count and the series start
+// again from nothing. The password does not change, and nothing is sent.
+router.post('/users/:id/sign-in-pause/lift', (req, res) => {
+  const user = get('SELECT id, email FROM users WHERE id = ?', [String(req.params.id)]);
+  if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
+  const address = String(user.email).toLowerCase();
+  if (!LoginLock.pausedUntil(address)) {
+    return res.status(409).json({ status: 409, title: 'Conflict', detail: 'The sign-in of this account is not paused.' });
+  }
+  LoginLock.clearLock(address);
+  auditLog(req.user.id, null, req.user.email, `sign_in_pause_lifted:${user.email}`);
+  return res.json({ lifted: true, email: user.email });
+});
+
 router.post('/users/:id/send-reset', (req, res) => {
   const user = get('SELECT id, email FROM users WHERE id = ?', [req.params.id]);
   if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
@@ -478,7 +505,7 @@ router.post('/users/:id/generate-reset-link', (req, res) => {
 
   run(
     'INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, ?)',
-    [id, user.id, token, expiresAt, req.ip || null]
+    [id, user.id, keptToken(token), expiresAt, req.ip || null]
   );
 
   const appUrl   = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
@@ -1147,16 +1174,9 @@ router.post('/alertmanager/apply', async (req, res) => {
 // ── POST /v1/admin/rotate-jwt-secret — invalidate all sessions ───────────────
 // Generates a new JWT secret in the DB. All currently issued tokens become
 // invalid immediately. Use after suspected token leak or scheduled rotation.
-const crypto = require('node:crypto');
 router.post('/rotate-jwt-secret', (req, res) => {
-  const newSecret = crypto.randomBytes(32).toString('hex');
-  run(
-    `INSERT INTO server_config (key, value, updated_at, updated_by)
-     VALUES (?, ?, datetime('now'), ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-    ['JWT_SECRET', newSecret, req.user.email]
-  );
-  process.env.JWT_SECRET = newSecret;
+  // #1477: kept encrypted under ENCRYPTION_KEY (utils/sessionSecret.js).
+  sessionSecret.replace(req.user.email);
   auditLog(req.user.id, null, req.user.email, 'jwt_secret_rotated');
   return res.json({ rotated: true, message: 'JWT secret rotated. All existing sessions are now invalid.' });
 });
