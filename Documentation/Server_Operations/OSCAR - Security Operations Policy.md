@@ -181,6 +181,13 @@ code).
 
 Cheaper to rotate. Effect: every user logged in must log in again.
 
+The secret is made by the server at its first start and kept in the database,
+encrypted under `ENCRYPTION_KEY` since server 1.11.598 (#1477): a copy of the
+database without that key signs no session. A `JWT_SECRET` line in `.env` is
+not read. If `ENCRYPTION_KEY` is replaced by another key, the stored secret no
+longer reads: the server makes a new one at its next start, says so in its
+log, and every session ends.
+
 #### Rotation procedure
 
 A signed-in administrator calls `POST /v1/admin/rotate-jwt-secret`. The

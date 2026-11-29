@@ -318,6 +318,59 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
     }
   });
 
+  // #1477: the tokens of the links sent by e-mail are kept as their SHA-256.
+  // The rows stored before are converted, and a row already converted stays.
+  test('link tokens stored in clear are kept as their SHA-256, once (migration 64)', () => {
+    const { createHash } = require('node:crypto');
+    const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+    const reset = '11111111-2222-4333-8444-555555555555';
+    const request = '66666666-7777-4888-9999-aaaaaaaaaaaa';
+    const old = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
+    const already = sha256('a link converted before');
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    {
+      const d = new DatabaseSync(dbFile);
+      d.exec(`DELETE FROM schema_version WHERE version >= 64;
+              INSERT INTO companies (id, name, slug) VALUES ('mig64-co', 'Mig 64', 'mig-64');
+              INSERT INTO users (id, company_id, email, password_hash, role) VALUES
+                ('mig64-a', 'mig64-co', 'a@mig64.example', 'x', 'company_user'),
+                ('mig64-b', 'mig64-co', 'b@mig64.example', 'x', 'company_user');
+              INSERT INTO password_reset_tokens (id, user_id, token, expires_at) VALUES
+                ('mig64-r1', 'mig64-a', '${reset}', '2099-01-01T00:00:00.000Z'),
+                ('mig64-r2', 'mig64-b', '${already}', '2099-01-01T00:00:00.000Z');
+              INSERT INTO access_request (id, email, full_name, company_text, token, token_expires_at, state) VALUES
+                ('mig64-q1', 'c@mig64.example', 'C', 'Acme', '${request}', '2099-01-01T00:00:00.000Z', 'unverified'),
+                ('mig64-q2', 'd@mig64.example', 'D', 'Acme', NULL, NULL, 'verified');
+              INSERT INTO pending_registrations (id, email, company_name, token, expires_at) VALUES
+                ('mig64-p1', 'e@mig64.example', 'Acme', '${old}', '2099-01-01T00:00:00.000Z');`);
+      d.close();
+    }
+    const read = () => {
+      const d = new DatabaseSync(dbFile);
+      try {
+        const of = (table) => Object.fromEntries(d.prepare(`SELECT id, token FROM ${table} WHERE id LIKE 'mig64-%'`).all().map(r => [r.id, r.token]));
+        return { ...of('password_reset_tokens'), ...of('access_request'), ...of('pending_registrations') };
+      } finally {
+        d.close();
+      }
+    };
+    bootDbAgainst(dbFile);
+    const converted = read();
+    expect(converted).toEqual({
+      'mig64-r1': sha256(reset), 'mig64-r2': already,
+      'mig64-q1': sha256(request), 'mig64-q2': null,
+      'mig64-p1': sha256(old),
+    });
+    // What the server looks a link up by is what the migration wrote.
+    const { keptToken } = require('../../src/utils/linkTokens');
+    expect(converted['mig64-r1']).toBe(keptToken(reset));
+    expect(JSON.stringify(converted)).not.toContain(reset);
+    // A second start changes nothing.
+    bootDbAgainst(dbFile);
+    expect(read()).toEqual(converted);
+  });
+
   // #1421: the sign-in's lock per address, a table of its own and its index.
   test('the login_lock table on an existing DB (migration 63)', () => {
     const dbFile = tempDbPath();

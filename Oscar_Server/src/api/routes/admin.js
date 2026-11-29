@@ -44,7 +44,6 @@ const path = require('node:path');
 const AccessRequests = require('../../utils/accessRequests');
 const { keptToken } = require('../../utils/linkTokens');
 const sessionSecret = require('../../utils/sessionSecret');
-const LoginLock = require('../helpers/loginLock');
 const alertmanagerConfig = require('../../utils/alertmanagerConfig');
 const mailSettings = require('../../utils/mailSettings');
 const bootstrapToken = require('../../utils/bootstrapToken');
@@ -104,14 +103,7 @@ function sanitizeUserRow(row) {
     company_slug: row.company_slug,
     created_at: row.created_at,
     mfa_enabled: Boolean(row.mfa_enabled_at),
-    // #1477: when the pause of this account's sign-in ends (#1421), or null.
-    sign_in_paused_until: pausedUntilText(row.email),
   };
-}
-
-function pausedUntilText(email) {
-  const until = LoginLock.pausedUntil(String(email || '').toLowerCase());
-  return until ? new Date(until * 1000).toISOString() : null;
 }
 
 router.get('/users', (req, res) => {
@@ -423,23 +415,6 @@ function accountPasswordRefusal(res) {
   return res.status(403).json({ status: 403, title: 'Forbidden',
     detail: 'An account\'s password is its owner\'s: send them a reset e-mail instead.' });
 }
-
-// ── POST /v1/admin/users/:id/sign-in-pause/lift (#1477) ───────────────────────
-// Wrong passwords pause the sign-in of an address (#1421), the right password
-// included, for up to 24 hours. An administrator who knows the account's
-// owner is the one locked out lifts the pause: the count and the series start
-// again from nothing. The password does not change, and nothing is sent.
-router.post('/users/:id/sign-in-pause/lift', (req, res) => {
-  const user = get('SELECT id, email FROM users WHERE id = ?', [String(req.params.id)]);
-  if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
-  const address = String(user.email).toLowerCase();
-  if (!LoginLock.pausedUntil(address)) {
-    return res.status(409).json({ status: 409, title: 'Conflict', detail: 'The sign-in of this account is not paused.' });
-  }
-  LoginLock.clearLock(address);
-  auditLog(req.user.id, null, req.user.email, `sign_in_pause_lifted:${user.email}`);
-  return res.json({ lifted: true, email: user.email });
-});
 
 router.post('/users/:id/send-reset', (req, res) => {
   const user = get('SELECT id, email FROM users WHERE id = ?', [req.params.id]);

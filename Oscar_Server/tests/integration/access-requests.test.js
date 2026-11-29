@@ -23,6 +23,7 @@ const jwt = require('jsonwebtoken');
 const request = require('supertest');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { run, get } = require('../../src/db/db');
+const { watchSentLinks } = require('../helpers/sent-links');
 
 const app = express();
 app.use(express.json());
@@ -69,8 +70,12 @@ async function verifiedRequest(company = 'Acme, the rail one') {
   return { id: get('SELECT id FROM access_request WHERE email = ?', [email]).id, email };
 }
 
+// #1477: the database keeps a link's token as its SHA-256; the link is read
+// where the server hands it to the mailer.
+const links = watchSentLinks();
+afterAll(() => links.restore());
 function activationToken(email) {
-  return get(`SELECT t.token FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = ?`, [email]).token;
+  return links.tokenFor(email);
 }
 
 describe('the double check', () => {

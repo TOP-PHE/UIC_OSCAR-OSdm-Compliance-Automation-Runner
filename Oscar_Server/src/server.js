@@ -77,7 +77,7 @@ require('./db/db');
 // reuse the stored secret. Admins can rotate via POST /v1/admin/rotate-jwt-secret
 // (which invalidates all current sessions intentionally).
 // #1477: kept encrypted under ENCRYPTION_KEY (utils/sessionSecret.js).
-const { get: dbGet, all: dbAll, run: dbRun, colDecrypt } = require('./db/db');
+const { get: dbGet, all: dbAll, colDecrypt } = require('./db/db');
 const SESSION_SECRET_LINES = {
   made: ['info', 'The session secret was made and stored, encrypted'],
   converted: ['info', 'The session secret was stored in clear by an earlier version: it is encrypted now, sessions go on'],

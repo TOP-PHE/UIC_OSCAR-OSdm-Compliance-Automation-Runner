@@ -128,17 +128,23 @@ tm_email=tm@ci-smoke.example.org
 tm_password=$(password)
 # Since 1.11.466 nobody sets another person's password: the administrator
 # invites the company's first Test Manager, who chooses a password from the
-# link e-mailed to them. CI has no mail, so the link's token is read from the
-# pod's database, as the person would read it from their inbox.
+# link e-mailed to them. CI has no mail, and since 1.11.598 (#1477) the
+# database keeps the SHA-256 of a link's token, not the token: the link
+# cannot be read there. The script gives the invitation a token of its own,
+# writing its SHA-256 where the server keeps the link's, which only someone
+# holding the server's database can do.
 body=$(json --arg e "$tm_email" --arg c "$company_id" '{email: $e, role: "test_manager", company_id: $c}')
 code=$(call POST /v1/admin/users "$admin_token" "$body")
 expect "invite the first Test Manager" 201 "$code"
-token=$(in_oscar node -e '
+token=$(cat /proc/sys/kernel/random/uuid)
+changed=$(in_oscar node -e '
   const { DatabaseSync } = require("node:sqlite");
-  const db = new DatabaseSync(process.env.OSCAR_DB_PATH || "/app/data/oscar.db");
-  const row = db.prepare("SELECT t.token FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = ?").get(process.argv[1]);
-  process.stdout.write(row ? row.token : "");' "$tm_email" 2>/dev/null)
-[ -n "$token" ] || fail "no activation link was made for the Test Manager"
+  const { createHash } = require("node:crypto");
+  const db = new DatabaseSync(process.env.OSCAR_DB_PATH || "/app/data/oscar.db", { timeout: 5000 });
+  const kept = createHash("sha256").update(process.argv[2], "utf8").digest("hex");
+  const done = db.prepare("UPDATE password_reset_tokens SET token = ? WHERE user_id = (SELECT id FROM users WHERE email = ?)").run(kept, process.argv[1]);
+  process.stdout.write(String(done.changes));' "$tm_email" "$token" 2>/dev/null)
+[ "$changed" = 1 ] || fail "no activation link was made for the Test Manager"
 code=$(call POST /v1/auth/password-reset/confirm "" "$(json --arg t "$token" --arg p "$tm_password" '{token: $t, password: $p}')")
 expect "choose the Test Manager's password" 200 "$code"
 tm_token=$(login "$tm_email" "$tm_password")

@@ -22,6 +22,12 @@ const request = require('supertest');
 const { buildAppWithRoute } = require('../helpers/test-app');
 const { run, get } = require('../../src/db/db');
 const { sessionUser } = require('../../src/api/middleware/auth');
+const { watchSentLinks } = require('../helpers/sent-links');
+
+// #1477: the database keeps a link's token as its SHA-256; the link is read
+// where the server hands it to the mailer.
+const links = watchSentLinks();
+afterAll(() => links.restore());
 
 const app = buildAppWithRoute('/v1/company/users', '../../src/api/routes/company-users');
 // A password is changed only by its owner, through a reset link.
@@ -108,10 +114,12 @@ describe('a session follows the stored user', () => {
     const sent = await request(app).post(`/v1/company/users/${tm2}/send-reset`)
       .set('Authorization', `Bearer ${tokenOf(tm1, 'test_manager', companyId)}`);
     expect(sent.status).toBe(200);
-    const link = get('SELECT token FROM password_reset_tokens WHERE user_id = ?', [tm2]);
-    expect(link).toBeTruthy();
+    const stored = get('SELECT token FROM password_reset_tokens WHERE user_id = ?', [tm2]);
+    const linkToken = links.tokenFor(`${tm2}@session.test`);
+    expect(linkToken).toMatch(/^[0-9a-f-]{36}$/);
+    expect(stored.token).not.toBe(linkToken);              // kept as its SHA-256
     const reset = await request(app).post('/v1/auth/password-reset/confirm')
-      .send({ token: link.token, password: 'NewPassword123' });
+      .send({ token: linkToken, password: 'NewPassword123' });
     expect(reset.status).toBe(200);
     expect(get('SELECT password_hash FROM users WHERE id = ?', [tm2]).password_hash).not.toBe('x');
     expect((await listAs(oldToken)).status).toBe(401);

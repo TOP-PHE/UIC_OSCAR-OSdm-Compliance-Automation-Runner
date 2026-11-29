@@ -710,6 +710,16 @@ describe('moving the data (oscar-data.sh)', () => {
     expect(read('ci/smoke.sh')).toContain('> "$SMOKE_ACCOUNT_FILE"');
   });
 
+  // #1477: the database keeps the SHA-256 of a link's token. The smoke test,
+  // which has no mailbox, gives the invitation a token of its own; it cannot
+  // read one from the table.
+  test('the smoke test does not read a link\'s token from the database', () => {
+    const smoke = read('ci/smoke.sh');
+    expect(smoke).not.toMatch(/SELECT[^\n]*\btoken\b[^\n]*FROM password_reset_tokens/i);
+    expect(smoke).toContain('createHash("sha256").update(process.argv[2], "utf8").digest("hex")');
+    expect(smoke).toContain('UPDATE password_reset_tokens SET token = ?');
+  });
+
   test('the guide opens a backup and loads its data/ folder', () => {
     const move = guideSection('6a.');
     expect(move).toContain('gpg --decrypt');

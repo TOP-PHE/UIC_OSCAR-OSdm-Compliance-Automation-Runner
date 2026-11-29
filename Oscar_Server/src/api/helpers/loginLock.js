@@ -80,18 +80,9 @@ function finishAttempt(normalizedEmail, ok, now = nowSeconds()) {
   return lockedNow;
 }
 
-/**
- * A password reset was carried through, or an administrator lifted the pause
- * (#1477): the address's lock and series go.
- */
+/** A password reset was carried through: the address's lock and series go. */
 function clearLock(normalizedEmail) {
   run('DELETE FROM login_lock WHERE email_hash = ?', [keyOf(normalizedEmail)]);
-}
-
-/** When the pause of an address ends (seconds since 1970), 0 when its sign-in is not paused. */
-function pausedUntil(normalizedEmail, now = nowSeconds()) {
-  const state = stateOf(keyOf(normalizedEmail));
-  return L.lockedFor(state, now) ? state.lockedUntil : 0;
 }
 
 /** The 429 answer of a locked address: the same for every address. */
@@ -107,4 +98,4 @@ function lockedAnswer(res, seconds) {
 /** For the tests: the next prune runs at once. */
 function _resetPrune() { lastPrune = 0; }
 
-module.exports = { keyOf, beginAttempt, finishAttempt, clearLock, pausedUntil, lockedAnswer, _resetPrune };
+module.exports = { keyOf, beginAttempt, finishAttempt, clearLock, lockedAnswer, _resetPrune };

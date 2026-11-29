@@ -266,7 +266,8 @@ describe('who writes server_config', () => {
       .filter(file => WRITES.test(fs.readFileSync(file, 'utf8')))
       .map(file => path.relative(SRC, file).split(path.sep).join('/'))
       .sort();
-    expect(writers).toEqual(['api/routes/admin.js', 'db/db.js', 'server.js', 'services/simulatorAdmin.js']);
+    // #1477: the session secret is written by utils/sessionSecret.js (its one key), no longer by server.js.
+    expect(writers).toEqual(['api/routes/admin.js', 'db/db.js', 'services/simulatorAdmin.js', 'utils/sessionSecret.js']);
   });
 
   test('the Server Config save looks at the mail settings before anything is stored or removed', () => {

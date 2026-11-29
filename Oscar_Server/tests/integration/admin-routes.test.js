@@ -39,7 +39,8 @@ const jwt     = require('jsonwebtoken');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const request = require('supertest');
 const { buildAppWithRoute } = require('../helpers/test-app');
-const { run, get, all } = require('../../src/db/db');
+const { run, get, all, colDecrypt } = require('../../src/db/db');
+const { keptToken } = require('../../src/utils/linkTokens');
 const { ensurePlatformCompany } = require('../../src/api/helpers/shared');
 
 // The admin router limits writes to 60 per 5 minutes per address, and this
@@ -974,9 +975,12 @@ describe('POST /v1/admin/users/:id/generate-reset-link', () => {
     expect(res.body.resetUrl).toMatch(/reset-password\.html\?token=/);
     expect(res.body).toHaveProperty('expires_at');
 
+    // #1477: the database keeps the link's token as its SHA-256, never the token.
     const tokenRow = get('SELECT * FROM password_reset_tokens WHERE user_id = ?', [resetLinkUserId]);
     expect(tokenRow).toBeTruthy();
-    expect(res.body.resetUrl).toContain(tokenRow.token);
+    const linkToken = new URL(res.body.resetUrl).searchParams.get('token');
+    expect(tokenRow.token).toBe(keptToken(linkToken));
+    expect(res.body.resetUrl).not.toContain(tokenRow.token);
   });
 
   test('calling it again replaces the previous token (single active link)', async () => {
@@ -1637,7 +1641,9 @@ describe('POST /v1/admin/rotate-jwt-secret', () => {
     // The route also overwrites process.env.JWT_SECRET in-process — confirm
     // that's exactly what changed (this is the part that would otherwise
     // break every subsequent makeToken() call in this file).
-    expect(process.env.JWT_SECRET).toBe(newPersisted.value);
+    // #1477: what is persisted is the secret encrypted under ENCRYPTION_KEY.
+    expect(newPersisted.value).not.toContain(process.env.JWT_SECRET);
+    expect(colDecrypt(newPersisted.value)).toBe(process.env.JWT_SECRET);
     expect(process.env.JWT_SECRET).not.toBe(priorEnvSecret);
   });
 });

@@ -1204,6 +1204,7 @@ admin-override with extra audit logging — not implemented in Phase 1.)
 | Sysadmin `cat /opt/OSCAR/.../data/artifacts/<run>/report.html` | File starts with OSCAR1 magic + IV + tag; payload is ciphertext. `head -c 6` reveals `OSCAR1`, the rest is gibberish. |
 | Sysadmin `cat /opt/OSCAR/.../data/datafiles/<slug>-datafile.json` | Same OSCAR1 envelope — JSON contents unreadable without the key. |
 | Backup / cloud snapshot leaks | Same as live disk — every sensitive byte is ciphertext at rest. |
+| A copy of the database without `ENCRYPTION_KEY` (a moved `data/` folder, a volume snapshot) | **Server 1.11.598 (#1477).** The secret that signs sessions is kept encrypted under `ENCRYPTION_KEY` (`server_config`, `enc:v1:` like the other secrets): the copy alone signs no session. The tokens of the links sent by e-mail (password reset, first sign-in, address confirmation) are kept as their SHA-256: what is stored opens no link. A secret or a token stored by an earlier version is converted at the first start of 1.11.598; sessions and links already sent go on. |
 | Sysadmin (or a mid-run volume snapshot) reads the per-run Bruno env file under `environments/` | **Credential-free since #306** (server v1.11.179 / collection OTST_V2.0.95): the access token, subscription key and oauth-extra travel via the Bruno child **process environment**, never the file. Every credential-bearing path on disk is now encrypted or eliminated — a worker crash mid-run leaves nothing sensitive behind. |
 
 #### NOT defended in code (operational policy required)

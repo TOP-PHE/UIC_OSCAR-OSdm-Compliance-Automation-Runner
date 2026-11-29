@@ -32,6 +32,7 @@ const bcrypt  = require('bcrypt');
 const request = require('supertest');
 const { randomUUID } = require('node:crypto');
 const { run, get, all } = require('../../src/db/db');
+const { keptToken } = require('../../src/utils/linkTokens');
 const { sendAccountNotice } = require('../../src/utils/mailer');
 const LoginLock = require('../../src/api/helpers/loginLock');
 
@@ -125,7 +126,7 @@ describe('an account', () => {
     await wrongPasswords(user.email, 10);
     const token = randomUUID();
     run('INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, NULL)',
-      [randomUUID(), user.id, token, new Date(Date.now() + 3600_000).toISOString()]);
+      [randomUUID(), user.id, keptToken(token), new Date(Date.now() + 3600_000).toISOString()]);
     const reset = await request(app).post('/v1/auth/password-reset/confirm').send({ token, password: 'Another-Pwd-123' });
     expect(reset.status).toBe(200);
     expect(lockRow(user.email)).toBeUndefined();

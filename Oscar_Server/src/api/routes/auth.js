@@ -25,8 +25,9 @@ const crypto  = require('node:crypto');
 const { randomUUID: uuidv4 } = crypto;
 const { get, run, transaction } = require('../../db/db');
 const { requireAuth, normalizeRole, sessionTokenOf, END_SESSIONS_SQL } = require('../middleware/auth');
-const { sendVerificationEmail, sendPasswordResetEmail, sendAccountNotice } = require('../../utils/mailer');
+const { sendVerificationEmail, sendPasswordResetEmail, sendAccountNotice, isSmtpConfigured } = require('../../utils/mailer');
 const AccessRequests = require('../../utils/accessRequests');
+const { keptToken } = require('../../utils/linkTokens');
 const { isApiAccountRole } = require('../../utils/apiAccounts');
 const { resolveRole, ensurePlatformCompany } = require('../helpers/shared');
 const bootstrapToken = require('../../utils/bootstrapToken');
@@ -124,17 +125,26 @@ const GENERIC_REQUEST_ANSWER = 'If your request can be handled, you will receive
 // The one exception is development with no mail server, where the link is
 // the answer (the mailer refuses that in production).
 const linkIsAnswered = () => !isSmtpConfigured() && process.env.NODE_ENV !== 'production';
-let workAfterAnswers = Promise.resolve();
+let workGoingOn = 0;
+let waitingForNone = [];
 function afterAnswer(what, work) {
-  const done = new Promise((resolve) => {
-    setImmediate(() => {
-      Promise.resolve().then(work)
-        .catch((err) => log.error({ err: err?.message }, `${what}: failed after the answer`))
-        .then(resolve);
-    });
+  workGoingOn += 1;
+  setImmediate(() => {
+    Promise.resolve().then(work)
+      .catch((err) => log.error({ err: err?.message }, `${what}: failed after the answer`))
+      .then(() => {
+        workGoingOn -= 1;
+        if (workGoingOn > 0) return;
+        const waiting = waitingForNone;
+        waitingForNone = [];
+        for (const resolve of waiting) resolve();
+      });
   });
-  workAfterAnswers = Promise.all([workAfterAnswers, done]);
   return undefined;
+}
+// Resolves once no work started after an answer is still going on (the tests wait on it).
+function afterAnswers() {
+  return workGoingOn === 0 ? Promise.resolve() : new Promise((resolve) => { waitingForNone.push(resolve); });
 }
 
 // ── POST /v1/auth/register/request ───────────────────────────────────────────
@@ -699,3 +709,5 @@ router.get('/sso-check', ssoCheckLimiter, requireAuth, (req, res) => {
 });
 
 module.exports = router;
+// For the tests: resolves once the work started after an answer is done (#1477).
+module.exports._afterAnswers = afterAnswers;

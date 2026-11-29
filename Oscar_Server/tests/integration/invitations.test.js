@@ -25,6 +25,7 @@ const request = require('supertest');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { run, get } = require('../../src/db/db');
 const { ensurePlatformCompany } = require('../../src/api/helpers/shared');
+const { watchSentLinks } = require('../helpers/sent-links');
 
 const app = express();
 app.use(express.json());
@@ -49,7 +50,11 @@ function bearer(id) {
 }
 const add = (id, cid, role, email = mail(role)) =>
   run(`INSERT INTO users (id, company_id, email, password_hash, role) VALUES (?, ?, ?, 'x', ?)`, [id, cid, email, role]);
-const tokenOf = email => get(`SELECT t.token FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = ?`, [email])?.token;
+// #1477: the database keeps a link's token as its SHA-256; the link is read
+// where the server hands it to the mailer.
+const links = watchSentLinks();
+afterAll(() => links.restore());
+const tokenOf = email => links.tokenFor(email);
 
 beforeAll(() => {
   run(`INSERT INTO companies (id, name, slug) VALUES (?, 'Acme', ?)`, [ACME, `acme-${ACME.slice(0, 8)}`]);
