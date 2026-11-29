@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.636",
+  "current_release": "2026.637",
   "releases": [
+    {
+      "release": "2026.637",
+      "date": "2026-11-29",
+      "server": "1.11.596",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.637 (current_release): server 1.11.596 (#1474, security review of November 2026, sixth lot, second part), on top of 2026.636. Collection unchanged. No migration, no setting.",
+        "Server 1.11.596 (#1474): each process of a run leads a process group, which is what is stopped with the run and ended when the process ends; the runner agent removes the processes a run left behind in its container; from the runner container's address the server answers a run's three calls (data file, schema, token refresh) and 404 to anything else."
+      ]
+    },
     {
       "release": "2026.636",
       "date": "2026-11-29",

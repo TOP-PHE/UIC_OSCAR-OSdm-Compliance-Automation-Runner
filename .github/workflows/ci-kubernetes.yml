@@ -192,6 +192,28 @@ jobs:
             if docker exec "$c" sh -c 'touch /app/.write-check' 2> /dev/null; then echo "$c can write its root file system"; exit 1; fi
             if docker logs "$c" 2>&1 | grep -E 'EROFS|read-only file system'; then echo "$c tried to write off its volumes"; exit 1; fi
           done
+          # #1474: from the runner container the server answers what a run
+          # asks (here the data file's schema) and nothing else.
+          docker exec oscar-runner node -e '
+            const ask = (path) => fetch("http://oscar:3001" + path).then((r) => r.status);
+            Promise.all(["/json_validator/datafile.schema.json", "/health", "/v1/docs", "/"].map(ask)).then((seen) => {
+              console.log("from the runner container: " + seen.join(" "));
+              process.exit(seen.join(" ") === "200 404 404 404" ? 0 : 1);
+            });'
+          # #1474: a process left behind in the runner container (here one
+          # whose parent ended, in a session of its own) is removed.
+          # The scenario's own run left nothing: the agent has said nothing yet.
+          said() { docker logs oscar-runner 2>&1 | grep -c -F 'a run left behind' || true; }
+          sleeping() { docker top oscar-runner | grep -c 'sleep 4242' || true; }
+          test "$(said)" = 0
+          docker exec oscar-runner sh -c 'setsid sleep 4242 > /dev/null 2>&1 &'
+          for _ in $(seq 1 30); do
+            if [ "$(said)" != 0 ] && [ "$(sleeping)" = 0 ]; then break; fi
+            sleep 2
+          done
+          docker top oscar-runner
+          test "$(sleeping)" = 0 || { echo "a process left behind in the runner container was not removed"; exit 1; }
+          docker logs oscar-runner 2>&1 | grep -F 'a run left behind'
           compose down -v
           sudo rm -rf data .env
 

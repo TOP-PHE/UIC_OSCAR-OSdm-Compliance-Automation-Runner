@@ -1180,19 +1180,52 @@ describe('HTTPS-redirect middleware (NODE_ENV=production only)', () => {
     });
 
     test('are not redirected: the data file, the schema and the token refresh stay plain HTTP', async () => {
-      for (const url of ['/health', '/data/acme-datafile.json', '/json_validator/datafile.schema.json']) {
+      for (const url of ['/data/acme-datafile.json', '/json_validator/datafile.schema.json']) {
         const res = await request(prodApp).get(url).set('Host', 'oscar:3001');
         expect([url, res.status]).not.toEqual([url, 301]);
         expect([url, res.status]).not.toEqual([url, 400]);
+        expect([url, res.body]).not.toEqual([url, { detail: 'Not found.' }]);   // the route answered, whatever it said
         expect(res.headers.location).toBeUndefined();
+      }
+      const refresh = await request(prodApp).post('/v1/runs/00000000-0000-4000-8000-000000000000/refresh-access-token')
+        .set('Host', 'oscar:3001');
+      expect(refresh.status).not.toBe(301);
+      expect(refresh.body).not.toEqual({ detail: 'Not found.' });   // the route's own answer: no run secret
+    });
+
+    test('a run call carrying a forwarding header is not the run\'s own, and is redirected', async () => {
+      const res = await request(prodApp).get('/data/acme-datafile.json').set('Host', 'oscar:3001').set('X-Forwarded-For', '203.0.113.9');
+      expect(res.status).toBe(301);
+      expect(res.headers.location).toBe('https://oscar/data/acme-datafile.json');
+    });
+
+    // #1474: the runs' code executes in that container. It gets what a run
+    // asks, and nothing else of the server.
+    test('anything else asked from that container is answered 404', async () => {
+      const others = [
+        ['get', '/health'], ['get', '/'], ['get', '/index.html'], ['get', '/v1/docs'], ['get', '/metrics'],
+        ['post', '/v1/auth/login'], ['get', '/v1/runs'], ['get', '/v1/admin/users'],
+        ['post', '/data/acme-datafile.json'], ['get', '/data/a/b'], ['get', '/v1/runs/x/refresh-access-token'],
+      ];
+      for (const [method, url] of others) {
+        const res = await request(prodApp)[method](url).set('Host', 'oscar:3001');
+        expect([method, url, res.status]).toEqual([method, url, 404]);
+        expect(res.body).toEqual({ detail: 'Not found.' });
       }
     });
 
-    test('a call carrying a forwarding header came through the proxy, and is redirected', async () => {
-      const res = await request(prodApp).get('/health').set('Host', 'oscar:3001').set('X-Forwarded-For', '203.0.113.9');
-      expect(res.status).toBe(301);
-      expect(res.headers.location).toBe('https://oscar/health');
+    test('whatever its headers say: a forwarding header or a browser\'s host opens nothing', async () => {
+      const asProxy = await request(prodApp).get('/health').set('Host', 'oscar:3001')
+        .set('X-Forwarded-For', '203.0.113.9').set('X-Forwarded-Proto', 'https');
+      expect(asProxy.status).toBe(404);
+      const asLocal = await request(prodApp).get('/health').set('Host', 'localhost');
+      expect(asLocal.status).toBe(404);
     });
+  });
+
+  test('once the runner\'s address is no longer known, the same call is answered as any other (#1474)', async () => {
+    const res = await request(prodApp).get('/health').set('Host', 'localhost');
+    expect(res.status).toBe(200);
   });
 
   test('a call from an address that is not the runner\'s is redirected (#1127)', async () => {

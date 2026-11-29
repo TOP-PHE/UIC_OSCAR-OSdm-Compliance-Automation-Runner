@@ -31,6 +31,7 @@
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { RUN_ENV_KEYS } = require('./childEnv');
+const { groupOptions, leadsGroup } = require('./processGroup');
 
 const MIN_TOKEN_LENGTH = 32;
 // Loaded when first used: the agent's module needs this one's launchLocal().
@@ -164,17 +165,21 @@ function launchPod({ podId, podSecret, deadlineSeconds }) {
   return new RemoteProcess(agentSettings(), { kind: 'pod', podId, podSecret, deadlineSeconds });
 }
 
-/** Starts a process of `kind` here, as a child process (the agent uses it too). */
+/**
+ * Starts a process of `kind` here, as a child process (the agent uses it too).
+ * It leads a process group of its own (#1474): what it starts is stopped with
+ * it, and ends with it (worker/processGroup.js).
+ */
 function launchLocal(kind, { args, cwd, env }) {
   if (!KINDS.includes(kind)) throw new Error(`launcher: unknown kind "${kind}"`);
   if (kind === 'bru') {
     const bru = bruCommand();
     const needsShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bru);
-    return spawn(bru, args, { cwd, shell: needsShell, env });
+    return leadsGroup(spawn(bru, args, { cwd, shell: needsShell, env, ...groupOptions() }));
   }
   // merge: the collection's own script, from the run's working folder.
   const script = path.join(cwd, 'library-bruno', 'mergeReport.js');
-  return spawn(process.execPath, [script, ...args], { cwd, shell: false, env });
+  return leadsGroup(spawn(process.execPath, [script, ...args], { cwd, shell: false, env, ...groupOptions() }));
 }
 
 module.exports = {
