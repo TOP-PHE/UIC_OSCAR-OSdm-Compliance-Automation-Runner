@@ -68,7 +68,7 @@ describe('apply-runs.sh, with a kubectl of the test\'s own', () => {
   afterAll(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true }); });
 
   /** Runs the script in a copy of its folder; `nodes` is what the cluster answers. */
-  function run({ internal = '', external = '', given, failing = false } = {}) {
+  function run({ internal = '', external = '', given, failing = false, applyFailures = 0 } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-apply-runs-'));
     made.push(root);
     const kube = path.join(root, 'kubernetes');
@@ -84,11 +84,13 @@ describe('apply-runs.sh, with a kubectl of the test\'s own', () => {
       'case "$*" in',
       '  *InternalIP*) if [ -n "$STUB_FAILING" ]; then exit 1; fi; printf "%s" "$STUB_INTERNAL" ;;',
       '  *ExternalIP*) printf "%s" "$STUB_EXTERNAL" ;;',
+      // The first STUB_APPLY_FAILURES applies fail as a new namespace's can (#1505).
+      '  "apply -k "*) if [ "$(grep -c "^apply" "$STUB_CALLS")" -le "$STUB_APPLY_FAILURES" ]; then echo "Error from server (AlreadyExists): serviceaccounts default already exists" >&2; exit 1; fi ;;',
       'esac',
       '',
     ].join('\n'));
     fs.chmodSync(path.join(bin, 'kubectl'), 0o755);
-    const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, STUB_CALLS: calls, STUB_INTERNAL: internal, STUB_EXTERNAL: external, STUB_FAILING: failing ? '1' : '' };
+    const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, STUB_CALLS: calls, STUB_INTERNAL: internal, STUB_EXTERNAL: external, STUB_FAILING: failing ? '1' : '', STUB_APPLY_FAILURES: String(applyFailures) };
     delete env.NODE_ADDRESSES;
     delete env.KUBECTL;
     if (given !== undefined) env.NODE_ADDRESSES = given;
@@ -173,6 +175,29 @@ describe('apply-runs.sh, with a kubectl of the test\'s own', () => {
     expect(r.calls.some(call => call.startsWith('apply'))).toBe(false);
   });
 
+  // #1505: Kubernetes makes a new namespace's default service account itself,
+  // and an apply that makes the namespace can meet it and fail.
+  bashTest('an apply that fails is tried once more, and the second one counts', () => {
+    const r = run({ internal: '203.0.113.7', applyFailures: 1 });
+    expect(r.status).toBe(0);
+    expect(r.calls.filter(call => call.startsWith('apply'))).toEqual([`apply -k ${r.site}`, `apply -k ${r.site}`]);
+    expect(r.stderr).toContain('Applying once more');
+    expect(r.stdout).toContain('Closed to the run pods, besides private addresses: 203.0.113.7');
+  });
+
+  bashTest('an apply that fails twice fails the script, which does not say anything is closed', () => {
+    const r = run({ internal: '203.0.113.7', applyFailures: 2 });
+    expect(r.status).not.toBe(0);
+    expect(r.calls.filter(call => call.startsWith('apply'))).toHaveLength(2);
+    expect(r.stdout).not.toContain('Closed to the run pods');
+  });
+
+  bashTest('an apply that passes is not made twice', () => {
+    const r = run({ internal: '203.0.113.7' });
+    expect(r.calls.filter(call => call.startsWith('apply'))).toHaveLength(1);
+    expect(r.stderr).not.toContain('Applying once more');
+  });
+
   bashTest('the cluster not answering: nothing is applied, even with an address given', () => {
     const r = run({ failing: true, given: '203.0.113.7' });
     expect(r.status).not.toBe(0);
@@ -215,6 +240,16 @@ describe('where the script is used', () => {
     expect(check).toMatch(/^STAND_IN=203\.0\.113\.10$/m);
     // The steps after it run with the policy the script made.
     expect(workflow.indexOf('ci/node-addresses.sh')).toBeLessThan(workflow.indexOf('The runs of a batch in one kept pod (ci/kept-pods.sh)'));
+  });
+
+  test('a new runs\' namespace is applied a second time when the first apply fails: the script, the CI, the guide (#1505)', () => {
+    expect(script).toContain('if ! "$KUBECTL" apply -k "$site"; then');
+    for (const dir of ['OSCAR_Deploy/kubernetes/runs', 'OSCAR_Deploy/kubernetes/ci/pod-runs']) {
+      expect(lines(workflow)).toContain(`kubectl apply -k ${dir} || kubectl apply -k ${dir}`);
+      expect(lines(workflow).filter(line => line === `kubectl apply -k ${dir}`)).toEqual([]);
+    }
+    expect(guide).toContain('serviceaccounts "default" already exists');
+    expect(guide).toContain('Run the command again');
   });
 
   test('the probe says nothing of a pod that did not run', () => {

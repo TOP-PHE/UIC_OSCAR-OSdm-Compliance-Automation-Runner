@@ -5302,6 +5302,11 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     address (203.0.113.10 on `lo`) and probes before (open) and after
     (closed). `probe-run-network.sh` fails when its pod did not run: it
     read `closed` before, which a check for "closed" took as a pass.
+    **A first apply of a new runs' namespace can end `serviceaccounts
+    "default" already exists`** (#1505): Kubernetes makes that account a
+    moment after the namespace, between kubectl's read and its create. It
+    failed the k3s job twice in two days. `apply-runs.sh` and the CI's two
+    steps apply a second time; the Kubernetes guide says to.
   - **Pod mode holds about one run per vCPU** (#1150, measured on the 6
     vCPU k3s test machine with production's data): Bruno's start takes 0.4
     to 0.7 CPU, then about 0.25, plus the pod's making and removal. 10 and

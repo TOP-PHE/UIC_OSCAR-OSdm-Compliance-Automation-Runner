@@ -372,7 +372,10 @@ jobs:
           # A fresh OSCAR namespace: ci/smoke.sh makes the first administrator.
           pkill -f 'port-forward service/oscar 3001:3001' || true
           kubectl delete namespace oscar --wait=true --timeout=300s
-          kubectl apply -k OSCAR_Deploy/kubernetes/ci/pod-runs
+          # Kubernetes makes a new namespace's default ServiceAccount at the
+          # moment this apply does: a first apply can end "already exists"
+          # for it, the second finds it (#1505).
+          kubectl apply -k OSCAR_Deploy/kubernetes/ci/pod-runs || kubectl apply -k OSCAR_Deploy/kubernetes/ci/pod-runs
           kubectl create namespace oscar
           kubectl label namespace oscar pod-security.kubernetes.io/enforce=restricted
           boot=$(openssl rand -hex 24)
@@ -598,7 +601,9 @@ jobs:
       - name: The runs' namespace, and the simulator for the run pods
         run: |
           set -euo pipefail
-          kubectl apply -k OSCAR_Deploy/kubernetes/runs
+          # Twice when the first fails: the new namespace's default
+          # ServiceAccount, made by Kubernetes at that moment (#1505).
+          kubectl apply -k OSCAR_Deploy/kubernetes/runs || kubectl apply -k OSCAR_Deploy/kubernetes/runs
           # CI only: run pods may reach the simulator on the runner's private
           # address. A policy of its own (policies add up), as ci/pod-runs
           # does for kind.

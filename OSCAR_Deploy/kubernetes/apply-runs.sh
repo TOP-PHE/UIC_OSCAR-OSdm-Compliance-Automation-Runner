@@ -81,5 +81,13 @@ patches:
     patch: |-$exceptions
 EOF
 
-"$KUBECTL" apply -k "$site"
+# Kubernetes makes the default service account of a new namespace itself, a
+# moment after the namespace. An apply that makes the namespace can meet it
+# ("serviceaccounts \"default\" already exists") and end in an error with
+# everything else applied (#1505). A second apply finds the account and sets
+# it; an apply that fails twice fails for another reason.
+if ! "$KUBECTL" apply -k "$site"; then
+  echo "── Applying once more: a new namespace's default service account can be met while Kubernetes makes it." >&2
+  "$KUBECTL" apply -k "$site"
+fi
 echo "── Closed to the run pods, besides private addresses: $(printf '%s' "$addresses" | tr '\n' ' ')"
