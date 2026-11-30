@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.645",
+  "current_release": "2026.646",
   "releases": [
+    {
+      "release": "2026.646",
+      "date": "2026-11-30",
+      "server": "1.11.605",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.646 (current_release): server 1.11.605 (#1501), on top of 2026.645. Dependency updates only, no code change. Collection unchanged. No migration, no setting, nothing to do at the update.",
+        "Server 1.11.605 (#1501): minimatch 11.0.9 replaces minimatch 9 and 10 (advisory GHSA-g3hv-75wg-m249). In the Bruno CLI's tree, by rimraf 6.1.4 and glob 14.0.6, declared by two Google libraries and loaded by no run: the Bruno CLI stays 4.3.0, and the replay of 103 scenarios gives the same checks. In the server's development tools (Jest), by glob 14.0.6. The server's own dependencies do not change."
+      ]
+    },
     {
       "release": "2026.645",
       "date": "2026-11-30",

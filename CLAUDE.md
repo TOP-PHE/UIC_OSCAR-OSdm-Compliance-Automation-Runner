@@ -3062,6 +3062,26 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     axios was a *direct* dependency of the thing installed. Here the root's
     one dependency is `@usebruno/cli`, so overriding its dependencies is
     allowed. Keep them `^` floors. nanoid has none: 4.2.1 ships 3.3.18.
+  - **`rimraf` ^6.1.4 there, and `glob` ^14 in the server, are for
+    `minimatch` 11** (#1501, 1.11.605). The advisory on minimatch 7 to 10 is
+    fixed in 11 only, and **minimatch 11 does not work under a glob below
+    14** (the parts of a pattern are no longer regular expressions): override
+    the package that asks for glob, or glob, never minimatch alone. In
+    Bruno's tree `rimraf` is declared by two Google libraries and required by
+    no file. **To prove that a change in Bruno's tree touches no run:**
+    compare the two installed trees by file hash, delete from a copy of the
+    new one the packages that differ, and replay with that copy. In the
+    server both overrides are development only (Jest 30.5.2 asks glob `^13`,
+    test-exclude 7 `^10`): remove them when those packages follow.
+    `dependency-overrides.test.js` holds the floors, the range and "every
+    glob gets the minimatch it asks for". `npm install --package-lock-only
+    --before=<a week ago>` resolves a lockfile without the versions of the
+    last days. **`replay.js` removes a run's report before the run** since
+    then: recorded in chunks, a run of `bru` that wrote none was read as the
+    scenario an earlier chunk had recorded under the same number, and showed
+    as a difference. Two different scenarios with the same recording are
+    usual (the same checks); a stale read is one at the same place of two
+    chunks.
   - **`--ignore-scripts`**: the one install script in the tree today is
     protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
     `hasInstallScript` to the lockfile, read that script before deciding;

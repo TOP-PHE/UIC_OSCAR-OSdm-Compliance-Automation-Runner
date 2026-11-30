@@ -1,6 +1,6 @@
 {
   "name": "oscar-server",
-  "version": "1.11.604",
+  "version": "1.11.605",
   "description": "OSCAR — OSDM Conformance Automation Runner Server",
   "main": "src/server.js",
   "scripts": {
@@ -73,6 +73,10 @@
   "_notes": "SQLite via built-in node:sqlite (Node.js 22+) — no native compilation needed",
   "overrides": {
     "js-yaml": "$js-yaml",
-    "@babel/core": "^7.29.6"
+    "@babel/core": "^7.29.6",
+    "glob": "^14.0.6",
+    "test-exclude": {
+      "minimatch": "^11.0.9"
+    }
   }
 }
