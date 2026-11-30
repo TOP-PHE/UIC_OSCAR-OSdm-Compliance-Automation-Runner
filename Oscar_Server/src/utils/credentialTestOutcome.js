@@ -94,19 +94,26 @@ function cleanTokenError(message, secrets = []) {
  * holds the client id and secret that way). The longest first, so that a
  * form holding another is replaced whole.
  */
+// A text without the run of `mark` at its end (a loop: no pattern to backtrack).
+function withoutTrailing(text, mark) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === mark) end -= 1;
+  return text.slice(0, end);
+}
+
 function secretForms(secrets) {
   const plain = [...new Set((Array.isArray(secrets) ? secrets : []).filter((s) => typeof s === 'string' && s.length >= 4))];
   const forms = new Set();
   const inBase64 = (value) => {
     const bytes = Buffer.from(value, 'utf8');
     const padded = bytes.toString('base64');
-    return [padded, padded.replace(/=+$/, ''), bytes.toString('base64url')];
+    return [padded, withoutTrailing(padded, '='), bytes.toString('base64url')];
   };
   for (const secret of plain) {
     forms.add(secret);
     const encoded = encodeURIComponent(secret);
     forms.add(encoded);
-    forms.add(encoded.split('%20').join('+'));
+    forms.add(encoded.replaceAll('%20', '+'));
     for (const form of inBase64(secret)) forms.add(form);
   }
   for (const a of plain) {
