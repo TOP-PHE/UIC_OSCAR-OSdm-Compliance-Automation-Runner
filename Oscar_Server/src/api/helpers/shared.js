@@ -169,7 +169,9 @@ function familyEndpointClash(companyId, parentId, endpoint) {
  * (a developer's) names itself as the request does.
  */
 function linkTo(req, pagePath) {
-  const set = String(process.env.APP_URL || '').replace(/\/+$/, '');
+  // The slashes at its end go, in a loop: no pattern to backtrack.
+  let set = String(process.env.APP_URL || '');
+  while (set.endsWith('/')) set = set.slice(0, -1);
   if (set) return `${set}${pagePath}`;
   if (process.env.NODE_ENV === 'production') return undefined;
   return `${req.protocol}://${req.get('host')}${pagePath}`;
