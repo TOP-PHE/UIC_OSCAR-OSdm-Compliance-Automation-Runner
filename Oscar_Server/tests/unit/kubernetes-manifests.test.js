@@ -910,8 +910,12 @@ describe('k3s on one machine (overlays/k3s, k3s/)', () => {
     // The guide's e-mail is a value of the reader's, set first in the block (#1171).
     expect(doc).toMatch(/^LE_EMAIL=\S+ +# ← yours/m);
     expect(doc).toContain('sed -i "s/CHANGE-ME@example.org/$LE_EMAIL/"');
-    expect(doc).toContain('kubectl apply -k OSCAR_Deploy/kubernetes/runs');
+    // #1502: the guide applies the runs' namespace with the machine's own
+    // address closed to the run pods. The CI applies the namespace alone
+    // first, to show what the script changes (ci/node-addresses.sh).
+    expect(doc).toContain('sudo OSCAR_Deploy/kubernetes/apply-runs.sh');
     expect(steps).toContain('kubectl apply -k OSCAR_Deploy/kubernetes/runs');
+    expect(steps).toContain('OSCAR_Deploy/kubernetes/ci/node-addresses.sh');
     expect(doc).toContain('cp -r OSCAR_Deploy/kubernetes/overlays/k3s OSCAR_Deploy/kubernetes/overlays/site');
     expect(fs.readFileSync(path.join(REPO, '.gitignore'), 'utf8')).toContain('OSCAR_Deploy/kubernetes/overlays/site/');
   });
@@ -925,14 +929,16 @@ describe('k3s on one machine (overlays/k3s, k3s/)', () => {
       return text.slice(start, text.indexOf(to, start));
     };
     const runs = 'kubectl apply -k OSCAR_Deploy/kubernetes/runs';
+    // On k3s the script applies it, with the machine's own address (#1502).
+    const script = 'sudo OSCAR_Deploy/kubernetes/apply-runs.sh\n';
     const checkout = 'git checkout "$RELEASE"';
     const update = between(doc, '### A new OSCAR release', '### Kept run pods');
     expect(update.indexOf(checkout)).toBeGreaterThan(-1);
-    expect(update.indexOf(runs)).toBeGreaterThan(update.indexOf(checkout));
-    expect(update.indexOf(runs)).toBeLessThan(update.indexOf('apply -k OSCAR_Deploy/kubernetes/overlays/site'));
+    expect(update.indexOf(script)).toBeGreaterThan(update.indexOf(checkout));
+    expect(update.indexOf(script)).toBeLessThan(update.indexOf('apply -k OSCAR_Deploy/kubernetes/overlays/site'));
     const restore = between(doc, '## 6a.', '## 7.');
     expect(restore.indexOf(checkout)).toBeGreaterThan(-1);
-    expect(restore.indexOf(runs)).toBeGreaterThan(restore.indexOf(checkout));
+    expect(restore.indexOf(script)).toBeGreaterThan(restore.indexOf(checkout));
     expect(between(GUIDE, '## 10. Updating', '## 10a.')).toContain(runs);
     const role = yaml.loadAll(fs.readFileSync(path.join(REPO, 'OSCAR_Deploy/kubernetes/runs/dispatcher-role.yaml'), 'utf8'))
       .find((d) => d?.kind === 'Role');

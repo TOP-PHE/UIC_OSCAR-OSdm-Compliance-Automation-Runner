@@ -5288,6 +5288,20 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     the CI job starts k3s without the key and converts it with the guide's
     own line (section 9, *k3s on etcd*), a test pinning both. A machine is
     converted only with no run going.
+  - **The nodes' own addresses are closed to the run pods by
+    `apply-runs.sh`, not by `runs/` alone** (#1502). A node's public address
+    is a "public address" for the policy, and NetworkPolicy cannot select
+    nodes: the script reads each node's InternalIP and ExternalIP
+    (`NODE_ADDRESSES` adds others), writes `overlays/site-runs/` (git
+    leaves it alone) with one JSON-patch `add` per address at
+    `/spec/egress/2/to/0|1/ipBlock/except/-`, and applies it. **The third
+    egress rule of `runs/network-policy.yaml` and its two blocks keep their
+    place** (`run-pods-node-addresses.test.js`). The guides run the script
+    wherever they applied `runs`; `kubectl apply -k runs` afterwards takes
+    the exceptions out. `ci/node-addresses.sh` gives the runner a public
+    address (203.0.113.10 on `lo`) and probes before (open) and after
+    (closed). `probe-run-network.sh` fails when its pod did not run: it
+    read `closed` before, which a check for "closed" took as a pass.
   - **Pod mode holds about one run per vCPU** (#1150, measured on the 6
     vCPU k3s test machine with production's data): Bruno's start takes 0.4
     to 0.7 CPU, then about 0.25, plus the pod's making and removal. 10 and

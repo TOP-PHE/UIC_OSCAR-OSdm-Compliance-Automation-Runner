@@ -6,6 +6,12 @@
 #
 # Providers on private addresses (a VPN, a peering): add their range, as the
 # CI's patch does for the simulator (ci/pod-runs).
+#
+# A node's own address, when it is public, is one of the "public addresses":
+# this file alone leaves it open. ../apply-runs.sh applies this folder with
+# each node's address added to the exceptions below (#1502); use it where the
+# nodes have public addresses. It names the third egress rule and its two
+# blocks by their place: keep them there.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

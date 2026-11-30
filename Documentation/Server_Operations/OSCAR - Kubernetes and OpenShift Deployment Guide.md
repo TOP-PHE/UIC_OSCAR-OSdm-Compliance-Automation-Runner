@@ -467,7 +467,9 @@ kubectl apply -k OSCAR_Deploy/kubernetes/runs
 It holds the dispatcher's rights, and a release may change them (2026.629:
 the dispatcher removes its runs' Secrets by label, `deletecollection`, and no
 longer lists them; without it, its log says `leftovers not removed` at each
-start). What did not move prints `unchanged`.
+start). What did not move prints `unchanged`. Where the nodes have public
+addresses, `OSCAR_Deploy/kubernetes/apply-runs.sh` in place of that command,
+each time (section 10a step 2).
 
 ## 10a. Each run in a pod of its own (pod mode)
 
@@ -518,7 +520,8 @@ or restarting it.
 Network policies say who reaches what:
 - a run pod reaches DNS, OSCAR's internal port and public addresses (the
   providers), not the cluster's other services, not private or link-local
-  addresses, not another run;
+  addresses, not another run, and not the nodes' own addresses (step 2
+  below, where they are public);
 - only run pods reach the internal port;
 - only OSCAR's pod reaches the dispatcher.
 
@@ -539,6 +542,23 @@ To switch:
    ```bash
    kubectl apply -k OSCAR_Deploy/kubernetes/runs
    ```
+
+   **Where the nodes have public addresses** (one machine with a public
+   address, a cluster without address translation), run this in place of
+   that command, here and at each update (#1502):
+
+   ```bash
+   OSCAR_Deploy/kubernetes/apply-runs.sh
+   ```
+
+   A run pod may reach public addresses, and such a node's own address is
+   one: the script reads each node's address from the cluster, adds it to
+   what the run pods may not reach, and applies the folder with that
+   (`KUBECTL=oc` on OpenShift; it must be able to read the nodes). It writes
+   `overlays/site-runs/`, which git leaves alone. Applying `runs` by itself
+   afterwards takes the addresses out again. Nodes on private addresses
+   need none of this: the policy refuses those already. Run it again when a
+   node is added.
 
 3. **Add the component to your overlay** and name the run image of the same
    release as the overlay's `newTag` (the patch joins the overlay's
