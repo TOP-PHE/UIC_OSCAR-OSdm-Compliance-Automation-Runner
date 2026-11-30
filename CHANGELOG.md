@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **nginx: the sign-on check for Grafana tells the server the visitor's address** (#1499). A deployment file, its test and documentation; no version.
+  - `OSCAR_Deploy/nginx/oscar-metrics.conf.snippet`: the `location = /auth/sso-check` block sets `X-Real-IP` and `X-Forwarded-For`, as the main location does. OSCAR limits that route per address; without them every check came from `127.0.0.1`, in one count for everybody.
+  - **On a proxy installed before:** add the two lines to that block and reload nginx (*metrics-and-monitoring*, step 3).
+  - `nginx-example.test.js` holds the two lines in that block, and that every location proxying to OSCAR sets them.
 - **A workflow's script holds no expression: its values come through `env`** (#1495). CI and its test; no version.
   - `auto-tag-on-release.yml`: the job summary reads the two tags from its environment, as the two tag pushes already did. The version of `Oscar_Server/package.json` and `current_release` of `compatibility.json` become tag names only when written as versions (`N.N.N`, `YYYY.N`); any other text stops the job before anything is written or tagged.
   - `publish-image.yml`: the image name is built from the workflow's `env` values as the script's environment.

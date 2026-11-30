@@ -732,6 +732,24 @@ Reload:
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
+**A proxy installed before 30/11/2026 (#1499): add two lines.** The
+`location = /auth/sso-check` block must tell OSCAR the visitor's address, as
+the main location does. OSCAR limits that route per address (600 checks in
+5 minutes): without the two lines every check reaches it from `127.0.0.1`,
+in one count shared by everybody, and one visitor who asks `/grafana/` again
+and again fills it for the administrators. In that block, after the
+`X-Original-URI` line, add:
+
+```nginx
+    proxy_set_header        X-Real-IP         $remote_addr;
+    proxy_set_header        X-Forwarded-For   $proxy_add_x_forwarded_for;
+```
+
+then `sudo nginx -t && sudo systemctl reload nginx`. To check: open
+`/grafana/` as an administrator, then read the address of the check in
+OSCAR's log (`docker logs oscar --since 2m | grep sso-check`): it is your
+own, not `127.0.0.1`.
+
 ### 4. Start the metrics stack
 
 ```bash
@@ -829,6 +847,7 @@ Three steps:
 | `/grafana/` redirect loop on first login | `GF_SERVER_DOMAIN` defaulted to `localhost` | Source has it hardcoded since v1.6.0 — verify env via `docker exec oscar-grafana env \| grep GF_SERVER` |
 | `/grafana/` ERR_TOO_MANY_REDIRECTS | nginx `proxy_pass http://127.0.0.1:3000/;` has trailing slash | Remove the `/` — source has the correct form since v1.6.0 |
 | `/grafana/` returns 500 from nginx | `auth_request` got a 3xx redirect (only 2xx/401/403 accepted) | The `/auth/sso-check` location must send `Host: localhost` AND `X-Forwarded-Proto: https`. Source snippet has both since v1.6.1 |
+| `/grafana/` returns 500 for every administrator at once | The sign-on check is over its limit: every check counted as `127.0.0.1` | The `/auth/sso-check` location must set `X-Real-IP` and `X-Forwarded-For` (step 3; source snippet has both since 30/11/2026, #1499) |
 | Grafana panels show "No data" with red triangles | Datasource UID mismatch | Datasource provisioning must set `uid: prometheus` (source has it since v1.6.0) |
 | Grafana panels show "No data" without errors | Prometheus has no data (target down) — see next row | |
 | Prometheus `oscar-server` target down with 400 / ECONNREFUSED | OSCAR's HTTPS-redirect intercepting plain-HTTP scrape | v1.5.1+ exempts `/metrics` from the redirect — make sure you're on v1.5.1 or later |
