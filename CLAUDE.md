@@ -5198,11 +5198,22 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   on CRITICAL only, its HIGH listed (upstream fixes them, we only move pins). **The promotion builds without
   the cache**: from it, the `apt-get upgrade` layer was weeks old.
 - **Deploy:** VPS Docker image; `Bruno_Collection/` + `compatibility.json` are
-  **bind-mounted, not baked into the image**. **The VPS checkout follows the
-  newest `release-*` tag on `main`, never `main`'s head** (2026-11-06):
-  `refresh-collection.sh` (its installed copy) moves it, run by
-  `promote-release.yml` at each release; `refresh-collection.yml` is manual
-  only. Deploy jobs name a GitHub environment (`production`: promote and
+  **bind-mounted, not baked into the image**. **The VPS checkout moves to the
+  release the promotion names, and to no other** (#1510; until then, the
+  newest `release-*` tag on `main`, so a promotion of 645 with tag 646
+  already pushed took 646's collection): `refresh-collection.sh` (its
+  installed copy) takes `release-YYYY.NNN`, then a digest or nothing, and
+  refuses a request without a release, a tag `main` does not hold, and a tag
+  behind the checkout; a later tag on `main` is a NOTE in its log.
+  `promote-release.yml` sends its tag and digest; `refresh-collection.yml`
+  (manual) asks for the tag. **A copy installed before refuses the new
+  request** ("not an image digest"): the workflow says to install the new
+  one (`auto-deploy-setup.md`, *Updating the installed script*). **The
+  backup timer runs root's copy too**, `/usr/local/lib/oscar-backup/`,
+  installed by `oscar-backup-schedule.sh`, whose `status` says when the
+  checkout's file differs. `OSCAR_TEST_BASH=1` runs the shell tests of
+  `deploy-by-digest.test.js` and `backup-schedule.test.js` on Windows under
+  Git Bash. Deploy jobs name a GitHub environment (`production`: promote and
   refresh, `release`: auto-tag, `simulator`): **a new job that needs a deploy
   secret names its environment**, never a repository secret.
   `promote-release.yml` takes `release-YYYY.NNN` tags on `main` only, and

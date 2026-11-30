@@ -6,8 +6,9 @@
 #    You may obtain a copy of the License at
 #        http://www.apache.org/licenses/LICENSE-2.0
 
-# refresh-collection.sh — Moves the monorepo on the VPS to the latest release
-# and, when the promotion names one, starts the server image it built.
+# refresh-collection.sh — Moves the monorepo on the VPS to the release the
+# caller names and, when the promotion sends one, starts the server image it
+# built.
 #
 # Invoked exclusively by the refresh-collection.yml and promote-release.yml
 # CI workflows over SSH. The matching authorized_keys entry on the VPS pins
@@ -23,16 +24,19 @@
 # differs from the installed one, the script says so in its log.
 #
 # What the caller sends is data, never a command. sshd puts it in
-# SSH_ORIGINAL_COMMAND; run by hand, it is the first argument. Accepted:
-# nothing, this script's installed path, and either of those followed by one
-# image digest (sha256: and 64 hex digits). Anything else is refused before
-# anything moves.
+# SSH_ORIGINAL_COMMAND; run by hand, it is the arguments. Accepted: one
+# release tag (release-YYYY.NNN), with or without this script's installed
+# path before it, and with or without one image digest after it (sha256: and
+# 64 hex digits). Anything else is refused before anything moves; so is a
+# request that names no release.
 #
 # Behaviour:
-#   - Fast-forwards the local clone to the latest release-* tag that is on
-#     origin/main, never to main's head: the collection runs inside the
-#     server's container, so what reaches it is what was released, not
-#     whatever was last merged.
+#   - Fast-forwards the local clone to the release named, and to no other
+#     (#1510): the tag must exist, be on origin/main, and not be behind the
+#     checkout. Never to main's head, and never to "the newest tag": the
+#     collection runs inside the server's container, so what reaches it is
+#     the release that was approved, whatever other tags the repository
+#     holds. A later release tag on main is said in the log, not followed.
 #   - With a digest (sent by promote-release.yml, behind the "production"
 #     environment): pulls ghcr.io/top-phe/oscar-server@<digest>, writes it as
 #     OSCAR_IMAGE_DIGEST in OSCAR_Deploy/.env, which docker-compose.yml
@@ -71,16 +75,17 @@ note_installed_copy() {
 }
 
 # ── What is asked ───────────────────────────────────────────────────────────
-REQUEST="${1:-${SSH_ORIGINAL_COMMAND:-}}"
+# One release tag, and after it the digest of its image when one was built.
+REQUEST="${*:-${SSH_ORIGINAL_COMMAND:-}}"
+TAG=""
 DIGEST=""
-if [ -n "$REQUEST" ] && [ "$REQUEST" != "$INSTALLED" ]; then
-  if [[ "$REQUEST" =~ ^($INSTALLED[[:space:]]+)?(sha256:[0-9a-f]{64})$ ]]; then
-    DIGEST="${BASH_REMATCH[2]}"
-  else
-    # The request is not repeated: it is the caller's text.
-    log "FAIL: the request is not an image digest (${#REQUEST} characters): refused, nothing moved."
-    exit 2
-  fi
+if [[ "$REQUEST" =~ ^($INSTALLED[[:space:]]+)?(release-[0-9]{4}\.[0-9]{1,6})([[:space:]]+(sha256:[0-9a-f]{64}))?$ ]]; then
+  TAG="${BASH_REMATCH[2]}"
+  DIGEST="${BASH_REMATCH[4]}"
+else
+  # The request is not repeated: it is the caller's text.
+  log "FAIL: the request does not name a release (release-YYYY.NNN, then an image digest or nothing; ${#REQUEST} characters): refused, nothing moved."
+  exit 2
 fi
 
 trap note_installed_copy EXIT
@@ -102,14 +107,28 @@ if ! FETCH_OUT=$(git fetch --tags origin main 2>&1); then
   log "FAIL: git fetch failed — nothing deployed: $(printf '%s' "$FETCH_OUT" | tr '\n' ' ' | cut -c1-400)"
   exit 1
 fi
-# The newest release tag that main holds (release-YYYY.NNN, by version order).
-TAG=$(git tag --list 'release-*' --merged origin/main --sort=-v:refname | grep -E '^release-[0-9]{4}\.[0-9]+$' | head -n 1 || true)
-if [ -z "$TAG" ]; then
-  log "FAIL: no release tag on origin/main — nothing deployed."
+# The release named, and no other: it exists, main holds it, and the checkout
+# is not past it already.
+if ! TARGET=$(git rev-parse --quiet --verify "refs/tags/$TAG^{commit}"); then
+  log "FAIL: no tag $TAG after the fetch — nothing deployed."
   exit 1
 fi
-git merge --ff-only --quiet "refs/tags/$TAG"
+if ! git merge-base --is-ancestor "$TARGET" origin/main; then
+  log "FAIL: $TAG is not on origin/main — nothing deployed."
+  exit 1
+fi
+if [ "$TARGET" != "$BEFORE" ] && git merge-base --is-ancestor "$TARGET" "$BEFORE"; then
+  HELD=$(git describe --tags --match 'release-*' --abbrev=0 2>/dev/null || true)
+  log "FAIL: the checkout is past $TAG already (${HELD:-$BEFORE}): a move back is made by hand — nothing deployed."
+  exit 1
+fi
+git merge --ff-only --quiet "$TARGET"
 AFTER=$(git rev-parse HEAD)
+# Said, not followed: a later release tag on main that this request does not name.
+NEWEST=$(git tag --list 'release-*' --merged origin/main --sort=-v:refname | grep -E '^release-[0-9]{4}\.[0-9]+$' | head -n 1 || true)
+if [ -n "$NEWEST" ] && [ "$NEWEST" != "$TAG" ]; then
+  log "NOTE: origin/main holds another release tag above this one ($NEWEST); the checkout follows the request ($TAG)."
+fi
 
 if [ "$BEFORE" = "$AFTER" ]; then
   log "no-op: already at $AFTER ($TAG)"

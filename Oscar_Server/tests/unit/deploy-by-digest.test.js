@@ -78,12 +78,21 @@ describe('promote-release.yml', () => {
     expect(wf.jobs.promote.environment).toBe('production');
   });
 
-  test('the deploy step sends the digest its build gave, through the environment', () => {
+  test('the deploy step sends the release it promotes and the digest its build gave, through the environment', () => {
     expect(build.uses).toMatch(/^docker\/build-push-action@[0-9a-f]{40}/);
-    expect(deploy.env.DIGEST).toBe('${{ steps.build.outputs.digest }}');
+    expect(deploy.env).toEqual({ TAG: '${{ steps.ref.outputs.tag }}', DIGEST: '${{ steps.build.outputs.digest }}' });
     expect(deploy.run).not.toMatch(/\$\{\{/);
-    expect(deploy.run).toContain(`"${INSTALLED} $DIGEST"`);
+    expect(deploy.run).toContain(`"${INSTALLED} $TAG $DIGEST"`);
     expect(deploy.run).toMatch(/\^sha256:\[0-9a-f\]\{64\}\$/);
+    expect(deploy.run).toContain("'^release-[0-9]{4}\\.[0-9]{1,6}$'");
+  });
+
+  // #1510: the script installed before takes a digest only and refuses the
+  // release's name; the workflow then says what to do, not only "exit 2".
+  test('a script on the VPS older than the workflow is named as such', () => {
+    expect(deploy.run).toContain('grep -Fq "the request is not an image digest"');
+    expect(deploy.run).toContain('older than this workflow');
+    expect(deploy.run.indexOf('older than this workflow')).toBeLessThan(deploy.run.indexOf('exit "$CODE"'));
   });
 
   test('it reads back the line the script writes once the server is healthy on that image', () => {
@@ -94,6 +103,25 @@ describe('promote-release.yml', () => {
   test('production-smoke.yml still follows the workflow by its name', () => {
     const smoke = yaml.load(read('.github/workflows/production-smoke.yml'));
     expect(smoke.on.workflow_run.workflows).toEqual([wf.name]);
+  });
+});
+
+describe('refresh-collection.yml', () => {
+  const wf = yaml.load(read('.github/workflows/refresh-collection.yml'));
+  const step = wf.jobs.refresh.steps.find((s) => String(s.run || '').includes(INSTALLED));
+
+  test('by hand only, behind the production environment, with the release to move to', () => {
+    expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
+    expect(wf.on.workflow_dispatch.inputs.release_tag.required).toBe(true);
+    expect(wf.jobs.refresh.environment).toBe('production');
+  });
+
+  test('it sends that release as data, checked first, and no image digest', () => {
+    expect(step.env).toEqual({ TAG: '${{ inputs.release_tag }}' });
+    expect(step.run).not.toMatch(/\$\{\{/);
+    expect(step.run).toContain("'^release-[0-9]{4}\\.[0-9]{1,6}$'");
+    expect(step.run).toContain(`"${INSTALLED} $TAG"`);
+    expect(step.run).not.toContain('sha256');
   });
 });
 
@@ -187,9 +215,9 @@ describe('refresh-collection.sh', () => {
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   }
 
-  bashTest('the path alone, as before: the checkout moves, no image is touched', () => {
+  bashTest('a release alone: the checkout moves to it, no image is touched', () => {
     const before = head();
-    const r = run(INSTALLED);
+    const r = run(`${INSTALLED} release-2026.002`);
     expect(r.code).toBe(0);
     expect(head()).not.toBe(before);
     expect(git(repo, 'describe', '--tags')).toBe('release-2026.002');
@@ -197,8 +225,8 @@ describe('refresh-collection.sh', () => {
     expect(fs.readFileSync(envFile, 'utf8')).toContain(`OSCAR_IMAGE_DIGEST=${D_OLD}\n`);
   });
 
-  bashTest('a digest: pulled by digest, written in .env, the server made again from its own files, healthy', () => {
-    const r = run(`${INSTALLED} ${D_NEW}`);
+  bashTest('a release and its digest: pulled by digest, written in .env, the server made again from its own files, healthy', () => {
+    const r = run(`${INSTALLED} release-2026.002 ${D_NEW}`);
     expect(r.out).toContain(`deployed ${IMAGE}@${D_NEW}: oscar is healthy`);
     expect(r.code).toBe(0);
     expect(git(repo, 'describe', '--tags')).toBe('release-2026.002');
@@ -209,8 +237,8 @@ describe('refresh-collection.sh', () => {
     expect(calls.findIndex((c) => c.startsWith('pull'))).toBeLessThan(calls.findIndex((c) => c.startsWith('compose')));
   });
 
-  bashTest('a digest alone, as typed by hand, works too; so does the runner agent when it runs', () => {
-    const r = spawnSync('bash', [SCRIPT, D_NEW], {
+  bashTest('typed by hand, as two arguments, it works too; so does the runner agent when it runs', () => {
+    const r = spawnSync('bash', [SCRIPT, 'release-2026.002', D_NEW], {
       encoding: 'utf8',
       env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, OSCAR_REPO: repo, OSCAR_HEALTH_WAIT_SECONDS: '2', OSCAR_HEALTH_POLL_SECONDS: '0', STUB_DIR: root, STUB_ENV_FILE: envFile, STUB_CONFIG_FILES: files.join(','), RUNNER: '1' },
     });
@@ -221,28 +249,93 @@ describe('refresh-collection.sh', () => {
   bashTest('anything else is refused before anything moves', () => {
     const before = head();
     const refused = [
+      // What the script took before #1510: no release named.
+      '',
+      INSTALLED,
+      D_NEW,
+      `${INSTALLED} ${D_NEW}`,
+      // Anything else.
       'bash',
-      `${INSTALLED} ${D_NEW}; id`,
-      `${INSTALLED} ${D_NEW} ${D_NEW}`,
-      `${INSTALLED} ${D_NEW.toUpperCase()}`,
-      `${INSTALLED} sha256:${'0'.repeat(63)}`,
+      `${INSTALLED} release-2026.002 ${D_NEW}; id`,
+      `${INSTALLED} release-2026.002 ${D_NEW} ${D_NEW}`,
+      `${INSTALLED} release-2026.002 ${D_NEW.toUpperCase()}`,
+      `${INSTALLED} release-2026.002 sha256:${'0'.repeat(63)}`,
+      `${INSTALLED} release-2026.002 release-2026.001`,
+      `${INSTALLED} ${D_NEW} release-2026.002`,
+      `${INSTALLED} release-2026`,
+      `${INSTALLED} release-2026.002x`,
+      `${INSTALLED} Release-2026.002`,
+      `${INSTALLED} release-*`,
       `${INSTALLED} $(id)`,
-      `/tmp/other ${D_NEW}`,
-      `${D_NEW}\nid`,
+      `/tmp/other release-2026.002`,
+      `release-2026.002\nid`,
     ];
     for (const request of refused) {
       const r = run(request);
       expect([request, r.code]).toEqual([request, 2]);
-      expect(r.out).toContain('the request is not an image digest');
-      expect(r.out).not.toContain(request);
+      expect(r.out).toContain('the request does not name a release');
+      if (request) expect(r.out).not.toContain(request);
     }
+    // No request at all, as the script run by hand with nothing.
+    expect(run(undefined).code).toBe(2);
     expect(head()).toBe(before);
     expect(dockerCalls()).toEqual([]);
     expect(fs.readFileSync(envFile, 'utf8')).toContain(`OSCAR_IMAGE_DIGEST=${D_OLD}\n`);
   });
 
+  // #1510: the release the request names, whatever other tags main holds.
+  bashTest('the checkout follows the release named, not the highest tag on main', () => {
+    commitAndTag('release-2026.003', 'three');
+    git(seed, 'tag', 'release-9999.0');
+    git(seed, 'push', '-q', 'origin', '--tags');
+    const r = run(`${INSTALLED} release-2026.002 ${D_NEW}`);
+    expect(r.code).toBe(0);
+    expect(git(repo, 'describe', '--tags')).toBe('release-2026.002');
+    expect(fs.readFileSync(path.join(repo, 'OSCAR_Deploy', 'version.txt'), 'utf8')).toBe('two');
+    expect(r.out).toContain('NOTE: origin/main holds another release tag above this one (release-9999.0); the checkout follows the request (release-2026.002).');
+    expect(r.out).toContain(`deployed ${IMAGE}@${D_NEW}`);
+  });
+
+  bashTest('a release that does not exist, or that main does not hold, moves nothing and starts nothing', () => {
+    const before = head();
+    let r = run(`${INSTALLED} release-2026.777 ${D_NEW}`);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('no tag release-2026.777 after the fetch');
+    git(seed, 'checkout', '-q', '-b', 'side');
+    fs.writeFileSync(path.join(seed, 'OSCAR_Deploy', 'version.txt'), 'side');
+    git(seed, 'add', '-A');
+    git(seed, 'commit', '-q', '-m', 'side');
+    git(seed, 'tag', 'release-2026.050');
+    git(seed, 'push', '-q', 'origin', 'side', '--tags');
+    git(seed, 'checkout', '-q', 'main');
+    r = run(`${INSTALLED} release-2026.050 ${D_NEW}`);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('release-2026.050 is not on origin/main');
+    expect(head()).toBe(before);
+    expect(dockerCalls()).toEqual([]);
+    expect(fs.readFileSync(envFile, 'utf8')).toContain(`OSCAR_IMAGE_DIGEST=${D_OLD}\n`);
+  });
+
+  bashTest('a release behind the checkout is refused: no move back, no image', () => {
+    expect(run(`${INSTALLED} release-2026.002`).code).toBe(0);
+    const at = head();
+    const r = run(`${INSTALLED} release-2026.001 ${D_NEW}`);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('the checkout is past release-2026.001 already (release-2026.002)');
+    expect(head()).toBe(at);
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  bashTest('the release the checkout is at, asked again, starts its image: a promotion run again', () => {
+    expect(run(`${INSTALLED} release-2026.002`).code).toBe(0);
+    const r = run(`${INSTALLED} release-2026.002 ${D_NEW}`);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('no-op: already at');
+    expect(r.out).toContain(`deployed ${IMAGE}@${D_NEW}`);
+  });
+
   bashTest('a pull that fails changes nothing in .env and starts nothing', () => {
-    const r = run(`${INSTALLED} ${D_NEW}`, { PULL_FAILS: '1' });
+    const r = run(`${INSTALLED} release-2026.002 ${D_NEW}`, { PULL_FAILS: '1' });
     expect(r.code).toBe(1);
     expect(r.out).toContain('docker pull');
     expect(fs.readFileSync(envFile, 'utf8')).toContain(`OSCAR_IMAGE_DIGEST=${D_OLD}\n`);
@@ -250,14 +343,14 @@ describe('refresh-collection.sh', () => {
   });
 
   bashTest('a compose that fails puts the previous digest back', () => {
-    const r = run(`${INSTALLED} ${D_NEW}`, { COMPOSE_FAILS: '1' });
+    const r = run(`${INSTALLED} release-2026.002 ${D_NEW}`, { COMPOSE_FAILS: '1' });
     expect(r.code).toBe(1);
     expect(r.out).toContain(`names the previous image again (${D_OLD})`);
     expect(fs.readFileSync(envFile, 'utf8')).toContain(`OSCAR_IMAGE_DIGEST=${D_OLD}\n`);
   });
 
   bashTest('a server that does not become healthy fails the deployment', () => {
-    const r = run(`${INSTALLED} ${D_NEW}`, { HEALTH: 'unhealthy' });
+    const r = run(`${INSTALLED} release-2026.002 ${D_NEW}`, { HEALTH: 'unhealthy' });
     expect(r.code).toBe(1);
     expect(r.out).toContain('is not healthy after 2 s (unhealthy)');
     expect(r.out).not.toContain('deployed ');
@@ -265,14 +358,14 @@ describe('refresh-collection.sh', () => {
 
   bashTest('an .env without the line, nor a last line break, gets it on a line of its own', () => {
     fs.writeFileSync(envFile, 'ENCRYPTION_KEY=x\nOSCAR_TZ=Europe/Paris');
-    const r = run(`${INSTALLED} ${D_NEW}`);
+    const r = run(`${INSTALLED} release-2026.002 ${D_NEW}`);
     expect(r.code).toBe(0);
     expect(fs.readFileSync(envFile, 'utf8')).toBe(`ENCRYPTION_KEY=x\nOSCAR_TZ=Europe/Paris\nOSCAR_IMAGE_DIGEST=${D_NEW}\n`);
     expect(r.out).toContain('(before: none)');
   });
 
   bashTest('without docker for this user nor sudo, nothing is deployed and the log says why', () => {
-    const r = run(`${INSTALLED} ${D_NEW}`, { DOCKER_INFO_EXIT: '1' });
+    const r = run(`${INSTALLED} release-2026.002 ${D_NEW}`, { DOCKER_INFO_EXIT: '1' });
     expect(r.code).toBe(1);
     expect(r.out).toContain('nor sudo without a password');
     expect(fs.readFileSync(envFile, 'utf8')).toContain(`OSCAR_IMAGE_DIGEST=${D_OLD}\n`);

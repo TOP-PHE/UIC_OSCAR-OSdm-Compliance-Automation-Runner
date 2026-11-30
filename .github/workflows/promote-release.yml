@@ -9,9 +9,11 @@ name: Promote · release tag → :stable image
 
 # Triggered when a release-YYYY.MM Git tag is pushed. Builds the server
 # image at that exact tag, publishes it as :stable AND :release-YYYY.MM, then
-# sends the digest it built to the VPS, which starts the server on that
-# digest (refresh-collection.sh). Production runs the image this job built,
-# whatever a tag in the registry names later. (The workflow's name stays:
+# sends the tag and the digest it built to the VPS, which moves its checkout
+# to that release and starts the server on that digest
+# (refresh-collection.sh). Production runs the release this job promoted and
+# the image it built, whatever other tags the repository or the registry
+# hold (#1510). (The workflow's name stays:
 # production-smoke.yml follows it by that name.) Everything else
 # (publish-image.yml) only updates :edge / :sha-* / :server-vX.Y.Z.
 #
@@ -119,9 +121,9 @@ jobs:
 
       # ── Move the host to the release, and start its image ─────────────────
       # The collection and compatibility.json are bind-mounted from the host
-      # checkout, which refresh-collection.sh moves to the newest release tag
-      # on main (never main's head); it then starts the server on the digest
-      # this job built. Idempotent.
+      # checkout, which refresh-collection.sh moves to the release this job
+      # names (never main's head, never another tag); it then starts the
+      # server on the digest this job built. Idempotent.
       - name: Set up SSH for host refresh
         env:
           KEY: ${{ secrets.SSH_DEPLOY_KEY }}
@@ -138,24 +140,35 @@ jobs:
         # The remote authorized_keys entry forces the locked-down
         # refresh-collection.sh script (its installed copy, outside the
         # checkout) whatever we send; it reads what we send as data: the
-        # digest, checked there again. It waits until the server is healthy
-        # on that image, and fails otherwise.
+        # release tag and the digest, both checked there again. It moves to
+        # that release and to no other, waits until the server is healthy on
+        # that image, and fails otherwise.
         env:
+          TAG: ${{ steps.ref.outputs.tag }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
+          if ! printf '%s' "$TAG" | grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$'; then
+            echo "::error::Not a release tag: nothing deployed."
+            exit 1
+          fi
           if ! printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
             echo "::error::The build gave no image digest: nothing deployed."
             exit 1
           fi
           CODE=0
-          OUT=$(ssh -o StrictHostKeyChecking=yes ubuntu@oscar.uic.org "/usr/local/sbin/oscar-refresh-collection $DIGEST" 2>&1) || CODE=$?
+          OUT=$(ssh -o StrictHostKeyChecking=yes ubuntu@oscar.uic.org "/usr/local/sbin/oscar-refresh-collection $TAG $DIGEST" 2>&1) || CODE=$?
           printf '%s\n' "$OUT"
           if [ "$CODE" -ne 0 ]; then
-            echo "::error::The VPS did not deploy $DIGEST (exit $CODE): its lines are above, and in journalctl -t oscar-deploy there."
+            # The script installed before #1510 takes a digest only, and
+            # refuses a request that starts with the release's name.
+            if printf '%s\n' "$OUT" | grep -Fq "the request is not an image digest"; then
+              echo "::error::The script installed on the VPS is older than this workflow: install the new oscar-refresh-collection there (auto-deploy-setup.md, step 4, the update), then run this promotion again."
+            fi
+            echo "::error::The VPS did not deploy $TAG, $DIGEST (exit $CODE): its lines are above, and in journalctl -t oscar-deploy there."
             exit "$CODE"
           fi
-          # An installed script older than this workflow ignores the digest.
+          # Said by the script once the server is healthy on the image.
           if printf '%s\n' "$OUT" | grep -Fq "deployed ghcr.io/top-phe/oscar-server@$DIGEST"; then
             echo "started=true" >> "$GITHUB_OUTPUT"
           else

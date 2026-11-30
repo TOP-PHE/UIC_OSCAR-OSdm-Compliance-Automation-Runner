@@ -82,8 +82,19 @@ cd /opt/OSCAR/OSCAR_Deploy/scripts
 ./oscar-backup-schedule.sh weekly     # 02:30 every Monday
 ./oscar-backup-schedule.sh monthly    # 02:30 on the 1st   (baseline: monthly, keep >= 6)
 ./oscar-backup-schedule.sh on-demand  # no timer; run backups by hand (DR drills)
-./oscar-backup-schedule.sh status     # show the current timer
+./oscar-backup-schedule.sh status     # show the current timer, and what it runs
 ```
+
+The timer runs a copy of `oscar-backup.sh` and `oscar-backup-status.sh`,
+installed in `/usr/local/lib/oscar-backup` and owned by root, not the
+checkout's files (#1510): a release that moves the checkout does not change
+what the timer runs. After a release that changes one of the two, `status`
+says `differs from the installed`: read the file, then run the script again
+with the same frequency.
+
+**A timer installed before #1510** runs the checkout's file. `status` names
+it (`that is not the installed copy`): run the script once more with your
+frequency.
 
 Retention defaults to the newest **6** archives (`OSCAR_BACKUP_KEEP`). An
 archive is about as large as OSCAR's `data/` folder (the reports and data files
