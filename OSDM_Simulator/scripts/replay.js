@@ -81,9 +81,6 @@ function runOne(code, index) {
   if (!provider) return { error: 'no provider for this version' };
   const client = clientOf(provider);
   const report = path.join(RUNS, `${index}.json`);
-  // A report of the same name left by an earlier call is not this run's: a
-  // run that wrote none was once read as the scenario recorded there (#1501).
-  fs.rmSync(report, { force: true });
   const envBefore = fs.readFileSync(ENV_FILE);
   let run;
   try {

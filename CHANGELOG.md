@@ -755,10 +755,9 @@ Issue #1501. Release 2026.646 (`current_release`). Dependency updates only, no c
 - **Not changed:** `minimatch` 3.1.5 of ESLint, which the advisory does not name; the Bruno CLI's version; the collection; any code of the server.
 - **Checked:**
   - the two installed Bruno trees compared file by file: only the packages under `rimraf` differ;
-  - the replay of 103 scenarios of the simulator (one of each family, OSDM 3.8; 30,000 checks) gives the same checks with the tree before and with the new tree *without* the packages that differ, so no run loads them; six of them with the new tree as it is, the same checks again. One run was recorded again (next point);
+  - the replay of 103 scenarios of the simulator (one of each family, OSDM 3.8; 30,000 checks) gives the same checks with the tree before and with the new tree *without* the packages that differ, so no run loads them; six of them with the new tree as it is, the same checks again. One run was recorded again: that run of `bru` had written no report, and the replay took the report of the same name an earlier chunk had left, so one scenario showed another scenario's checks. Run again with each of the three trees, it gives its own 92 checks. The replay's own correction is #1507;
   - `bru --version` with the new tree; the server's lint, and its tests with coverage under the new tools;
   - `dependency-overrides.test.js` (new): an override is a `^` floor or a `$` reference, never an exact version; no lockfile holds a `minimatch` from 7.0.0 to 11.0.0; every `glob` gets a `minimatch` of the range it asks for. Seven wrong states each fail it.
-- **The replay no longer reads a report left by an earlier call** (`OSDM_Simulator/scripts/replay.js`, a tool: the simulator's version does not change). Each run's report is removed before the run. During this check one run of `bru` wrote no report, and the replay took the report of the same name an earlier chunk had left: one scenario showed another scenario's checks, which read as a difference. Run again with each tree, it gives its own 92 checks. Such a run now says `bru wrote no report`.
 - **To remove later:** the server's two overrides, once Jest and test-exclude ask for `glob` 14 or later themselves; `rimraf`, once the Bruno CLI's tree no longer brings rimraf 5.
 - **At the update:** nothing to do.
 

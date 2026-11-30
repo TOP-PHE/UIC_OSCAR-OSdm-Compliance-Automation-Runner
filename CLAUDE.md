@@ -3076,10 +3076,11 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     `dependency-overrides.test.js` holds the floors, the range and "every
     glob gets the minimatch it asks for". `npm install --package-lock-only
     --before=<a week ago>` resolves a lockfile without the versions of the
-    last days. **`replay.js` removes a run's report before the run** since
-    then: recorded in chunks, a run of `bru` that wrote none was read as the
-    scenario an earlier chunk had recorded under the same number, and showed
-    as a difference. Two different scenarios with the same recording are
+    last days. **A recording made in chunks can read a stale report**
+    (#1507): `record` never empties `replay/runs`, so a run of `bru` that
+    writes no report is read as the scenario an earlier chunk recorded under
+    the same number, and shows as a difference. Run that scenario again
+    before believing it. Two different scenarios with the same recording are
     usual (the same checks); a stale read is one at the same place of two
     chunks.
   - **`--ignore-scripts`**: the one install script in the tree today is
