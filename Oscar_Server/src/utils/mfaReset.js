@@ -17,6 +17,8 @@
  * of the account ends in the same UPDATE, as for a password change.
  */
 
+const { keyOf } = require('./loginLock');
+
 const REMOVE_FACTOR_SET = [
   'mfa_secret_enc = NULL',
   'mfa_pending_enc = NULL',
@@ -24,9 +26,23 @@ const REMOVE_FACTOR_SET = [
   'mfa_last_step = NULL',
   'mfa_failures = 0',
   'mfa_failures_since = NULL',
+  // #1493: the pause of the account's codes and its place in a series go too.
+  'mfa_locked_until = 0',
+  'mfa_lock_level = 0',
   "sessions_valid_after = CAST(strftime('%s','now') AS INTEGER)",
 ].join(', ');
 
 const REMOVE_FACTOR_SQL = `UPDATE users SET ${REMOVE_FACTOR_SET} WHERE id = ?`;
 
-module.exports = { REMOVE_FACTOR_SET, REMOVE_FACTOR_SQL };
+// #1493: what the browsers known for the account (#1487) keep of its codes
+// goes with the factor: each browser's own count of wrong codes, and that it
+// once signed in with a code of that factor. The rows are found by the
+// SHA-256 of the account's address, as the sign-in's pause keeps it.
+const FORGET_BROWSER_CODES_SQL = `UPDATE known_browser
+  SET code_failures = 0, code_failures_since = 0, code_locked_until = 0, code_lock_level = 0, code_proved_at = 0
+  WHERE email_hash = ?`;
+
+/** The key of the account's browsers: its address as the sign-in reads it. */
+const browsersKeyOf = (email) => keyOf(String(email).toLowerCase());
+
+module.exports = { REMOVE_FACTOR_SET, REMOVE_FACTOR_SQL, FORGET_BROWSER_CODES_SQL, browsersKeyOf };

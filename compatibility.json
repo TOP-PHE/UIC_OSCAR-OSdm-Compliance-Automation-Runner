@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.643",
+  "current_release": "2026.644",
   "releases": [
+    {
+      "release": "2026.644",
+      "date": "2026-11-30",
+      "server": "1.11.603",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.644 (current_release): server 1.11.603 (#1493), on top of 2026.643. Collection unchanged. Migration 67. No setting, nothing to do at the update.",
+        "Server 1.11.603 (#1493): the pause after wrong two-factor codes follows the rules of the sign-in's pause: ten wrong codes in 15 minutes pause the codes for 15 minutes, doubled up to 24 hours, the owner is told by e-mail, and a browser that has signed in to the account with a code keeps a count of its own. A password reset does not lift that pause; a reset of the factor does."
+      ]
+    },
     {
       "release": "2026.643",
       "date": "2026-11-30",

@@ -95,7 +95,9 @@ function issueSession(req, res, user, { mfa = false, eventType = 'login_success'
   logUserEvent(req, user, eventType);
   if (signIn) loginAttempts.inc({ result: 'success' });
   setSessionCookie(res, token);
-  KnownBrowsers.remember(req, res, user.email);
+  // #1493: a session that went through a code makes the browser's count of
+  // wrong codes its own.
+  KnownBrowsers.remember(req, res, user.email, undefined, { codeProved: mfa });
   return {
     token,
     user:    { id: user.id, email: user.email, role: normalizeRole(user.role) },

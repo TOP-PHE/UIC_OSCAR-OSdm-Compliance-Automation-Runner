@@ -377,9 +377,13 @@ router.post('/password-reset/confirm',
     // signed in with, and the one that carried the reset through is known
     // from here (#1487): its owner signs in from it whatever the other
     // browsers' count becomes meanwhile.
+    // #1493: a browser already known that carries the reset keeps its row,
+    // and with it what it keeps of the two-factor codes: a new password
+    // lifts no pause of the codes, and gives no new count of them.
     const address = String(user.email).toLowerCase();
+    const carriedBy = KnownBrowsers.of(req, address);
     LoginLock.clearLock(address);
-    KnownBrowsers.forget(address);
+    KnownBrowsers.forget(address, { except: carriedBy });
     KnownBrowsers.remember(req, res, address);
     logAuthEvent({ userId: user.id, companyId: null, email: user.email, eventType: 'password_reset_confirmed' });
     log.info({ email: user.email }, 'Password reset confirmed — user can now sign in with new password');
@@ -559,19 +563,29 @@ const EXPIRED_SIGN_IN = 'This sign-in has expired. Sign in again with your passw
 const mfaToken = v.body('mfa_token').isString().withMessage('mfa_token is required').isLength({ max: 2048 }).withMessage('mfa_token is too long');
 const mfaCode  = v.body('code').isString().withMessage('code is required').isLength({ max: 20 }).withMessage('code is too long');
 
-function refuseCode(req, res, user, result) {
+// A code refused. The tenth wrong one of the window starts a pause of the
+// codes (#1493): the owner is told once, as for a pause of the passwords.
+function refuseCode(req, res, user, result, browser = null) {
   logUserEvent(req, user, 'login_failed_mfa');
-  loginAttempts.inc({ result: 'failure' });
+  loginAttempts.inc({ result: result.reason === 'locked' ? 'locked' : 'failure' });
+  if (result.lockedNow) {
+    logUserEvent(req, user, `mfa_locked:${result.lockedNow}s`);
+    Mfa.tellOwner(user, result.lockedNow, { browser });
+  }
   const [status, detail, headers] = Mfa.refusalOf(result);
   return res.status(status).set(headers).json({ status, title: status === 429 ? 'Too Many Requests' : 'Forbidden', detail });
 }
+
+// The browser a code comes from, as the account knows it (#1487, #1493).
+const browserOf = (req, user) => KnownBrowsers.of(req, String(user.email).toLowerCase());
 
 // ── POST /v1/auth/mfa/verify ──────────────────────────────────────────────────
 router.post('/mfa/verify', mfaLimiter, validate([mfaToken, mfaCode]), (req, res) => {
   const user = Mfa.readChallenge(req.body.mfa_token, 'verify');
   if (!Mfa.isOn(user)) return res.status(401).json({ status: 401, title: 'Unauthorized', detail: EXPIRED_SIGN_IN });
-  const result = Mfa.checkCode(user.id, req.body.code);
-  if (!result.ok) return refuseCode(req, res, user, result);
+  const browser = browserOf(req, user);
+  const result = Mfa.checkCode(user.id, req.body.code, { browser });
+  if (!result.ok) return refuseCode(req, res, user, result, browser);
   return res.json(issueSession(req, res, user, { mfa: true }));
 });
 
@@ -592,8 +606,9 @@ router.post('/mfa/setup', mfaLimiter, validate([mfaToken]), (req, res) => {
 router.post('/mfa/setup/confirm', mfaLimiter, validate([mfaToken, mfaCode]), (req, res) => {
   const user = Mfa.readChallenge(req.body.mfa_token, 'setup');
   if (!user || Mfa.isOn(user)) return res.status(401).json({ status: 401, title: 'Unauthorized', detail: EXPIRED_SIGN_IN });
-  const result = Mfa.confirmSetup(user.id, req.body.code);
-  if (!result.ok) return refuseCode(req, res, user, result);
+  const browser = browserOf(req, user);
+  const result = Mfa.confirmSetup(user.id, req.body.code, { browser });
+  if (!result.ok) return refuseCode(req, res, user, result, browser);
   logUserEvent(req, user, 'mfa_enabled');
   return res.json(issueSession(req, res, get('SELECT * FROM users WHERE id = ?', [user.id]), { mfa: true }));
 });

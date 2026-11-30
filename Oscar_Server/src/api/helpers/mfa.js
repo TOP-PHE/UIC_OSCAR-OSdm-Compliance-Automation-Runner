@@ -24,9 +24,18 @@
  * account whose factor is on.
  *
  * The secret is kept encrypted, never answered again after the set-up. A
- * code is accepted once (the last step is kept). Ten wrong codes in fifteen
- * minutes stop the account's codes until the window ends, whatever address
- * they come from; the routes add a limit per address.
+ * code is accepted once (the last step is kept).
+ *
+ * Wrong codes are paused under the rules of the sign-in's pause (#1493,
+ * maintainer 2026-11-30; utils/loginLock.js): ten wrong codes in fifteen
+ * minutes pause the codes for fifteen minutes, doubled when pauses follow
+ * each other within a day, a day at most, and the owner is told by e-mail.
+ * The count is the account's, whatever address the codes come from; a
+ * browser that has signed in to the account with a code before (#1487,
+ * `browser.codeProved`) has a count of its own, so that codes typed
+ * elsewhere do not keep its owner out. A password reset lifts nothing here:
+ * only time, or a reset of the factor, does. The routes add a limit per
+ * address.
  */
 
 const crypto = require('node:crypto');
@@ -34,12 +43,18 @@ const jwt = require('jsonwebtoken');
 const { get, run, encrypt, decrypt } = require('../../db/db');
 const { END_SESSIONS_SQL } = require('../middleware/auth');
 const T = require('../../utils/totp');
+const L = require('../../utils/loginLock');
+const B = require('../../utils/browserCookie');
+const KnownBrowsers = require('./knownBrowsers');
 const { qrDataUrl } = require('../../utils/qrCode');
 const { REMOVE_FACTOR_SQL } = require('../../utils/mfaReset');
+const { sendAccountNotice } = require('../../utils/mailer');
+const log = require('../../utils/logger').child({ module: 'mfa' });
 
 const REQUIRED_ROLES = new Set(['administrator']);
-const MAX_FAILURES = 10;
-const FAILURE_WINDOW_SECONDS = 15 * 60;
+// The pause's numbers are the sign-in's (utils/loginLock.js).
+const MAX_FAILURES = L.MAX_FAILURES;
+const FAILURE_WINDOW_SECONDS = L.WINDOW_SECONDS;
 const CHALLENGE_SECONDS = Object.freeze({ verify: 5 * 60, setup: 10 * 60 });
 const CHALLENGE_AUDIENCE = 'oscar-mfa';
 const MAX_CHALLENGE_LENGTH = 2048;
@@ -101,48 +116,69 @@ function readChallenge(token, purpose) {
   return row;
 }
 
-/** Seconds until the account's codes are taken again, or 0. */
-function lockedFor(row, nowSeconds) {
-  const since = Number(row.mfa_failures_since) || 0;
-  const failures = Number(row.mfa_failures) || 0;
-  if (failures < MAX_FAILURES || nowSeconds - since >= FAILURE_WINDOW_SECONDS) return 0;
-  return since + FAILURE_WINDOW_SECONDS - nowSeconds;
+// ── The count of wrong codes (#1493) ─────────────────────────────────────────
+// Kept in the shape utils/loginLock.js reads. A browser that has signed in to
+// the account with a code has its own (api/helpers/knownBrowsers.js); every
+// other request goes on the account's, in the users row.
+const ownCount = (browser) => Boolean(browser?.codeProved);
+
+function codeStateOf(row, browser) {
+  if (ownCount(browser)) return KnownBrowsers.codeStateOf(browser.id);
+  return {
+    failures: Number(row.mfa_failures) || 0,
+    failuresSince: Number(row.mfa_failures_since) || 0,
+    lockedUntil: Number(row.mfa_locked_until) || 0,
+    lockLevel: Number(row.mfa_lock_level) || 0,
+  };
 }
 
-function noteFailure(row, nowSeconds) {
-  const since = Number(row.mfa_failures_since) || 0;
-  if (!since || nowSeconds - since >= FAILURE_WINDOW_SECONDS) {
-    run('UPDATE users SET mfa_failures = 1, mfa_failures_since = ? WHERE id = ?', [nowSeconds, row.id]);
-  } else {
-    run('UPDATE users SET mfa_failures = mfa_failures + 1 WHERE id = ?', [row.id]);
+function saveCodeState(row, browser, state) {
+  if (ownCount(browser)) {
+    KnownBrowsers.saveCodeState(browser.id, state);
+    return;
   }
+  run('UPDATE users SET mfa_failures = ?, mfa_failures_since = ?, mfa_locked_until = ?, mfa_lock_level = ? WHERE id = ?',
+    [state.failures, state.failuresSince || null, state.lockedUntil, state.lockLevel, row.id]);
 }
 
 /**
  * Checks a code against a secret kept in `column`: { ok: true, step } or
  * { ok: false, reason } with reason 'locked' (and retryAfter, seconds),
- * 'format', 'wrong' or 'replay'. A wrong or replayed code counts against
- * the account; a code that is not six digits does not.
+ * 'format', 'wrong' or 'replay'. A wrong or replayed code is counted; a code
+ * that is not six digits is not. The tenth wrong code of the window starts a
+ * pause: it answers 'locked' with `lockedNow`, the pause's length. Nothing
+ * is awaited between the read and the write: two requests never count from
+ * the same state.
  */
-function checkAgainst(row, column, code, nowMs, lastStep) {
-  const nowSeconds = Math.floor(nowMs / 1000);
-  const wait = lockedFor(row, nowSeconds);
+function checkAgainst(row, column, code, nowMs, lastStep, browser) {
+  const now = Math.floor(nowMs / 1000);
+  const state = codeStateOf(row, browser);
+  const wait = L.lockedFor(state, now);
   if (wait > 0) return { ok: false, reason: 'locked', retryAfter: wait };
   const secret = T.base32Decode(decrypt(row[column]) || '');
   const result = T.verifyCode(secret, code, nowMs, lastStep);
-  if (!result.ok && result.reason !== 'format') noteFailure(row, nowSeconds);
-  return result;
+  if (result.ok) {
+    // A right code clears the count; a pause that ended, and its series, stay.
+    saveCodeState(row, browser, { ...state, failures: 0, failuresSince: 0 });
+    return result;
+  }
+  if (result.reason === 'format') return result;
+  const counted = L.begin(state, now).state;
+  const { lockedNow, state: after } = L.finish(counted, now, false);
+  saveCodeState(row, browser, after);
+  return lockedNow ? { ok: false, reason: 'locked', retryAfter: lockedNow, lockedNow } : result;
 }
 
-/** A code of the account's factor, at a sign-in or to turn the factor off. */
-function checkCode(userId, code, nowMs = Date.now()) {
+/**
+ * A code of the account's factor, at a sign-in or to turn the factor off.
+ * `browser` is what KnownBrowsers.of() answered for the request, or null.
+ */
+function checkCode(userId, code, { browser = null, nowMs = Date.now() } = {}) {
   const row = get(USER_SQL, [userId]);   // read now: two requests never accept one code twice
   if (!isOn(row)) return { ok: false, reason: 'off' };
   const last = Number.isInteger(row.mfa_last_step) ? row.mfa_last_step : null;
-  const result = checkAgainst(row, 'mfa_secret_enc', code, nowMs, last);
-  if (result.ok) {
-    run('UPDATE users SET mfa_last_step = ?, mfa_failures = 0, mfa_failures_since = NULL WHERE id = ?', [result.step, userId]);
-  }
+  const result = checkAgainst(row, 'mfa_secret_enc', code, nowMs, last, browser);
+  if (result.ok) run('UPDATE users SET mfa_last_step = ? WHERE id = ?', [result.step, userId]);
   return result;
 }
 
@@ -164,26 +200,64 @@ function startSetup(row) {
  * or { ok: false, reason } ('none' when nothing is being set up). Every
  * session of the account ends: the caller hands out the new one.
  */
-function confirmSetup(userId, code, nowMs = Date.now()) {
+function confirmSetup(userId, code, { browser = null, nowMs = Date.now() } = {}) {
   const row = get(USER_SQL, [userId]);
   if (!row?.mfa_pending_enc) return { ok: false, reason: 'none' };
-  const result = checkAgainst(row, 'mfa_pending_enc', code, nowMs, null);
+  const result = checkAgainst(row, 'mfa_pending_enc', code, nowMs, null, browser);
   if (!result.ok) return result;
   run(`UPDATE users SET mfa_secret_enc = mfa_pending_enc, mfa_pending_enc = NULL,
-         mfa_enabled_at = datetime('now'), mfa_last_step = ?, mfa_failures = 0, mfa_failures_since = NULL,
+         mfa_enabled_at = datetime('now'), mfa_last_step = ?,
          ${END_SESSIONS_SQL} WHERE id = ?`, [result.step, userId]);
   return result;
 }
 
-/** Removes the factor (or the one being set up); every session of the account ends. */
+/**
+ * Removes the factor (or the one being set up); every session of the account
+ * ends, and every pause of its codes goes: the account's, and what its known
+ * browsers kept of them (#1493).
+ */
 function removeFactor(userId) {
+  const row = get('SELECT email FROM users WHERE id = ?', [userId]);
   run(REMOVE_FACTOR_SQL, [userId]);
+  if (row?.email) KnownBrowsers.forgetCodes(row.email);
+}
+
+const KNOWN_DAYS = Math.round(B.MAX_AGE_SECONDS / 86_400);
+
+// What the pause covers, for the owner's e-mail.
+function pausedLine(browser, seconds, until) {
+  const wait = `for ${L.durationText(seconds)}, until ${until} UTC`;
+  if (ownCount(browser)) {
+    return `Several wrong two-factor codes were typed for your account in a short time, after its password, from a browser that had signed in to it before, so OSCAR refuses every code from that browser ${wait}.`;
+  }
+  return `Several wrong two-factor codes were typed for your account in a short time, after its password, so OSCAR refuses every code for it ${wait}. A browser that signed in to your account with a code in the last ${KNOWN_DAYS} days is not paused: you can still sign in from it.`;
+}
+
+/**
+ * The e-mail to the owner of an account whose codes were just paused (#1493),
+ * never awaited: the answer does not wait for the mail. Once per pause;
+ * `browser` is what KnownBrowsers.of() answered for the request, or null.
+ */
+function tellOwner(user, seconds, { browser = null } = {}) {
+  let appUrl = process.env.APP_URL || 'http://localhost:3001';
+  while (appUrl.endsWith('/')) appUrl = appUrl.slice(0, -1);
+  const until = new Date(Date.now() + seconds * 1000).toISOString().replace('T', ' ').slice(0, 16);
+  sendAccountNotice({
+    to: user.email,
+    subject: 'OSCAR — the two-factor codes of your account are paused',
+    heading: 'The two-factor codes of your account are paused',
+    lines: [pausedLine(browser, seconds, until),
+      'If it was you, wait: the pause ends by itself. If your codes are refused although you type them as your app shows them, check that the clock of your phone is set automatically.',
+      'If it was not you, someone knows your password: reset it from the sign-in page now. The pause of the codes stays until its end; a new password does not lift it.'],
+    url: `${appUrl}/forgot-password.html`,
+  }).catch(err => log.warn({ err: err.message }, 'Code pause notice not sent'));
 }
 
 /** The refusal of a code, as a route answers it: [status, detail, headers]. */
 function refusalOf(result) {
   if (result.reason === 'locked') {
-    return [429, 'Too many wrong codes. Wait a few minutes before trying again.', { 'Retry-After': String(result.retryAfter) }];
+    return [429, `Too many wrong codes. Codes are paused for ${L.durationText(result.retryAfter)}.`,
+      { 'Retry-After': String(Math.max(1, Math.ceil(result.retryAfter))) }];
   }
   if (result.reason === 'format') return [400, 'The code is the six digits your authenticator app shows.', {}];
   if (result.reason === 'none') return [409, 'Nothing is being set up: start again.', {}];
@@ -192,6 +266,6 @@ function refusalOf(result) {
 
 module.exports = {
   isRequired, isOn, stepAfterPassword, stateOf, signChallenge, readChallenge,
-  checkCode, startSetup, confirmSetup, removeFactor, refusalOf,
+  checkCode, startSetup, confirmSetup, removeFactor, refusalOf, tellOwner,
   MAX_FAILURES, FAILURE_WINDOW_SECONDS, CHALLENGE_SECONDS, REQUIRED_ROLES,
 };

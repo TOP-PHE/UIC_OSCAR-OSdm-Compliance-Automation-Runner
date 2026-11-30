@@ -404,9 +404,11 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
       d.close();
     }
     bootDbAgainst(dbFile);
+    // Migration 67 (#1493) then adds what a browser keeps of the two-factor codes.
     expect(columnsOf(dbFile, 'known_browser')).toEqual([
       'token_hash', 'email_hash', 'created_at', 'last_used_at', 'expires_at',
-      'failures', 'failures_since', 'locked_until', 'lock_level']);
+      'failures', 'failures_since', 'locked_until', 'lock_level',
+      'code_proved_at', 'code_failures', 'code_failures_since', 'code_locked_until', 'code_lock_level']);
     const d = new DatabaseSync(dbFile);
     try {
       const indexes = d.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'known_browser'").all().map(r => r.name);
@@ -446,6 +448,43 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
     // A second start changes nothing.
     bootDbAgainst(dbFile);
     expect(columnsOf(dbFile, 'companies').filter((c) => c === 'link_code')).toHaveLength(1);
+  });
+
+  // #1493: the pause of the two-factor codes: two columns of the account, five of a known browser.
+  test('the code pause columns on an existing DB (migration 67)', () => {
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    const USER_COLUMNS = ['mfa_locked_until', 'mfa_lock_level'];
+    const BROWSER_COLUMNS = ['code_proved_at', 'code_failures', 'code_failures_since', 'code_locked_until', 'code_lock_level'];
+    {
+      const d = new DatabaseSync(dbFile);
+      for (const column of USER_COLUMNS) d.exec(`ALTER TABLE users DROP COLUMN ${column}`);
+      for (const column of BROWSER_COLUMNS) d.exec(`ALTER TABLE known_browser DROP COLUMN ${column}`);
+      d.exec(`DELETE FROM schema_version WHERE version >= 67;
+              INSERT INTO companies (id, name, slug) VALUES ('mig67-co', 'Mig 67', 'mig-67');
+              INSERT INTO users (id, company_id, email, password_hash, role, mfa_failures, mfa_failures_since)
+                VALUES ('mig67-a', 'mig67-co', 'a@mig67.example', 'x', 'company_user', 7, 1700000000);
+              INSERT INTO known_browser (token_hash, email_hash, created_at, last_used_at, expires_at, failures)
+                VALUES ('mig67-token', 'mig67-address', 100, 200, 4102444800, 4);`);
+      d.close();
+    }
+    bootDbAgainst(dbFile);
+    expect(columnsOf(dbFile, 'users')).toEqual(expect.arrayContaining(USER_COLUMNS));
+    expect(columnsOf(dbFile, 'known_browser')).toEqual(expect.arrayContaining(BROWSER_COLUMNS));
+    const d = new DatabaseSync(dbFile);
+    try {
+      // A count going on is kept; nobody is paused, and no browser has signed in with a code yet.
+      expect({ ...d.prepare("SELECT mfa_failures, mfa_failures_since, mfa_locked_until, mfa_lock_level FROM users WHERE id = 'mig67-a'").get() })
+        .toEqual({ mfa_failures: 7, mfa_failures_since: 1700000000, mfa_locked_until: 0, mfa_lock_level: 0 });
+      expect({ ...d.prepare("SELECT failures, code_proved_at, code_failures, code_failures_since, code_locked_until, code_lock_level FROM known_browser WHERE token_hash = 'mig67-token'").get() })
+        .toEqual({ failures: 4, code_proved_at: 0, code_failures: 0, code_failures_since: 0, code_locked_until: 0, code_lock_level: 0 });
+      expect(d.prepare('SELECT MAX(version) AS v FROM schema_version').get().v).toBeGreaterThanOrEqual(67);
+    } finally {
+      d.close();
+    }
+    // A second start changes nothing.
+    bootDbAgainst(dbFile);
+    expect(columnsOf(dbFile, 'users').filter((c) => c === 'mfa_locked_until')).toHaveLength(1);
   });
 });
 

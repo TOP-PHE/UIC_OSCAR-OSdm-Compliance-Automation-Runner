@@ -178,19 +178,25 @@ describe('an account whose factor is on', () => {
     expect((await meMfa(sessionOf(admin, { mfa: true }))).status).toBe(200);
   });
 
-  test('ten wrong codes stop the account\'s codes, the right one included', async () => {
+  // #1493: the tenth wrong code starts the pause, as the tenth wrong password does (code-pause.test.js).
+  test('the tenth wrong code pauses the account\'s codes, the right one included', async () => {
     const admin = addUser('administrator');
     const { secret } = await setUpAdministrator(admin);
     const { body: { mfa_token } } = await signIn(admin);
     const right = codeAt(secret, 1);
     const wrongCode = right === '123456' ? '654321' : '123456';
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 9; i++) {
       expect((await request(app).post('/v1/auth/mfa/verify').send({ mfa_token, code: wrongCode })).status).toBe(403);
     }
+    const tenth = await request(app).post('/v1/auth/mfa/verify').send({ mfa_token, code: wrongCode });
+    expect(tenth.status).toBe(429);
+    expect(tenth.headers['retry-after']).toBe('900');
+    expect(tenth.body.detail).toBe('Too many wrong codes. Codes are paused for 15 minutes.');
     const locked = await request(app).post('/v1/auth/mfa/verify').send({ mfa_token, code: right });
     expect(locked.status).toBe(429);
-    expect(Number(locked.headers['retry-after'])).toBeGreaterThan(0);
+    expect(Number(locked.headers['retry-after'])).toBeGreaterThan(890);
     expect(row(admin.id).mfa_last_step).not.toBe(T.stepAt(Date.now()) + 1);
+    expect(events(admin.id, 'mfa_locked:900s')).toBe(1);
   });
 
   test('a code that is not six digits does not count against the account', async () => {

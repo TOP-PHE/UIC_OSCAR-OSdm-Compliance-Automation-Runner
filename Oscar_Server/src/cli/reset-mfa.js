@@ -27,7 +27,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { REMOVE_FACTOR_SQL } = require('../utils/mfaReset');
+const { REMOVE_FACTOR_SQL, FORGET_BROWSER_CODES_SQL, browsersKeyOf } = require('../utils/mfaReset');
 
 const USAGE = 'usage: node src/cli/reset-mfa.js <e-mail of the account>';
 
@@ -50,6 +50,10 @@ function main(args, { log = console.log, file = process.env.OSCAR_DB_PATH || pat
       return 1;
     }
     db.prepare(REMOVE_FACTOR_SQL).run(user.id);
+    // #1493: what the account's known browsers keep of its codes goes too.
+    try {
+      db.prepare(FORGET_BROWSER_CODES_SQL).run(browsersKeyOf(user.email));
+    } catch { /* a database the server has not opened since #1493 has no such columns: the factor is removed all the same */ }
     db.prepare("INSERT INTO auth_events (user_id, company_id, email, event_type, created_at) VALUES (?, ?, ?, 'mfa_reset_by_command', datetime('now'))")
       .run(user.id, user.company_id, user.email);
     const had = user.mfa_enabled_at || user.mfa_pending_enc ? 'removed' : 'was not on';

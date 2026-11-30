@@ -718,6 +718,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.603] — 2026-11-30
+
+Issue #1493. Release 2026.644 (`current_release`). The pause after wrong two-factor codes follows the rules of the sign-in's pause (maintainer's decision, 2026-11-30). Migration 67. No setting; the collection is unchanged.
+
+### Server 1.11.603
+- **Ten wrong codes within 15 minutes pause the codes for 15 minutes**, and a pause that comes within 24 hours of the end of the last one lasts twice as long, up to 24 hours (`api/helpers/mfa.js`, on the rules of `utils/loginLock.js`). The tenth wrong code answers 429 with `Retry-After`, as the tenth wrong password does; while the pause lasts the right code is refused too and is not used up. Until now the codes stopped until the end of the 15 minutes, each time.
+- **The owner is told by e-mail**, once per pause (`Mfa.tellOwner()`). Wrong codes come after a right password, so the e-mail says to reset the password when the codes were not the owner's.
+- **A browser that has signed in to the account with a code keeps a count of its own** (#1487; `known_browser.code_*`, `code_proved_at`): wrong codes typed elsewhere do not keep the owner out of it, and ten wrong codes in it pause that browser only. A browser known by a password alone, or by a password reset, goes on the account's count.
+- **A password reset lifts no pause of the codes.** The browser that carries a reset through, when it was already known, keeps its row and what it keeps of the codes; its count of wrong passwords is emptied and the account's other browsers are forgotten, as before (1.11.600 made it a new row).
+- **A reset of the factor lifts every pause of the account's codes**: by an administrator, by the account turning its factor off, or by `node src/cli/reset-mfa.js` for the last administrator. What the account's browsers kept of its codes goes with it.
+- **The sign-in's code step, the first code of a set-up and the settings that ask for a code** use the count of the browser they come from (`checkCode()` and `confirmSetup()` take `{ browser }`).
+- **Not changed:** a code is six digits, accepted once; a text that is not six digits is not counted; the limit per address of the two-factor routes; the pause of the passwords.
+- **Where to see it:** the authentication log keeps `mfa_locked:<seconds>s`; `oscar_login_attempts_total` counts a code refused during a pause as `result="locked"`.
+- **Checked:** `code-pause.test.js` (the tenth code and the doubling, a day later, the window, a right code, a text that is not a code, the first code of a set-up; at the sign-in with its e-mail; a browser's own count and its two counts; a browser known without a code; a password reset from a new browser and from the owner's; the reset of the factor and the command), `two-factor.test.js`, `known-browsers.test.js`, `db-migrations.test.js` (migration 67). Twelve changes that each take one rule away were tried: each fails at least one test.
+- **Documentation:** *OSCAR - Server Admin Guide* 13.5, *OSCAR - Tester User Guide* 2.5, *OSCAR - Security Operations Policy* 2.2, the OpenAPI document, the news page.
+- **At the update:** nothing to do. A count of wrong codes going on is kept; nobody is paused by the update. A browser has a count of its own from its next sign-in with a code.
+
+---
+
 ## [server-1.11.602] — 2026-11-30
 
 Issue #1491. Release 2026.643 (`current_release`). A provider is linked to the company that operates it by a code that company gives, never chosen in a list (maintainer's decision, 2026-11-30). Migration 66. No setting; the collection is unchanged.
