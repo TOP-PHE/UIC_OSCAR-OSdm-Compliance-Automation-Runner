@@ -897,6 +897,9 @@ const CONFIG_SCHEMA = {
   // running at once, all companies together. A launch that would go over is
   // refused (429) before anything is queued (helpers/runLaunch.js).
   MAX_WAITING_RUNS_PER_ACCOUNT: { description: 'Runs one person or one Company API account may have queued or running at once, all companies and providers together. A launch that would go over is refused and queues nothing (default 5000; a campaign is a few hundred scenarios on each of a few providers).', type: 'number', default: 5000, min: 100, max: 100000 },
+  // #1489: the runs a company and its providers may have queued or running at
+  // once, whoever launched them (helpers/runLaunch.js).
+  MAX_WAITING_RUNS_PER_COMPANY: { description: 'Runs one company and its providers may have queued or running at once, whoever launched them. A launch that would go over is refused and queues nothing (default 10000: twice what one account may have waiting).', type: 'number', default: 10000, min: 100, max: 1000000 },
   // Logging — applied immediately on save
   LOG_LEVEL: {
     description: 'Server log verbosity (info = production-friendly, debug = verbose for troubleshooting)',

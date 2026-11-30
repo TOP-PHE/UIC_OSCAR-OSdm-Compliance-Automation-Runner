@@ -119,17 +119,23 @@ RUN mkdir -p data/artifacts data/datafiles
 RUN mkdir -p run-workspaces
 
 # Security: run as non-root user
-# The official node image already has a 'node' user (uid 1000). We chown the
-# app + data dir so it can write to SQLite, datafiles, and artifacts.
+# The official node image already has a 'node' user (uid 1000). Only the two
+# folders written at run time are its own: SQLite, data files and artifacts
+# under /app/data, the runs' working folders under /app/run-workspaces.
+#
+# The program (#1489) stays root's, as COPY left it, and nobody else may
+# write it: src/, public/, node_modules/ and package.json are read and run by
+# the server's user, never changed by it, whatever the container's file
+# system allows.
 #
 # OpenShift (#1059): its default security policy runs the container under an
 # arbitrary uid in group 0, and Kubernetes can only check `runAsNonRoot`
-# against a numeric USER. So the data directory also belongs to group 0 with
-# the owner's rights, and USER names uid 1000 (the same `node` user, so Docker
-# and the VPS see no difference). Only /app/data and /app/run-workspaces are
-# written at run time; on a cluster they are mounted volumes
+# against a numeric USER. So the two folders also belong to group 0 with the
+# owner's rights, and USER names uid 1000 (the same `node` user, so Docker
+# and the VPS see no difference). On a cluster they are mounted volumes
 # (OSCAR_Deploy/kubernetes/).
-RUN chown -R node:node /app && \
+RUN chmod -R go-w /app && \
+    chown -R node:node /app/data /app/run-workspaces && \
     chgrp -R 0 /app/data /app/run-workspaces && \
     chmod -R g=u /app/data /app/run-workspaces
 USER 1000

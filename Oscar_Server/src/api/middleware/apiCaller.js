@@ -15,8 +15,9 @@
  * before; anything else must be an access token (utils/apiAccessTokens.js).
  * The account is read again at each call: still of role api_client, active,
  * of its company, the token issued after any suspension
- * (users.sessions_valid_after), and the key it was obtained with still an
- * active key of the account (#1367). Every refusal is the same 401. It then sets
+ * (users.sessions_valid_after), and the key it was obtained with still a
+ * usable key of the account (#1367; its depositor still a Test Manager of the
+ * company, #1489). Every refusal is the same 401. It then sets
  *   req.apiAccount = { id, companyId, scopes }
  *   req.user       = { id, email, companyId, role: 'api_client' }
  *   req.scopes     = the token's scopes (for a key, the key's)
@@ -26,6 +27,7 @@
 const { get } = require('../../db/db');
 const { looksLikeKey } = require('../../utils/apiKeys');
 const Tokens = require('../../utils/apiAccessTokens');
+const { depositorStands } = require('../helpers/keyDepositor');
 const { requireApiKey } = require('./apiKey');
 
 const REFUSED = { status: 401, title: 'Unauthorized', detail: 'Missing, invalid, expired or revoked API key.' };
@@ -35,9 +37,14 @@ function bearerOf(req) {
   return header.startsWith('Bearer ') ? header.slice(7).trim() : null;
 }
 
-/** True while `keyId` is an active key of the account `accountId`. */
+/**
+ * True while `keyId` is a usable key of the account `accountId`: not revoked,
+ * and deposited by someone who is still a Test Manager of the account's
+ * company (#1489, helpers/keyDepositor.js).
+ */
 function keyStillActive(keyId, accountId) {
-  return Boolean(get('SELECT 1 AS ok FROM api_account_key WHERE id = ? AND user_id = ? AND revoked_at IS NULL', [keyId, accountId]));
+  const key = get('SELECT created_by, company_id FROM api_account_key WHERE id = ? AND user_id = ? AND revoked_at IS NULL', [keyId, accountId]);
+  return Boolean(key) && depositorStands(key.created_by, key.company_id);
 }
 
 /** The account an access token stands for now, or null. Never throws. */

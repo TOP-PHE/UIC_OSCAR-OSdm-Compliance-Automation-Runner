@@ -280,7 +280,9 @@ async function queueBatch(req, res, { company, targetCompanyId, user, datafile, 
   // #1369: the runs this person already has queued or running, all companies
   // together, plus these, must fit under the ceiling. Refused before anything
   // is queued.
-  const full = waitingRoomRefusal(req.user.id, scenarioList.length);
+  // #1489: and the runs of the company and its providers, whoever launched
+  // them, under the company's own ceiling.
+  const full = waitingRoomRefusal(req.user.id, scenarioList.length, targetCompanyId);
   if (full) return res.status(full[0]).json(full[1]);
 
   const { batchId, runs: createdRuns } = enqueueBatch({

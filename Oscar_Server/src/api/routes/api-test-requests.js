@@ -315,7 +315,9 @@ async function launchHandler(req, res) {
   // every provider of this request, must fit under the ceiling. Refused
   // before the request is recorded: its Idempotency-Key is not used up, and
   // nothing is queued for any provider.
-  const full = waitingRoomRefusal(account.id, planned.plans.reduce((sum, p) => sum + p.codes.length, 0));
+  // #1489: the same for the runs of the company and its providers, whoever
+  // launched them, under the company's own ceiling.
+  const full = waitingRoomRefusal(account.id, planned.plans.reduce((sum, p) => sum + p.codes.length, 0), account.companyId);
   if (full) return res.status(full[0]).json(full[1]);
 
   // The key is taken before anything is queued: two calls at once with it queue once.

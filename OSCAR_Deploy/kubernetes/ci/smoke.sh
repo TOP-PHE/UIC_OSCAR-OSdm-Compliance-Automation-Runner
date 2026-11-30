@@ -83,6 +83,17 @@ jq -e --arg v "$want_collection" '.collection_version == $v' "$work/out" > /dev/
   || fail "the image holds collection $(jq -r .collection_version "$work/out"), the checkout $want_collection"
 jq -c '{server_version, collection_version, release_label}' "$work/out"
 
+# #1489: the program is root's and nobody else may write it; the server's
+# user owns only what is written at run time. Owner and mode, as numbers.
+step "the image's program files are root's, written by nobody else"
+for path in /app /app/package.json /app/src /app/src/server.js /app/public /app/node_modules; do
+  owned=$(in_oscar stat -c '%u:%a' "$path") || fail "$path cannot be read in OSCAR's container"
+  case "$owned" in
+    0:[0-7][0145][0145]) ;;
+    *) fail "$path is owned and moded $owned: expected root's (0), not writable by its group or by others" ;;
+  esac
+done
+
 step "/metrics asks for its token"
 code=$(call GET /metrics)
 expect "GET /metrics without the token" 404 "$code"

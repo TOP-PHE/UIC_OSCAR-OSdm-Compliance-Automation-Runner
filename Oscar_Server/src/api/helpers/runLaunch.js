@@ -16,9 +16,10 @@
  *     cannot start: endpoint suspended, endpoint or credentials or data file
  *     missing, data file unreadable. The answers are those POST /v1/runs has
  *     always given.
- *   waitingRoomRefusal(userId, wanted) — the ceiling on the runs one person
- *     or one Company API account has queued or running (#1369): null, or the
- *     429 to answer before anything is queued.
+ *   waitingRoomRefusal(userId, wanted, companyId) — the ceiling on the runs
+ *     one person or one Company API account has queued or running (#1369),
+ *     then the ceiling on those of the company and its providers (#1489):
+ *     null, or the 429 to answer before anything is queued.
  *   enqueueBatch({ … }) — one run per code, written in one transaction and
  *     queued; the batch's selection kept when there is one (#1029).
  */
@@ -58,20 +59,52 @@ function waitingRunsOf(userId) {
   return Number(get(`SELECT COUNT(*) AS n FROM runs INDEXED BY idx_runs_active WHERE status IN ('QUEUED', 'RUNNING') AND user_id = ?`, [userId])?.n) || 0;
 }
 
+// ── The runs a company has waiting (#1489) ───────────────────────────────────
+// The ceiling above is per person or account, and a company may have many of
+// both: this one counts the runs queued or running for a company and its
+// providers, whoever launched them.
+const COMPANY_WAITING_RUNS_DEFAULT = 10000;
+
+/** The company's ceiling, from Server Config (MAX_WAITING_RUNS_PER_COMPANY), else its default. */
+function companyWaitingRunsCeiling() {
+  const stored = Number.parseInt(getConfig('MAX_WAITING_RUNS_PER_COMPANY', String(COMPANY_WAITING_RUNS_DEFAULT)), 10);
+  return Number.isInteger(stored) && stored >= 1 ? stored : COMPANY_WAITING_RUNS_DEFAULT;
+}
+
 /**
- * Whether `wanted` more runs fit under the ceiling for `userId`: null, or the
- * refusal [429, body] to answer before anything is queued.
+ * The runs queued or running now for the company `companyId` belongs to: the
+ * distributor and every one of its providers. idx_runs_active starts with the
+ * company, so each is read from that index.
  */
-function waitingRoomRefusal(userId, wanted) {
+function waitingRunsOfCompany(companyId) {
+  const row = get('SELECT id, parent_id FROM companies WHERE id = ?', [companyId]);
+  const top = row?.parent_id || row?.id || companyId;
+  return Number(get(`SELECT COUNT(*) AS n FROM runs INDEXED BY idx_runs_active
+                      WHERE status IN ('QUEUED', 'RUNNING')
+                        AND company_id IN (SELECT id FROM companies WHERE id = ? OR parent_id = ?)`, [top, top])?.n) || 0;
+}
+
+const tooMany = (waiting, wanted, limit, of, whose) => [429, {
+  status: 429, title: 'Too Many Requests',
+  detail: `This launch asks for ${wanted} run(s) and ${waiting} are already queued or running for ${whose}: `
+    + `together they pass the limit of ${limit}. Wait for the runs to finish, or cancel them, then launch again; nothing was queued.`,
+  waiting, wanted, limit, of,
+}];
+
+/**
+ * Whether `wanted` more runs fit under the ceiling for `userId`, and under
+ * the ceiling of the company `companyId` belongs to when one is named: null,
+ * or the refusal [429, body] to answer before anything is queued.
+ */
+function waitingRoomRefusal(userId, wanted, companyId = null) {
   const waiting = waitingRunsOf(userId);
   const limit = waitingRunsCeiling();
-  if (waiting + wanted <= limit) return null;
-  return [429, {
-    status: 429, title: 'Too Many Requests',
-    detail: `This launch asks for ${wanted} run(s) and ${waiting} are already queued or running for this account: `
-      + `together they pass the limit of ${limit}. Wait for the runs to finish, or cancel them, then launch again; nothing was queued.`,
-    waiting, wanted, limit,
-  }];
+  if (waiting + wanted > limit) return tooMany(waiting, wanted, limit, 'account', 'this account');
+  if (!companyId) return null;
+  const ofCompany = waitingRunsOfCompany(companyId);
+  const companyLimit = companyWaitingRunsCeiling();
+  if (ofCompany + wanted > companyLimit) return tooMany(ofCompany, wanted, companyLimit, 'company', 'this company and its providers');
+  return null;
 }
 
 // What a run needs of the user's credentials, in words (the runner reads the
@@ -179,4 +212,8 @@ function enqueueBatch({ companyId, userId, company, credentials, codes, concurre
   };
 }
 
-module.exports = { launchReadiness, enqueueBatch, missingCredentials, concurrentLimitOf, waitingRoomRefusal, waitingRunsOf, waitingRunsCeiling, WAITING_RUNS_DEFAULT };
+module.exports = {
+  launchReadiness, enqueueBatch, missingCredentials, concurrentLimitOf,
+  waitingRoomRefusal, waitingRunsOf, waitingRunsCeiling, WAITING_RUNS_DEFAULT,
+  waitingRunsOfCompany, companyWaitingRunsCeiling, COMPANY_WAITING_RUNS_DEFAULT,
+};

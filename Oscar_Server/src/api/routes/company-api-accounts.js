@@ -46,6 +46,7 @@ const { requireAuth, END_SESSIONS_SQL } = require('../middleware/auth');
 const { enforceTenant } = require('../middleware/tenant');
 const { auditLog } = require('../helpers/shared');
 const { canUseCompany } = require('../helpers/provider-access');
+const { depositorStands } = require('../helpers/keyDepositor');
 const { credentialsFor } = require('../../utils/testerCredentials');
 const { safeUserCreds, credentialFieldsOf, saveCredentialFields } = require('../helpers/credentialsInput');
 const { testCredentials } = require('../../services/credentialTest');
@@ -334,13 +335,26 @@ router.post('/:id/credentials/test', testLimiter, async (req, res) => {
 
 // ── Its public keys: how it signs in to the API (private_key_jwt, #1342 D2) ──
 
-const keyView = k => ({
-  id: k.id, alg: k.alg, fingerprint: k.fingerprint,
-  created_by: k.created_by_email || null, created_at: k.created_at,
-  last_used_at: k.last_used_at || null, revoked_at: k.revoked_at || null, revoked_by: k.revoked_by_email || null,
-  state: k.revoked_at ? 'revoked' : 'active',
-});
+// #1489: a key that is not revoked is usable only while whoever deposited it
+// is still a Test Manager of the company (helpers/keyDepositor.js). The page
+// says it: such a key signs nothing in until it is revoked and deposited again.
+const NOT_USABLE = 'Whoever deposited this key is no longer a Test Manager of the company: revoke it, then deposit a key again.';
+function keyStateOf(k) {
+  if (k.revoked_at) return 'revoked';
+  return depositorStands(k.depositor_id, k.company_id) ? 'active' : 'not_usable';
+}
+const keyView = (k) => {
+  const state = keyStateOf(k);
+  return {
+    id: k.id, alg: k.alg, fingerprint: k.fingerprint,
+    created_by: k.created_by_email || null, created_at: k.created_at,
+    last_used_at: k.last_used_at || null, revoked_at: k.revoked_at || null, revoked_by: k.revoked_by_email || null,
+    state,
+    ...(state === 'not_usable' ? { note: NOT_USABLE } : {}),
+  };
+};
 const KEY_FIELDS = `k.id, k.alg, k.fingerprint, k.created_at, k.last_used_at, k.revoked_at,
+  k.created_by AS depositor_id, k.company_id,
   cb.email AS created_by_email, rb.email AS revoked_by_email`;
 const keysOf = (accountId) => all(`SELECT ${KEY_FIELDS} FROM api_account_key k
   LEFT JOIN users cb ON cb.id = k.created_by LEFT JOIN users rb ON rb.id = k.revoked_by
