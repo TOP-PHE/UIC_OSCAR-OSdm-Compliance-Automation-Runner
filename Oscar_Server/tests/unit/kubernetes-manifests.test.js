@@ -218,6 +218,24 @@ describe('the image', () => {
     expect(dockerfile).toMatch(/chmod -R g=u \/app\/data/);
   });
 
+  // #1489: COPY leaves the program root's; the server's user owns only the
+  // two folders written at run time, and nobody but root may write the rest.
+  test('the program stays root\'s: only the folders written at run time are the server user\'s', () => {
+    const lines = dockerfile.split('\n').map(l => l.trim()).filter(l => !l.startsWith('#'));
+    const chowns = lines.filter(l => l.includes('chown '));
+    expect(chowns).toHaveLength(1);
+    expect(chowns[0].startsWith('chown -R node:node /app/data /app/run-workspaces')).toBe(true);
+    expect(lines.some(l => l.startsWith('RUN chmod -R go-w /app '))).toBe(true);
+    // No COPY hands a file of the program to another owner.
+    const copies = lines.filter(l => l.startsWith('COPY '));
+    expect(copies.length).toBeGreaterThan(3);
+    for (const line of copies) expect(line.includes('--chown')).toBe(false);
+    // The cluster smoke script reads owner and mode in the running container.
+    const smoke = fs.readFileSync(path.join(K8S, 'ci', 'smoke.sh'), 'utf8');
+    expect(smoke).toContain("in_oscar stat -c '%u:%a'");
+    for (const file of ['/app/src/server.js', '/app/node_modules', '/app/package.json']) expect(smoke).toContain(file);
+  });
+
   test('the bundle puts the collection and the matrix where the settings say', () => {
     expect(bundle).toMatch(new RegExp(String.raw`^COPY --chown=0:0 Bruno_Collection/ ${settings.COLLECTION_PATH}/$`, 'm'));
     expect(bundle).toMatch(new RegExp(String.raw`^COPY --chown=0:0 compatibility.json ${settings.COMPATIBILITY_FILE}$`, 'm'));

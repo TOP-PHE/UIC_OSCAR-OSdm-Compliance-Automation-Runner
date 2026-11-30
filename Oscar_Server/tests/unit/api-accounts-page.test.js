@@ -87,7 +87,8 @@ test('the menu offers the page to Test Managers only, and the page loads its scr
 });
 
 describe('signing in (#1342 PR 2)', () => {
-  const keysSectionHtml = lift('keysSectionHtml', { esc, whenText });
+  const keyStateHtml = lift('keyStateHtml', { esc, Object });
+  const keysSectionHtml = lift('keysSectionHtml', { esc, whenText, keyStateHtml });
   const KEYS = { client_id: 'a1', token_url: 'https://oscar.example/v1/api/oauth/token', active_keys: 1, max_active_keys: 2,
     keys: [{ id: 'k1', alg: 'ES256', fingerprint: 'fp<1>', state: 'active', created_by: 'tm@x.test', created_at: '2026-11-20 10:00:00' },
       { id: 'k0', alg: 'PS256', fingerprint: 'fp0', state: 'revoked' }] };
@@ -109,6 +110,26 @@ describe('signing in (#1342 PR 2)', () => {
 
   test('without APP_URL the page says so instead of an address', () => {
     expect(keysSectionHtml(ACCOUNT, { ...KEYS, token_url: null })).toContain('APP_URL is not set');
+  });
+
+  // #1489: a key whose depositor is no longer a Test Manager of the company.
+  test('a key that is not usable says so with the server\'s note, escaped, and can be revoked', () => {
+    const keys = [{ id: 'k2', alg: 'ES256', fingerprint: 'fp2', state: 'not_usable', note: 'Revoke it <now>, then deposit a key again.' },
+      { id: 'k0', alg: 'PS256', fingerprint: 'fp0', state: 'revoked', note: 'never shown' }];
+    const html = keysSectionHtml(ACCOUNT, { ...KEYS, keys });
+    expect(html).toContain('<td>not usable<div class="muted">Revoke it &lt;now&gt;, then deposit a key again.</div></td>');
+    expect(html.match(/data-action="revoke-key"/g)).toHaveLength(1);
+    expect(html).toContain('data-key="k2"');
+    expect(html).not.toContain('never shown');
+  });
+
+  test('a state the page does not know reads revoked, and gets no button', () => {
+    expect(keyStateHtml({ state: 'active' })).toBe('active');
+    expect(keyStateHtml({ state: 'revoked' })).toBe('revoked');
+    expect(keyStateHtml({ state: '<b>new</b>', note: 'x' })).toBe('revoked');
+    expect(keyStateHtml({ state: 'toString' })).toBe('revoked');
+    const html = keysSectionHtml(ACCOUNT, { ...KEYS, keys: [{ id: 'k9', alg: 'ES256', fingerprint: 'fp9', state: 'later' }] });
+    expect(html).not.toContain('data-action="revoke-key"');
   });
 });
 

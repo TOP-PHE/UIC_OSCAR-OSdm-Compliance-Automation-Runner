@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-30-api-account-keys-follow-their-test-manager",
+    "date": "November 30, 2026",
+    "tag": "Security",
+    "title": "An API account's key follows the Test Manager who deposited it",
+    "summary": "A public key of a Company API account signs in while the Test Manager who deposited it is still one of your company. A company also has a limit of runs waiting.",
+    "content": "For Test Managers who use the Test Automation API. A Company API account signs in with a key pair: the Test Manager deposits the public key on the page API accounts, and the automation keeps the private key.\n\nFrom now on a key signs in only while the person who deposited it is still a Test Manager of your company. When that person changes role, leaves the company or loses their account, the key stops at once, as a revoked key does, and the page shows it as not usable. Another Test Manager then revokes it and deposits a key again: the same public key, or a new pair if the person who left may hold the private key. A read-only API key already worked this way.\n\nRuns waiting: a person or an account may have 5,000 runs queued or running, as before. Your company and its providers together now have a limit as well, 10,000 by default. A launch that would go over is refused and queues nothing; wait for runs to finish, then launch again.\n\nWhat to do: if your automation suddenly gets invalid_client, open API accounts and look at the state of its key."
+  },
+  {
     "id": "2026-11-30-your-usual-browser-is-not-paused",
     "date": "November 30, 2026",
     "tag": "Security",

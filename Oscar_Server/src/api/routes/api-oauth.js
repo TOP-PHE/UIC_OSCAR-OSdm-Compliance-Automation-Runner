@@ -33,6 +33,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { get, all, run } = require('../../db/db');
 const { auditLog } = require('../helpers/shared');
+const { depositorStands } = require('../helpers/keyDepositor');
 const CA = require('../../utils/clientAssertion');
 const Tokens = require('../../utils/apiAccessTokens');
 const log = require('../../utils/logger').child({ module: 'api-oauth' });
@@ -53,10 +54,15 @@ function oauthError(res, status, error, description) {
 
 const INVALID_CLIENT = 'The client assertion was not accepted: check the account, its key, the assertion\'s iss, sub, aud, exp and jti.';
 
-// The account's active keys, as clientAssertion.js reads them.
+// The account's usable keys, as clientAssertion.js reads them: not revoked,
+// and deposited by someone who is still a Test Manager of the account's
+// company (#1489, helpers/keyDepositor.js). An assertion signed with any
+// other key is an unknown key's.
 function keysOf(accountId) {
-  return all(`SELECT id, alg, public_key AS pem, fingerprint FROM api_account_key
-               WHERE user_id = ? AND revoked_at IS NULL`, [accountId]);
+  return all(`SELECT id, alg, public_key AS pem, fingerprint, created_by, company_id FROM api_account_key
+               WHERE user_id = ? AND revoked_at IS NULL`, [accountId])
+    .filter((key) => depositorStands(key.created_by, key.company_id))
+    .map(({ id, alg, pem, fingerprint }) => ({ id, alg, pem, fingerprint }));
 }
 
 // Records the assertion's jti; false when it was used before.

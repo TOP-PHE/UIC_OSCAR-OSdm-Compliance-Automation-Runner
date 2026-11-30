@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.641",
+  "current_release": "2026.642",
   "releases": [
+    {
+      "release": "2026.642",
+      "date": "2026-11-30",
+      "server": "1.11.601",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.642 (current_release): server 1.11.601 (#1489, security review of November 2026, three small corrections), on top of 2026.641. Collection unchanged. No migration. One new Server Config setting, MAX_WAITING_RUNS_PER_COMPANY (10000 by default).",
+        "Server 1.11.601 (#1489): a key of a Company API account is usable while whoever deposited it is still a Test Manager of the company, as a read-only API key is (a key that is not shows as not usable: revoke it and deposit it again); the runs a company and its providers have queued or running have a ceiling of their own, next to the one per account; the server image's program files belong to root."
+      ]
+    },
     {
       "release": "2026.641",
       "date": "2026-11-30",

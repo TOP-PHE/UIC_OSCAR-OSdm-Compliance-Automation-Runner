@@ -18,14 +18,14 @@
  *
  * A key is usable while it is not revoked, not expired, and its creator is
  * still an active Test Manager who may use the key's company (canUseCompany,
- * read from the database at each call). It then sets
+ * read from the database at each call: helpers/keyDepositor.js). It then sets
  *   req.apiKey = { id, companyId, scopes }
  *   req.user   = { id: <creator>, companyId and keyCompanyId: <key's company>, role: 'api_key' }
  * canUserSeeRun() gives the role 'api_key' the runs of that one company.
  */
 
 const { get, run } = require('../../db/db');
-const { canUseCompany } = require('../helpers/provider-access');
+const { depositorStands } = require('../helpers/keyDepositor');
 const K = require('../../utils/apiKeys');
 
 const REFUSED = { status: 401, title: 'Unauthorized', detail: 'Missing, invalid, expired or revoked API key.' };
@@ -44,10 +44,7 @@ function usableKey(token, now = new Date()) {
     const row = get('SELECT * FROM api_key WHERE prefix = ?', [parsed.prefix]);
     if (!row || !K.secretMatches(parsed.secret, row.secret_hash)) return null;
     if (K.unusableBecause(row, now)) return null;
-    const creator = get('SELECT id, company_id, role, status FROM users WHERE id = ?', [row.created_by]);
-    if (creator?.status !== 'active' || creator.role !== 'test_manager') return null;
-    const asCreator = { id: creator.id, companyId: creator.company_id, role: 'test_manager' };
-    if (!canUseCompany(asCreator, row.company_id)) return null;
+    if (!depositorStands(row.created_by, row.company_id)) return null;
     return row;
   } catch {
     return null;

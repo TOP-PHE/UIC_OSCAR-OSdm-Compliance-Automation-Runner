@@ -90,6 +90,14 @@ once (server 1.11.567): no new token with it, and the tokens obtained with it
 are refused from that moment. The other key and its tokens go on working. If
 a private key may have been copied, revoke its key: nothing more is needed.
 
+**A key follows the Test Manager who deposited it** (server 1.11.601, #1489).
+It signs in while that person is still a Test Manager of your company. When
+they change role, leave the company or lose their account, the key stops at
+once, as a revoked one does, tokens already obtained included, and the card
+shows it as *not usable*. Another Test Manager then revokes it and deposits a
+key again: the same public key, or a new pair when the person who left may
+hold the private key.
+
 ## 4. Getting a token
 
 `POST <OSCAR>/v1/api/oauth/token`, as `application/x-www-form-urlencoded`:
@@ -209,7 +217,7 @@ Every provider is checked **before anything is queued**:
 | `404` | a provider the account is not given, or an unknown suite |
 | `409` | a provider cannot run now: endpoint suspended, or the endpoint, the account's credentials or the data file missing. The answer names it (`provider`, `missing`) |
 | `422` | the `Idempotency-Key` was used for another request |
-| `429` | more than 30 requests in 10 minutes; or the account would have more runs queued or running than the server allows an account (5,000 by default, all providers together, server 1.11.568). The answer then gives `waiting`, `wanted` and `limit`, and nothing was queued: wait for the runs to finish, then ask again. A pipeline that meets this is usually asking in a loop |
+| `429` | more than 30 requests in 10 minutes; or the account would have more runs queued or running than the server allows an account (5,000 by default, all providers together, server 1.11.568); or your company and its providers together, whoever launched them, more than the server allows a company (10,000 by default, server 1.11.601). The answer then gives `waiting`, `wanted`, `limit` and `of` (`account` or `company`), and nothing was queued: wait for the runs to finish, then ask again. A pipeline that meets this is usually asking in a loop |
 
 A scenario code a provider does not have is listed in that provider's
 `not_found`. It is not a refusal.
@@ -371,7 +379,7 @@ test, with their ids. That proves:
 | `OSCAR answered with a redirect` | `OSCAR_URL` uses `https://` and the exact host |
 | `OSCAR refused the token request (HTTP 404)` | the server is older than 1.11.561 |
 | `(HTTP 503). temporarily_unavailable` | the server's `APP_URL` is not set |
-| `(HTTP 401). invalid_client` | the client id; the public key pasted on the card matches your private key and is not revoked; the account is not suspended; `OSCAR_URL` is the card's address; your PC's clock is right (the assertion lives one minute) |
+| `(HTTP 401). invalid_client` | the client id; the public key pasted on the card matches your private key and is not revoked; the card does not show that key as *not usable* (whoever deposited it must still be a Test Manager of the company, § 3); the account is not suspended; `OSCAR_URL` is the card's address; your PC's clock is right (the assertion lives one minute) |
 | `The private key must be EC P-256 or RSA of 2048 bits or more` | make the key as § 3 does |
 
 **Step 2: the providers.** The list of step 1 must hold every provider the

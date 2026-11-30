@@ -89,16 +89,25 @@ function accountRowHtml(a, providers) {
     + '</td></tr>';
 }
 
+// A key's state in words. A key that is not revoked is usable only while
+// whoever deposited it is still a Test Manager of the company (#1489): the
+// server says so (not_usable) with a note on what to do.
+function keyStateHtml(key) {
+  const words = { active: 'active', not_usable: 'not usable', revoked: 'revoked' };
+  const state = Object.hasOwn(words, key.state) ? key.state : 'revoked';
+  return esc(words[state]) + (state === 'not_usable' && key.note ? '<div class="muted">' + esc(key.note) + '</div>' : '');
+}
+
 // How one account signs in: its client id, the token endpoint, its keys, a box for a new one.
 function keysSectionHtml(a, k) {
   const id = esc(a.id);
   const rows = (k.keys || []).map(key => '<tr>'
     + '<td>' + esc(key.alg) + '</td>'
     + '<td><code>' + esc(key.fingerprint) + '</code></td>'
-    + '<td>' + esc(key.state === 'active' ? 'active' : 'revoked') + '</td>'
+    + '<td>' + keyStateHtml(key) + '</td>'
     + '<td>' + esc(key.created_by || '—') + '<div class="muted">' + esc(whenText(key.created_at)) + '</div></td>'
     + '<td>' + esc(whenText(key.last_used_at)) + '</td>'
-    + '<td>' + (key.state === 'active'
+    + '<td>' + (key.state === 'active' || key.state === 'not_usable'
       ? '<button class="btn btn-danger btn-sm" data-action="revoke-key" data-id="' + id + '" data-key="' + esc(key.id) + '">Revoke</button>'
       : '') + '</td></tr>').join('');
   const full = (k.active_keys || 0) >= (k.max_active_keys || 2);
@@ -109,7 +118,7 @@ function keysSectionHtml(a, k) {
       ? '<table><thead><tr><th>Algorithm</th><th>Fingerprint (kid)</th><th>State</th><th>Added by</th><th>Last used</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
       : '<div class="empty">No key yet: the account cannot sign in.</div>')
     + (full
-      ? '<p class="muted">Two keys are active: revoke the old one before adding another.</p>'
+      ? '<p class="muted">Two keys are not revoked: revoke one before adding another.</p>'
       : '<label class="muted" for="key-' + id + '">Public key (PEM)</label>'
         + '<textarea id="key-' + id + '" data-key-for="' + id + '" rows="4" placeholder="-----BEGIN PUBLIC KEY-----"></textarea>'
         + '<button class="btn btn-primary btn-sm" data-action="add-key" data-id="' + id + '">Add this public key</button>')
