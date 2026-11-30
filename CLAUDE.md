@@ -1482,6 +1482,24 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   idx_runs_active` with that index's exact `status IN ('QUEUED',
   'RUNNING')`: left to itself SQLite takes `idx_runs_user_id` and walks the
   account's whole history.
+  **A company has a ceiling too** (#1489, 1.11.601): the third argument,
+  `waitingRoomRefusal(userId, wanted, companyId)`, adds the runs waiting
+  for the company's family (the distributor and its providers,
+  `waitingRunsOfCompany()`), whoever launched them, under
+  `MAX_WAITING_RUNS_PER_COMPANY` (10,000). The account's ceiling answers
+  first; the 429 says which in `of` (`account` / `company`). A launch route
+  that names no company is held to the account's ceiling only: name it.
+- **A key of the API follows whoever deposited it** (#503, #1489,
+  1.11.601). `depositorStands(userId, companyId)`
+  (`api/helpers/keyDepositor.js`): an active Test Manager who
+  `canUseCompany()` the key's company, read at each use. A read-only API key
+  (`middleware/apiKey.js`) and a Company API account's public key use it: in
+  `api-oauth.js` `keysOf()` (an assertion signed with such a key is an
+  unknown key's, the same `invalid_client`) and in `apiCaller.js`
+  `keyStillActive()` (a token already obtained stops too). Nothing is
+  revoked: the keys list answers `state: 'not_usable'` with a note, and a
+  Test Manager revokes the key and deposits it again. **A new kind of key
+  or credential a Test Manager deposits for a machine goes through it.**
 - **A JSON body is 1 MB at most; the data file save reads its 5 MB after its
   authorisation** (#1371, 1.11.569). `utils/bodyLimits.js`:
   `generalJsonParser()` is the public app's only JSON parser and skips one
@@ -5153,6 +5171,10 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   that will bite:
   - **`replicas: 1` and `Recreate`, never more**: SQLite, the in-memory queue
     and `withDatafileLock` are one process's.
+  - **The image's program is root's** (#1489, 1.11.601): no `chown` of
+    `/app`, `chmod -R go-w /app`, and only `/app/data` and
+    `/app/run-workspaces` belong to the server's user. `ci/smoke.sh` reads
+    owner and mode in the running container.
   - **The image is `USER 1000` by number and `/app/data` is group 0's too**
     (OpenShift: any uid in group 0; Kubernetes checks `runAsNonRoot` only
     against a numeric user). `HOME=/tmp` (an emptyDir) in the settings.

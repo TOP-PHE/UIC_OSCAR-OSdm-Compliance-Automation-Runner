@@ -69,7 +69,7 @@ module.exports = {
   },
   '/v1/company/api-accounts/{id}/keys': {
     get: { tags: ['Company'], summary: "A Company API account's public keys and how it asks a token (#1342)", security: bearer,
-      description: `${WHO} { client_id, token_url, active_keys, max_active_keys, algorithms, keys: [{ id, alg, fingerprint, created_by, created_at, last_used_at, revoked_at, revoked_by, state }] }. A key is public: OSCAR never holds the private key.`,
+      description: `${WHO} { client_id, token_url, active_keys, max_active_keys, algorithms, keys: [{ id, alg, fingerprint, created_by, created_at, last_used_at, revoked_at, revoked_by, state }] }. A key is public: OSCAR never holds the private key. state is active, revoked, or not_usable (with a note): not revoked, but whoever deposited it is no longer a Test Manager of the company (#1489), so it signs nothing in until it is revoked and deposited again.`,
       parameters: ACCOUNT,
       responses: { 200: { description: 'The keys' }, ...TM_ONLY, ...NO_ACCOUNT } },
     post: { tags: ['Company'], summary: 'Give a Company API account a public key (#1342)', security: bearer,

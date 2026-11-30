@@ -718,6 +718,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.601] — 2026-11-30
+
+Issue #1489. Release 2026.642 (`current_release`). Three small corrections from the review of November 2026. No migration; one new Server Config setting; the collection is unchanged.
+
+### Server 1.11.601
+- **A key of a Company API account follows whoever deposited it**, as a read-only API key already does (#503). It is usable while that person is still an active Test Manager who may use the account's company (`depositorStands()`, `api/helpers/keyDepositor.js`, read at each use):
+  - a token request signed with another key is answered `invalid_client`, as for an unknown key;
+  - a token already obtained with it is refused from that moment (401);
+  - nothing is revoked: `GET /v1/company/api-accounts/{id}/keys` answers `state: "not_usable"` with a note, the card shows it, and a Test Manager revokes the key and deposits it again (the same public key, or a new pair);
+  - a person who is a Test Manager of the company again stands behind their keys again.
+- **The runs a company has waiting have a ceiling** (#1369 gave one per person or account). The runs queued or running for a company and its providers, whoever launched them, plus those asked, must fit under `MAX_WAITING_RUNS_PER_COMPANY` (Server Config, 10,000 by default, 100 to 1,000,000). A launch that would go over is refused (429) and queues nothing, from the Run page and from `POST /v1/api/test-requests` (the Idempotency-Key is not used up). The account's ceiling answers first; the answer's new member `of` says `account` or `company`.
+- **The server image's program files belong to root** and nobody else may write them (`Dockerfile`): `src/`, `public/`, `node_modules/` and `package.json` stay as `COPY` left them, with `chmod -R go-w /app`. The server's user owns only the two folders written at run time, `/app/data` and `/app/run-workspaces`, as before. The image no longer holds a second copy of the program in the layer that changed its owner.
+- **Checked:** `api-account-key-depositor.test.js` (a depositor who is a tester now, not active, of another company, deleted; a Test Manager again; the account's other key; revoked and deposited again), `company-waiting-runs.test.js` (two people of one company, a provider's runs, another company's, the account's ceiling first, the API's launch), `api-accounts-page.test.js`, `kubernetes-manifests.test.js` (the Dockerfile's ownership lines); the tests of #503 and #1369 pass unchanged. Eight changes that each take one rule away were tried: each fails at least one test. The cluster smoke script (`ci/smoke.sh`) reads owner and mode of the program's files in the running container, on kind, on k3s and under the VPS's compose file.
+- **Documentation:** *OSCAR - Test Automation API Guide* (§ 3, the `429` row, the troubleshooting table), *OSCAR - Server Admin Guide* 13.3, the OpenAPI document, the news page.
+- **At the update:** a key deposited by someone who is no longer a Test Manager of the company stops signing in: a Test Manager revokes it and deposits it again on *API accounts*. Nothing else to do.
+
+---
+
 ## [server-1.11.600] — 2026-11-30
 
 Issue #1487. Release 2026.641 (`current_release`). The sign-in's pause per address (#1421) counts a browser that has signed in to the account apart (maintainer's decision, 2026-11-30). Migration 65. No setting; the collection is unchanged.
