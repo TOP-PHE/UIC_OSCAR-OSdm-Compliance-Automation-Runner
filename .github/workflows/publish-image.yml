@@ -50,7 +50,9 @@ jobs:
         # GHCR rejects upper-case characters in the image path. The repo owner
         # may be mixed-case (TOP-PHE), so we normalise once here and reuse it.
         id: img
-        run: echo "name=$(echo '${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+        # REGISTRY and IMAGE_NAME are this workflow's `env`: the script reads
+        # them as environment values, never written into its text.
+        run: echo "name=$(echo "${REGISTRY}/${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0

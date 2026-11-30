@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A workflow's script holds no expression: its values come through `env`** (#1495). CI and its test; no version.
+  - `auto-tag-on-release.yml`: the job summary reads the two tags from its environment, as the two tag pushes already did. The version of `Oscar_Server/package.json` and `current_release` of `compatibility.json` become tag names only when written as versions (`N.N.N`, `YYYY.N`); any other text stops the job before anything is written or tagged.
+  - `publish-image.yml`: the image name is built from the workflow's `env` values as the script's environment.
+  - `workflow-scripts.test.js` holds the rule for every workflow file, and the two patterns to the versions of `compatibility.json`.
 - **Monitoring on a cluster: the metrics token in a Secret of its own** (#1479). Deployment files, CI, tests and documentation; no version.
   - The ServiceMonitor reads `METRICS_TOKEN` from the Secret `oscar-metrics`, which holds that one key, instead of `oscar-secrets`. The guides make it from the server's token (one line; the k3s guide makes it only when it is missing). The two hold the same token: change it in both.
   - The chart's values (`monitoring/stack`): kube-state-metrics has every collector of the chart but `secrets`; Grafana's rights are those of its own namespace (`grafana.rbac.namespaced`).
