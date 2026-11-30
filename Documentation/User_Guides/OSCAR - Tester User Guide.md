@@ -386,8 +386,18 @@ wait. If it happens again within the day, the pause doubles each time
 (30 minutes, an hour…, at most 24 hours). You receive an e-mail when it
 starts.
 
+A browser you signed in with during the last 90 days is not paused with
+the others (server 1.11.600, #1487). OSCAR knows it by a cookie and counts
+the wrong passwords typed in it apart: if someone else types wrong
+passwords for your address, you keep signing in from your usual browser,
+with your password and your code as before. A new computer, a private
+window or a browser whose cookies were erased is not known: the pause
+applies there. Ten wrong passwords typed in your own browser pause that
+browser only.
+
 - **To sign in at once:** *Forgot password?* on the sign-in page. Setting a
-  new password from the link lifts the pause.
+  new password from the link lifts the pause, and the browser you set it
+  from is known from then on; the browsers known before are forgotten.
 - **If you did not type those passwords**, someone may be trying to guess
   yours: reset it, and turn on two-factor authentication (2.5).
 

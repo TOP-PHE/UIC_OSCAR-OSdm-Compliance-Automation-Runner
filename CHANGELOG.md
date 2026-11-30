@@ -718,6 +718,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.600] — 2026-11-30
+
+Issue #1487. Release 2026.641 (`current_release`). The sign-in's pause per address (#1421) counts a browser that has signed in to the account apart (maintainer's decision, 2026-11-30). Migration 65. No setting; the collection is unchanged.
+
+### Server 1.11.600
+- **A browser that has signed in to an account is known for it.** A completed sign-in (the password, and the code when two-factor authentication is on) leaves the browser a cookie, `__Host-oscar_browser` in production (`oscar_browser` elsewhere): httpOnly, `SameSite=Strict`, for the whole site, kept 90 days from the browser's last sign-in. It holds one random token per account, five at most; the server keeps the SHA-256 of each token and of the account's address in `known_browser` (migration 65), never either of them. The cookie gives no access: the password and the code are asked as before.
+- **An address has several counts of wrong passwords, each under the rules of #1421** (ten in 15 minutes, a pause of 15 minutes doubled up to 24 hours): one for every browser that is not known for the account, as before, and one for each known browser. An attempt goes on the count of the browser it comes from, and the pause of one count pauses no other. The owner of an account keeps signing in from a browser they have used; ten wrong passwords in a known browser pause that browser only.
+- **A password reset carried through** lifts every count of the account, forgets its known browsers, and makes the browser that carried it through a known one. It stays the only way to lift a pause.
+- **The settings that ask for the password** (two-factor authentication on or off, 1.11.599) use the count of the browser they come from.
+- **The owner's e-mail says what is paused**: every browser but those known for the account, or one known browser.
+- **An account keeps twenty known browsers**; one that never came back with its cookie (a script that signs in) goes first. Deleting an account removes its browsers.
+- **Not changed:** an address without an account is counted and answered the same way, with or without a cookie; the answers (401, 429 with `Retry-After`), the events of the authentication log and the metric; the session.
+- **Code:** `utils/browserCookie.js` (the cookie), `api/helpers/knownBrowsers.js` (the table), `api/helpers/loginLock.js` (`beginAttempt()` and `finishAttempt()` take the browser), `api/helpers/sessions.js` (`issueSession()` keeps the browser), `routes/auth.js`, `routes/me-mfa.js`, `utils/userDeletion.js`.
+- **Checked:** `known-browsers.test.js` (25 tests: the cookie, the two counts, a cookie of another account or that is not one, several accounts in one browser, the reset, the table), `browser-cookie.test.js`, `db-migrations.test.js` (migration 65); the tests of #1421 pass unchanged (`login-lock.test.js`, `two-factor.test.js`). Nine changes that each take one rule away were tried: each fails at least one test.
+- **Documentation:** *OSCAR - Server Admin Guide* 13.6, *OSCAR - Tester User Guide* 2.6, *OSCAR - Security Operations Policy* 2.2, the specification 9.14, the OpenAPI document (`/v1/auth/login`, `/v1/auth/password-reset/confirm`), the news page.
+- **At the update:** nothing to do. Every browser is unknown until its next sign-in; a pause going on is not lifted.
+
+---
+
 ## [server-1.11.599] — 2026-11-29
 
 Issue #1482. Release 2026.640 (`current_release`). A group of small corrections on the server. No migration, no setting; the collection is unchanged.

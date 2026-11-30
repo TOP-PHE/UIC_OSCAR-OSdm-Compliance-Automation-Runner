@@ -448,6 +448,8 @@ All events record the acting user's ID, email, company context, and timestamp.
 
 A signed-in browser is known by an httpOnly cookie (`__Host-oscar_session` in production, `SameSite=Strict`). A request that changes something and names an `Origin` is taken only from OSCAR's own host or from `ALLOWED_ORIGINS` (#1466, `src/api/middleware/sameOrigin.js`); a client that is not a browser names none and authenticates with its own credentials (a Bearer token or an API key). No CSRF token is used.
 
+A second httpOnly cookie of the same attributes, `__Host-oscar_browser` (#1487, 1.11.600), says only that the browser has signed in to an account before. It gives no access: it selects the count of wrong passwords a sign-in goes on (*OSCAR - Server Admin Guide*, 13.6). It holds one random token per account, at most five; the server keeps the SHA-256 of each.
+
 ### 9.15 Client-Side Token Handling
 
 The pages keep no session token (#1466, 1.11.594): the session is the httpOnly cookie alone, which no script can read. `localStorage` holds only who is signed in (`oscar_user`, `oscar_company`), for the menus; the server decides every access from the cookie.
