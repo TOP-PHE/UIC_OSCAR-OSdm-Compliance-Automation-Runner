@@ -3076,13 +3076,25 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     `dependency-overrides.test.js` holds the floors, the range and "every
     glob gets the minimatch it asks for". `npm install --package-lock-only
     --before=<a week ago>` resolves a lockfile without the versions of the
-    last days. **A recording made in chunks can read a stale report**
-    (#1507): `record` never empties `replay/runs`, so a run of `bru` that
-    writes no report is read as the scenario an earlier chunk recorded under
-    the same number, and shows as a difference. Run that scenario again
-    before believing it. Two different scenarios with the same recording are
-    usual (the same checks); a stale read is one at the same place of two
-    chunks.
+    last days. **A recording made in chunks no longer reads a stale
+    report** (#1507): a report is `replay/runs/<n>.json`, `<n>` the
+    scenario's place in that call of `record`, and `runOne()` removes it
+    before the run. A run of `bru` that writes no report is recorded as
+    `bru wrote no report` (run that scenario again); before, it was read as
+    the scenario an earlier chunk had recorded under the same number, and
+    showed as a difference. **`replay.js` is tested**
+    (`OSDM_Simulator/tests/replay.test.js`): its functions take their places
+    as a value (`placesOf(root)`; the command's own are `PLACES`), and the
+    test builds a small repository under the temporary folder, with a
+    stand-in for the Bruno CLI named by `REPLAY_BRU_JS`
+    (`tests/fixtures/replay-bru.js`: a report for the scenario asked, or
+    none). **A new path the script reads or writes goes in `placesOf()`**,
+    never from an argument or a variable of the environment, and a new line
+    of the script needs a test that runs it: SonarCloud counts it as new
+    code (one line no test ran failed the gate of #1504). Still open:
+    `compare` throws on a recording that holds an error entry, and
+    `coverage` recognises no file on Windows (`path.sep` against the
+    forward slashes of a V8 coverage address).
   - **`--ignore-scripts`**: the one install script in the tree today is
     protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
     `hasInstallScript` to the lockfile, read that script before deciding;
