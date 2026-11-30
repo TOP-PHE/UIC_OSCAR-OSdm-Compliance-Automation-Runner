@@ -5168,7 +5168,14 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   refresh, `release`: auto-tag, `simulator`): **a new job that needs a deploy
   secret names its environment**, never a repository secret.
   `promote-release.yml` takes `release-YYYY.NNN` tags on `main` only, and
-  event values reach scripts through `env:` only. Every `OSCAR_Deploy` image
+  event values reach scripts through `env:` only. **No `run:` script of any
+  workflow holds a `${{ … }}`** (#1495, `workflow-scripts.test.js`): a step
+  output, an input or the workflow's own `env` is read as an environment
+  value. `auto-tag-on-release.yml` takes the server version and
+  `current_release` only when written as `N.N.N` and `YYYY.N`, else it stops
+  before tagging. **A workflow file is merged only while no auto-tag run
+  waits** (a waiting run approved afterwards fails with GH013: releases
+  2026.637 and 2026.638 were lost that way on 2026-11-29). Every `OSCAR_Deploy` image
   is pinned by digest (Dependabot `docker-compose`); the metrics overlay puts
   Grafana, Loki and Promtail on a `monitoring` network the `oscar` container
   is not on.

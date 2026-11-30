@@ -105,10 +105,20 @@ jobs:
         run: |
           set -euo pipefail
 
+          # What the two files say becomes a tag's name, a step output and a
+          # line of the summary: only a version written as one is taken. Any
+          # other text stops the job before anything is tagged.
+          version_re='^[0-9]+\.[0-9]+\.[0-9]+$'
+          release_re='^[0-9]{4}\.[0-9]+$'
+
           # ── Server version bump? ─────────────────────────────────────────
           new_server=$(jq -r '.version' Oscar_Server/package.json 2>/dev/null || echo "")
           old_server=$(git show HEAD~1:Oscar_Server/package.json 2>/dev/null \
                        | jq -r '.version' 2>/dev/null || echo "")
+          if [[ -n "$new_server" && "$new_server" != "null" && ! "$new_server" =~ $version_re ]]; then
+            echo "::error::Oscar_Server/package.json: the version is not written as N.N.N; nothing is tagged."
+            exit 1
+          fi
 
           server_tag=""
           if [[ -n "$new_server" && "$new_server" != "null" \
@@ -128,6 +138,10 @@ jobs:
           new_release=$(jq -r '.current_release' compatibility.json 2>/dev/null || echo "")
           old_release=$(git show HEAD~1:compatibility.json 2>/dev/null \
                         | jq -r '.current_release' 2>/dev/null || echo "")
+          if [[ -n "$new_release" && "$new_release" != "null" && ! "$new_release" =~ $release_re ]]; then
+            echo "::error::compatibility.json: current_release is not written as YYYY.N; nothing is tagged."
+            exit 1
+          fi
 
           release_tag=""
           if [[ -n "$new_release" && "$new_release" != "null" \
@@ -181,17 +195,22 @@ jobs:
       - name: Job summary
         if: always()
         shell: bash
+        # The tags reach the script as environment values, like every value
+        # of a step in this repository: never written into the script's text.
+        env:
+          SERVER_TAG: ${{ steps.tags.outputs.server_tag }}
+          RELEASE_TAG: ${{ steps.tags.outputs.release_tag }}
         run: |
           {
             echo "## Release auto-tag"
             echo ""
-            if [[ -n "${{ steps.tags.outputs.server_tag }}" ]]; then
-              echo "- Server tag pushed: \`${{ steps.tags.outputs.server_tag }}\` → triggers \`publish-image.yml\`"
+            if [[ -n "$SERVER_TAG" ]]; then
+              echo "- Server tag pushed: \`${SERVER_TAG}\` → triggers \`publish-image.yml\`"
             else
               echo "- No server version bump detected on this commit."
             fi
-            if [[ -n "${{ steps.tags.outputs.release_tag }}" ]]; then
-              echo "- Release tag pushed: \`${{ steps.tags.outputs.release_tag }}\` → triggers \`promote-release.yml\` → once \`production\` is approved, builds the image and starts it on the VPS by digest."
+            if [[ -n "$RELEASE_TAG" ]]; then
+              echo "- Release tag pushed: \`${RELEASE_TAG}\` → triggers \`promote-release.yml\` → once \`production\` is approved, builds the image and starts it on the VPS by digest."
             else
               echo "- No \`current_release\` change detected on this commit."
             fi
