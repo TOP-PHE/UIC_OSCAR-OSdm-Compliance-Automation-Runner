@@ -126,4 +126,16 @@ describe('every location that proxies to OSCAR tells it the visitor\'s address',
     expect(guide).toContain('proxy_set_header        X-Forwarded-For   $proxy_add_x_forwarded_for;');
     expect(guide).toContain('A proxy installed before 30/11/2026 (#1499): add two lines.');
   });
+
+  // #1508: the first check the guide gave read OSCAR's log for a line the
+  // server does not write, so it printed nothing either way.
+  test('the guide checks the lines where they can be seen: in what nginx runs with', () => {
+    const guide = read('Documentation/Server_Operations/metrics-and-monitoring.md');
+    expect(guide).toContain("sudo nginx -T 2>/dev/null | grep -A12 'location = /auth/sso-check'");
+    expect(guide).not.toContain('grep sso-check');
+    const route = read('Oscar_Server/src/api/routes/auth.js');
+    const handler = route.slice(route.indexOf("router.get('/sso-check'"), route.indexOf('module.exports = router;'));
+    expect(handler.length).toBeGreaterThan(100);
+    expect(handler).not.toMatch(/logger\.|console\./);
+  });
 });

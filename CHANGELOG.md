@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The guide's check of the nginx sign-on lines read a log line OSCAR does not write** (#1508). Documentation and its test; no version.
+  - *metrics-and-monitoring*, step 3, told to open `/grafana/` and read the address of the check in OSCAR's log (`docker logs oscar … | grep sso-check`), after adding the two lines of #1499. OSCAR writes no line for these checks and keeps no access log: the command printed nothing whether the lines were there or not. Found on the production VPS, where the lines were added on 2026-11-30.
+  - The guide now checks what can be seen: that nginx runs with the two lines (`sudo nginx -T … | grep -A12 'location = /auth/sso-check'`), and says that OSCAR's log does not show the address.
+  - `nginx-example.test.js` holds the guide to that command, and to the route still writing no log line (the day it does, the guide can say so).
 - **The runs' namespace is applied a second time when its first apply fails** (#1505). A script, two CI steps, a test and documentation; no version.
   - Kubernetes makes the `default` ServiceAccount of a new namespace itself, a moment after the namespace. `kubectl apply -k …/runs` makes the namespace, then that account (so that it mounts no token). When the two meet, the apply ends `serviceaccounts "default" already exists` with exit code 1, everything else applied. Seen twice in two days on the CI's k3s, where the job failed and passed when run again; a new installation can meet it at its first apply.
   - `apply-runs.sh` applies once more when its apply fails; an apply that fails twice fails the script. The two CI steps that apply the runs' namespace (kind: `ci/pod-runs`; k3s: `runs`) do the same.

@@ -745,10 +745,16 @@ and again fills it for the administrators. In that block, after the
     proxy_set_header        X-Forwarded-For   $proxy_add_x_forwarded_for;
 ```
 
-then `sudo nginx -t && sudo systemctl reload nginx`. To check: open
-`/grafana/` as an administrator, then read the address of the check in
-OSCAR's log (`docker logs oscar --since 2m | grep sso-check`): it is your
-own, not `127.0.0.1`.
+then `sudo nginx -t && sudo systemctl reload nginx`. To check that nginx
+runs with the two lines:
+
+```bash
+sudo nginx -T 2>/dev/null | grep -A12 'location = /auth/sso-check'
+```
+
+The block shown holds them. OSCAR's log does not show the address of these
+checks: it writes no line for them (#1508). It reads the address from
+`X-Forwarded-For`, as it does for the requests of the main location.
 
 ### 4. Start the metrics stack
 
