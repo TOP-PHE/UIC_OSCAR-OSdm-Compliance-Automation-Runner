@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Admin Guide 13.8: the move of an installed server also upgrades its monitoring; look first and back up Grafana** (#1513). Documentation and its test; no version.
+  - The move makes again every container whose definition changed, and with it brings the monitoring images to the versions the compose files pin. On the production VPS (2026-11-30) that took Grafana from 11.4.0 to 13.3.1, two major versions, which converts its database with no way back but a copy. The guide said neither.
+  - Section 13.8 now tells to look first (the versions in service, `up -d --remove-orphans --dry-run`, which ends with `No such image` because it pulls nothing), to back up Grafana's volume with Grafana stopped, then to move. Its check of the mounts reads them whole (`--no-trunc`).
+  - It lists what the first minutes showed there that is no fault: Loki's `503` while it starts, *OSCAR · Logs* without data for an idle server, one refusal of old lines in Promtail's log, two lines in Grafana's.
+  - On that VPS the move left `oscar` and `oscar-runner` running (the promotions had made them again already), removed the `oscar-autoheal` container, and no container mounts the Docker socket.
+  - `docker-socket.test.js` holds the order of the section: look, back up, move.
 - **The replay no longer reads a report an earlier call left** (#1507). A tool and its tests; no version: the simulator's own does not move, and a recording holds what it held.
   - **Seen:** `OSDM_Simulator/scripts/replay.js record` writes each run's report as `replay/runs/<n>.json`, `<n>` being the scenario's place in that call, and never empties the folder. A run of `bru` that wrote no report was read from the file an earlier call had left under the same number: the scenario was recorded with another scenario's checks, and `compare` showed a difference that was not one. It takes a recording made in several calls and a run that writes no report: once in 206 runs, while the dependency update of #1501 was being checked.
   - **Now:** the report is removed before the run, so such a run is recorded as `bru wrote no report (status …)`, which `record` prints: run that scenario again.

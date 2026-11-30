@@ -951,7 +951,36 @@ No container mounts the Docker socket: whoever reaches it is root on the host.
 - **Restarts.** A systemd timer of the host runs `oscar-autoheal` every 30 s. It restarts each container labelled `autoheal=true` (`oscar`, `oscar-runner`) that Docker reports `unhealthy`, as the `autoheal` container of earlier versions did. Its lines: `journalctl -t oscar-autoheal`. `scripts/oscar-autoheal-schedule.sh install` copies the script to `/usr/local/sbin/oscar-autoheal` (owned by root, outside the checkout) and starts the timer; `status` shows it, `remove` takes it away. Run `install` again after a release that changes `scripts/oscar-autoheal.sh`.
 - **Logs.** Promtail reads the log files Docker writes for each container (`/var/lib/docker/containers`, read-only). Each line names its container and compose service, because every service of the compose files has the same `logging` block (`x-logging`: Docker's json-file driver, `tag` and `labels`). That block also caps each container's log at five files of 50 MB: Docker sets no cap by default.
 
-**Moving an installed server** (the VPS), once its checkout holds the release that brings this. As the deploy user, when no run is in progress (OSCAR and the monitoring are started again, about a minute):
+**Moving an installed server** (the VPS), once its checkout holds the release that brings this. As the deploy user.
+
+The move makes again every container whose definition changed, **and with it brings the monitoring images to the versions the compose files pin**: on a server whose monitoring was started long ago, that is an upgrade too (on the production VPS, 2026-11-30: Grafana 11.4.0 to 13.3.1, two major versions). `oscar` and `oscar-runner` are made again only when no promotion has done it since the release that brought this.
+
+**Look first** (nothing changes): the versions in service, and what would be made again.
+
+```bash
+cd /opt/OSCAR/OSCAR_Deploy
+sudo docker ps --format '{{.Names}}  {{.Image}}  ({{.Status}})' | sed 's/@sha256:[0-9a-f]*//' | sort
+FILES=$(sudo docker inspect oscar --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
+C="docker compose $(printf -- '-f %s ' ${FILES//,/ })"
+sudo $C up -d --remove-orphans --dry-run 2>&1 | tail -30
+```
+
+- `Container oscar Running` and `Container oscar-runner Running`: they are not touched, and no run is interrupted. `Recreate` for either: choose a moment without a run.
+- The simulation pulls nothing, so it ends with `No such image` for the first new image: that is not an error of the real command.
+- `oscar-runner` must be among the services (`COMPOSE_PROFILES=isolated` in `.env` when the isolated profile runs): `sudo $C config --services` lists it.
+
+**Back up Grafana's volume when its version changes**, with Grafana stopped. Grafana converts its database at the first start of a new version, and the only way back is this copy. Its dashboards and data sources come from the checkout's files, not from the database, which holds the users and their preferences.
+
+```bash
+cd /opt/OSCAR/OSCAR_Deploy
+FILES=$(sudo docker inspect oscar --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
+C="docker compose $(printf -- '-f %s ' ${FILES//,/ })"
+sudo $C stop grafana
+sudo tar czf /root/grafana-data-$(date +%F).tgz -C /var/lib/docker/volumes/oscar_deploy_grafana-data/_data .
+sudo tar tzf /root/grafana-data-$(date +%F).tgz | grep grafana.db
+```
+
+**The move** (the monitoring is away for about two minutes; the alerts by e-mail come back with it):
 
 ```bash
 cd /opt/OSCAR/OSCAR_Deploy
@@ -975,13 +1004,20 @@ Without the monitoring stack (no `docker-compose.metrics.yml` in `$FILES`), step
 
 ```bash
 cd /opt/OSCAR/OSCAR_Deploy
-docker ps --format '{{.Names}}  {{.Mounts}}' | grep docker.sock     # nothing
+docker ps --no-trunc --format '{{.Names}}  {{.Mounts}}' | grep docker.sock     # nothing
 systemctl list-timers oscar-autoheal.timer --no-pager                # its next run
 docker inspect oscar --format '{{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Config}}'
 #   json-file map[labels:com.docker.compose.service,com.docker.compose.project max-file:5 max-size:50m tag:{{.Name}}]
 ```
 
-In Grafana, *OSCAR · Logs* shows the `oscar` container's new lines. A promotion keeps all of it: it makes the server again from the same compose files (*auto-deploy-setup.md*, step 4).
+In Grafana, *OSCAR · Overview* shows its figures up to now, and *OSCAR · Logs* the containers' new lines. A promotion keeps all of it: it makes the server again from the same compose files (*auto-deploy-setup.md*, step 4).
+
+What the first minutes can show, and that is not a fault:
+
+- Loki answers `503` at `http://127.0.0.1:3100/ready` for its first minutes, then `ready`.
+- *OSCAR · Logs* reads *No data* for `oscar` over the last hour when OSCAR wrote nothing in that hour: it keeps no access log, and an idle server is silent. Choose `oscar-grafana`, or a longer period.
+- Promtail's log has one `final error sending batch … timestamp too old` at its start when an old stopped container is still on the host: Loki refuses lines older than seven days. `docker ps -a` shows such a container.
+- Grafana's log has `Database locked, sleeping then retrying` once at its first start (it goes on), and two `level=error` lines about `provisioning/plugins` and `provisioning/alerting`: folders the checkout does not have, since it provisions data sources and dashboards only.
 
 ### 13.9 Read-only containers (#1446)
 

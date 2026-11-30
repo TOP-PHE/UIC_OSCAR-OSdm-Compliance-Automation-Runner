@@ -249,3 +249,41 @@ describe('oscar-autoheal.sh', () => {
     }
   });
 });
+
+// #1513: the first move of an installed server (the production VPS,
+// 2026-11-30) also upgraded its monitoring, Grafana by two major versions,
+// which the guide did not say. It now tells to look first and to keep a copy
+// of Grafana's volume.
+describe('the Admin Guide, 13.8: moving an installed server', () => {
+  const guide = read('Documentation/Server_Operations/OSCAR - Server Admin Guide.md');
+  const section = guide.slice(guide.indexOf('### 13.8 '), guide.indexOf('### 13.9 '));
+
+  test('it says the move brings the monitoring images to the pinned versions', () => {
+    expect(section.length).toBeGreaterThan(1000);
+    expect(section).toContain('brings the monitoring images to the versions the compose files pin');
+  });
+
+  test('it looks first: the versions in service and a dry run, before anything is made again', () => {
+    const dryRun = section.indexOf('sudo $C up -d --remove-orphans --dry-run');
+    const move = section.indexOf('sudo $C up -d --remove-orphans $(sudo $C config --services | grep -vx promtail)');
+    expect(dryRun).toBeGreaterThan(-1);
+    expect(move).toBeGreaterThan(dryRun);
+    expect(section).toContain('ends with `No such image`');
+  });
+
+  test('it backs up Grafana\'s volume with Grafana stopped, before the move', () => {
+    const stop = section.indexOf('sudo $C stop grafana');
+    const backup = section.indexOf('sudo tar czf /root/grafana-data-$(date +%F).tgz -C /var/lib/docker/volumes/oscar_deploy_grafana-data/_data .');
+    const move = section.indexOf('sudo $C stop promtail');
+    expect(stop).toBeGreaterThan(-1);
+    expect(backup).toBeGreaterThan(stop);
+    expect(move).toBeGreaterThan(backup);
+  });
+
+  test('its check reads the mounts whole, and the volume it backs up is the compose file\'s', () => {
+    expect(section).toContain("docker ps --no-trunc --format '{{.Names}}  {{.Mounts}}' | grep docker.sock");
+    const metrics = yaml.load(read('OSCAR_Deploy/docker-compose.metrics.yml'));
+    expect(Object.keys(metrics.volumes)).toContain('grafana-data');
+    expect(metrics.services.grafana.volumes).toContain('grafana-data:/var/lib/grafana');
+  });
+});
