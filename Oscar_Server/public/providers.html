@@ -79,14 +79,28 @@ td.endpoint{font-family:Consolas,monospace;font-size:12px;color:#455a64;word-bre
       they then read the runs you share, without changing anything, and see your company&rsquo;s name
       instead of your testers&rsquo; e-mails. A provider without such a company needs no link.
     </p>
+    <p class="muted" id="operator-current" style="margin-bottom:10px;font-size:13px;color:#546e7a;line-height:1.6"></p>
     <div class="row">
       <div class="field">
-        <label for="operator-select">Company</label>
-        <select id="operator-select"></select>
+        <label for="operator-code">Link code of that company</label>
+        <input type="text" id="operator-code" placeholder="XXXX-XXXX-XXXX" maxlength="40" autocomplete="off" spellcheck="false" style="font-family:monospace;text-transform:uppercase">
+        <div class="muted" style="font-size:12px;color:#546e7a;margin-top:4px">
+          Ask one of its Test Managers for it: it is shown on their own Providers page. OSCAR lists no company.
+        </div>
       </div>
     </div>
     <button class="btn btn-primary" data-action="operator-save">Link</button>
     <button class="btn btn-secondary" data-action="operator-remove" id="operator-remove">Remove the link</button>
+  </div>
+
+  <div class="card" id="code-card" style="display:none">
+    <h3>Your company&rsquo;s link code</h3>
+    <p class="muted" style="margin-bottom:10px;font-size:13px;color:#546e7a;line-height:1.6">
+      A company that tests your OSDM system as one of its providers can share runs with you. Give it this
+      code: its Test Manager types it on their Providers page (&ldquo;Operated by&rdquo;). Nothing is shared
+      until you accept the link, below.
+    </p>
+    <code id="link-code" style="font-size:18px;letter-spacing:1px"></code>
   </div>
 
   <div class="card" id="links-card" style="display:none">

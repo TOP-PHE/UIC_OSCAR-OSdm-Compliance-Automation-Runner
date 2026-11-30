@@ -718,6 +718,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.602] — 2026-11-30
+
+Issue #1491. Release 2026.643 (`current_release`). A provider is linked to the company that operates it by a code that company gives, never chosen in a list (maintainer's decision, 2026-11-30). Migration 66. No setting; the collection is unchanged.
+
+### Server 1.11.602
+- **Each company has a link code** (`companies.link_code`, migration 66; `utils/linkCode.js`): twelve characters in three groups, `XXXX-XXXX-XXXX`, from an alphabet of thirty that leaves out what is misread by hand (0 and O, 1, I and L, U). It is made the first time it is read and stays; no two companies share one; a provider has none.
+- **`GET /v1/company/providers/link-code`** answers the caller's own company's code, to its Test Managers only. The *Providers* page shows it under *Your company's link code*: what to give a company that tests your OSDM system as one of its providers.
+- **`PUT /v1/company/providers/{id}/operator` takes `{ code }`** instead of `{ company_id }`. The code is read as it is typed: its case, spaces and dashes are not looked at. A code no company has answers 404 (`No company has this code.`); what is not a code, and the caller's own company's code, 400. A page loaded before the update, which still sends `company_id`, is told to reload.
+- **`GET /v1/company/providers/operator-companies` is gone**: it listed every company of OSCAR to any Test Manager. No answer of the *Providers* routes names a company the caller has no link with; since 1.11.465 no page lists companies either.
+- **The page** (`providers.html`, `js/providers.js`): the *Operated by* card asks for the code and says where the link stands; nothing is loaded to open it.
+- **Not changed:** the link waits for the acceptance of the operating company's Test Managers; sharing, refusing, stopping and removing; the links that exist.
+- **Checked:** `operator-link-code.test.js` (the code of a company, a link by code as it is typed, a code no company has, one's own, the platform's company, a provider that would hold one, the list gone), `link-code.test.js`, `run-shares.test.js` (the links of #901, by code), `run-share-pages.test.js` (the page), `db-migrations.test.js` (migration 66). Seven changes that each take one rule away were tried: each fails at least one test.
+- **Documentation:** *OSCAR - Tester User Guide* (section 1, Providers), the OpenAPI document, the news page.
+- **At the update:** nothing to do. A company's code appears the first time one of its Test Managers opens *Providers*.
+
+---
+
 ## [server-1.11.601] — 2026-11-30
 
 Issue #1489. Release 2026.642 (`current_release`). Three small corrections from the review of November 2026. No migration; one new Server Config setting; the collection is unchanged.

@@ -1456,6 +1456,14 @@ const MIGRATIONS = [
       db.exec('CREATE INDEX IF NOT EXISTS idx_known_browser_email ON known_browser(email_hash)');
       db.exec('CREATE INDEX IF NOT EXISTS idx_known_browser_expires ON known_browser(expires_at)');
   }},
+  { version: 66, name: 'company-link-codes', up: () => {
+      // #1491: the code a company gives another company that tests its OSDM
+      // system, so that one links its provider to it (utils/linkCode.js). A
+      // company gets its code the first time it is read, so none is made
+      // here; no two companies share one.
+      _safeAlter('ALTER TABLE companies ADD COLUMN link_code TEXT');
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_companies_link_code ON companies(link_code) WHERE link_code IS NOT NULL');
+  }},
 ];
 
 // Tolerant ALTER wrapper: SQLite throws on a duplicate column, which is

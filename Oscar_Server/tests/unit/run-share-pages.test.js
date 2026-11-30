@@ -121,6 +121,30 @@ describe('providers page', () => {
     expect(accepted).toContain('>Stop<');
     expect(f({ provider_id: 'p1', distributor_name: 'UIC', provider_name: 'CHAPS', status: 'refused' })).not.toContain('link-refuse');
   });
+
+  // #1491: the company is named by the code it gave; no list of companies is loaded.
+  test('the operator card asks for a link code and loads no list of companies', () => {
+    const page = read('providers.html');
+    expect(page).toContain('id="operator-code"');
+    expect(page).not.toContain('operator-select');
+    expect(page).not.toContain('operator-companies');
+    expect(page).not.toContain('company_id: companyId');
+    expect(page).toContain('JSON.stringify({ code })');
+    // What the card says of the link is written as text, never as markup.
+    expect(page).toContain("document.getElementById('operator-current').textContent = operatorCurrentText(p.operator);");
+    const f = loadFunction('providers.html', 'operatorCurrentText', {});
+    expect(f(null)).toBe('This provider is linked to no company.');
+    expect(f({ company_name: 'Acme Rail', status: 'waiting' })).toBe("Linked to Acme Rail (waiting for their acceptance). Type another company's code to change it.");
+    expect(f({ company_name: 'Acme Rail', status: 'accepted' })).toContain('(accepted)');
+  });
+
+  test('the company\'s own link code is read from its route and written as text', () => {
+    const page = read('providers.html');
+    expect(page).toContain("fetch('/v1/company/providers/link-code'");
+    expect(page).toContain("document.getElementById('link-code').textContent = code;");
+    expect(page).toContain('id="code-card" style="display:none"');
+    expect(page).toContain('loadLinks(), loadLinkCode()]');
+  });
 });
 
 describe('dashboard: a whole batch shared with certifiers (#1041)', () => {

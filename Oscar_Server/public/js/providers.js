@@ -16,7 +16,6 @@ let testers = [];
 let accessCounts = {};
 let accessProvider = null;
 let operatorProvider = null;
-let operatorCompanies = [];
 
 function showMsg(text, ok) {
   const el = document.getElementById('msg');
@@ -99,18 +98,19 @@ function operatorLabel(op) {
   return esc(op.company_name) + ' <span style="color:' + colour + ';font-size:11px">(' + esc(state) + ')</span>';
 }
 
-async function openOperator(p) {
+// #1491: what the card says of the link as it stands, in plain text.
+function operatorCurrentText(op) {
+  if (!op) return 'This provider is linked to no company.';
+  const state = { waiting: 'waiting for their acceptance', accepted: 'accepted', refused: 'refused' }[op.status] || op.status;
+  return 'Linked to ' + op.company_name + ' (' + state + '). Type another company\'s code to change it.';
+}
+
+// #1491: the company is named by the code it gave, typed here; no list is loaded.
+function openOperator(p) {
   operatorProvider = p;
-  if (!operatorCompanies.length) {
-    const res = await fetch('/v1/company/providers/operator-companies', {});
-    if (!res.ok) { showMsg(await readError(res, 'Could not load the companies.'), false); return; }
-    operatorCompanies = (await res.json()).companies || [];
-  }
   document.getElementById('operator-title').textContent = 'Company that operates ' + p.name;
-  const select = document.getElementById('operator-select');
-  select.innerHTML = '<option value="">— choose a company —</option>'
-    + operatorCompanies.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
-  select.value = p.operator ? p.operator.company_id : '';
+  document.getElementById('operator-current').textContent = operatorCurrentText(p.operator);
+  document.getElementById('operator-code').value = '';
   document.getElementById('operator-remove').style.display = p.operator ? '' : 'none';
   document.getElementById('operator-card').style.display = 'block';
   document.getElementById('operator-card').scrollIntoView({ behavior: 'smooth' });
@@ -125,9 +125,9 @@ async function saveOperator(remove) {
     if (!confirm('Remove the link? Every run shared with ' + (p.operator ? p.operator.company_name : 'that company') + ' is hidden from them at once.')) return;
     res = await fetch(url, { method: 'DELETE' });
   } else {
-    const companyId = document.getElementById('operator-select').value;
-    if (!companyId) { showMsg('Choose a company.', false); return; }
-    res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company_id: companyId }) });
+    const code = document.getElementById('operator-code').value.trim();
+    if (!code) { showMsg('Type the link code that company gave you.', false); return; }
+    res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
   }
   if (!res.ok) { showMsg(await readError(res, 'The link was not saved.'), false); return; }
   const op = remove ? null : ((await res.json().catch(() => ({}))).provider || {}).operator;
@@ -156,6 +156,17 @@ async function loadLinks() {
   document.getElementById('links-card').style.display = links.length ? 'block' : 'none';
   document.getElementById('links-list').innerHTML = '<table><thead><tr><th>Company</th><th>As its provider</th><th>Status</th><th></th></tr></thead><tbody>'
     + links.map(linkRow).join('') + '</tbody></table>';
+}
+
+// #1491: the company's own code, for its Test Managers to give a company that
+// tests its system. Shown as text; a company without one shows no card.
+async function loadLinkCode() {
+  const res = await fetch('/v1/company/providers/link-code', {});
+  if (!res.ok) return;
+  const code = (await res.json()).code;
+  if (typeof code !== 'string' || code === '') return;
+  document.getElementById('link-code').textContent = code;
+  document.getElementById('code-card').style.display = 'block';
 }
 
 async function decideLink(providerId, verb) {
@@ -253,7 +264,7 @@ document.addEventListener('click', e => {
   else if (el.dataset.action === 'rename' && p) renameProvider(p).catch(reportError);
   else if (el.dataset.action === 'endpoint' && p) changeEndpoint(p).catch(reportError);
   else if (el.dataset.action === 'access' && p) openAccess(p).catch(reportError);
-  else if (el.dataset.action === 'operator' && p) openOperator(p).catch(reportError);
+  else if (el.dataset.action === 'operator' && p) openOperator(p);
   else if (el.dataset.action === 'operator-save') saveOperator(false).catch(reportError);
   else if (el.dataset.action === 'operator-remove') saveOperator(true).catch(reportError);
   else if (el.dataset.action === 'link-accept') decideLink(el.dataset.provider, 'accept').catch(reportError);
@@ -265,7 +276,7 @@ document.addEventListener('change', e => {
 });
 
 if (user.role === 'test_manager') {
-  Promise.all([loadProviders(), loadTesters(), loadLinks()]).catch(reportError);
+  Promise.all([loadProviders(), loadTesters(), loadLinks(), loadLinkCode()]).catch(reportError);
 } else {
   document.getElementById('create-card').style.display = 'none';
   document.getElementById('providers-list').innerHTML =

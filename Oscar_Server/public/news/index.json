@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-30-a-provider-is-linked-by-a-code",
+    "date": "November 30, 2026",
+    "tag": "Security",
+    "title": "A provider is linked to its operating company by a code",
+    "summary": "To share runs with the company that operates a provider, a Test Manager now types the link code that company gives. OSCAR no longer shows a list of companies.",
+    "content": "For Test Managers. On the Providers page, Operated by links a provider to the company that runs that OSDM system, so that you can share chosen runs with its Test Managers. Until now you chose that company in a list of every company registered in OSCAR.\n\nThat list is gone. Each company now has a link code, twelve letters and digits such as AB2C-D3EF-G4HJ. To link a provider, ask a Test Manager of the operating company for its code and type it in the Operated by card; capitals, spaces and dashes do not matter. The company still has to accept the link before anything is shared.\n\nYour own company's code is on your Providers page, under Your company's link code. Give it to a company that tests your system and wants to share its runs with you.\n\nThe links you already made stay as they are. Nothing is required of you."
+  },
+  {
     "id": "2026-11-30-api-account-keys-follow-their-test-manager",
     "date": "November 30, 2026",
     "tag": "Security",
