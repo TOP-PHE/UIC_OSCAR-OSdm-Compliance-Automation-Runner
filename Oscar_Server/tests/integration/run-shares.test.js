@@ -25,6 +25,7 @@ const jwt     = require('jsonwebtoken');
 const request = require('supertest');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { run, get, colEncrypt } = require('../../src/db/db');
+const { newLinkCode } = require('../../src/utils/linkCode');
 
 const app = express();
 app.use(express.json());
@@ -100,7 +101,17 @@ afterAll(() => {
 const share = (who, r) => request(app).post(`/v1/runs/${ids[r]}/share-with-operator`).set(as(who));
 const unshare = (who, r) => request(app).delete(`/v1/runs/${ids[r]}/share-with-operator`).set(as(who));
 const readRun = (who, r) => request(app).get(`/v1/runs/${ids[r]}`).set(as(who));
-const link = (company) => request(app).put(`/v1/company/providers/${ids.P}/operator`).set(as('TMD')).send({ company_id: ids[company] });
+// #1491: a company is named by its link code. The route makes it at its
+// first read (operator-link-code.test.js); here it is given directly.
+function codeOf(company) {
+  const stored = get('SELECT link_code FROM companies WHERE id = ?', [ids[company]])?.link_code;
+  if (stored) return stored;
+  const code = newLinkCode();
+  run('UPDATE companies SET link_code = ? WHERE id = ?', [code, ids[company]]);
+  return code;
+}
+const linkAs = (who, company) => request(app).put(`/v1/company/providers/${ids.P}/operator`).set(as(who)).send({ code: codeOf(company) });
+const link = (company) => linkAs('TMD', company);
 const decide = (who, verb) => request(app).post(`/v1/company/run-share-links/${ids.P}/${verb}`).set(as(who));
 
 describe('the link, and its acceptance', () => {
@@ -111,14 +122,15 @@ describe('the link, and its acceptance', () => {
   });
 
   test('only the distributor\'s Test Manager links, to another company of OSCAR', async () => {
-    expect((await request(app).put(`/v1/company/providers/${ids.P}/operator`).set(as('TD')).send({ company_id: ids.O })).status).toBe(403);
-    expect((await request(app).put(`/v1/company/providers/${ids.P}/operator`).set(as('TMD')).send({ company_id: ids.D })).status).toBe(400);
-    expect((await request(app).put(`/v1/company/providers/${ids.P}/operator`).set(as('TMD')).send({ company_id: ids.P })).status).toBe(400);
-    expect((await request(app).put(`/v1/company/providers/${ids.P}/operator`).set(as('TMO')).send({ company_id: ids.O })).status).toBe(404);
-    const candidates = await request(app).get('/v1/company/providers/operator-companies').set(as('TMD'));
-    expect(candidates.body.companies.map((c) => c.id)).toEqual(expect.arrayContaining([ids.O, ids.X]));
-    expect(candidates.body.companies.map((c) => c.id)).not.toContain(ids.D);
-    expect(candidates.body.companies.map((c) => c.id)).not.toContain(ids.P);
+    expect((await linkAs('TD', 'O')).status).toBe(403);
+    // Its own company's code, then a code a provider was given by hand: neither is another company's.
+    expect((await linkAs('TMD', 'D')).status).toBe(400);
+    expect((await linkAs('TMD', 'P')).status).toBe(404);
+    run('UPDATE companies SET link_code = NULL WHERE id = ?', [ids.P]);
+    // Another company's Test Manager has no such provider.
+    expect((await linkAs('TMO', 'O')).status).toBe(404);
+    // No route lists the companies of OSCAR (#1491).
+    expect((await request(app).get('/v1/company/providers/operator-companies').set(as('TMD'))).status).toBe(404);
   });
 
   test('a link waits for the other company, and nothing is shared meanwhile', async () => {

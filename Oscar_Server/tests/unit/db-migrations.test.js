@@ -419,6 +419,34 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
       d.close();
     }
   });
+
+  // #1491: a company's link code, a column of its own; no code is made by the migration.
+  test('the companies\' link_code column on an existing DB (migration 66)', () => {
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    {
+      const d = new DatabaseSync(dbFile);
+      d.exec(`DROP INDEX idx_companies_link_code; ALTER TABLE companies DROP COLUMN link_code;
+              DELETE FROM schema_version WHERE version >= 66;
+              INSERT INTO companies (id, name, slug) VALUES ('mig66-a', 'Mig 66 A', 'mig-66-a'), ('mig66-b', 'Mig 66 B', 'mig-66-b');`);
+      d.close();
+    }
+    bootDbAgainst(dbFile);
+    expect(columnsOf(dbFile, 'companies')).toContain('link_code');
+    const d = new DatabaseSync(dbFile);
+    try {
+      expect(d.prepare("SELECT COUNT(*) AS n FROM companies WHERE id LIKE 'mig66-%' AND link_code IS NULL").get().n).toBe(2);
+      // No two companies hold one code; companies without a code are as many as there are.
+      d.exec("UPDATE companies SET link_code = 'AAAA-BBBB-CCCC' WHERE id = 'mig66-a'");
+      expect(() => d.exec("UPDATE companies SET link_code = 'AAAA-BBBB-CCCC' WHERE id = 'mig66-b'")).toThrow(/UNIQUE/);
+      expect(d.prepare('SELECT MAX(version) AS v FROM schema_version').get().v).toBeGreaterThanOrEqual(66);
+    } finally {
+      d.close();
+    }
+    // A second start changes nothing.
+    bootDbAgainst(dbFile);
+    expect(columnsOf(dbFile, 'companies').filter((c) => c === 'link_code')).toHaveLength(1);
+  });
 });
 
 function readExtraHeaders(dbFile) {

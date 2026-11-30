@@ -208,16 +208,16 @@ module.exports = {
       { 200: { description: 'The runs' }, 403: TM_ONLY, 404: NO_PROVIDER },
       { parameters: [PROVIDER, queryParam('limit', 'At most this many, 1-500 (default 100)', { type: 'integer', minimum: 1, maximum: 500, default: 100 })] }),
   },
-  '/v1/company/providers/operator-companies': {
-    get: op('The companies a provider can be linked to as its operator (#901)',
-      'Test Managers of the distributor only; administrators and certifiers are refused. { companies: [{ id, name }] }: the other top-level companies, names only.',
-      { 200: { description: 'The companies' }, 403: { description: 'Not a Test Manager of the distributor' } }),
+  '/v1/company/providers/link-code': {
+    get: op('The link code of the caller\'s own company (#1491)',
+      'Test Managers only; administrators and certifiers are refused. { code }: twelve letters and digits in three groups (XXXX-XXXX-XXXX), the same at each read. The company gives it to a company that tests its OSDM system as one of its providers, which types it to link that provider (PUT …/{id}/operator). No route lists companies.',
+      { 200: { description: 'The code' }, 403: { description: 'Not a Test Manager' }, 404: { description: 'The company has no code (a provider has none)' } }),
   },
   '/v1/company/providers/{id}/operator': {
     put: op('Link the company that operates a provider (#901)',
-      'Test Managers of the distributor only. Body: { company_id }. The link waits for that company\'s Test Manager to accept it; naming the company already linked changes nothing and keeps its acceptance. Answer: { provider }. Audited.',
-      { 200: { description: 'Linked' }, 400: { description: 'company_id names no other company' }, 403: { description: 'Not a Test Manager of the distributor' }, 404: { description: 'Not a provider of this company' }, 429: { description: 'Too many provider changes' } },
-      { parameters: [PROVIDER_ID], requestBody: jsonBody('{ company_id }') }),
+      'Test Managers of the distributor only. Body: { code }: the link code the operating company gave (#1491; its case, spaces and dashes are not looked at). The link waits for that company\'s Test Manager to accept it; the code of the company already linked changes nothing and keeps its acceptance. Answer: { provider }. Audited.',
+      { 200: { description: 'Linked' }, 400: { description: 'No code, not a code, or the code of the caller\'s own company' }, 403: { description: 'Not a Test Manager of the distributor' }, 404: { description: 'Not a provider of this company, or no company has this code' }, 429: { description: 'Too many provider changes' } },
+      { parameters: [PROVIDER_ID], requestBody: jsonBody('{ code }') }),
     delete: op('Remove the operator link of a provider (#901)',
       'Test Managers of the distributor only. Runs shared through it are no longer readable by that company. Answer: { provider }. Audited.',
       { 200: { description: 'Removed' }, 403: { description: 'Not a Test Manager of the distributor' }, 404: { description: 'Not a provider of this company, or no link' }, 429: { description: 'Too many provider changes' } },

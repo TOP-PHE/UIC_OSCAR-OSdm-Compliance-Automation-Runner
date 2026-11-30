@@ -16,8 +16,8 @@
  *   GET    /v1/company/providers/:id/access           who may use it (Test Manager)
  *   PUT    /v1/company/providers/:id/access/:userId   grant a tester (Test Manager)
  *   DELETE /v1/company/providers/:id/access/:userId   withdraw      (Test Manager)
- *   GET    /v1/company/providers/operator-companies  companies a provider can be linked to (Test Manager)
- *   PUT    /v1/company/providers/:id/operator        link the company that operates it (Test Manager, #901)
+ *   GET    /v1/company/providers/link-code           the company's own link code (Test Manager, #1491)
+ *   PUT    /v1/company/providers/:id/operator        link the company that operates it, by its code (Test Manager, #901, #1491)
  *   DELETE /v1/company/providers/:id/operator        remove that link  (Test Manager, #901)
  *
  * A provider is a child company (companies.parent_id = the distributor). It
@@ -39,6 +39,7 @@ const { requireAuth, isPlatformRole, normalizeRole } = require('../middleware/au
 const { auditLog, companyEndpointChange, familyEndpointClash, PLATFORM_SLUG } = require('../helpers/shared');
 const { storedUrlRefusal } = require('../../utils/urlPolicy');
 const { currentMember } = require('../helpers/provider-access');
+const { newLinkCode, readLinkCode } = require('../../utils/linkCode');
 
 const router = express.Router();
 
@@ -221,27 +222,54 @@ router.patch('/:id', providerMutationLimiter, (req, res) => {
 // every share at once: a share counts only while its link names that company,
 // accepted (helpers/run-shares.js).
 
-// The companies a provider can be linked to: top-level companies other than
-// the distributor and the platform. Names only.
-function operatorCandidates(distributorId) {
-  return all(`SELECT id, name FROM companies
-               WHERE parent_id IS NULL AND id != ? AND slug != ?
-               ORDER BY name ASC`, [distributorId, PLATFORM_SLUG]);
+//
+// #1491: no route lists companies. The operating company is found by its
+// link code (utils/linkCode.js), which its own Test Managers read on their
+// Providers page and give to the distributor.
+
+// The link code of a top-level company, made the first time it is read.
+function linkCodeOf(companyId) {
+  const row = get('SELECT link_code FROM companies WHERE id = ? AND parent_id IS NULL', [companyId]);
+  if (!row) return null;
+  if (row.link_code) return row.link_code;
+  // Another company may hold the code just drawn (the index is unique), and
+  // another request may have given this company its code meanwhile.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = newLinkCode();
+    try {
+      run('UPDATE companies SET link_code = ? WHERE id = ? AND link_code IS NULL', [code, companyId]);
+    } catch { continue; }
+    const stored = get('SELECT link_code FROM companies WHERE id = ?', [companyId])?.link_code;
+    if (stored) return stored;
+  }
+  return null;
 }
 
-router.get('/operator-companies', (req, res) => {
+// The company a code names: a top-level company other than the platform, or null.
+function companyOfCode(code) {
+  return get('SELECT id, name FROM companies WHERE link_code = ? AND parent_id IS NULL AND slug != ?', [code, PLATFORM_SLUG]) || null;
+}
+
+// The caller's own company's code, for its Test Managers to give away.
+router.get('/link-code', (req, res) => {
   if (!requireTestManager(req, res)) return;
-  return res.json({ companies: operatorCandidates(req.user.companyId) });
+  const code = linkCodeOf(req.user.companyId);
+  if (!code) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'This company has no link code.' });
+  return res.json({ code });
 });
+
+const NO_CODE = 'code is required: the link code the operating company gave you (twelve letters and digits, shown on its Providers page). Reload the page if it still shows a list of companies.';
 
 router.put('/:id/operator', providerMutationLimiter, (req, res) => {
   if (!requireTestManager(req, res)) return;
   const provider = ownProvider(req);
   if (!provider) return res.status(404).json(NOT_FOUND);
-  const wanted = req.body?.company_id;
-  const target = typeof wanted === 'string' && operatorCandidates(provider.parent_id).find((c) => c.id === wanted);
-  if (!target) {
-    return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'company_id must name another company of OSCAR.' });
+  const code = readLinkCode(req.body?.code);
+  if (!code) return res.status(400).json({ status: 400, title: 'Bad Request', detail: NO_CODE });
+  const target = companyOfCode(code);
+  if (!target) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'No company has this code.' });
+  if (target.id === provider.parent_id) {
+    return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'This is the code of your own company: a provider is linked to another company, the one that operates it.' });
   }
   const current = get('SELECT operator_id FROM provider_operator WHERE provider_id = ?', [provider.id]);
   if (current?.operator_id === target.id) return res.json({ provider: providerView(provider) });
