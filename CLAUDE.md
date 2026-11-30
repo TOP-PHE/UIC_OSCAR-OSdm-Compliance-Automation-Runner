@@ -1110,9 +1110,26 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   awaited: Manage Users' *Access Requests* card is the reliable signal.
   A refused request is deleted (the audit log keeps it).
   **The confirmation e-mail carries nothing typed** (1.11.480: it goes to an
-  address nobody confirmed), **and goes once per address while its link is
-  valid**; a confirmed request is not replaced (`stillOpen()` in
-  `accessRequests.js`).
+  address nobody confirmed); a confirmed request is not replaced
+  (`createRequest()` in `accessRequests.js`).
+  **The two public forms count their e-mails per address** (#1497, 1.11.604,
+  migration 68; maintainer 2026-11-30). A request that is not confirmed
+  **gives way** to what is typed now (before, a first request typed by
+  anyone held the address for a day): a new link, three e-mails a day per
+  address (`access_request.mails`, `mails_since`); past that nothing is
+  sent, but what is typed is kept and the last link stands for it, which is
+  why `register/check-token` answers the name too and the page shows it.
+  The reset form sends an address three e-mails an hour
+  (`users.reset_mails`, `resetLinkFor()`), and deletes only reset links
+  (`password_reset_tokens.welcome = 0`): **an invitation's link is never
+  undone by the form**, and a password chosen with either link deletes every
+  link of the account. **A new address is plain ASCII**
+  (`utils/emailAddress.js` `isPlainAddress()`, in the four validator chains
+  where an address comes in and in the administrator's e-mail change); the
+  sign-in and the reset form take any address, so an account made before
+  keeps working. A test of either form that sends more than five requests
+  sets `trust proxy` and an `X-Forwarded-For` per request: the forms' own
+  limit is per IP address.
   **The administrator sees unconfirmed requests too** (1.11.469): greyed,
   with their link's expiry (`link_expires_at`, never the token), refuse
   only, and no e-mail to an address nobody confirmed.

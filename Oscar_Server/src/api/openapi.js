@@ -143,7 +143,7 @@ module.exports = {
       post: {
         tags: ['Auth'],
         summary: 'Ask for access (sends a link to confirm the e-mail)',
-        description: 'No list of companies is shown: the visitor types the company they work for. The answer is the same whether the e-mail already has an account or not; an e-mail with an account gets nothing.',
+        description: 'No list of companies is shown: the visitor types the company they work for. The answer is the same whether the e-mail already has an account or not; an e-mail with an account gets nothing. The address is written in plain characters (ASCII), else 400 (#1497). A request that is not confirmed gives way to a new one for the same address: what is typed last stands, and a new link is sent, three e-mails a day per address at most; a confirmed request is not replaced.',
         requestBody: {
           required: true,
           content: { 'application/json': { schema: {
