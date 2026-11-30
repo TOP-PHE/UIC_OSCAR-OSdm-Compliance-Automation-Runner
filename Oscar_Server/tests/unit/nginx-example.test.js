@@ -68,3 +68,62 @@ describe.each([
     }
   });
 });
+
+// #1499: OSCAR limits per address, and reads the address from what its proxy
+// tells it. A location that proxies to OSCAR without saying it makes every
+// visitor one address, 127.0.0.1, with one count for all.
+describe('every location that proxies to OSCAR tells it the visitor\'s address', () => {
+  const OSCAR = 'http://127.0.0.1:3001';
+
+  /** The location blocks of an nginx text: [{ head, body }], comments left out. */
+  function locationsOf(text) {
+    const lines = text.split('\n').filter(l => !l.trim().startsWith('#'));
+    const found = [];
+    let current = null;
+    let depth = 0;
+    for (const line of lines) {
+      if (!current && /^\s*location\b.*\{\s*$/.test(line)) {
+        current = { head: line.trim(), body: [] };
+        depth = 1;
+        continue;
+      }
+      if (!current) continue;
+      depth += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+      if (depth <= 0) {
+        found.push({ head: current.head, body: current.body.join('\n') });
+        current = null;
+      } else {
+        current.body.push(line);
+      }
+    }
+    return found;
+  }
+
+  const files = ['OSCAR_Deploy/nginx/oscar.conf.example', 'OSCAR_Deploy/nginx/oscar-metrics.conf.snippet'];
+  const toOscar = files.flatMap(file => locationsOf(read(file)).filter(l => l.body.includes(`proxy_pass`) && l.body.includes(OSCAR)).map(l => ({ file, ...l })));
+
+  test('the two files hold the locations expected: the site, and the sign-on check of Grafana and Prometheus', () => {
+    expect(toOscar.map(l => `${path.basename(l.file)}: ${l.head}`)).toEqual([
+      'oscar.conf.example: location / {',
+      'oscar-metrics.conf.snippet: location = /auth/sso-check {',
+    ]);
+  });
+
+  test.each(toOscar.map(l => [`${path.basename(l.file)}: ${l.head}`, l.body]))('%s', (_name, body) => {
+    expect(body).toMatch(/^\s*proxy_set_header\s+X-Real-IP\s+\$remote_addr;\s*$/m);
+    expect(body).toMatch(/^\s*proxy_set_header\s+X-Forwarded-For\s+\$proxy_add_x_forwarded_for;\s*$/m);
+  });
+
+  test('the sign-on check stays internal, and still sends what the server reads the session from', () => {
+    const check = toOscar.find(l => l.head.includes('/auth/sso-check')).body;
+    expect(check).toMatch(/^\s*internal;\s*$/m);
+    expect(check).toMatch(/^\s*proxy_set_header\s+Cookie\s+\$http_cookie;\s*$/m);
+    expect(check).toMatch(/^\s*proxy_set_header\s+Host\s+localhost;\s*$/m);
+  });
+
+  test('the guide tells a proxy installed before to add the two lines', () => {
+    const guide = read('Documentation/Server_Operations/metrics-and-monitoring.md');
+    expect(guide).toContain('proxy_set_header        X-Forwarded-For   $proxy_add_x_forwarded_for;');
+    expect(guide).toContain('A proxy installed before 30/11/2026 (#1499): add two lines.');
+  });
+});
