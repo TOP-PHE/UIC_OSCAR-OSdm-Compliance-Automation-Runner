@@ -38,6 +38,21 @@ function replaceEmails(text, emails, name) {
   return out;
 }
 
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+/**
+ * The distributor's name as the text it is written into takes it: in a
+ * report's HTML file, in a JSON file (inside a string), or as it is for a
+ * value the answer encodes itself. The name is an administrator's to choose:
+ * it must not become markup, nor end a string.
+ */
+function nameAs(name, kind) {
+  const text = String(name ?? '');
+  if (kind === 'html') return text.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+  if (kind === 'json') return JSON.stringify(text).slice(1, -1);
+  return text;
+}
+
 // The run row fields the company shared with may see.
 const RUN_FIELDS = [
   'id', 'company_id', 'status', 'batch_id', 'scenario_code', 'queued_at', 'started_at', 'completed_at',
@@ -53,4 +68,4 @@ function sharedRunRow(run, view) {
   return out;
 }
 
-module.exports = { replaceEmails, sharedRunRow, RUN_FIELDS };
+module.exports = { replaceEmails, nameAs, sharedRunRow, RUN_FIELDS };

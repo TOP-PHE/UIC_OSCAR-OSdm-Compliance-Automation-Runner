@@ -62,6 +62,41 @@ describe('sameVersion', () => {
   });
 });
 
+// A token endpoint that quotes the request it refused gives the saved
+// credentials back in the form they were sent in.
+describe('cleanTokenError: a saved secret in the forms a request carries it', () => {
+  const id = 'client id/42';
+  const secret = 's3cr3t+with/odd=chars&more';
+  const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
+  const clean = (message) => O.cleanTokenError(message, [id, secret]);
+
+  test('URL-encoded, as in a form body or a query', () => {
+    const text = clean(`HTTP 400: bad request client_id=${encodeURIComponent(id)}&client_secret=${encodeURIComponent(secret)}`);
+    expect(text).toBe('HTTP 400: bad request client_id=***&client_secret=***');
+    expect(clean(`client_id=${encodeURIComponent(id).split('%20').join('+')}`)).toBe('client_id=***');
+  });
+
+  test('in base64, with or without padding, and as the pair of a Basic header', () => {
+    expect(clean(`secret ${b64(secret)} end`)).toBe('secret *** end');
+    expect(clean(`secret ${b64(secret).replace(/=+$/, '')} end`)).toBe('secret *** end');
+    expect(clean(`secret ${Buffer.from(secret, 'utf8').toString('base64url')} end`)).toBe('secret *** end');
+    expect(clean(`HTTP 401: Authorization: Basic ${b64(`${id}:${secret}`)} refused`)).toBe('HTTP 401: Authorization: Basic *** refused');
+    expect(clean(`pair the other way ${b64(`${secret}:${id}`)}`)).toBe('pair the other way ***');
+  });
+
+  test('none of its forms is left, whatever the mix', () => {
+    const forms = [id, secret, encodeURIComponent(secret), b64(secret), b64(`${id}:${secret}`)];
+    const text = clean(`a ${forms.join(' b ')} c`);
+    for (const form of forms) expect(text).not.toContain(form);
+    expect(text).toBe(`a ${forms.map(() => '***').join(' b ')} c`);
+  });
+
+  test('a short value, or one that is not text, masks nothing', () => {
+    expect(O.cleanTokenError('HTTP 400: abc is short', ['abc', null, 42, undefined])).toBe('HTTP 400: abc is short');
+    expect(O.cleanTokenError('HTTP 400', 'not a list')).toBe('HTTP 400');
+  });
+});
+
 describe('cleanTokenError', () => {
   test('the HTTP status and the error code stay', () => {
     expect(O.cleanTokenError('OAuth2[basic] request failed — HTTP 401: invalid_client — bad client', []))

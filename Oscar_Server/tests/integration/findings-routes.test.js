@@ -108,6 +108,32 @@ describe('findings — CRUD + threading', () => {
     createdId = res.body.finding.id;
   });
 
+  // Who opened a finding is the signed-in person. A body names a source at
+  // most (an import says "OSCAR analysis"), kept in front of who entered it.
+  test('the author is the signed-in Test Manager, whatever the body says', async () => {
+    const me = 'tm@findings-test.com';
+    const create = (body) => request(findingsApp).post('/v1/company/findings')
+      .set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`).send({ title: 'Who opened it', ...body });
+    const cases = [
+      [{}, me],
+      [{ createdBy: me }, me],
+      [{ createdBy: ' TM@Findings-Test.com ' }, me],
+      [{ createdBy: '   ' }, me],
+      [{ createdBy: 42 }, me],
+      [{ createdBy: 'someone.else@other.example' }, `someone.else@other.example (entered by ${me})`],
+      [{ createdBy: 'OSCAR analysis' }, `OSCAR analysis (entered by ${me})`],
+      [{ createdBy: 'two\nlines' }, `two lines (entered by ${me})`],
+      [{ createdBy: 'x'.repeat(300) }, `${'x'.repeat(80)} (entered by ${me})`],
+    ];
+    for (const [body, author] of cases) {
+      const res = await create(body);
+      expect([body.createdBy, res.status]).toEqual([body.createdBy, 201]);
+      expect(res.body.finding.createdBy).toBe(author);
+      expect(get('SELECT created_by FROM finding WHERE id = ?', [res.body.finding.id]).created_by).toBe(author);
+      run('DELETE FROM finding WHERE id = ?', [res.body.finding.id]);
+    }
+  });
+
   test('200 list includes the new finding with commentCount 0', async () => {
     const res = await request(findingsApp).get('/v1/company/findings').set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`);
     expect(res.status).toBe(200);

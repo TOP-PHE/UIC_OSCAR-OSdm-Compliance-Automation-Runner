@@ -66,7 +66,11 @@ function parseCookies(cookieHeader) {
     if (idx < 0) return;
     const key = pair.slice(0, idx).trim();
     if (!COOKIE_NAME_RE.test(key)) return;   // drop anything that isn't a valid cookie name
-    out[key]  = decodeURIComponent(pair.slice(idx + 1).trim());
+    // A value that is not percent-encoded text is not a cookie of OSCAR's:
+    // it is left out, like a name that is not one (it used to answer 500).
+    try {
+      out[key] = decodeURIComponent(pair.slice(idx + 1).trim());
+    } catch { /* not one of ours */ }
   });
   return out;
 }

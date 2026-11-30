@@ -820,6 +820,7 @@ Besides the limit per IP address (`AUTH_RATE_LIMIT_MAX`, 50 attempts in 15 minut
 - **Ten wrong passwords within 15 minutes lock the address** for 15 minutes. A lock that comes within 24 hours of the end of the last one lasts twice as long: 15, 30, 60 minutes… up to 24 hours.
 - **While it lasts, every password is refused**, the right one too (429 with `Retry-After`; the page says how long). An address without an account is counted and answered the same way, so the answers never tell which addresses have one.
 - **A password reset carried through lifts it at once**: *Forgot password* on the sign-in page, or *Send reset e-mail* on *Manage Users*. There is no other way, by decision.
+- **The settings that ask for the password count too** (server 1.11.599): turning two-factor authentication on or off asks the account's password, and a wrong one there counts as a wrong one at the sign-in. Ten in 15 minutes, wherever they were typed, pause the address.
 - **The owner is told by e-mail**, once per lock, with the wait and the way to reset. A Company API account (signed assertions) gets no such e-mail.
 - **Where to see it:** the authentication log keeps `login_locked:<seconds>s` when an address is locked and `login_refused_locked` for each attempt refused meanwhile; the metric `oscar_login_attempts_total` counts the refusals as `result="locked"` (Grafana → *OSCAR · Overview*, the login panel).
 - The table `login_lock` holds the SHA-256 of each address, never the address, and loses a row once it no longer matters.

@@ -161,7 +161,24 @@ function familyEndpointClash(companyId, parentId, endpoint) {
   return clash ? clash.name : null;
 }
 
+/**
+ * The address of a page of this server, for a link in an e-mail: built from
+ * APP_URL. In production the Host header is the client's to write, so it is
+ * never a link's: with no APP_URL there, the answer is undefined and the
+ * e-mail goes without its link. Outside production a server with no APP_URL
+ * (a developer's) names itself as the request does.
+ */
+function linkTo(req, pagePath) {
+  // The slashes at its end go, in a loop: no pattern to backtrack.
+  let set = String(process.env.APP_URL || '');
+  while (set.endsWith('/')) set = set.slice(0, -1);
+  if (set) return `${set}${pagePath}`;
+  if (process.env.NODE_ENV === 'production') return undefined;
+  return `${req.protocol}://${req.get('host')}${pagePath}`;
+}
+
 module.exports = {
+  linkTo,
   ALLOWED_ROLES,
   PLATFORM_SLUG,
   resolveRole,

@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.639",
+  "current_release": "2026.640",
   "releases": [
+    {
+      "release": "2026.640",
+      "date": "2026-11-29",
+      "server": "1.11.599",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.640 (current_release): server 1.11.599 (#1482, security review of November 2026, a group of small corrections), on top of 2026.639. Collection unchanged. No migration, no setting.",
+        "Server 1.11.599 (#1482): a cookie that is not encoded text is left out; GET /data answers 404 to every refusal; e-mail links are built from APP_URL; a finding's author is the signed-in person; a shared run's checks name the distributor, whose name is written as the report's file takes it; a test request's results list the runs the account may still read (a provider it was taken off reads withdrawn); a token failure's message is cleaned of the saved credentials in their encoded forms; the password asked by the two-factor settings counts for the sign-in pause."
+      ]
+    },
     {
       "release": "2026.639",
       "date": "2026-11-29",

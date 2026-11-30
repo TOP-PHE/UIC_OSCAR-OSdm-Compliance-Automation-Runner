@@ -54,7 +54,7 @@ const rateLimit = require('express-rate-limit');
 const { get, all, run, encrypt, decrypt } = require('../../db/db');
 const { requireAuth }   = require('../middleware/auth');
 const { enforceTenant } = require('../middleware/tenant');
-const { resolveCompanyScope, auditLog } = require('../helpers/shared');
+const { resolveCompanyScope, auditLog, linkTo } = require('../helpers/shared');
 const { canUseCompany } = require('../helpers/provider-access');
 const A = require('../../utils/aiAccess');
 const C = require('../../utils/aiConfig');
@@ -130,10 +130,6 @@ function toApiRequest(row) {
   };
 }
 
-function appUrl(req) {
-  return (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-}
-
 function alreadyAsked(state) {
   return state === 'pending' ? 'Your request is already waiting for an administrator.' : 'You already have access.';
 }
@@ -167,7 +163,7 @@ function notifyAdministrators(req, company, names) {
     lines: [`${req.user.email} (${company.name}) asks for access to the AI analysis of results, and has accepted version ${A.COMMITMENT.version} of the commitment text.`,
       `For: ${names.join(', ')}.`,
       'Approve or refuse each one in Manage Companies.'],
-    url: `${appUrl(req)}/admin.html?tab=companies`,
+    url: linkTo(req, '/admin.html?tab=companies'),
   }).catch(err => log.warn({ err: err.message }, 'AI access request notice not sent'));
 }
 

@@ -29,6 +29,7 @@ const { get } = require('../../db/db');
 const { requireAuth } = require('../middleware/auth');
 const { validate, v } = require('../middleware/validate');
 const Mfa = require('../helpers/mfa');
+const LoginLock = require('../helpers/loginLock');
 const { issueSession, logUserEvent } = require('../helpers/sessions');
 
 const router = express.Router();
@@ -57,10 +58,27 @@ router.get('/', limiter, requireAuth, (req, res) => {
   res.json(Mfa.stateOf(userRow(req.user.id), req.user.role));
 });
 
+// The account's password, checked as the sign-in checks it (#1421): a wrong
+// one counts for the pause of the address's sign-in, and while the address
+// is paused nothing is compared. Answers the refusal, or null when the
+// password is right.
+async function passwordRefusal(req, res, row) {
+  const address = String(row.email).toLowerCase();
+  const wait = LoginLock.beginAttempt(address);
+  if (wait) return LoginLock.lockedAnswer(res, wait);
+  const right = await bcrypt.compare(req.body.password, row.password_hash);
+  const locked = LoginLock.finishAttempt(address, right);
+  if (right) return null;
+  if (!locked) return problem(res, 403, 'That password is not right.');
+  logUserEvent(req, row, `login_locked:${locked}s`);
+  LoginLock.tellOwner(row, locked);
+  return LoginLock.lockedAnswer(res, locked);
+}
+
 router.post('/setup', limiter, requireAuth, validate([password]), async (req, res) => {
   const row = userRow(req.user.id);
   if (Mfa.isOn(row)) return problem(res, 409, 'Two-factor authentication is already on.');
-  if (!(await bcrypt.compare(req.body.password, row.password_hash))) return problem(res, 403, 'That password is not right.');
+  if (await passwordRefusal(req, res, row)) return undefined;
   logUserEvent(req, row, 'mfa_setup_started');
   return res.json(Mfa.startSetup(row));
 });
@@ -89,7 +107,7 @@ router.delete('/', limiter, requireAuth, validate([password, code]), async (req,
   if (Mfa.isRequired(req.user.role)) {
     return problem(res, 403, 'An administrator must keep two-factor authentication. Another administrator can reset it.');
   }
-  if (!(await bcrypt.compare(req.body.password, row.password_hash))) return problem(res, 403, 'That password is not right.');
+  if (await passwordRefusal(req, res, row)) return undefined;
   const result = Mfa.checkCode(row.id, req.body.code);
   if (!result.ok) return refuse(res, result);
   Mfa.removeFactor(row.id);

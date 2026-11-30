@@ -337,21 +337,21 @@ describe('GET /data/:filename', () => {
     expect(res.status).toBe(404);
   });
 
-  test('401 for a non-loopback request with no session', async () => {
+  test('404, as for an unknown slug, for a non-loopback request with no session', async () => {
     const { slug } = seedCompanyUser();
     // X-Forwarded-For makes isLoopbackBrunoCall() false, forcing the auth branch.
     const res = await request(app).get(`/data/${slug}-datafile.json`).set('X-Forwarded-For', '1.2.3.4');
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(404);
   });
 
-  test("403 when the session belongs to a different company", async () => {
+  test("404, as for an unknown slug, when the session belongs to a different company", async () => {
     const { slug } = seedCompanyUser();
     const other = seedCompanyUser();
     const token = makeToken('company_user', other.userId, other.companyId);
     const res = await request(app).get(`/data/${slug}-datafile.json`)
       .set('X-Forwarded-For', '1.2.3.4')
       .set('Cookie', `oscar_session=${token}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('200 + decrypted content for a Test Manager of the owning company', async () => {
@@ -398,7 +398,7 @@ describe('GET /data/:filename', () => {
   // v1.11.197: this returned the whole unfiltered file — every tester's private
   // scenarios included — to any tester of the company, undoing the filtered
   // view GET /v1/company/datafile gives them. It used to be this test's 200.
-  test('403 for a tester of the owning company — they get their filtered view from /v1/company/datafile', async () => {
+  test('404 for a tester of the owning company — they get their filtered view from /v1/company/datafile', async () => {
     const { companyId, userId, slug } = seedCompanyUser();
     fs.mkdirSync(DATAFILES_DIR, { recursive: true });
     const filePath = path.join(DATAFILES_DIR, `${slug}-datafile.json`);
@@ -409,7 +409,7 @@ describe('GET /data/:filename', () => {
         const res = await request(app).get(`/data/${slug}-datafile.json`)
           .set('X-Forwarded-For', '1.2.3.4')
           .set(...auth);
-        expect(res.status).toBe(403);
+        expect(res.status).toBe(404);
         expect(res.text).not.toContain('SOMEONE_ELSES_PRIVATE');
       }
     } finally {
@@ -419,14 +419,14 @@ describe('GET /data/:filename', () => {
 
   // S8-loopback (v1.11.210): coming from 127.0.0.1 is no longer enough. A run's
   // secret, bound to the run's company, is what the Bruno subprocess carries.
-  test('401 for a loopback call with no run secret and no session (the old bypass is gone)', async () => {
+  test('404 for a loopback call with no run secret and no session (the old bypass is gone)', async () => {
     const { slug } = seedCompanyUser();
     fs.mkdirSync(DATAFILES_DIR, { recursive: true });
     const filePath = path.join(DATAFILES_DIR, `${slug}-datafile.json`);
     encryptToFile(Buffer.from(JSON.stringify({ scenarios: ['secret-only'] })), filePath);
     try {
       const res = await request(app).get(`/data/${slug}-datafile.json`);
-      expect(res.status).toBe(401);
+      expect(res.status).toBe(404);
       expect(res.text).not.toContain('secret-only');
     } finally {
       fs.rmSync(filePath, { force: true });
@@ -753,7 +753,7 @@ describe('GET /data/:filename', () => {
     }
   });
 
-  test('401 when the run secret is wrong, with no session fallback', async () => {
+  test('404 when the run secret is wrong, with no session fallback', async () => {
     const { companyId, slug } = seedCompanyUser();
     const runId = uuidv4();
     runSecrets.issue(runId, companyId);
@@ -764,7 +764,7 @@ describe('GET /data/:filename', () => {
       const res = await request(app).get(`/data/${slug}-datafile.json`)
         .set('X-OSCAR-Run-Id', runId)
         .set('X-OSCAR-Run-Secret', 'deadbeef'.repeat(8));   // 64 hex, wrong value
-      expect(res.status).toBe(401);                          // falls through to the session branch
+      expect(res.status).toBe(404);                          // falls through to the session branch
     } finally {
       runSecrets.revoke(runId);
       fs.rmSync(filePath, { force: true });

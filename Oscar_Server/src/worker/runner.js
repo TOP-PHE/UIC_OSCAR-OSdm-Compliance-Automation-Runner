@@ -1719,8 +1719,10 @@ function armTokenWatchdog({ runId, companyId, runRow, userRow, effectiveUserId }
             // no forceRefresh — let the safety-margin check decide
           );
         } catch (err) {
+          // Cleaned as the token step's own failure is (tokenErrorText()): the
+          // endpoint's answer is not quoted, and no saved credential shows.
           logEvent(runId, 'warn',
-            `[token-watchdog] tick failed: ${err?.message ? err.message : err} — Bruno can still get a fresh token via /v1/runs/${runId}/refresh-access-token at scenario start.`);
+            `[token-watchdog] tick failed: ${tokenErrorText(err, userRow)} — Bruno can still get a fresh token via /v1/runs/${runId}/refresh-access-token at scenario start.`);
         }
       }, tickMs);
       logEvent(runId, 'info', `[runner] Token watchdog armed (tick every ${tickMs}ms = ${Math.round(tickMs/1000)}s). Disable with TOKEN_WATCHDOG_INTERVAL_MS=0.`);

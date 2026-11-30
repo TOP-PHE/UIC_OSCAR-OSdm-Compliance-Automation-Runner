@@ -1252,6 +1252,27 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   exception (`linkIsAnswered()`: the link is the answer). Tests wait with
   `authRouter._afterAnswers()`. **The sign-in pause (#1421) is unchanged**:
   its rules are the maintainer's (a reset is the only way to lift it).
+- **Small rules from the review's low findings** (#1482, 1.11.599):
+  - **A link in an e-mail is `linkTo(req, '/page.html')`** (`helpers/shared.js`):
+    `APP_URL`, never the request's host in production (no `APP_URL` there =
+    no link). `link-to.test.js` counts the `req.get('host')` left.
+  - **Every refusal of `GET /data/<name>` is 404**, a company's like a
+    provider's, on both ports.
+  - **A finding's `created_by` is the signed-in person**; a body's
+    `createdBy` is a source label, stored as "label (entered by e-mail)".
+  - **A shared run** (#901): a text field added to a route it reaches goes
+    through `sharedTextOf()` (checks and requests: `shownTexts()`), and the
+    distributor's name written into a file goes through `nameAs(name,
+    'html' | 'json')`.
+  - **A test request's answer reads what the account may still read**
+    (`batchesOf(row, user)`): no deleted run, a provider it was taken off is
+    `withdrawn` and makes the request `incomplete`.
+  - **`cleanTokenError()` masks every form of a saved secret**
+    (`secretForms()`: URL-encoded, base64, the Basic pair); any line that
+    quotes a token failure goes through `tokenErrorText()`.
+  - **A route that asks the account's password counts it in the sign-in
+    pause** (`passwordRefusal()` in `me-mfa.js`: `LoginLock.beginAttempt()`,
+    `finishAttempt()`, `tellOwner()`); never a bare `bcrypt.compare` there.
 - **A session follows the stored user** (1.11.455). `sessionUser()`
   (`middleware/auth.js`) reads the user at each request: missing, not
   `active`, another role or company than the token's, or a token signed

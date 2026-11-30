@@ -76,6 +76,15 @@ beforeAll(() => {
     [ids.run1, 'info', colEncrypt(`[runner] Run started — company=p-${tag} user=${emailOf('TD')} auth_mode=oauth2`)]);
   run('INSERT INTO run_events (run_id, level, message) VALUES (?, ?, ?)',
     [ids.run1, 'info', colEncrypt(`scenario created by ${emailOf('TMD').toUpperCase()}`)]);
+  // A request and a check of run1 whose texts name the distributor's people.
+  const suite = run(`INSERT INTO run_suites (run_id, company_id, suite_name) VALUES (?, ?, '02-Common Requests')`, [ids.run1, ids.P]).lastInsertRowid;
+  const requestId = run(`INSERT INTO run_requests (suite_id, run_id, company_id, request_name, http_url, request_body) VALUES (?, ?, ?, ?, ?, ?)`,
+    [suite, ids.run1, ids.P, `05 for ${emailOf('TD')}`, `https://provider.example/osdm/bookings?contact=${emailOf('TD')}`,
+      colEncrypt(`{"email":"${emailOf('TMD')}"}`)]).lastInsertRowid;
+  run(`INSERT INTO run_assertions (request_id, suite_id, run_id, company_id, assertion_key, assertion_name, passed, error_msg, expected_value, actual_value)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+  [requestId, suite, ids.run1, ids.P, `02|05|purchaser of ${emailOf('TD')}`, `the purchaser is ${emailOf('TD')}`,
+    `expected ${emailOf('TMD')} to equal x`, emailOf('TMD'), emailOf('TD').toUpperCase()]);
 });
 
 afterAll(() => {
@@ -162,6 +171,29 @@ describe('sharing runs', () => {
     const list = await request(app).get('/v1/company/shared-runs').set(as('TMO'));
     expect(list.body.runs.map((r) => r.id)).toEqual([ids.run1]);
     expect(list.body.runs[0].submitted_by).toBe(distributorName);
+  });
+
+  // The checks, like the bodies: their names, messages and values, and the
+  // request's address, name the distributor and never one of its people.
+  test('its checks and requests name the distributor too', async () => {
+    const res = await request(app).get(`/v1/runs/${ids.run1}/assertions`).set(as('TMO'));
+    expect(res.status).toBe(200);
+    const req = res.body.suites[0].requests[0];
+    expect(req.request_name).toBe(`05 for ${distributorName}`);
+    expect(req.http_url).toBe(`https://provider.example/osdm/bookings?contact=${distributorName}`);
+    expect(req.request_body).toBe(`{"email":"${distributorName}"}`);
+    expect(req.assertions).toHaveLength(1);
+    expect(req.assertions[0]).toMatchObject({
+      assertion_key: `02|05|purchaser of ${distributorName}`, assertion_name: `the purchaser is ${distributorName}`,
+      error_msg: `expected ${distributorName} to equal x`, expected_value: distributorName, actual_value: distributorName, passed: 0,
+    });
+    expect(JSON.stringify(res.body).toLowerCase()).not.toContain('@share.example');
+
+    // The distributor reads its own run as it is.
+    const own = await request(app).get(`/v1/runs/${ids.run1}/assertions`).set(as('TMD')).set('X-Provider-Id', ids.P);
+    expect(own.status).toBe(200);
+    expect(own.body.suites[0].requests[0].assertions[0].assertion_name).toBe(`the purchaser is ${emailOf('TD')}`);
+    expect(own.body.suites[0].requests[0].http_url).toContain(emailOf('TD'));
   });
 
   test('the distributor still sees its own run as it is', async () => {

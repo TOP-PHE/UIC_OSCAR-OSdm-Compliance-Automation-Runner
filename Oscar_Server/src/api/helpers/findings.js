@@ -60,6 +60,17 @@ function asStatus(v) {
  * Insert a finding from a request body (the POST /findings fields). The
  * caller has checked the title. Returns the stored row.
  */
+// Who opened a finding: the signed-in person, always. A body may name where
+// the finding comes from (an import says "OSCAR analysis"): that is kept as a
+// source, followed by who entered it. It used to stand in the author's place,
+// so a finding could be signed with anyone's name.
+const MAX_SOURCE_LENGTH = 80;
+function authorOf(source, userEmail) {
+  const label = typeof source === 'string' ? source.replace(/\s+/g, ' ').trim().slice(0, MAX_SOURCE_LENGTH) : '';
+  if (!label || label.toLowerCase() === String(userEmail).toLowerCase()) return userEmail;
+  return `${label} (entered by ${userEmail})`;
+}
+
 function createFinding(companyId, b, userEmail) {
   const id             = crypto.randomUUID();
   const category       = CATEGORIES.has(b.category) ? b.category : 'open';
@@ -68,7 +79,7 @@ function createFinding(companyId, b, userEmail) {
   const step           = b.step ? String(b.step).trim() : null;
   const scenarioCode   = b.scenarioCode ? String(b.scenarioCode).trim() : null;
   const baselineInRun  = (b.baselineInRun && expectedStatus !== null && step) ? 1 : 0;
-  const createdBy      = (typeof b.createdBy === 'string' && b.createdBy.trim()) ? b.createdBy.trim() : userEmail;
+  const createdBy      = authorOf(b.createdBy, userEmail);
 
   run(
     `INSERT INTO finding
