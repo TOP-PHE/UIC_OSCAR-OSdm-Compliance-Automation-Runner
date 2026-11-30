@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-30-your-usual-browser-is-not-paused",
+    "date": "November 30, 2026",
+    "tag": "Security",
+    "title": "Your usual browser is not paused with the others",
+    "summary": "When sign-in to your account is paused after wrong passwords typed elsewhere, you can still sign in from a browser you used in the last 90 days.",
+    "content": "Since November 24, OSCAR pauses the sign-in of an e-mail address after ten wrong passwords within 15 minutes. Until now the pause also refused you, whoever had typed those passwords.\n\nOSCAR now remembers the browsers you sign in with. A completed sign-in leaves a cookie in the browser; for 90 days after your last sign-in there, the wrong passwords typed in that browser are counted apart from those typed anywhere else. If someone else types wrong passwords for your address, you keep signing in from your usual browser, with your password and your two-factor code as before. The cookie gives no access by itself.\n\nA new computer, a private window or a browser whose cookies were erased is not known yet: the pause applies there. Forgot password? still lifts it at once, and the browser you set the new password from is remembered. Ten wrong passwords typed in your own browser pause that browser only.\n\nNothing is required of you."
+  },
+  {
     "id": "2026-11-29-run-results-hold-no-secret",
     "date": "November 29, 2026",
     "tag": "Security",

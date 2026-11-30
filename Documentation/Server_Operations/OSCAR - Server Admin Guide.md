@@ -818,12 +818,17 @@ Full setup notes: [`metrics-and-monitoring.md`](metrics-and-monitoring.md).
 Besides the limit per IP address (`AUTH_RATE_LIMIT_MAX`, 50 attempts in 15 minutes), the sign-in counts wrong passwords **per e-mail address**:
 
 - **Ten wrong passwords within 15 minutes lock the address** for 15 minutes. A lock that comes within 24 hours of the end of the last one lasts twice as long: 15, 30, 60 minutes… up to 24 hours.
-- **While it lasts, every password is refused**, the right one too (429 with `Retry-After`; the page says how long). An address without an account is counted and answered the same way, so the answers never tell which addresses have one.
-- **A password reset carried through lifts it at once**: *Forgot password* on the sign-in page, or *Send reset e-mail* on *Manage Users*. There is no other way, by decision.
+- **While it lasts, every password is refused**, the right one too (429 with `Retry-After`; the page says how long), from every browser that is not known for the account (next point). An address without an account is counted and answered the same way, so the answers never tell which addresses have one.
+- **A browser that has signed in to the account keeps a count of its own** (server 1.11.600, #1487; maintainer's decision of 2026-11-30):
+  - A completed sign-in (the password, and the code when two-factor authentication is on) leaves the browser a cookie, `__Host-oscar_browser` (httpOnly, `SameSite=Strict`, kept 90 days from the browser's last sign-in). The cookie gives no access: the password and the code are asked as before.
+  - Wrong passwords typed in that browser go on its own count, under the same rules: ten in 15 minutes, 15 minutes doubled up to 24 hours. The pause of one count pauses no other. Wrong passwords typed elsewhere do not keep the owner out of a browser they have used, and ten wrong passwords in a known browser pause that browser only.
+  - A new computer, a private window or erased cookies make a browser that is not known: it goes on the address's count, as before.
+  - One browser is known for five accounts at most, and an account keeps twenty browsers; a browser that never came back with its cookie (a script that signs in) goes first.
+- **A password reset carried through lifts it at once**: *Forgot password* on the sign-in page, or *Send reset e-mail* on *Manage Users*. There is no other way, by decision. A reset lifts every count of the account, forgets its known browsers, and makes the browser that carried it through a known one (server 1.11.600): its owner signs in from it at once, whatever is typed elsewhere meanwhile.
 - **The settings that ask for the password count too** (server 1.11.599): turning two-factor authentication on or off asks the account's password, and a wrong one there counts as a wrong one at the sign-in. Ten in 15 minutes, wherever they were typed, pause the address.
-- **The owner is told by e-mail**, once per lock, with the wait and the way to reset. A Company API account (signed assertions) gets no such e-mail.
+- **The owner is told by e-mail**, once per lock, with the wait and the way to reset. The e-mail says what is paused: every browser but those known for the account, or one known browser. A Company API account (signed assertions) gets no such e-mail.
 - **Where to see it:** the authentication log keeps `login_locked:<seconds>s` when an address is locked and `login_refused_locked` for each attempt refused meanwhile; the metric `oscar_login_attempts_total` counts the refusals as `result="locked"` (Grafana → *OSCAR · Overview*, the login panel).
-- The table `login_lock` holds the SHA-256 of each address, never the address, and loses a row once it no longer matters.
+- The table `login_lock` holds the SHA-256 of each address, never the address, and loses a row once it no longer matters. The table `known_browser` (migration 65) holds the SHA-256 of each cookie's token and of the account's address, never either of them; a row goes 90 days after the browser's last sign-in, at a password reset, or with the account.
 
 ### 13.7 Secrets as files (server 1.11.584, #1430)
 

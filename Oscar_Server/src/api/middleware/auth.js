@@ -206,4 +206,4 @@ function userFromRequest(req) {
   }
 }
 
-module.exports = { END_SESSIONS_SQL, sessionUser, sessionTokenOf, requireAuth, requireRole, requireNotRole, normalizeRole, isPlatformRole, isTestManagerOrAbove, userFromRequest };
+module.exports = { END_SESSIONS_SQL, parseCookies, sessionUser, sessionTokenOf, requireAuth, requireRole, requireNotRole, normalizeRole, isPlatformRole, isTestManagerOrAbove, userFromRequest };

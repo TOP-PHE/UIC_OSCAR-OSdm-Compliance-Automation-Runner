@@ -82,7 +82,9 @@ OSCAR's container by the Tier A operator (*OSCAR - Server Admin Guide*,
 13.5). There are no recovery codes. Since server 1.11.581 (#1421) ten wrong
 passwords within 15 minutes lock an e-mail address's sign-in, for 15
 minutes doubled with each lock of a series, up to 24 hours; a password
-reset lifts it (*Server Admin Guide*, 13.6).
+reset lifts it (*Server Admin Guide*, 13.6). Since server 1.11.600 (#1487)
+a browser that has signed in to an account has a count of its own for it:
+wrong passwords typed elsewhere do not keep its owner out.
 
 ### 2.3 Tier C — UIC Certification Reviewer (certifier role)
 

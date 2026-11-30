@@ -30,7 +30,7 @@ module.exports = {
   },
   '/v1/auth/password-reset/confirm': {
     post: { tags: ['Auth'], summary: 'Set a new password with a password-reset link', security: open,
-      description: 'Body: { token, password } (12 to 200 characters, an upper-case letter, a lower-case letter and a digit). The link can be used once. At most 30 attempts in 15 minutes per address (shared with the check).',
+      description: 'Body: { token, password } (12 to 200 characters, an upper-case letter, a lower-case letter and a digit). The link can be used once. At most 30 attempts in 15 minutes per address (shared with the check). A reset carried through lifts the sign-in lock of the account (#1421), forgets the browsers known for it and sets the cookie oscar_browser: the browser of the reset is known from then on (#1487).',
       requestBody: jsonBody('{ token, password }'),
       responses: { 200: { description: 'Password changed' }, 400: { description: 'A field refused' }, 404: { description: 'Unknown or already used link, or the account is gone' }, 410: { description: 'The link has expired' }, 429: { description: 'Too many attempts' } } },
   },

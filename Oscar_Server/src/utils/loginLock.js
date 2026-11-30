@@ -24,7 +24,18 @@
  * An attempt is counted as wrong when it starts (`begin`) and taken back when
  * its password proves right (`finish`): attempts sent together cannot pass
  * the limit while their passwords are being checked.
+ *
+ * Since #1487 an address has several such states, each under these rules:
+ * one for every browser that is not known for the account, and one for each
+ * browser that is (api/helpers/knownBrowsers.js). A state never reads another.
  */
+
+const crypto = require('node:crypto');
+
+/** The key of an address: the SHA-256 of the address as the sign-in reads it (lower case). */
+function keyOf(normalizedEmail) {
+  return crypto.createHash('sha256').update(String(normalizedEmail)).digest('hex');
+}
 
 const MAX_FAILURES = 10;
 const WINDOW_SECONDS = 15 * 60;
@@ -102,6 +113,6 @@ function durationText(seconds) {
 }
 
 module.exports = {
-  emptyState, lockSecondsFor, lockedFor, begin, finish, expiresAt, durationText,
+  keyOf, emptyState, lockSecondsFor, lockedFor, begin, finish, expiresAt, durationText,
   MAX_FAILURES, WINDOW_SECONDS, FIRST_LOCK_SECONDS, MAX_LOCK_SECONDS, SERIES_SECONDS,
 };

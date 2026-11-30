@@ -35,6 +35,7 @@ const { loginAttempts } = require('../../utils/metrics');
 const { validate, v } = require('../middleware/validate');
 const Mfa = require('../helpers/mfa');
 const LoginLock = require('../helpers/loginLock');
+const KnownBrowsers = require('../helpers/knownBrowsers');
 const { authClientMeta, logAuthEvent, logUserEvent, issueSession, clearSessionCookie } = require('../helpers/sessions');
 const log = require('../../utils/logger').child({ module: 'auth' });
 
@@ -372,7 +373,14 @@ router.post('/password-reset/confirm',
     });
 
     // A reset carried through proves the mailbox: the address's sign-in lock goes (#1421).
-    LoginLock.clearLock(String(user.email).toLowerCase());
+    // The browsers known for the account are forgotten with the password they
+    // signed in with, and the one that carried the reset through is known
+    // from here (#1487): its owner signs in from it whatever the other
+    // browsers' count becomes meanwhile.
+    const address = String(user.email).toLowerCase();
+    LoginLock.clearLock(address);
+    KnownBrowsers.forget(address);
+    KnownBrowsers.remember(req, res, address);
     logAuthEvent({ userId: user.id, companyId: null, email: user.email, eventType: 'password_reset_confirmed' });
     log.info({ email: user.email }, 'Password reset confirmed — user can now sign in with new password');
 
@@ -460,14 +468,17 @@ router.post('/bootstrap/platform-user', bootstrapLimiter,
 // attempt is the one that locks the address. The owner of an account learns
 // of the lock by e-mail, once per lock; a Company API account has no owner
 // reading that address.
-function refuseWrongPassword(res, { email, user = null, clientMeta }) {
+// The attempt is counted where it began: on the count of the browser it comes
+// from when that browser is known for the address (#1487), else on the
+// address's count for every other browser.
+function refuseWrongPassword(res, { email, user = null, clientMeta, browser = null }) {
   const meta = { userId: user?.id, companyId: user?.company_id, email: user?.email || email, ip: clientMeta.ip, userAgent: clientMeta.userAgent };
   logAuthEvent({ ...meta, eventType: 'login_failed' });
   loginAttempts.inc({ result: 'failure' });
-  const locked = LoginLock.finishAttempt(email, false);
+  const locked = LoginLock.finishAttempt(email, false, { browser });
   if (!locked) return res.status(401).json({ status: 401, title: 'Unauthorized', detail: 'Invalid credentials.' });
   logAuthEvent({ ...meta, eventType: `login_locked:${locked}s` });
-  if (user && !isApiAccountRole(normalizeRole(user.role))) LoginLock.tellOwner(user, locked);
+  if (user && !isApiAccountRole(normalizeRole(user.role))) LoginLock.tellOwner(user, locked, { browser });
   return LoginLock.lockedAnswer(res, locked);
 }
 
@@ -486,9 +497,12 @@ router.post('/login',
   const normalizedEmail = email.toLowerCase();
   const clientMeta = authClientMeta(req);
 
-  // The lock per address (#1421), before anything is read: the same answer
-  // whether the address has an account or not, and no password checked.
-  const wait = LoginLock.beginAttempt(normalizedEmail);
+  // The lock per address (#1421), before any account is read: the same answer
+  // whether the address has an account or not, and no password checked. A
+  // browser known for the address (#1487) has a count of its own, looked up
+  // the same way for every address.
+  const browser = KnownBrowsers.of(req, normalizedEmail);
+  const wait = LoginLock.beginAttempt(normalizedEmail, { browser });
   if (wait) {
     logAuthEvent({ email: normalizedEmail, eventType: 'login_refused_locked', ip: clientMeta.ip, userAgent: clientMeta.userAgent });
     loginAttempts.inc({ result: 'locked' });
@@ -500,7 +514,7 @@ router.post('/login',
     // As long as a wrong password takes: the answer's time does not tell
     // whether the address has an account.
     await bcrypt.compare(password, UNKNOWN_USER_HASH);
-    return refuseWrongPassword(res, { email: normalizedEmail, clientMeta });
+    return refuseWrongPassword(res, { email: normalizedEmail, clientMeta, browser });
   }
 
   const match = await bcrypt.compare(password, user.password_hash);
@@ -508,9 +522,9 @@ router.post('/login',
   // up and known to nobody; should one ever match, the answer is the same as
   // for a wrong password.
   if (!match || isApiAccountRole(normalizeRole(user.role))) {
-    return refuseWrongPassword(res, { email: normalizedEmail, user, clientMeta });
+    return refuseWrongPassword(res, { email: normalizedEmail, user, clientMeta, browser });
   }
-  LoginLock.finishAttempt(normalizedEmail, true);
+  LoginLock.finishAttempt(normalizedEmail, true, { browser });
 
   // Issue #449 — self-registered accounts stay locked out until a Test
   // Manager (or administrator) of their company approves them.

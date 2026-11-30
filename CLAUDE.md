@@ -1342,6 +1342,22 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   counted at `beginAttempt()`, before the `await`, and taken back by
   `finishAttempt(ok)`, so attempts in flight cannot pass the limit. Only a
   password reset carried through lifts it (`clearLock()`).
+  **A browser that has signed in to the account has a count of its own**
+  (#1487, 1.11.600, migration 65; maintainer 2026-11-30, who keeps "no lift
+  by an administrator"). Cookie `__Host-oscar_browser`
+  (`utils/browserCookie.js`: one random token per account, five at most, 90
+  days from the last sign-in; no access), table `known_browser` (SHA-256 of
+  the token and of the address, and the count's own columns),
+  `api/helpers/knownBrowsers.js`. `issueSession()` keeps the browser
+  (`remember()`, which never throws), so a password alone never does when a
+  code is asked. **Every `beginAttempt()`, `finishAttempt()` and
+  `tellOwner()` takes `{ browser }`, what `KnownBrowsers.of(req, address)`
+  answered**, looked up before any account is read and the same way for an
+  address without one; a new route that asks the password does the same. A
+  reset calls `clearLock()`, `forget()`, then `remember()` for the browser
+  that carried it through. An account keeps twenty browsers, those that
+  never came back with their cookie going first (`trim()`). Pinned by
+  `known-browsers.test.js`: nine changes that each take a rule away fail it.
 - **A run's secret works from the run only; an answer meant to attack OSCAR
   stops the run** (1.11.458 / OTST_V2.0.249, 1.11.460 / OTST_V2.0.250).
   `fromThisMachine()` (`server.js`): the two loopback routes take

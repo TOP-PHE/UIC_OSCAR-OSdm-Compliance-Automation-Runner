@@ -390,6 +390,35 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
       d.close();
     }
   });
+
+  // #1487: the browsers that have signed in to an account, a table of its own
+  // with a count of wrong passwords per browser; the address's count stays.
+  test('the known_browser table on an existing DB (migration 65)', () => {
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    {
+      const d = new DatabaseSync(dbFile);
+      d.exec(`DROP TABLE known_browser; DELETE FROM schema_version WHERE version >= 65;
+              INSERT INTO login_lock (email_hash, failures, failures_since, locked_until, lock_level, expires_at)
+              VALUES ('mig65-address', 3, 100, 0, 0, 4102444800);`);
+      d.close();
+    }
+    bootDbAgainst(dbFile);
+    expect(columnsOf(dbFile, 'known_browser')).toEqual([
+      'token_hash', 'email_hash', 'created_at', 'last_used_at', 'expires_at',
+      'failures', 'failures_since', 'locked_until', 'lock_level']);
+    const d = new DatabaseSync(dbFile);
+    try {
+      const indexes = d.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'known_browser'").all().map(r => r.name);
+      expect(indexes).toEqual(expect.arrayContaining(['idx_known_browser_email', 'idx_known_browser_expires']));
+      expect(d.prepare('SELECT COUNT(*) AS n FROM known_browser').get().n).toBe(0);
+      // The count of an address as it was: a pause going on is not lifted.
+      expect(d.prepare("SELECT failures FROM login_lock WHERE email_hash = 'mig65-address'").get().failures).toBe(3);
+      expect(d.prepare('SELECT MAX(version) AS v FROM schema_version').get().v).toBeGreaterThanOrEqual(65);
+    } finally {
+      d.close();
+    }
+  });
 });
 
 function readExtraHeaders(dbFile) {
