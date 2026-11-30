@@ -543,6 +543,17 @@ To switch:
    kubectl apply -k OSCAR_Deploy/kubernetes/runs
    ```
 
+   The first time, the command can end in an error, with everything else
+   `created`:
+
+   ```
+   Error from server (AlreadyExists): … serviceaccounts "default" already exists
+   ```
+
+   Kubernetes makes a new namespace's default service account at that same
+   moment (#1505). Run the command again: it prints `configured` for that
+   account.
+
    **Where the nodes have public addresses** (one machine with a public
    address, a cluster without address translation), run this in place of
    that command, here and at each update (#1502):
@@ -558,7 +569,8 @@ To switch:
    `overlays/site-runs/`, which git leaves alone. Applying `runs` by itself
    afterwards takes the addresses out again. Nodes on private addresses
    need none of this: the policy refuses those already. Run it again when a
-   node is added.
+   node is added. The script applies a second time by itself when its
+   first apply fails.
 
 3. **Add the component to your overlay** and name the run image of the same
    release as the overlay's `newTag` (the patch joins the overlay's
