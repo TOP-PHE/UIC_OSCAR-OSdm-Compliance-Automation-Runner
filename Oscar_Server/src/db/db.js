@@ -1464,6 +1464,19 @@ const MIGRATIONS = [
       _safeAlter('ALTER TABLE companies ADD COLUMN link_code TEXT');
       db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_companies_link_code ON companies(link_code) WHERE link_code IS NOT NULL');
   }},
+  { version: 67, name: 'code-pause', up: () => {
+      // #1493: the pause after wrong two-factor codes follows the rules of
+      // the sign-in's pause (utils/loginLock.js). The account's count keeps
+      // its two columns of migration 62 and gets the pause's end and its
+      // place in a series; a browser known for the account (#1487) gets a
+      // count of wrong codes of its own, used once it has signed in with a
+      // code (code_proved_at). Times are seconds.
+      _safeAlter('ALTER TABLE users ADD COLUMN mfa_locked_until INTEGER NOT NULL DEFAULT 0');
+      _safeAlter('ALTER TABLE users ADD COLUMN mfa_lock_level INTEGER NOT NULL DEFAULT 0');
+      for (const column of ['code_proved_at', 'code_failures', 'code_failures_since', 'code_locked_until', 'code_lock_level']) {
+        _safeAlter(`ALTER TABLE known_browser ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`);
+      }
+  }},
 ];
 
 // Tolerant ALTER wrapper: SQLite throws on a duplicate column, which is

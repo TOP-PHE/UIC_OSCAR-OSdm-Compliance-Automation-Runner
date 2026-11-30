@@ -50,10 +50,19 @@ const code = v.body('code').isString().withMessage('code is required').isLength(
 const userRow = id => get('SELECT * FROM users WHERE id = ?', [id]);
 const problem = (res, status, detail, headers = {}) => res.status(status).set(headers).json({
   status, title: { 400: 'Bad Request', 403: 'Forbidden', 409: 'Conflict', 429: 'Too Many Requests' }[status], detail });
-const refuse = (res, result) => {
+// A code refused. The tenth wrong one of the window starts a pause of the
+// codes (#1493): the owner is told once, as at the sign-in.
+const refuse = (req, res, row, result, browser) => {
+  if (result.lockedNow) {
+    logUserEvent(req, row, `mfa_locked:${result.lockedNow}s`);
+    Mfa.tellOwner(row, result.lockedNow, { browser });
+  }
   const [status, detail, headers] = Mfa.refusalOf(result);
   return problem(res, status, detail, headers);
 };
+
+// The browser a code comes from, as the account knows it (#1487, #1493).
+const browserOf = (req, row) => KnownBrowsers.of(req, String(row.email).toLowerCase());
 
 router.get('/', limiter, requireAuth, (req, res) => {
   res.json(Mfa.stateOf(userRow(req.user.id), req.user.role));
@@ -89,8 +98,9 @@ router.post('/setup', limiter, requireAuth, validate([password]), async (req, re
 router.post('/confirm', limiter, requireAuth, validate([code]), (req, res) => {
   const row = userRow(req.user.id);
   if (Mfa.isOn(row)) return problem(res, 409, 'Two-factor authentication is already on.');
-  const result = Mfa.confirmSetup(row.id, req.body.code);
-  if (!result.ok) return refuse(res, result);
+  const browser = browserOf(req, row);
+  const result = Mfa.confirmSetup(row.id, req.body.code, { browser });
+  if (!result.ok) return refuse(req, res, row, result, browser);
   const session = renewedSession(req, res, row.id, { mfa: true, eventType: 'mfa_enabled', signIn: false });
   return res.json({ ...Mfa.stateOf(userRow(row.id), req.user.role), ...session });
 });
@@ -111,8 +121,9 @@ router.delete('/', limiter, requireAuth, validate([password, code]), async (req,
     return problem(res, 403, 'An administrator must keep two-factor authentication. Another administrator can reset it.');
   }
   if (await passwordRefusal(req, res, row)) return undefined;
-  const result = Mfa.checkCode(row.id, req.body.code);
-  if (!result.ok) return refuse(res, result);
+  const browser = browserOf(req, row);
+  const result = Mfa.checkCode(row.id, req.body.code, { browser });
+  if (!result.ok) return refuse(req, res, row, result, browser);
   Mfa.removeFactor(row.id);
   const session = renewedSession(req, res, row.id, { eventType: 'mfa_disabled', signIn: false });
   return res.json({ ...Mfa.stateOf(userRow(row.id), req.user.role), ...session });

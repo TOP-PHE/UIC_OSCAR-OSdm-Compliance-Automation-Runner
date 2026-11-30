@@ -388,7 +388,7 @@ describe('a password reset carried through', () => {
     expect((await fresh.signIn(user.email, 'Another-Pwd-123')).status).toBe(200);
   });
 
-  test('lifts a known browser\'s own pause: that browser is known anew, its count empty', async () => {
+  test('lifts a known browser\'s own pause: that browser stays known, its count empty', async () => {
     const user = addUser();
     const mine = browser();
     await mine.signIn(user.email, PASSWORD);
@@ -398,8 +398,8 @@ describe('a password reset carried through', () => {
 
     const reset = await mine.post('/v1/auth/password-reset/confirm', { token: resetLinkFor(user), password: 'Another-Pwd-123' });
     expect(reset.status).toBe(200);
-    expect(mine.tokens()).toHaveLength(1);
-    expect(mine.tokens()[0]).not.toBe(before);
+    // #1493: the browser that carries the reset keeps its row and its token.
+    expect(mine.tokens()).toEqual([before]);
     expect(rowsOf(user.email)).toHaveLength(1);
     expect(rowsOf(user.email)[0]).toMatchObject({ failures: 0, locked_until: 0, lock_level: 0 });
     expect((await mine.signIn(user.email, 'Another-Pwd-123')).status).toBe(200);
@@ -433,12 +433,12 @@ describe('what the table keeps', () => {
     const email = address('ninety');
     const now = Math.floor(Date.now() / 1000);
     const token = rememberAt(email, now);
-    expect(KnownBrowsers.of(reqHolding(token), email, now + B.MAX_AGE_SECONDS)).toEqual({ id: B.keptOf(token) });
+    expect(KnownBrowsers.of(reqHolding(token), email, now + B.MAX_AGE_SECONDS)).toEqual({ id: B.keptOf(token), codeProved: false });
     expect(KnownBrowsers.of(reqHolding(token), email, now + B.MAX_AGE_SECONDS + 1)).toBeNull();
     // A sign-in on day 60 gives 90 days more.
     const later = now + 60 * 86_400;
     expect(rememberAt(email, later, token)).toBe(token);
-    expect(KnownBrowsers.of(reqHolding(token), email, later + B.MAX_AGE_SECONDS)).toEqual({ id: B.keptOf(token) });
+    expect(KnownBrowsers.of(reqHolding(token), email, later + B.MAX_AGE_SECONDS)).toEqual({ id: B.keptOf(token), codeProved: false });
   });
 
   test('a row whose 90 days have passed goes', async () => {
