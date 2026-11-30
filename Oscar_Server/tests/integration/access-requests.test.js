@@ -147,21 +147,29 @@ describe('the double check', () => {
     expect((await request(app).post(`/v1/company/users/access-requests/${id}/confirm`).set('Authorization', asTm()).send({ role: 'administrator' })).status).toBe(400);
   });
 
-  // 1.11.480: the public form sends one e-mail per address while its link is
-  // valid, and cannot replace a request already confirmed.
-  test('one link per address while it is valid; a new one once it expired', async () => {
+  // 1.11.480: the public form cannot replace a request already confirmed.
+  // #1497: one that is not confirmed gives way to what is typed now, three
+  // links a day per address at most (public-forms.test.js).
+  test('three links a day per address while it is not confirmed; a new count once the link expired', async () => {
     const email = `once-${uuidv4().slice(0, 8)}@access.test`;
-    const first = await request(app).post('/v1/auth/register/request').send({ email, name: 'A', company: 'First' });
-    expect(first.body.verificationUrl).toMatch(/token=/);
-    const again = await request(app).post('/v1/auth/register/request').send({ email, name: 'B', company: 'Call this number' });
-    expect(again.status).toBe(200);
-    expect(again.body.verificationUrl).toBeUndefined();
-    expect(again.body.message).toMatch(/^If your request can be handled/);
-    expect(get('SELECT company_text FROM access_request WHERE email = ?', [email]).company_text).toBe('First');
+    const ask = (company) => request(app).post('/v1/auth/register/request').send({ email, name: 'A', company });
+    const links = [];
+    for (const company of ['First', 'Second', 'Third']) {
+      const res = await ask(company);
+      expect(res.body.verificationUrl).toMatch(/token=/);
+      links.push(res.body.verificationUrl);
+    }
+    expect(new Set(links).size).toBe(3);
+    const fourth = await ask('Fourth');
+    expect(fourth.status).toBe(200);
+    expect(fourth.body.verificationUrl).toBeUndefined();
+    expect(fourth.body.message).toMatch(/^If your request can be handled/);
+    // No fourth link, but what was typed last stands.
+    expect(get('SELECT company_text, mails FROM access_request WHERE email = ?', [email])).toEqual({ company_text: 'Fourth', mails: 3 });
     run(`UPDATE access_request SET token_expires_at = '2000-01-01T00:00:00.000Z' WHERE email = ?`, [email]);
-    const later = await request(app).post('/v1/auth/register/request').send({ email, name: 'A', company: 'Second' });
+    const later = await ask('After');
     expect(later.body.verificationUrl).toMatch(/token=/);
-    expect(get('SELECT company_text FROM access_request WHERE email = ?', [email]).company_text).toBe('Second');
+    expect(get('SELECT company_text, mails FROM access_request WHERE email = ?', [email])).toEqual({ company_text: 'After', mails: 1 });
     run('DELETE FROM access_request WHERE email = ?', [email]);
   });
 

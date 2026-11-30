@@ -49,6 +49,7 @@ const mailSettings = require('../../utils/mailSettings');
 const bootstrapToken = require('../../utils/bootstrapToken');
 const { allowPrivate } = require('../../utils/urlPolicy');
 const { deploymentKind } = require('../../utils/deployment');
+const { isPlainAddress, NOT_PLAIN } = require('../../utils/emailAddress');
 const log = require('../../utils/logger').child({ module: 'admin' });
 
 const router = express.Router();
@@ -141,6 +142,7 @@ router.post('/users',
   validate([
     v.body('email').isString().withMessage('email is required')
       .isEmail().withMessage('email must be a valid address')
+      .custom(isPlainAddress).withMessage(NOT_PLAIN)
       .isLength({ max: 254 }),
     v.body('role').isString().withMessage('role is required')
       .isIn([...ALLOWED_ROLES, 'admin', 'member']).withMessage('role must be a recognised value'),
@@ -276,6 +278,11 @@ router.patch('/users/:id',
 
   if (email) {
     const lowerEmail = email.toLowerCase();
+    // #1497: an address that changes is written in plain characters; the
+    // account's own address, sent back as it is, passes whatever it holds.
+    if (lowerEmail !== String(user.email).toLowerCase() && !isPlainAddress(lowerEmail)) {
+      return res.status(400).json({ status: 400, title: 'Bad Request', detail: NOT_PLAIN });
+    }
     const existing = get('SELECT id FROM users WHERE email = ? AND id != ?', [lowerEmail, userId]);
     if (existing) {
       return res.status(409).json({ status: 409, title: 'Conflict', detail: 'Email already in use by another user.' });

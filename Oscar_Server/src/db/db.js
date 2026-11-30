@@ -1477,6 +1477,23 @@ const MIGRATIONS = [
         _safeAlter(`ALTER TABLE known_browser ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`);
       }
   }},
+  { version: 68, name: 'public-form-mails', up: () => {
+      // #1497: the e-mails the two public forms send are counted per address.
+      // An account: its reset e-mails of the hour. A request for access that
+      // is not confirmed: its confirmation e-mails of the day. And the link
+      // of an invitation is told from a reset link (welcome), so that a reset
+      // asked from the form does not undo it. A table that is not there (an
+      // old test database) has nothing to count.
+      const hasTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?");
+      const add = (table, column) => {
+        if (hasTable.get(table)) _safeAlter(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`);
+      };
+      add('users', 'reset_mails');
+      add('users', 'reset_mails_since');
+      add('access_request', 'mails');
+      add('access_request', 'mails_since');
+      add('password_reset_tokens', 'welcome');
+  }},
 ];
 
 // Tolerant ALTER wrapper: SQLite throws on a duplicate column, which is
