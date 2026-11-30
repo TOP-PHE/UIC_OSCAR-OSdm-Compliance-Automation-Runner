@@ -35,6 +35,7 @@ const { loginAttempts } = require('../../utils/metrics');
 const { validate, v } = require('../middleware/validate');
 const Mfa = require('../helpers/mfa');
 const LoginLock = require('../helpers/loginLock');
+const { isPlainAddress, NOT_PLAIN } = require('../../utils/emailAddress');
 const KnownBrowsers = require('../helpers/knownBrowsers');
 const { authClientMeta, logAuthEvent, logUserEvent, issueSession, clearSessionCookie } = require('../helpers/sessions');
 const log = require('../../utils/logger').child({ module: 'auth' });
@@ -155,6 +156,7 @@ router.post('/register/request',
   validate([
     v.body('email').isString().withMessage('email is required')
       .isEmail().withMessage('email must be a valid address')
+      .custom(isPlainAddress).withMessage(NOT_PLAIN)
       .isLength({ max: 254 }).withMessage('email is too long'),
     v.body('name').isString().withMessage('name is required')
       .trim().isLength({ min: 1, max: 120 }).withMessage('name length 1–120 chars'),
@@ -220,6 +222,8 @@ router.post('/register/confirm',
 // stored in password_reset_tokens with a 24h expiry.
 
 const PASSWORD_RESET_EXPIRY_HOURS = 24;
+const RESET_MAILS_PER_HOUR = 3;
+const RESET_MAIL_WINDOW_SECONDS = 60 * 60;
 
 // Tight rate limit on the request endpoint — the only way to mass-mail
 // from this surface. 5 attempts per IP per hour is generous for legitimate
@@ -294,18 +298,32 @@ router.post('/password-reset/request',
 // its SHA-256, utils/linkTokens.js): { user, resetUrl }, or null when no link
 // is made (no account, or a Company API account, which has no password).
 function resetLinkFor(lowerEmail, requestedIp) {
-  const user = get('SELECT id, email, role FROM users WHERE email = ?', [lowerEmail]);
+  const user = get('SELECT id, email, role, reset_mails, reset_mails_since FROM users WHERE email = ?', [lowerEmail]);
   if (!user) {
     log.warn({ email: lowerEmail }, 'Password-reset request for non-existent email — returning generic success');
     return null;
   }
   if (isApiAccountRole(normalizeRole(user.role))) return null;
 
+  // #1497: an address is sent three reset e-mails an hour at most, whatever
+  // addresses ask (the form's own limit is per IP address). Past that no
+  // link is made: the last one sent stays valid.
+  const now = Math.floor(Date.now() / 1000);
+  const since = Number(user.reset_mails_since) || 0;
+  const inWindow = since > 0 && now - since < RESET_MAIL_WINDOW_SECONDS;
+  const mails = inWindow ? Number(user.reset_mails) || 0 : 0;
+  if (mails >= RESET_MAILS_PER_HOUR) {
+    log.warn('Password-reset request for an address already sent its e-mails of the hour — generic answer, nothing sent');
+    return null;
+  }
+
   const token     = uuidv4();
   const expiresAt = new Date(Date.now() + PASSWORD_RESET_EXPIRY_HOURS * 60 * 60 * 1000).toISOString();
   transaction(() => {
-    // One active link at a time.
-    run('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]);
+    run('UPDATE users SET reset_mails = ?, reset_mails_since = ? WHERE id = ?', [mails + 1, inWindow ? since : now, user.id]);
+    // One reset link at a time. The link of an invitation stays (#1497): a
+    // reset asked by anyone from the form does not undo it.
+    run('DELETE FROM password_reset_tokens WHERE user_id = ? AND welcome = 0', [user.id]);
     run(
       'INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, ?)',
       [uuidv4(), user.id, keptToken(token), expiresAt, requestedIp]
@@ -368,8 +386,10 @@ router.post('/password-reset/confirm',
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     transaction(() => {
       run(`UPDATE users SET password_hash = ?, ${END_SESSIONS_SQL} WHERE id = ?`, [passwordHash, user.id]);
-      // Single-use: token is consumed
-      run('DELETE FROM password_reset_tokens WHERE id = ?', [row.id]);
+      // Single-use: the link is consumed, and with it every other link of the
+      // account (#1497: an invitation's link and a reset link may both be
+      // valid; a password chosen with one ends the other).
+      run('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]);
     });
 
     // A reset carried through proves the mailbox: the address's sign-in lock goes (#1421).
@@ -401,7 +421,8 @@ router.get('/register/check-token', registerConfirmLimiter, (req, res) => {
   if (!found.row) {
     return res.status(found.status).json({ status: found.status, title: found.status === 410 ? 'Link Expired' : 'Not Found', detail: found.detail });
   }
-  return res.json({ email: found.row.email, companyName: found.row.company_text });
+  // #1497: the name too, so that whoever reads the mailbox sees all of what they confirm.
+  return res.json({ email: found.row.email, name: found.row.full_name, companyName: found.row.company_text });
 });
 
 // ── POST /v1/auth/bootstrap/platform-user ────────────────────────────────────
@@ -409,6 +430,7 @@ router.post('/bootstrap/platform-user', bootstrapLimiter,
   validate([
     v.body('email').isString().withMessage('email is required')
       .isEmail().withMessage('email must be a valid address')
+      .custom(isPlainAddress).withMessage(NOT_PLAIN)
       .isLength({ max: 254 }),
     v.body('password').isString().withMessage('password is required')
       .isLength({ min: 12, max: 200 }).withMessage('password must be 12–200 chars')

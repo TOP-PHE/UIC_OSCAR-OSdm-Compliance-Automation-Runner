@@ -423,6 +423,31 @@ browser only.
 - **If you did not type those passwords**, someone may be trying to guess
   yours: reset it, and turn on two-factor authentication (2.5).
 
+### 2.7 Asking for access, and a forgotten password
+
+Two forms of the sign-in page send you a link by e-mail (server 1.11.604,
+#1497, for what follows):
+
+- **Asking for access.** You type your name, your e-mail address and your
+  company; you receive a link to confirm the address. The page of the link
+  shows the name, the address and the company that are being confirmed:
+  **if they are not yours, do not confirm**, and fill in the form again. A
+  request that is not confirmed yet is replaced by the one you type; once
+  confirmed, it waits for an administrator, then for a Test Manager of your
+  company.
+- **Forgot password?** You receive a link to choose a new password, valid
+  24 hours. A new link replaces the one before it. If you were invited and
+  have not chosen a password yet, the link of your invitation keeps working
+  too.
+- **Your address is written in plain characters**: letters without accent,
+  digits, and the signs an address uses (`.`, `-`, `_`, `+`). An address
+  with an accent or a letter of another alphabet is refused when it is new;
+  an account made earlier keeps working.
+- **No e-mail?** Each form sends one address a few e-mails only (three an
+  hour for a password, three a day for a request for access). Look for the
+  last one you received, spam folder included: its link is the one that
+  works.
+
 ## 3. Provider setup — Framework, Test data & Discovery
 
 Everything in this section is the **provider setup** a `test_manager` does

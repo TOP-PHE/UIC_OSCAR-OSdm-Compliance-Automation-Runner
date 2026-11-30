@@ -722,6 +722,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.604] — 2026-11-30
+
+Issue #1497. Release 2026.645 (`current_release`). The two forms anyone can send, a password reset and a request for access (maintainer's decision, 2026-11-30). Migration 68. No setting; the collection is unchanged.
+
+### Server 1.11.604
+- **The password reset form sends one address three e-mails an hour at most**, whatever IP addresses ask (`resetLinkFor()`, `users.reset_mails`). Past that no link is made, the answer is the same, and the last link sent stays valid. The form's own limit stays per IP address (five requests an hour).
+- **A reset asked from the form does not undo an invitation.** The link of an invitation is told from a reset link (`password_reset_tokens.welcome`): a new reset link replaces the reset link before it, never the invitation's. A password chosen with either link ends every link of the account. *Send reset e-mail* by an administrator or a Test Manager still replaces every link.
+- **A new e-mail address is written in plain characters (ASCII)**: letters without accent, digits and the signs an address uses (`utils/emailAddress.js`). It holds where an address comes in: the request for access, an invitation by an administrator or a Test Manager, the first platform account, and an address an administrator changes. An address with an accent or a letter of another alphabet is refused there (400, with the reason); a domain in its ASCII form (`xn--…`) is taken. **The sign-in and the password reset take any address**, so an account made before keeps working.
+- **A request for access that is not confirmed gives way to a new one for the same address** (`createRequest()`). What is typed last stands, a new link is sent and the old one ends; one address is sent three confirmation e-mails a day at most (`access_request.mails`), and past that the last link sent stands for what was typed last. Before, a first request typed by anyone held the address for 24 hours. A confirmed request is not replaced, as before.
+- **The page of a confirmation link shows the name too** (`GET /v1/auth/register/check-token` answers `{ email, name, companyName }`), and says not to confirm what is not one's own.
+- **Not changed:** the answers of the two forms, the same for every address, given before the work is done (#1477); a request needs an administrator, then a Test Manager; a link's lifetime.
+- **Checked:** `public-forms.test.js` (the fourth reset e-mail of the hour, another address, an hour later; an invitation next to a reset link; addresses refused and taken; an account made before; an unconfirmed request replaced, three e-mails a day, a day later, an expired link, a confirmed request, an e-mail that could not be sent), `email-address.test.js`, `access-requests.test.js`, `sign-in-at-rest.test.js`, `db-migrations.test.js` (migration 68). Twelve changes that each take one rule away were tried: each fails at least one test.
+- **Documentation:** *OSCAR - Tester User Guide* 2.7 (new), *OSCAR - Server Admin Guide* 13.1, the OpenAPI document, the news page.
+- **At the update:** nothing to do. Links already sent keep working; nothing has been counted yet for any address.
+
+---
+
 ## [server-1.11.603] — 2026-11-30
 
 Issue #1493. Release 2026.644 (`current_release`). The pause after wrong two-factor codes follows the rules of the sign-in's pause (maintainer's decision, 2026-11-30). Migration 67. No setting; the collection is unchanged.

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-30-asking-for-access-and-forgotten-passwords",
+    "date": "November 30, 2026",
+    "tag": "Security",
+    "title": "Asking for access and forgotten passwords: what changes",
+    "summary": "The page of a confirmation link now shows your name and company before you confirm. A new e-mail address must be written without accents. Each form sends one address a few e-mails only.",
+    "content": "Three changes to the two forms of the sign-in page that send a link by e-mail.\n\nAsking for access: the page of the link you receive now shows the name, the address and the company that are being confirmed. If they are not yours, do not confirm, and fill in the form again: a request that is not confirmed yet is replaced by the one you type. Once confirmed, a request waits for an administrator, then for a Test Manager of your company, as before.\n\nE-mail addresses: a new address is written in plain characters, that is letters without accent, digits and the usual signs (dot, hyphen, underscore, plus). An address with an accent or a letter of another alphabet is refused when it is new. If your account already exists, nothing changes for you.\n\nFewer e-mails: Forgot password? sends one address three e-mails an hour at most, and a request for access three a day. If you do not see a new e-mail, use the last one you received. If you were invited and have not chosen your password yet, the link of your invitation keeps working even after someone asked for a reset.\n\nNothing is required of you."
+  },
+  {
     "id": "2026-11-30-wrong-two-factor-codes-are-paused",
     "date": "November 30, 2026",
     "tag": "Security",

@@ -34,6 +34,8 @@ const log = require('./logger').child({ module: 'access-requests' });
 
 const VERIFY_HOURS = 24;
 const ACTIVATION_HOURS = 72;
+const VERIFY_MAILS_PER_DAY = 3;
+const VERIFY_MAIL_WINDOW_SECONDS = 24 * 60 * 60;
 const ROLES = new Set(['company_user', 'test_manager']);
 
 const hoursFromNow = h => new Date(Date.now() + h * 3600 * 1000).toISOString();
@@ -43,24 +45,47 @@ function clean(text, max) {
   return String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+// The confirmation e-mails an address is sent while its request is not
+// confirmed (#1497): three in 24 hours, counted on the request.
+function mailsSentOf(row, now) {
+  const since = Number(row?.mails_since) || 0;
+  if (!row || !since || now - since >= VERIFY_MAIL_WINDOW_SECONDS) return { mails: 0, since: now };
+  return { mails: Number(row.mails) || 0, since };
+}
+
 /**
  * Step 1. Returns { token } when a link is to be sent, or null when nothing
- * is (the e-mail already has an account, or a request for it is still open:
- * confirmed, or its link not expired). The caller answers the same in every case.
+ * is: the e-mail already has an account, a request for it is confirmed, or
+ * the address was sent its three e-mails of the day. The caller answers the
+ * same in every case.
+ *
+ * A request already confirmed is not replaced (1.11.480): the form cannot
+ * undo someone's request. One that is not confirmed gives way to what is
+ * typed now (#1497): whoever reads the mailbox owns it, and the page of the
+ * link shows what is being confirmed. Before, a first request typed by
+ * anyone held the address for a day. The e-mails stay bounded per address,
+ * so the form still cannot flood one: past the third of the day nothing is
+ * sent, and the last link sent stands for what was typed last.
  */
 function createRequest({ email, name, company }) {
   const lowerEmail = String(email).toLowerCase().trim();
   if (get('SELECT id FROM users WHERE email = ?', [lowerEmail])) return null;
-  // One e-mail per address while its link is valid, and a request already
-  // confirmed is not replaced (1.11.480): the form cannot be used to flood an
-  // address, nor to undo someone's request. Only an expired link gives way.
-  if (stillOpen(get('SELECT state, token_expires_at FROM access_request WHERE email = ?', [lowerEmail]))) return null;
+  const row = get('SELECT id, state, token_expires_at, mails, mails_since FROM access_request WHERE email = ?', [lowerEmail]);
+  if (row && row.state !== 'unverified') return null;
+  const now = Math.floor(Date.now() / 1000);
+  const open = stillOpen(row);
+  const sent = open ? mailsSentOf(row, now) : { mails: 0, since: now };
+  if (open && sent.mails >= VERIFY_MAILS_PER_DAY) {
+    run('UPDATE access_request SET full_name = ?, company_text = ? WHERE id = ?', [clean(name, 120), clean(company, 160), row.id]);
+    return null;
+  }
   const token = crypto.randomUUID();
   transaction(() => {
     run('DELETE FROM access_request WHERE email = ?', [lowerEmail]);
-    run(`INSERT INTO access_request (id, email, full_name, company_text, token, token_expires_at, state)
-         VALUES (?, ?, ?, ?, ?, ?, 'unverified')`,
-      [crypto.randomUUID(), lowerEmail, clean(name, 120), clean(company, 160), keptToken(token), hoursFromNow(VERIFY_HOURS)]);
+    run(`INSERT INTO access_request (id, email, full_name, company_text, token, token_expires_at, state, mails, mails_since)
+         VALUES (?, ?, ?, ?, ?, ?, 'unverified', ?, ?)`,
+      [crypto.randomUUID(), lowerEmail, clean(name, 120), clean(company, 160), keptToken(token), hoursFromNow(VERIFY_HOURS),
+        sent.mails + 1, sent.since]);
   });
   return { token, url: `${appUrl()}/verify-email.html?token=${token}` };
 }
@@ -154,7 +179,9 @@ async function invite({ email, companyId, role }, also = () => {}) {
   transaction(() => {
     run(`INSERT INTO users (id, company_id, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?, 'active')`,
       [userId, companyId, lowerEmail, unusable, role]);
-    run('INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, NULL)',
+    // welcome = 1 (#1497): the link of an invitation, which a password reset
+    // asked from the public form does not undo.
+    run('INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip, welcome) VALUES (?, ?, ?, ?, NULL, 1)',
       [crypto.randomUUID(), userId, keptToken(token), hoursFromNow(ACTIVATION_HOURS)]);
     also();
   });
@@ -336,5 +363,5 @@ module.exports = {
   assignRequest, confirmRequest, refuseRequest, activeTestManagers,
   invite, isNewCompany, sendPasswordReset, placeInCompany,
   noticeVerified, noticeAssigned, noticeActivated, noticeRefused,
-  VERIFY_HOURS, ACTIVATION_HOURS,
+  VERIFY_HOURS, ACTIVATION_HOURS, VERIFY_MAILS_PER_DAY,
 };

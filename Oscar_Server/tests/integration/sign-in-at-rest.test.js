@@ -218,12 +218,14 @@ describe('an access request answers first, the same for every address', () => {
     expect(row).toEqual({ state: 'unverified', token: keptToken(new URL(sent.verificationUrl).searchParams.get('token')) });
   });
 
-  test('an address with an account, and one whose request is open: the same answer, nothing sent', async () => {
+  // #1497: only a confirmed request holds its address; one that is not gives way (public-forms.test.js).
+  test('an address with an account, and one whose request is confirmed: the same answer, nothing sent', async () => {
     const known = addUser();
     const open = unknownAddress();
     mailer.sendVerificationEmail.mockResolvedValue({});
     await ask(open);
     await authRouter._afterAnswers();
+    run(`UPDATE access_request SET state = 'verified', verified_at = datetime('now'), token = NULL, token_expires_at = NULL WHERE email = ?`, [open]);
     mailer.sendVerificationEmail.mockClear();
     for (const email of [known.email, open]) {
       const res = await ask(email);

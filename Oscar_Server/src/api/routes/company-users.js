@@ -41,6 +41,7 @@ const { auditLog } = require('../helpers/shared');
 const { membershipChanged } = require('../helpers/provider-access');
 const { validate, v } = require('../middleware/validate');
 const AccessRequests = require('../../utils/accessRequests');
+const { isPlainAddress, NOT_PLAIN } = require('../../utils/emailAddress');
 const { deleteUserAccount } = require('../../utils/userDeletion');
 
 const router = express.Router();
@@ -161,6 +162,7 @@ router.post('/',
   validate([
     v.body('email').isString().withMessage('email is required')
       .isEmail().withMessage('email must be a valid address')
+      .custom(isPlainAddress).withMessage(NOT_PLAIN)
       .isLength({ max: 254 }),
     v.body('role').isString().withMessage('role is required'),
   ]),

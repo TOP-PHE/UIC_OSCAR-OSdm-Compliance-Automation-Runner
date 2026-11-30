@@ -486,6 +486,39 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
     bootDbAgainst(dbFile);
     expect(columnsOf(dbFile, 'users').filter((c) => c === 'mfa_locked_until')).toHaveLength(1);
   });
+
+  // #1497: the e-mails of the two public forms counted per address, and an invitation's link told from a reset link.
+  test('the public forms\' counts on an existing DB (migration 68)', () => {
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    const ADDED = [['users', 'reset_mails'], ['users', 'reset_mails_since'], ['access_request', 'mails'], ['access_request', 'mails_since'], ['password_reset_tokens', 'welcome']];
+    {
+      const d = new DatabaseSync(dbFile);
+      for (const [table, column] of ADDED) d.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+      d.exec(`DELETE FROM schema_version WHERE version >= 68;
+              INSERT INTO companies (id, name, slug) VALUES ('mig68-co', 'Mig 68', 'mig-68');
+              INSERT INTO users (id, company_id, email, password_hash, role) VALUES ('mig68-a', 'mig68-co', 'a@mig68.example', 'x', 'company_user');
+              INSERT INTO password_reset_tokens (id, user_id, token, expires_at) VALUES ('mig68-link', 'mig68-a', 'mig68-kept', '2099-01-01T00:00:00.000Z');
+              INSERT INTO access_request (id, email, full_name, company_text, token, token_expires_at, state)
+                VALUES ('mig68-q', 'q@mig68.example', 'Q', 'Acme', 'mig68-q-kept', '2099-01-01T00:00:00.000Z', 'unverified');`);
+      d.close();
+    }
+    bootDbAgainst(dbFile);
+    for (const [table, column] of ADDED) expect(columnsOf(dbFile, table)).toContain(column);
+    const d = new DatabaseSync(dbFile);
+    try {
+      // What was there keeps working: a link sent before is a reset link, and nothing has been counted yet.
+      expect({ ...d.prepare("SELECT reset_mails, reset_mails_since FROM users WHERE id = 'mig68-a'").get() }).toEqual({ reset_mails: 0, reset_mails_since: 0 });
+      expect({ ...d.prepare("SELECT token, welcome FROM password_reset_tokens WHERE id = 'mig68-link'").get() }).toEqual({ token: 'mig68-kept', welcome: 0 });
+      expect({ ...d.prepare("SELECT state, mails, mails_since FROM access_request WHERE id = 'mig68-q'").get() }).toEqual({ state: 'unverified', mails: 0, mails_since: 0 });
+      expect(d.prepare('SELECT MAX(version) AS v FROM schema_version').get().v).toBeGreaterThanOrEqual(68);
+    } finally {
+      d.close();
+    }
+    // A second start changes nothing.
+    bootDbAgainst(dbFile);
+    expect(columnsOf(dbFile, 'users').filter((c) => c === 'reset_mails')).toHaveLength(1);
+  });
 });
 
 function readExtraHeaders(dbFile) {

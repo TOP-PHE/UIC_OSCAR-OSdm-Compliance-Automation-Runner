@@ -36,15 +36,15 @@ module.exports = {
   },
   '/v1/auth/password-reset/request': {
     post: { tags: ['Auth'], summary: 'Send a password-reset link by e-mail', security: open,
-      description: 'Body: { email }. Answers the same message whether or not an account has that address. A new link replaces the previous one and is valid 24 hours. Without mail configured (development), the answer holds the link. At most 5 requests an hour per address.',
+      description: 'Body: { email }. Answers the same message whether or not an account has that address. A new link replaces the previous reset link and is valid 24 hours; the link of an invitation stays valid next to it (#1497). One address is sent three e-mails an hour at most, whatever addresses ask: past that nothing is sent, the answer is the same, and the last link sent stays valid. Without mail configured (development), the answer holds the link. At most 5 requests an hour per address.',
       requestBody: jsonBody('{ email }'),
       responses: { 200: { description: 'The same message in every case' }, 400: { description: 'Not an e-mail address' }, 429: { description: 'Too many requests' } } },
   },
   '/v1/auth/register/check-token': {
     get: { tags: ['Auth'], summary: 'Is a registration link still valid?', security: open,
-      description: `Read by the page that confirms the e-mail of an access request. Answer { email, companyName } (the company as typed). ${AUTH_LIMIT}`,
+      description: `Read by the page that confirms the e-mail of an access request. Answer { email, name, companyName } (the name and the company as typed last, #1497): what the page shows before the person confirms. ${AUTH_LIMIT}`,
       parameters: [TOKEN],
-      responses: { 200: { description: 'Valid: { email, companyName }' }, ...LINK_ANSWERS } },
+      responses: { 200: { description: 'Valid: { email, name, companyName }' }, ...LINK_ANSWERS } },
   },
   '/v1/auth/sso-check': {
     get: { tags: ['Auth'], summary: 'Is the session an administrator\'s? (for the reverse proxy)', security: bearer,

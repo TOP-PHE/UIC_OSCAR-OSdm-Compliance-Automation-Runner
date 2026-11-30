@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.644",
+  "current_release": "2026.645",
   "releases": [
+    {
+      "release": "2026.645",
+      "date": "2026-11-30",
+      "server": "1.11.604",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.645 (current_release): server 1.11.604 (#1497), on top of 2026.644. Collection unchanged. Migration 68. No setting, nothing to do at the update.",
+        "Server 1.11.604 (#1497): the password reset form sends one address three e-mails an hour at most and does not undo an invitation; a new e-mail address is written in plain characters (ASCII) in a request for access, an invitation or an address an administrator changes (the sign-in and the reset take any address); a request for access that is not confirmed gives way to a new one for the same address, three confirmation e-mails a day at most, and the page of the link shows the name too."
+      ]
+    },
     {
       "release": "2026.644",
       "date": "2026-11-30",

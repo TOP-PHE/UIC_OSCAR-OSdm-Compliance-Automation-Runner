@@ -23,6 +23,8 @@ async function init() {
     const res  = await fetch(`/v1/auth/register/check-token?token=${encodeURIComponent(token)}`);
     const data = await res.json();
     if (!res.ok) { showExpired(data.detail); return; }
+    // #1497: all of what is being confirmed, as text: the name, the address, the company.
+    document.getElementById('info-name').textContent    = data.name || '';
     document.getElementById('info-email').textContent   = data.email;
     document.getElementById('info-company').textContent = data.companyName;
     document.getElementById('loading').style.display = 'none';
