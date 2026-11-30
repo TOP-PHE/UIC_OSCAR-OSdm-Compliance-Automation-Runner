@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.638",
+  "current_release": "2026.639",
   "releases": [
+    {
+      "release": "2026.639",
+      "date": "2026-11-29",
+      "server": "1.11.598",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.639 (current_release): server 1.11.598 (#1477, security review of November 2026), on top of 2026.638. Collection unchanged. Migration 64. No setting, nothing to do at the update: sessions go on, links already sent keep working.",
+        "Server 1.11.598 (#1477): the secret that signs sessions is kept encrypted under ENCRYPTION_KEY; the tokens of the links sent by e-mail are kept as their SHA-256 (migration 64 converts those stored before); the access request and password reset request forms answer first, the same for every address, then do their work."
+      ]
+    },
     {
       "release": "2026.638",
       "date": "2026-11-29",

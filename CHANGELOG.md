@@ -718,6 +718,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.598] — 2026-11-29
+
+Issue #1477. Release 2026.639 (`current_release`). The session secret and the link tokens as the database keeps them; the two public forms that send a link answer first. Migration 64. No setting; the collection is unchanged. Nothing to do at the update: sessions go on, and links already sent keep working.
+
+### Server 1.11.598
+- **The secret that signs sessions is kept encrypted under `ENCRYPTION_KEY`** (`utils/sessionSecret.js`, `server_config`), like the other secrets of the database. The keys made from it (the second factor's challenge, the API access tokens) follow.
+  - A secret stored in clear by an earlier version is encrypted at the first start; it stays the same secret, so sessions go on.
+  - The rotation (`POST /v1/admin/rotate-jwt-secret`) stores the new one encrypted, with who asked.
+  - A stored secret that this `ENCRYPTION_KEY` cannot read is replaced at the start, with a warning in the log: every session ends.
+- **The token of a link sent by e-mail is kept as its SHA-256** (`utils/linkTokens.js`): a password reset, a first sign-in (invitation, access request confirmed) and an address confirmation. Every writer stores the hash and every reader looks the hash up; what the database holds opens no link.
+  - **Migration 64** converts the tokens stored before (`password_reset_tokens`, `access_request`, and the unused `pending_registrations`): a link already sent keeps working. A row already converted is left as it is.
+- **`POST /v1/auth/register/request` and `POST /v1/auth/password-reset/request` answer first, then do their work.** The answer's text, its status and the time it takes are the same for every address, whatever the mail server does.
+  - Before, one of the two waited for the mail server for some addresses and not for others, and an access request answered 503 when the e-mail could not be sent.
+  - A mail that cannot be sent is written to the log. An access request whose e-mail was not sent is dropped, so that its address may ask again.
+  - Development with no mail server keeps answering with the link (the mailer refuses that in production).
+- **Not changed:** the sign-in pause per address (#1421) and its rules.
+- **Checked:**
+  - `sign-in-at-rest.test.js` (15): the secret made, converted, read, replaced and rotated; a token kept, a link answered in development, an expired link; both routes with a mail server that has not answered yet, fails, or is not set in production, for an address with and without an account and a Company API account; the work starts only once the answer has gone.
+  - `db-migrations.test.js`: migration 64 on a database of before, and a second start.
+  - The tests that read a link from the database read it where the server hands it to the mailer (`tests/helpers/sent-links.js`): invitations, access requests, a session after a reset.
+- **Documentation:** *OSCAR - Server Admin Guide* (what is protected at rest), *OSCAR - Security Operations Policy* (3.3).
+
+---
+
 ## [server-1.11.597] — 2026-11-29
 
 Issue #1476. Release 2026.638 (`current_release`). Kept run pods (`RUN_KEPT_PODS`, pod mode, off by default): a run's end carries a value given for that run. No migration, no setting; the collection is unchanged. **The run image and the server are of the same release.**

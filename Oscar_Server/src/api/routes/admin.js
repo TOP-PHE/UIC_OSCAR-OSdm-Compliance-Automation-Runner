@@ -42,6 +42,8 @@ const { liveDatafilePath } = require('../../utils/datafileWrite');
 const { withDatafileLock } = require('../../utils/datafileLock');
 const path = require('node:path');
 const AccessRequests = require('../../utils/accessRequests');
+const { keptToken } = require('../../utils/linkTokens');
+const sessionSecret = require('../../utils/sessionSecret');
 const alertmanagerConfig = require('../../utils/alertmanagerConfig');
 const mailSettings = require('../../utils/mailSettings');
 const bootstrapToken = require('../../utils/bootstrapToken');
@@ -478,7 +480,7 @@ router.post('/users/:id/generate-reset-link', (req, res) => {
 
   run(
     'INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, ?)',
-    [id, user.id, token, expiresAt, req.ip || null]
+    [id, user.id, keptToken(token), expiresAt, req.ip || null]
   );
 
   const appUrl   = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
@@ -1147,16 +1149,9 @@ router.post('/alertmanager/apply', async (req, res) => {
 // ── POST /v1/admin/rotate-jwt-secret — invalidate all sessions ───────────────
 // Generates a new JWT secret in the DB. All currently issued tokens become
 // invalid immediately. Use after suspected token leak or scheduled rotation.
-const crypto = require('node:crypto');
 router.post('/rotate-jwt-secret', (req, res) => {
-  const newSecret = crypto.randomBytes(32).toString('hex');
-  run(
-    `INSERT INTO server_config (key, value, updated_at, updated_by)
-     VALUES (?, ?, datetime('now'), ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-    ['JWT_SECRET', newSecret, req.user.email]
-  );
-  process.env.JWT_SECRET = newSecret;
+  // #1477: kept encrypted under ENCRYPTION_KEY (utils/sessionSecret.js).
+  sessionSecret.replace(req.user.email);
   auditLog(req.user.id, null, req.user.email, 'jwt_secret_rotated');
   return res.json({ rotated: true, message: 'JWT secret rotated. All existing sessions are now invalid.' });
 });

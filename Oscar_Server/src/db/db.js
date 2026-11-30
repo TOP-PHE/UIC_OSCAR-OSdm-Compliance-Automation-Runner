@@ -1406,6 +1406,34 @@ const MIGRATIONS = [
       )`);
       db.exec('CREATE INDEX IF NOT EXISTS idx_login_lock_expires ON login_lock(expires_at)');
   }},
+  { version: 64, name: 'link-tokens-kept-as-hash', up: () => {
+      // #1477: the token of a link sent by e-mail (a password reset, a first
+      // sign-in, an address confirmation) is kept as its SHA-256
+      // (utils/linkTokens.js), never as itself. The rows stored before are
+      // converted here, so a link already sent keeps working. A token is a
+      // UUID of 36 characters and its hash has 64: a row already converted
+      // is left as it is. The hash is written out here, not required from
+      // the module: a migration that ran never changes.
+      const { createHash } = require('node:crypto');
+      const kept = (token) => createHash('sha256').update(String(token), 'utf8').digest('hex');
+      const hasTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?");
+      // A table that is not there has nothing to convert.
+      const convert = (table, selectSql, updateSql) => {
+        if (!hasTable.get(table)) return;
+        const update = db.prepare(updateSql);
+        for (const row of db.prepare(selectSql).all()) update.run(kept(row.token), row.id);
+      };
+      convert('password_reset_tokens',
+        'SELECT id, token FROM password_reset_tokens WHERE token IS NOT NULL AND length(token) <> 64',
+        'UPDATE password_reset_tokens SET token = ? WHERE id = ?');
+      convert('access_request',
+        'SELECT id, token FROM access_request WHERE token IS NOT NULL AND length(token) <> 64',
+        'UPDATE access_request SET token = ? WHERE id = ?');
+      // The registrations of before 1.11.465: no route reads them any more.
+      convert('pending_registrations',
+        'SELECT id, token FROM pending_registrations WHERE token IS NOT NULL AND length(token) <> 64',
+        'UPDATE pending_registrations SET token = ? WHERE id = ?');
+  }},
 ];
 
 // Tolerant ALTER wrapper: SQLite throws on a duplicate column, which is

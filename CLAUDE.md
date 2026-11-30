@@ -1230,6 +1230,28 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     and `localStorage.oscar_user`. Production mode works on
     `http://localhost` (Chromium takes a `__Host-` cookie there). With
     `MSYS_NO_PATHCONV=1`, curl writes to `nul`, not `/dev/null`.
+- **The session secret and the link tokens are not in the database in
+  clear; the two public forms answer first** (#1477, 1.11.598).
+  `utils/sessionSecret.js` keeps `JWT_SECRET` in `server_config` under
+  `colEncrypt()`: `load()` at start (`made` / `converted` from a clear value /
+  `replaced` when this `ENCRYPTION_KEY` cannot read it / `read`),
+  `replace(by)` for the rotation route. **A test or a script that needs the
+  secret reads `process.env.JWT_SECRET` in the server's process, never the
+  table.** `utils/linkTokens.js` `keptToken()` is the SHA-256 every writer
+  stores and every reader looks up for `password_reset_tokens.token` and
+  `access_request.token` (migration 64 converts the rows of before, by
+  length: a UUID has 36 characters, a hash 64). **A test reads a link where
+  the server hands it to the mailer** (`tests/helpers/sent-links.js`
+  `watchSentLinks()`: `AccessRequests.noticeActivated`,
+  `mailer.sendPasswordResetEmail`), never from the table. `POST
+  /v1/auth/register/request` and `/password-reset/request` call `res.json`
+  with the generic answer, then do everything in `afterAnswer()`
+  (`setImmediate`): the user lookup, the row, the mail. No 503 any more: a
+  mail that fails is logged, and an access request that was not sent is
+  dropped (`dropUnsent()`). Development with no mail server is the one
+  exception (`linkIsAnswered()`: the link is the answer). Tests wait with
+  `authRouter._afterAnswers()`. **The sign-in pause (#1421) is unchanged**:
+  its rules are the maintainer's (a reset is the only way to lift it).
 - **A session follows the stored user** (1.11.455). `sessionUser()`
   (`middleware/auth.js`) reads the user at each request: missing, not
   `active`, another role or company than the token's, or a token signed
