@@ -24,6 +24,7 @@ const { get, run } = require('../../db/db');
 const { normalizeRole } = require('../middleware/auth');
 const { loginAttempts } = require('../../utils/metrics');
 const SessionCookie = require('../../utils/sessionCookie');
+const KnownBrowsers = require('./knownBrowsers');
 
 const JWT_EXPIRY     = '8h';
 const JWT_EXPIRY_SEC = 8 * 60 * 60;   // same as JWT_EXPIRY in seconds
@@ -83,6 +84,10 @@ function logUserEvent(req, user, eventType) {
  * body returned, { token, user, company }. `signIn` counts it as a sign-in
  * (the metric); an account turning its own factor on or off gets a session
  * of its own without one.
+ *
+ * Whoever gets a session has given the account's password, and its code when
+ * the second factor is on: the browser is known for the account from here
+ * (#1487), for the sign-in's count of wrong passwords.
  */
 function issueSession(req, res, user, { mfa = false, eventType = 'login_success', signIn = true } = {}) {
   const company = get('SELECT * FROM companies WHERE id = ?', [user.company_id]);
@@ -90,6 +95,7 @@ function issueSession(req, res, user, { mfa = false, eventType = 'login_success'
   logUserEvent(req, user, eventType);
   if (signIn) loginAttempts.inc({ result: 'success' });
   setSessionCookie(res, token);
+  KnownBrowsers.remember(req, res, user.email);
   return {
     token,
     user:    { id: user.id, email: user.email, role: normalizeRole(user.role) },

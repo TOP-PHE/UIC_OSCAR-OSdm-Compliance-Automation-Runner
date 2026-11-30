@@ -30,6 +30,7 @@ const { requireAuth } = require('../middleware/auth');
 const { validate, v } = require('../middleware/validate');
 const Mfa = require('../helpers/mfa');
 const LoginLock = require('../helpers/loginLock');
+const KnownBrowsers = require('../helpers/knownBrowsers');
 const { issueSession, logUserEvent } = require('../helpers/sessions');
 
 const router = express.Router();
@@ -60,18 +61,20 @@ router.get('/', limiter, requireAuth, (req, res) => {
 
 // The account's password, checked as the sign-in checks it (#1421): a wrong
 // one counts for the pause of the address's sign-in, and while the address
-// is paused nothing is compared. Answers the refusal, or null when the
-// password is right.
+// is paused nothing is compared. It goes on the count the sign-in would use
+// from this browser (#1487): the browser's own when it is known for the
+// account. Answers the refusal, or null when the password is right.
 async function passwordRefusal(req, res, row) {
   const address = String(row.email).toLowerCase();
-  const wait = LoginLock.beginAttempt(address);
+  const browser = KnownBrowsers.of(req, address);
+  const wait = LoginLock.beginAttempt(address, { browser });
   if (wait) return LoginLock.lockedAnswer(res, wait);
   const right = await bcrypt.compare(req.body.password, row.password_hash);
-  const locked = LoginLock.finishAttempt(address, right);
+  const locked = LoginLock.finishAttempt(address, right, { browser });
   if (right) return null;
   if (!locked) return problem(res, 403, 'That password is not right.');
   logUserEvent(req, row, `login_locked:${locked}s`);
-  LoginLock.tellOwner(row, locked);
+  LoginLock.tellOwner(row, locked, { browser });
   return LoginLock.lockedAnswer(res, locked);
 }
 

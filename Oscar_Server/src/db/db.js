@@ -1434,6 +1434,28 @@ const MIGRATIONS = [
         'SELECT id, token FROM pending_registrations WHERE token IS NOT NULL AND length(token) <> 64',
         'UPDATE pending_registrations SET token = ? WHERE id = ?');
   }},
+  { version: 65, name: 'known-browsers', up: () => {
+      // #1487: the browsers that have signed in to an account
+      // (api/helpers/knownBrowsers.js). One row per browser and account: the
+      // SHA-256 of the token the browser's cookie holds, the SHA-256 of the
+      // account's address (as login_lock keeps it: no address, no user id),
+      // and that browser's own count of wrong passwords (#1421), in the
+      // columns of login_lock. Times are seconds. A row goes 90 days after
+      // the browser's last sign-in (expires_at), or with a password reset.
+      db.exec(`CREATE TABLE IF NOT EXISTS known_browser (
+        token_hash     TEXT PRIMARY KEY,
+        email_hash     TEXT NOT NULL,
+        created_at     INTEGER NOT NULL,
+        last_used_at   INTEGER NOT NULL,
+        expires_at     INTEGER NOT NULL,
+        failures       INTEGER NOT NULL DEFAULT 0,
+        failures_since INTEGER NOT NULL DEFAULT 0,
+        locked_until   INTEGER NOT NULL DEFAULT 0,
+        lock_level     INTEGER NOT NULL DEFAULT 0
+      )`);
+      db.exec('CREATE INDEX IF NOT EXISTS idx_known_browser_email ON known_browser(email_hash)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_known_browser_expires ON known_browser(expires_at)');
+  }},
 ];
 
 // Tolerant ALTER wrapper: SQLite throws on a duplicate column, which is

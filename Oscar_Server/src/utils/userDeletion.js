@@ -14,10 +14,16 @@
  * go with it, their requests, checks and logs by cascade.
  */
 
-const { run, transaction } = require('../db/db');
+const { get, run, transaction } = require('../db/db');
+const { keyOf } = require('./loginLock');
 
 function deleteUserAccount(userId) {
+  const account = get('SELECT email FROM users WHERE id = ?', [userId]);
   transaction(() => {
+    // The browsers known for the account (#1487) name it by its address only.
+    if (account?.email) {
+      run('DELETE FROM known_browser WHERE email_hash = ?', [keyOf(String(account.email).toLowerCase())]);
+    }
     // The login history stays, without the account.
     run('UPDATE auth_events SET user_id = NULL WHERE user_id = ?', [userId]);
     // Comparisons naming one of its runs, and its report templates: no cascade.
