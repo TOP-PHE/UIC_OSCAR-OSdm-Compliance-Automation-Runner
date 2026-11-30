@@ -15,10 +15,10 @@ const AUTH_LIMIT = 'Shares the sign-in rate limit of /v1/auth (by default 50 req
 const LINK_ANSWERS = { 400: { description: 'No token' }, 404: { description: 'Unknown or already used link' }, 410: { description: 'The link has expired' }, 429: { description: 'Too many attempts' } };
 // Two-factor authentication (#1414).
 const MFA_STEP = 'No session: the mfa_token of the sign-in stands for the account (#1414).';
-const MFA_CODES = 'A code is six digits; the code of the step before or after is taken, never the same code twice. Ten wrong codes in 15 minutes stop the account\'s codes until the window ends (429 with Retry-After).';
+const MFA_CODES = 'A code is six digits; the code of the step before or after is taken, never the same code twice. Ten wrong codes in 15 minutes pause the codes (#1493): 15 minutes, doubled when pauses follow each other within 24 hours, 24 hours at most; the tenth and every code meanwhile answer 429 with Retry-After, and the owner is told by e-mail. A browser that has signed in to the account with a code (the cookie oscar_browser, #1487) has a count of its own. A password reset does not lift the pause.';
 const MFA_LIMIT = 'At most 50 requests in 15 minutes per address (AUTH_RATE_LIMIT_MAX), in a bucket of their own.';
 const ME_MFA_LIMIT = 'At most 50 requests in 15 minutes per address (AUTH_RATE_LIMIT_MAX).';
-const MFA_429 = { description: 'Too many attempts, or too many wrong codes for the account' };
+const MFA_429 = { description: 'Too many attempts from this address, or the codes paused after ten wrong ones (Retry-After)' };
 const CREDENTIALS_WHO ='For the signed-in user and the company or provider of the request (X-Provider-Id; one the user may not use = 404). An administrator or certifier keeps one set, for its own company.';
 
 module.exports = {

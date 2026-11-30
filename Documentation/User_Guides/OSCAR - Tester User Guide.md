@@ -388,6 +388,16 @@ account.
 - **Turn it off:** on *My account*, your password and a code.
 - **Lost your phone:** ask an OSCAR administrator to reset it; you then sign
   in with your password alone and can turn it on again.
+- **Wrong codes** (server 1.11.603, #1493). After ten wrong codes within 15
+  minutes, OSCAR refuses every code of your account for 15 minutes, the right
+  one too; if it happens again within the day the pause doubles each time, up
+  to 24 hours. You receive an e-mail when it starts.
+  - A browser in which you already signed in with a code is not paused with
+    the others: you keep signing in from it.
+  - If your own codes are refused, check that your phone's clock is set
+    automatically, then wait for the end of the pause.
+  - If you typed no code, someone knows your password: reset it (2.6). A new
+    password does not shorten the pause of the codes.
 
 ### 2.6 When sign-in is paused
 

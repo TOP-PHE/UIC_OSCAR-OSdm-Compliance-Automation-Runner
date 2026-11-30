@@ -84,7 +84,11 @@ passwords within 15 minutes lock an e-mail address's sign-in, for 15
 minutes doubled with each lock of a series, up to 24 hours; a password
 reset lifts it (*Server Admin Guide*, 13.6). Since server 1.11.600 (#1487)
 a browser that has signed in to an account has a count of its own for it:
-wrong passwords typed elsewhere do not keep its owner out.
+wrong passwords typed elsewhere do not keep its owner out. Since server
+1.11.603 (#1493) wrong two-factor codes are paused under the same rules
+(ten in 15 minutes, 15 minutes doubled up to 24 hours, an e-mail to the
+owner, a count of its own for a browser that signed in with a code); a
+password reset does not lift that pause.
 
 ### 2.3 Tier C — UIC Certification Reviewer (certifier role)
 

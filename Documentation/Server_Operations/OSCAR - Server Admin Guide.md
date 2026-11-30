@@ -811,7 +811,13 @@ Full setup notes: [`metrics-and-monitoring.md`](metrics-and-monitoring.md).
 
   The command opens the database by itself, while the server runs; it says what it did, and the authentication log keeps a line `mfa_reset_by_command`.
 - **The server's clock must be right.** A code is accepted one 30-second step either side of the server's time; a clock several minutes off refuses every code. The VPS and k3s machines keep their time with the system's NTP client (`timedatectl` shows *System clock synchronized: yes*).
-- **Limits:** ten wrong codes in 15 minutes stop the account's codes until the window ends; a code is never accepted twice; the steps of the sign-in share the sign-in's limit per address (`AUTH_RATE_LIMIT_MAX`).
+- **Limits:** a code is never accepted twice; the steps of the sign-in share the sign-in's limit per address (`AUTH_RATE_LIMIT_MAX`).
+- **Wrong codes are paused under the rules of the sign-in's pause** (13.6; server 1.11.603, #1493, maintainer's decision of 2026-11-30):
+  - **Ten wrong codes within 15 minutes pause the account's codes** for 15 minutes; a pause that comes within 24 hours of the end of the last one lasts twice as long, up to 24 hours. While it lasts the right code is refused too (429 with `Retry-After`). A text that is not six digits is not counted.
+  - **A browser that has signed in to the account with a code keeps a count of its own.** Wrong codes typed elsewhere do not keep the owner out of it, and ten wrong codes in it pause that browser only. A browser known by a password alone, or by a password reset, goes on the account's count.
+  - **The owner is told by e-mail**, once per pause. Wrong codes come after a right password: the e-mail says to reset the password if the codes were not theirs.
+  - **A password reset does not lift it**: only its end does, or a reset of the factor (above), which lifts every pause of the account's codes. Until 1.11.603 the codes stopped only until the end of the 15 minutes, with no e-mail.
+  - **Where to see it:** the authentication log keeps `mfa_locked:<seconds>s` when a pause starts and `login_failed_mfa` for each code refused; the metric `oscar_login_attempts_total` counts the codes refused during a pause as `result="locked"`.
 - **Scripts that sign in as an administrator** must send the code: `OSCAR_Deploy/scripts/oscar-user-management.ps1` asks for it; an administrator without a factor yet must first sign in once on the page.
 
 ### 13.6 Sign-in lock per address (server 1.11.581, #1421)

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-30-wrong-two-factor-codes-are-paused",
+    "date": "November 30, 2026",
+    "tag": "Security",
+    "title": "Wrong two-factor codes are paused like wrong passwords",
+    "summary": "After ten wrong two-factor codes within 15 minutes, the codes of an account are paused: 15 minutes, doubled if it happens again within the day. You are told by e-mail, and your usual browser is not paused.",
+    "content": "For accounts that use two-factor authentication. Until now, ten wrong codes stopped the codes of an account until the end of the quarter of an hour, each time, without telling anyone.\n\nThe codes now follow the rules of the passwords. After ten wrong codes within 15 minutes, every code of the account is refused for 15 minutes, the right one too; if it happens again within the day, the pause doubles each time, up to 24 hours. You receive an e-mail when a pause starts.\n\nA browser in which you already signed in with a code is not paused with the others: you keep signing in from it, with your password and your code.\n\nIf you receive that e-mail and typed no code yourself, someone knows your password, since the code is asked after it: reset your password from the sign-in page. A new password does not shorten the pause of the codes. If your own codes are refused, check that the clock of your phone is set automatically.\n\nNothing is required of you."
+  },
+  {
     "id": "2026-11-30-a-provider-is-linked-by-a-code",
     "date": "November 30, 2026",
     "tag": "Security",

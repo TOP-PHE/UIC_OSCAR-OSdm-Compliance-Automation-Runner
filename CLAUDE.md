@@ -1308,8 +1308,21 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   test files sign administrator tokens without it. Migration 62 ended the
   administrators' sessions instead, and the sign-in is the only path to one.
   `checkCode()` reads the row again and keeps `mfa_last_step` (no code
-  twice); ten wrong codes in 15 minutes lock the account's codes (429). A
-  malformed code does not count. `/v1/me/mfa` (+ `/setup` with the
+  twice). A malformed code does not count. **Wrong codes are paused under
+  the rules of the sign-in's pause** (#1493, 1.11.603, migration 67;
+  maintainer 2026-11-30): `checkAgainst()` reads and writes a state of
+  `utils/loginLock.js` (the tenth wrong code answers 429 with `lockedNow`,
+  doubling to 24 h, `Mfa.tellOwner()`). The count is the account's
+  (`users.mfa_failures…mfa_lock_level`), or the browser's own
+  (`known_browser.code_*`) **only when that browser signed in with a code**
+  (`browser.codeProved`, set by `issueSession(…, { mfa: true })`): a browser
+  known by a password or by a reset would otherwise give a fresh count of
+  codes to whoever can reset the password. For the same reason **a password
+  reset lifts no pause of the codes**, and the browser that carries a reset
+  keeps its row (`forget(address, { except })`). Only time or
+  `removeFactor()` lifts it (`forgetCodes()`; the CLI runs
+  `FORGET_BROWSER_CODES_SQL`). `checkCode()` and `confirmSetup()` take
+  `{ browser, nowMs }`. Pinned by `code-pause.test.js` (twelve mutations). `/v1/me/mfa` (+ `/setup` with the
   password, `/confirm`, `DELETE` with password and code). Turning the factor
   on or off ends the sessions and answers a new one. **A wrong password or
   code answers 403, never 401** (nav.js signs out on 401). Admin
