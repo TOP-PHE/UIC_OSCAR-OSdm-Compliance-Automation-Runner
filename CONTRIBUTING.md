@@ -109,7 +109,7 @@ and `.github/workflows/ci-collection.yml` both install them with `npm ci`.
 ```bash
 cd Oscar_Server/bruno-cli
 npm install --ignore-scripts @usebruno/cli@<version> --save-exact
-npm ls axios form-data nanoid @faker-js/faker js-yaml --all   # check the overrides still apply
+npm ls axios form-data nanoid @faker-js/faker js-yaml rimraf minimatch --all   # check the overrides still apply
 ```
 
 - Keep the version exact (`--save-exact`): it is the engine of every run.

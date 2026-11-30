@@ -81,6 +81,11 @@ RUN apt-get update && \
 #   @faker-js/faker ^10.5.0  CVE-2026-73231; a major above Bruno's 9.x, safe
 #                       because the collection never uses {{$faker...}}
 #   js-yaml ^4.3.2      CVE-2026-84375 (#532); Bruno 4.2.1 ships 4.3.1
+#   rimraf ^6.1.4       GHSA-g3hv-75wg-m249 in minimatch (#1501, medium):
+#                       rimraf 5 brought glob 10 and minimatch 9, and the fix
+#                       is in minimatch 11 only, which glob 14 asks for and
+#                       rimraf 6.1.4 brings. Two Google libraries of Bruno's
+#                       tree declare rimraf; no file of the tree requires it
 # The ranges are floors, not ceilings (CLAUDE.md, "an exact-version
 # overrides entry"): the lockfile fixes the version actually installed.
 #

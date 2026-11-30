@@ -738,6 +738,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.605] — 2026-11-30
+
+Issue #1501. Release 2026.646 (`current_release`). Dependency updates only, no code change. No migration, no setting; the collection is unchanged.
+
+### Server 1.11.605
+- **`minimatch` 11.0.9 replaces `minimatch` 9 and 10 in the two lockfiles** (advisory GHSA-g3hv-75wg-m249, medium: a pattern that takes too long to compile; fixed in 11.0.1 only). Dependabot could open no pull request: the packages that ask for `minimatch` did not accept 11.
+
+  | Where | Package | From | To | How |
+  |---|---|---|---|---|
+  | the Bruno CLI's tree (`bruno-cli/`) | rimraf | 5.0.10 | 6.1.4 | override `^6.1.4` |
+  | | glob | 10.5.0 | 14.0.6 | asked by rimraf 6.1.4 |
+  | | minimatch | 9.0.9 | 11.0.9 | asked by glob 14 |
+  | the server's development tools | glob | 13.0.6 and 10.5.0 | 14.0.6 | override `^14.0.6` (Jest 30.5.2 asks `^13`, test-exclude 7 `^10`) |
+  | | minimatch | 10.2.6 and 9.0.9 | 11.0.9 | asked by glob 14, and an override under test-exclude |
+
+- **In the Bruno CLI's tree, nothing a run loads has changed.** `rimraf` is declared by two Google libraries (`google-gax`, `gaxios`) and required by no file of the tree. The Bruno CLI stays 4.3.0. The command-line helpers only `glob` 10 used are no longer installed.
+- **The override names the package above `minimatch`, not `minimatch`:** minimatch 11 no longer gives regular expressions for the parts of a pattern, which a `glob` below 14 reads. `glob` 14 asks for minimatch 11 itself.
+- **The server's own dependencies do not change:** every entry that moved in `Oscar_Server/package-lock.json` is a development one (Jest and its coverage tools).
+- **Versions at least a week old:** the lockfiles were resolved as of 2026-11-24 (`npm install --package-lock-only --before`), so `glob` is 14.0.6, not the 14.0.7 published on 2026-11-29.
+- **Not changed:** `minimatch` 3.1.5 of ESLint, which the advisory does not name; the Bruno CLI's version; the collection; any code of the server.
+- **Checked:**
+  - the two installed Bruno trees compared file by file: only the packages under `rimraf` differ;
+  - the replay of 103 scenarios of the simulator (one of each family, OSDM 3.8; 30,000 checks) gives the same checks with the tree before and with the new tree *without* the packages that differ, so no run loads them; six of them with the new tree as it is, the same checks again. One run was recorded again: that run of `bru` had written no report, and the replay took the report of the same name an earlier chunk had left, so one scenario showed another scenario's checks. Run again with each of the three trees, it gives its own 92 checks. The replay's own correction is #1507;
+  - `bru --version` with the new tree; the server's lint, and its tests with coverage under the new tools;
+  - `dependency-overrides.test.js` (new): an override is a `^` floor or a `$` reference, never an exact version; no lockfile holds a `minimatch` from 7.0.0 to 11.0.0; every `glob` gets a `minimatch` of the range it asks for. Seven wrong states each fail it.
+- **To remove later:** the server's two overrides, once Jest and test-exclude ask for `glob` 14 or later themselves; `rimraf`, once the Bruno CLI's tree no longer brings rimraf 5.
+- **At the update:** nothing to do.
+
+---
+
 ## [server-1.11.604] — 2026-11-30
 
 Issue #1497. Release 2026.645 (`current_release`). The two forms anyone can send, a password reset and a request for access (maintainer's decision, 2026-11-30). Migration 68. No setting; the collection is unchanged.
