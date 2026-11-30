@@ -10,6 +10,7 @@ own (#1130). The guide is
 | `Dockerfile.bundle` | the bundle |
 | `Dockerfile.run` | the run image: Bruno, the collection and the run pod's entrypoint (pod mode) |
 | `oscar-data.sh` | moves the database, data files and reports into the volume (`load`, from a VPS backup's `data/`) or out of it (`save`) |
+| `apply-runs.sh` | applies `runs/` with each node's own address added to what a run pod may not reach (#1502): for nodes with public addresses, in place of `kubectl apply -k runs`. It writes `overlays/site-runs/`, which git leaves alone |
 | `base/` | Deployment (one replica, `Recreate`; the server and the runner container), Service, volume, settings; `secrets.env.example` lists the Secret's keys (the runner's key is the Secret `oscar-runner`) |
 | `overlays/kubernetes/` | an Ingress (ingress-nginx), `fsGroup: 1000` |
 | `overlays/openshift/` | a Route; runs under the default `restricted-v2` SCC |

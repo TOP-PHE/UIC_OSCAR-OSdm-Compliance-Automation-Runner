@@ -765,6 +765,12 @@ jobs:
           test "$($p probe-public oscar.oscar.svc.cluster.local 3001)" = closed
           test "$($p probe-dispatcher oscar-dispatcher.oscar.svc.cluster.local 3002)" = closed
 
+      # #1502: the machine's own public address, which the runs' namespace
+      # alone leaves open to a run pod, closed by apply-runs.sh as the guide
+      # runs it. The steps after this one run with that policy.
+      - name: A run pod does not reach the machine's own address (ci/node-addresses.sh)
+        run: OSCAR_Deploy/kubernetes/ci/node-addresses.sh
+
       - name: Monitoring, what it reads and who reaches it (ci/check-monitoring.sh)
         run: SMOKE_ACCOUNT_FILE="$RUNNER_TEMP/smoke-account.json" OSCAR_Deploy/kubernetes/ci/check-monitoring.sh
 

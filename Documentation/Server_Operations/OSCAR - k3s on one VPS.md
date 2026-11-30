@@ -351,8 +351,21 @@ dispatcher's rights there:
 
 ```bash
 cd /opt/oscar
-sudo kubectl apply -k OSCAR_Deploy/kubernetes/runs
+sudo OSCAR_Deploy/kubernetes/apply-runs.sh
 ```
+
+- Its last line is `── Closed to the run pods, besides private addresses:`
+  and this machine's address. A run pod may reach public addresses, the
+  providers tested, and this machine's own address is a public one: the
+  script reads it from the cluster and adds it to what the run pods may not
+  reach, so that they do not reach Kubernetes' own ports on the machine
+  (#1502).
+- It writes `OSCAR_Deploy/kubernetes/overlays/site-runs/` (git leaves it
+  alone) and applies it. **Do not apply `OSCAR_Deploy/kubernetes/runs` by
+  itself afterwards**: that takes the address out again. Run the script.
+- A second public address of the machine, which `sudo kubectl get nodes -o
+  wide` does not show, is given:
+  `sudo NODE_ADDRESSES="203.0.113.7" OSCAR_Deploy/kubernetes/apply-runs.sh`.
 
 **Now choose:** a new OSCAR, go on with section 5. OSCAR from a backup (a
 recovery, or the move from the VPS), go to
@@ -484,15 +497,16 @@ RELEASE=release-YYYY.NNN        # ← yours: release_tag above, or a later relea
 cd /opt/oscar
 git fetch --tags origin
 git checkout "$RELEASE"
-sudo kubectl apply -k OSCAR_Deploy/kubernetes/runs
+sudo OSCAR_Deploy/kubernetes/apply-runs.sh
 ```
 
 git answers *You are in 'detached HEAD' state*: normal, the files are pinned
 to that release and nothing is committed here. `git pull` does not work in
 that state: a later release is taken the same way (section 9, *A new OSCAR
-release*). The `apply` gives the runs' namespace the dispatcher's rights of
+release*). The script gives the runs' namespace the dispatcher's rights of
 that release (section 4 applied those of the files checked out then): what
-did not move prints `unchanged`.
+did not move prints `unchanged`. A release from before December 2026 has no
+such script: `sudo kubectl apply -k OSCAR_Deploy/kubernetes/runs` there.
 
 **3. OSCAR's secrets, with the backup's keys.** The same `ENCRYPTION_KEY`, or
 the stored credentials, data files and reports cannot be read; the same
@@ -797,6 +811,21 @@ email**. The block can be run again with other values.
 sudo kubectl -n oscar-runs get pods
 ```
 
+- **What a run pod reaches on this machine, checked** (a minute; once a run
+  has passed, so that the run image is on the machine):
+
+```bash
+cd /opt/oscar
+IMAGE=$(sudo kubectl -n oscar get configmap oscar-dispatcher-settings -o jsonpath='{.data.RUN_IMAGE}')
+ADDRESS=$(sudo kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+sudo PROBE_IMAGE="$IMAGE" OSCAR_Deploy/kubernetes/ci/probe-run-network.sh node-check "$ADDRESS" 6443
+```
+
+  It prints `closed`: a pod made as a run pod is got no answer from this
+  machine's address on the Kubernetes API's port. `open`: run section 4's
+  command, then this check again. *The probe pod did not run*: the image
+  was not there within 90 seconds; run the check again.
+
 - **A copy of the production data (section 6a) runs against the providers'
   real systems**: it holds their real endpoints and the testers' credentials,
   and the runs would go to them from an address they do not know. Read step 9
@@ -1030,7 +1059,7 @@ KEPT_PODS=off                   # ← yours: on keeps a run pod for a batch (Kep
 cd /opt/oscar
 git fetch --tags origin
 git checkout "$RELEASE"
-sudo kubectl apply -k OSCAR_Deploy/kubernetes/runs
+sudo OSCAR_Deploy/kubernetes/apply-runs.sh
 rm -rf OSCAR_Deploy/kubernetes/overlays/site
 cp -r OSCAR_Deploy/kubernetes/overlays/k3s OSCAR_Deploy/kubernetes/overlays/site
 sed -i "s/oscar.example.org/$HOST/g" OSCAR_Deploy/kubernetes/overlays/site/kustomization.yaml OSCAR_Deploy/kubernetes/overlays/site/ingress.yaml
@@ -1049,12 +1078,16 @@ curl -sS -w '\nHTTP %{http_code}\n' "https://$HOST/health"
 - `git checkout` says *detached HEAD*: normal. A checkout that followed `main`
   (sections 2 to 6) moves to the tag the same way, and takes its releases by
   tag from then on.
-- `apply -k …/runs`: the runs' namespace of the release, made before OSCAR's
+- `apply-runs.sh`: the runs' namespace of the release, made before OSCAR's
   pods start, because it holds the dispatcher's rights and a release may
   change them (2026.629: the dispatcher removes its runs' Secrets by label,
   `deletecollection`, and no longer lists them; without it, the dispatcher's
   log says `leftovers not removed` at each start). What did not move prints
-  `unchanged`.
+  `unchanged`. The script also keeps this machine's own address closed to the
+  run pods (section 4; #1502): **a machine installed before it gets that the
+  first time this block is run**, and `networkpolicy.networking.k8s.io/oscar-run
+  configured` is printed then. A release from before December 2026 has no
+  such script: `sudo kubectl apply -k OSCAR_Deploy/kubernetes/runs` there.
 - The `grep` shows your release twice (`newTag`, `RUN_IMAGE`) and your name
   three times, as in 6a step 4, and `RUN_KEPT_PODS` with your choice.
   `YYYY` there means `RELEASE` was not changed. A release from before
