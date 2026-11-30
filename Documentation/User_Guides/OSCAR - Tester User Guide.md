@@ -137,6 +137,18 @@ Framework, test resources, findings, runs and reports.
   providers, sets each provider's OSDM endpoint, and grants or withdraws testers.
   An endpoint already used by another company or provider of yours asks for
   confirmation before it is saved.
+- **Test Managers: sharing runs with the company that operates a provider.**
+  When the company that runs a provider's OSDM system has its own account in
+  OSCAR, **Operated by** (Providers page) links the provider to it. Its Test
+  Managers accept the link, then read the runs you choose to share (Dashboard,
+  *Share with*), without changing anything.
+  - **You name that company by its link code** (server 1.11.602, #1491): ask
+    one of its Test Managers for it and type it. OSCAR shows no list of
+    companies.
+  - **Your own company's code** is on your Providers page, under *Your
+    company's link code*: give it to a company that tests your system and
+    wants to share its runs with you. Nothing is shared until you accept the
+    link on that same page.
 - **Copying scenarios between providers.** On Test Config, **📋 Copy scenarios
   from…** (shown when you may work on more than one company or provider) copies
   scenarios from another of them into the one this tab works on:

@@ -162,12 +162,18 @@ describe('linking a provider by the code', () => {
   });
 
   test('the platform\'s company is never one, whatever code it holds', async () => {
+    // This file's database has the platform's company or gets it here.
+    if (!get('SELECT id FROM companies WHERE slug = ?', [PLATFORM_SLUG])) {
+      run('INSERT INTO companies (id, name, slug) VALUES (?, ?, ?)', [randomUUID(), 'UIC', PLATFORM_SLUG]);
+    }
     const platform = get('SELECT id, link_code FROM companies WHERE slug = ?', [PLATFORM_SLUG]);
-    if (!platform) return;
     const code = platform.link_code || 'ZZZZ-ZZZZ-ZZZZ';
     if (!platform.link_code) run('UPDATE companies SET link_code = ? WHERE id = ?', [code, platform.id]);
     try {
-      expect((await linkWith('TMD', 'P', { code })).status).toBe(404);
+      const res = await linkWith('TMD', 'P', { code });
+      expect(res.status).toBe(404);
+      expect(res.body.detail).toBe('No company has this code.');
+      expect(linkOf('P')).toBeUndefined();
     } finally {
       if (!platform.link_code) run('UPDATE companies SET link_code = NULL WHERE id = ?', [platform.id]);
     }

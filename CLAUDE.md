@@ -1608,6 +1608,16 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   never `canUserSeeRun()`** (#901, PR 1 = 1.11.370). A distributor's Test
   Manager links a provider to the company that operates it
   (`provider_operator`, migration 41; `PUT /v1/company/providers/:id/operator`),
+  **naming it by its link code, never chosen in a list** (#1491, 1.11.602,
+  migration 66, maintainer 2026-11-30): `companies.link_code`
+  (`utils/linkCode.js`: twelve characters of a thirty-character alphabet,
+  `XXXX-XXXX-XXXX`, made at its first read by `linkCodeOf()`), read by the
+  company's own Test Managers at `GET /v1/company/providers/link-code`, and
+  typed by the distributor's (`readLinkCode()`: case, spaces and dashes not
+  looked at). **No route lists the companies of OSCAR**, as no page does
+  since 1.11.465: a new feature that names another company asks for
+  something that company gave. A company's answer is built field by field
+  (`safeCompany()`, `providerView()`), so the code is in no other answer;
   that company's Test Manager accepts (`/v1/company/run-share-links`), then
   runs are shared one by one or by batch (`run_share`,
   `/v1/runs/:id/share-with-operator`). `canUserReadRun()` (`run-access.js`) is
