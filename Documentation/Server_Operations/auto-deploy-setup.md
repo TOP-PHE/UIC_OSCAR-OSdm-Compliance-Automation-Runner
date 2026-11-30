@@ -81,7 +81,7 @@ Append the public key to `ubuntu`'s `authorized_keys`, restricted via
 `command=` so a leaked private key can only run the refresh script.
 
 The key runs a **copy** of the script installed outside the checkout, never
-the checkout's own file. The script moves the checkout it lives in (to the newest release tag on `main`), so
+the checkout's own file. The script moves the checkout it lives in (to the release the workflow names), so
 with the checkout's file as the command, any change to it merged into `main`
 would be run by the next deploy as `ubuntu`, who has `sudo`. With a copy, a
 merge cannot change what the key runs; the script logs a `NOTE` when the
@@ -105,9 +105,19 @@ Now even if someone gets the private key, they cannot get a shell — only
 that one script runs, and a merge to `main` cannot change it.
 
 What the workflow sends after the script's name is read as data, never run:
-nothing, or one image digest (`sha256:` and 64 hex digits). Anything else is
-refused before anything moves. With a digest (`promote-release.yml` sends the
-one its build gave), the script, after moving the checkout:
+one release tag (`release-YYYY.NNN`), and after it one image digest
+(`sha256:` and 64 hex digits) or nothing. Anything else is refused before
+anything moves, and so is a request that names no release.
+
+The script moves the checkout to that release and to no other (#1510). The
+tag must exist, be on `main`, and not be behind the checkout: a move back is
+made by hand. It never takes "the newest tag": production follows the
+release whose promotion was approved, whatever other tags the repository
+holds. A later release tag on `main` is said in the log (`NOTE: origin/main
+holds another release tag above this one`), not followed.
+
+With a digest (`promote-release.yml` sends its release and the digest its
+build gave), the script, after moving the checkout:
 
 - pulls `ghcr.io/top-phe/oscar-server@<digest>`;
 - writes it as `OSCAR_IMAGE_DIGEST` in `/opt/OSCAR/OSCAR_Deploy/.env`;
@@ -159,8 +169,36 @@ sudo docker rm -f watchtower
 
 The next promotion's step *Refresh host repo and start the image on VPS* then
 ends with `deployed ghcr.io/top-phe/oscar-server@sha256:…: oscar is healthy`.
-An installed script older than the workflow ignores the digest: the step
-warns about it.
+An installed script older than the workflow (from before #1510) takes a
+digest only and refuses the release's name: the promotion goes red, says so,
+and nothing moves on the VPS. Install the new copy, then run the promotion
+again.
+
+**Updating the installed script** (after a release that changes
+`refresh-collection.sh`; once for #1510, before the next promotion). On the
+VPS as `ubuntu`:
+
+```bash
+cd /opt/OSCAR && git fetch origin main
+git show origin/main:OSCAR_Deploy/scripts/refresh-collection.sh > /tmp/oscar-refresh-collection.new
+less /tmp/oscar-refresh-collection.new
+```
+
+Read it, then install it and remove the temporary file:
+
+```bash
+sudo install -m 0755 -o root -g root /tmp/oscar-refresh-collection.new /usr/local/sbin/oscar-refresh-collection && rm /tmp/oscar-refresh-collection.new
+```
+
+To check the copy without moving anything, ask it for the release the
+checkout is on already:
+
+```bash
+/usr/local/sbin/oscar-refresh-collection "$(git -C /opt/OSCAR describe --tags --match 'release-*' --abbrev=0)"
+```
+
+It prints `no-op: already at …` and that release. `the request is not an
+image digest`: the copy is still the old one.
 
 **Moving an existing VPS to the installed copy:** run the `install` line
 above, then edit the deploy key's line in `~/.ssh/authorized_keys` so that
@@ -329,7 +367,7 @@ FILES=$(sudo docker inspect oscar --format '{{ index .Config.Labels "com.docker.
 sudo docker compose $(printf -- '-f %s ' ${FILES//,/ }) up -d oscar
 ```
 
-The collection stays at the newest release. Fix in CI and release again: the
+The collection stays at the release the checkout is on. Fix in CI and release again: the
 next promotion writes its own digest over this one.
 
 ### Viewing image history on GHCR

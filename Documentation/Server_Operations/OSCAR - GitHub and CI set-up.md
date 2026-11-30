@@ -118,7 +118,7 @@ secrets and still report green.
 | `publish-image.yml` | Publish · server image to GHCR | push to `main` | `:edge`, `:sha-…`, `:server-v…`. Production unchanged |
 | `auto-tag-on-release.yml` | Release · auto-tag on merge | push to `main` | When `compatibility.json#current_release` changes, mints `release-YYYY.NNN` |
 | `promote-release.yml` | Promote · release tag → :stable image | tag `release-*` | **Waits for approval** (`production`). Builds the image (`:stable`, `:release-…`), moves the VPS checkout to the release and starts the server on the image's digest; red if it is not healthy |
-| `refresh-collection.yml` | Refresh · Bruno collection on production VPS | manual | Moves the VPS checkout to the newest release. Waits for approval |
+| `refresh-collection.yml` | Refresh · Bruno collection on production VPS | manual | Moves the VPS checkout to the release typed in (`release_tag`), which must be on `main` and not behind the checkout. Waits for approval |
 | `publish-cluster-images.yml` | Publish · cluster images to GHCR | tag `release-*` | The bundle and run images for Kubernetes |
 | `simulator-release.yml` | Simulator · tag and release | push to `main` | A new simulator version gets its tag and GitHub release |
 | `simulator-deploy.yml` | Simulator · update the installed simulator | push to `main` | On a version change, updates the simulator's host over SSH |

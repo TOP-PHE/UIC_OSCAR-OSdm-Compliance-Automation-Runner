@@ -8,22 +8,27 @@
 name: Refresh · Bruno collection on production VPS
 
 # Moves the production VPS checkout (the bind-mounted Bruno collection and
-# compatibility.json) to the newest release tag on main, by hand only.
+# compatibility.json) to a release named here, by hand only.
 #
 # A merge to main no longer reaches production by itself: the collection runs
 # inside the server's container, so only a release does. promote-release.yml
 # moves the checkout at every release; this workflow is the manual way to do
 # it again (say the VPS was down). The remote side is refresh-collection.sh,
-# which takes the newest release-* tag on main, never main's head.
+# which moves to the release it is given and to no other (#1510): the tag
+# must be on main and not behind the checkout. It starts no image.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'The release-YYYY.NNN tag the VPS checkout moves to (the one production runs)'
+        required: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   refresh:
-    name: Move the VPS checkout to the latest release
+    name: Move the VPS checkout to the release named
     runs-on: ubuntu-latest
     # The deploy key lives in the "production" environment only.
     environment: production
@@ -45,8 +50,19 @@ jobs:
       - name: Trigger collection refresh on VPS
         # The locked-down authorized_keys entry on the VPS forces the
         # installed copy of refresh-collection.sh, whatever is sent here. See
-        # Documentation/Server_Operations/auto-deploy-setup.md, step 4.
-        run: ssh -o StrictHostKeyChecking=yes ubuntu@oscar.uic.org "/usr/local/sbin/oscar-refresh-collection"
+        # Documentation/Server_Operations/auto-deploy-setup.md, step 4. The
+        # tag goes through the environment and is sent as data.
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$TAG" | grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$'; then
+            echo "::error::Not a release tag: refused."
+            exit 1
+          fi
+          ssh -o StrictHostKeyChecking=yes ubuntu@oscar.uic.org "/usr/local/sbin/oscar-refresh-collection $TAG"
 
       - name: Summary
-        run: echo "Moved the VPS checkout to the latest release tag on main." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: echo "Moved the VPS checkout to $TAG." >> "$GITHUB_STEP_SUMMARY"

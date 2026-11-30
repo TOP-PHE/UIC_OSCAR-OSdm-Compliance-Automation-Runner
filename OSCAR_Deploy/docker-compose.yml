@@ -203,7 +203,7 @@ volumes:
 #   rebuilds the image, pushes it, then sends its digest to the VPS, where
 #   refresh-collection.sh moves the host checkout to that tag, writes the
 #   digest in .env and starts the server on it.
-# - The collection is the host checkout at the latest release tag, never
+# - The collection is the host checkout at the release last promoted, never
 #   main's head (refresh-collection.sh): a merge alone deploys nothing.
 # - To roll back the server: on the VPS, put an earlier OSCAR_IMAGE_DIGEST in
 #   .env (`journalctl -t oscar-deploy` lists those deployed) and
