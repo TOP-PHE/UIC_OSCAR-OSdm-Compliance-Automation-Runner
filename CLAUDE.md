@@ -3091,10 +3091,21 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     none). **A new path the script reads or writes goes in `placesOf()`**,
     never from an argument or a variable of the environment, and a new line
     of the script needs a test that runs it: SonarCloud counts it as new
-    code (one line no test ran failed the gate of #1504). Still open:
-    `compare` throws on a recording that holds an error entry, and
-    `coverage` recognises no file on Windows (`path.sep` against the
-    forward slashes of a V8 coverage address).
+    code (one line no test ran failed the gate of #1504). **The two gaps
+    seen then are closed** (#1515). `compare` threw on a scenario recorded
+    as `{ error }` (no list of checks): it is now a difference of its own,
+    `did not run in the first|second recording: …`; in both recordings for
+    another reason, one difference; for the same reason none, but `compare`
+    then ends with a `Not compared:` line naming them (`ranInNeither()`),
+    after "the same" too: nothing was compared for them. `coverage`
+    recognised no file on Windows: **a file's address in V8's coverage is a
+    URL, with forward slashes on every system**, so the folder is looked for
+    as `/library-bruno/`, never with `path.sep`, and `lineCoverage()` hands
+    `read` the address, which the script opens through `fileURLToPath()`
+    (the address's own path starts with `/C:/` there). Not inside
+    `lineCoverage()`: on Windows `fileURLToPath()` refuses the made-up
+    addresses of `replay-lib.test.js`. No test of `replay.test.js` is
+    skipped on Windows.
   - **`--ignore-scripts`**: the one install script in the tree today is
     protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
     `hasInstallScript` to the lockfile, read that script before deciding;

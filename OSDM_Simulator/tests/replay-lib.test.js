@@ -11,7 +11,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { providerOf, normalize, recordOf, compareRecordings, lineCoverage, catalogueDrift, checkText, describeRecording } = require('../scripts/replay-lib');
+const { providerOf, normalize, recordOf, compareRecordings, ranInNeither, lineCoverage, catalogueDrift, checkText, describeRecording } = require('../scripts/replay-lib');
 
 test('the provider of a scenario is the one of its version', () => {
   assert.equal(providerOf('SIM_SALE_SEARCH_1ADT_36'), 'alpha');
@@ -66,6 +66,58 @@ test('two recordings: the same, then every kind of difference', () => {
   assert.deepEqual(compareRecordings({ A: one }, { A: warned }), ['A: warning gone: [WARNING] w', 'A: warning added: [WARNING] other']);
 });
 
+// #1515: what a scenario that could not run is recorded as. No list of checks,
+// no warnings: the comparison threw on it.
+const ran = { checks: 1, failed: 0, list: [['01', 'a', 'pass']], warnings: [] };
+const noReport = { error: 'bru wrote no report (status 3): no report for A\n' };
+const noProvider = { error: 'no provider for this version' };
+
+test('#1515: a scenario that did not run in one recording is one difference, naming the recording and the error', () => {
+  assert.deepEqual(compareRecordings({ A: ran }, { A: noReport }), ['A: did not run in the second recording: bru wrote no report (status 3): no report for A']);
+  assert.deepEqual(compareRecordings({ A: noProvider }, { A: ran }), ['A: did not run in the first recording: no provider for this version']);
+  // An error of several lines is one line.
+  const trace = { error: 'bru wrote no report (status 1): Error: connect refused\n    at one (a.js:1:2)\r\n    at two\n' };
+  assert.deepEqual(compareRecordings({ A: ran }, { A: trace }), ['A: did not run in the second recording: bru wrote no report (status 1): Error: connect refused at one (a.js:1:2) at two']);
+  // The scenarios around it are compared as before.
+  const failed = { checks: 1, failed: 1, list: [['01', 'a', 'fail']], warnings: [] };
+  assert.deepEqual(compareRecordings({ A: ran, B: ran, C: ran, D: ran }, { A: failed, B: noReport, C: ran, E: noReport }), [
+    'A: 1 checks, 0 failed → 1 checks, 1 failed',
+    'A: check 1 differs:\n    - ["01","a","pass"]\n    + ["01","a","fail"]',
+    'B: did not run in the second recording: bru wrote no report (status 3): no report for A',
+    'D: only in the first recording',
+    'E: only in the second recording',
+  ]);
+});
+
+test('#1515: a scenario that did not run in either recording is a difference only when the reasons differ', () => {
+  assert.deepEqual(compareRecordings({ A: noReport }, { A: structuredClone(noReport) }), []);
+  assert.deepEqual(compareRecordings({ A: noReport }, { A: noProvider }), [
+    'A: did not run in either recording, for another reason:\n    - bru wrote no report (status 3): no report for A\n    + no provider for this version',
+  ]);
+  assert.deepEqual(compareRecordings({ A: noReport }, { A: { error: 'bru wrote no report (status 1): no report for A\n' } }), [
+    'A: did not run in either recording, for another reason:\n    - bru wrote no report (status 3): no report for A\n    + bru wrote no report (status 1): no report for A',
+  ]);
+  // The same reason, read as a check is: what changes from one run to the next is not looked at.
+  const at = (instant, waited) => ({ error: `bru wrote no report (status 1): [${instant}] booking GAMMA-BKG-${waited}0123456789abcdef refused after ${waited} s\n` });
+  assert.deepEqual(compareRecordings({ A: at('2026-11-30T08:00:00.000Z', 12) }, { A: at('2026-12-01T09:30:00.000Z', 47) }), []);
+});
+
+test('#1515: the scenarios that did not run in either recording, for the same reason: no difference, and nothing compared', () => {
+  const before = { Z: noReport, A: noProvider, B: noReport, C: ran, D: noReport, E: noReport, F: ran };
+  const after = { Z: structuredClone(noReport), A: structuredClone(noProvider), B: noProvider, C: ran, D: ran, F: noReport, G: noReport };
+  assert.deepEqual(ranInNeither(before, after), ['A', 'Z']);
+  assert.deepEqual(ranInNeither({ A: ran }, { A: ran }), []);
+  assert.deepEqual(ranInNeither({}, { A: noReport }), []);
+  // The others are differences, each said once.
+  assert.deepEqual(compareRecordings(before, after).map((line) => line.split('\n')[0]), [
+    'B: did not run in either recording, for another reason:',
+    'D: did not run in the first recording: bru wrote no report (status 3): no report for A',
+    'E: only in the first recording',
+    'F: did not run in the second recording: bru wrote no report (status 3): no report for A',
+    'G: only in the second recording',
+  ]);
+});
+
 test('line coverage: the innermost range decides; blank and comment lines are not counted', () => {
   const text = 'function a() {\n  return 1;\n}\n// note\n\nfunction b() {\n  return 2;\n}\n';
   const b = text.indexOf('function b');
@@ -76,6 +128,32 @@ test('line coverage: the innermost range decides; blank and comment lines are no
   const { files, total } = lineCoverage(v8, '/library-bruno/', () => text);
   assert.deepEqual(files, { '/x/library-bruno/m.js': { lines: 6, covered: 3 } });
   assert.deepEqual(total, { lines: 6, covered: 3 });
+});
+
+test('#1515: line coverage: the folder is looked for in the address as V8 writes it, and a file is read from its address', () => {
+  const text = 'const a = 1;\nconst b = 2;\n';
+  const all = [{ ranges: [{ startOffset: 0, endOffset: text.length, count: 1 }] }];
+  const none = [{ ranges: [{ startOffset: 0, endOffset: text.length, count: 0 }] }];
+  // As V8 writes them on Windows and elsewhere: forward slashes on both.
+  const windows = 'file:///C:/Users/a%20tester/Bruno_Collection/library-bruno/m.js';
+  const linux = 'file:///home/a%20tester/Bruno_Collection/library-bruno/m.js';
+  const asked = [];
+  const { files, total } = lineCoverage([
+    { url: windows, functions: none },
+    { url: linux, functions: all },
+    // A second run of the first file: one file, read once.
+    { url: windows, functions: all },
+    { url: 'file:///C:/Users/a%20tester/Bruno_Collection/other/n.js', functions: all },
+  ], '/library-bruno/', (address) => { asked.push(address); return text; });
+  assert.deepEqual(asked, [windows, linux]);
+  assert.deepEqual(files, {
+    '/C:/Users/a tester/Bruno_Collection/library-bruno/m.js': { lines: 2, covered: 2 },
+    '/home/a tester/Bruno_Collection/library-bruno/m.js': { lines: 2, covered: 2 },
+  });
+  assert.deepEqual(total, { lines: 4, covered: 4 });
+  // The folder written with Windows' own separator is in no address.
+  const withBackslashes = ['', 'library-bruno', ''].join('\\');
+  assert.deepEqual(lineCoverage([{ url: windows, functions: all }], withBackslashes, () => text).files, {});
 });
 
 test('the catalogue agrees with a recording only when every entry ran clean with its number of checks', () => {

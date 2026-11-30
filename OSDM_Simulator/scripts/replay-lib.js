@@ -81,9 +81,26 @@ function compareScenario(code, a, b) {
   return out;
 }
 
+// Why a scenario did not run, on one line, read as a check is: without what
+// changes from one run to the next.
+const reasonOf = (record) => normalize(record.error).trim().replaceAll(/\s+/g, ' ');
+
+// #1515: a scenario that could not run is recorded as { error }, with no list
+// of checks and no warnings: there is nothing to compare, and that is said.
+// In one recording: a difference naming it. In both: a difference only when
+// the reasons differ.
+function compareUnrun(code, a, b) {
+  if (a.error && b.error) {
+    const [first, second] = [reasonOf(a), reasonOf(b)];
+    return first === second ? [] : [`${code}: did not run in either recording, for another reason:\n    - ${first}\n    + ${second}`];
+  }
+  return [`${code}: did not run in the ${a.error ? 'first' : 'second'} recording: ${reasonOf(a.error ? a : b)}`];
+}
+
 /**
  * The differences between two recordings, as lines of text; none when they
- * are the same. A scenario present in one only is a difference too.
+ * are the same. A scenario present in one only is a difference too, and so
+ * is one that did not run in one of them.
  */
 function compareRecordings(before, after) {
   const codes = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort((x, y) => x.localeCompare(y));
@@ -91,8 +108,19 @@ function compareRecordings(before, after) {
     const a = before[code];
     const b = after[code];
     if (!a || !b) return [`${code}: only in the ${a ? 'first' : 'second'} recording`];
+    if (a.error || b.error) return compareUnrun(code, a, b);
     return compareScenario(code, a, b);
   });
+}
+
+/**
+ * The scenarios that did not run in either recording, for the same reason:
+ * no difference between the two, and nothing that was compared (#1515).
+ */
+function ranInNeither(before, after) {
+  return Object.keys(before)
+    .filter((code) => before[code].error && after[code]?.error && reasonOf(before[code]) === reasonOf(after[code]))
+    .sort((x, y) => x.localeCompare(y));
 }
 
 // Whether the character at `offset` ran in one of the runs: the innermost
@@ -129,7 +157,13 @@ function fileCoverage(text, runs) {
  * Line coverage of the files under `include` from V8 coverage results
  * (NODE_V8_COVERAGE): a line counts when its first character is in a range
  * that ran, the innermost range deciding. Blank and comment-only lines are
- * not counted. `read(path)` gives a file's text.
+ * not counted.
+ *
+ * V8 names a file by its address, a URL (file:///home/…, and on Windows
+ * file:///C:/…). `include` is looked for in the path of that address, which
+ * has forward slashes on every system, and each file of the result is named
+ * by that path. `read(address)` gives the text of the file at an address: the
+ * path of an address is not a path Windows opens (#1515).
  */
 function lineCoverage(v8Results, include, read) {
   const byFile = new Map();
@@ -137,11 +171,11 @@ function lineCoverage(v8Results, include, read) {
     let path;
     try { path = decodeURIComponent(new URL(script.url).pathname); } catch { continue; }
     if (!path.includes(include)) continue;
-    if (!byFile.has(path)) byFile.set(path, []);
-    byFile.get(path).push(script.functions);
+    if (!byFile.has(path)) byFile.set(path, { address: script.url, runs: [] });
+    byFile.get(path).runs.push(script.functions);
   }
   const files = {};
-  for (const [path, runs] of byFile) files[path] = fileCoverage(read(path), runs);
+  for (const [path, { address, runs }] of byFile) files[path] = fileCoverage(read(address), runs);
   const total = Object.values(files).reduce((t, f) => ({ lines: t.lines + f.lines, covered: t.covered + f.covered }), { lines: 0, covered: 0 });
   return { files, total };
 }
@@ -272,4 +306,4 @@ function describeRecording(recording, catalogue, about) {
   return `${lines.join('\n')}\n`;
 }
 
-module.exports = { providerOf, normalize, recordOf, compareRecordings, lineCoverage, catalogueDrift, checkText, describeRecording };
+module.exports = { providerOf, normalize, recordOf, compareRecordings, ranInNeither, lineCoverage, catalogueDrift, checkText, describeRecording };

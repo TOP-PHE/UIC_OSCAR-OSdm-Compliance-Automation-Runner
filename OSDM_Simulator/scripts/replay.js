@@ -36,7 +36,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { providerOf, recordOf, compareRecordings, lineCoverage, catalogueDrift, describeRecording } = require('./replay-lib');
+const { fileURLToPath } = require('node:url');
+const { providerOf, recordOf, compareRecordings, ranInNeither, lineCoverage, catalogueDrift, describeRecording } = require('./replay-lib');
 
 // Every place the script reads or writes, from the root of a repository.
 function placesOf(root) {
@@ -149,18 +150,26 @@ function record(which, only = [], places = PLACES) {
 function compare(places = PLACES) {
   const [before, after] = [places.recordings.before, places.recordings.after].map((file) => JSON.parse(fs.readFileSync(file, 'utf8')));
   const differences = compareRecordings(before, after);
+  // #1515: a scenario that did not run in either recording, for the same
+  // reason, is no difference; but nothing was compared for it, and "the same"
+  // is not to be read as "every scenario was compared".
+  const unrun = ranInNeither(before, after);
+  const notCompared = unrun.length === 0 ? '' : `Not compared: ${unrun.length} scenario(s) that did not run in either recording, for the same reason: ${unrun.join(', ')}\n`;
   if (differences.length === 0) {
-    process.stdout.write(`The two recordings are the same (${Object.keys(after).length} scenarios).\n`);
+    process.stdout.write(`The two recordings are the same (${Object.keys(after).length} scenarios).\n${notCompared}`);
     return 0;
   }
-  process.stdout.write(`${differences.join('\n')}\n`);
+  process.stdout.write(`${differences.join('\n')}\n${notCompared}`);
   return 1;
 }
 
 function coverage(places = PLACES) {
   const results = fs.readdirSync(places.coverage).filter((f) => f.endsWith('.json'))
     .flatMap((f) => JSON.parse(fs.readFileSync(path.join(places.coverage, f), 'utf8')).result);
-  const { files, total } = lineCoverage(results, `${path.sep}library-bruno${path.sep}`, (file) => fs.readFileSync(file, 'utf8'));
+  // #1515: a file's address in V8's coverage is a URL. Its path has forward
+  // slashes on every system, and fileURLToPath() gives the path this system
+  // opens (on Windows the address's own path starts with /C:/).
+  const { files, total } = lineCoverage(results, '/library-bruno/', (address) => fs.readFileSync(fileURLToPath(address), 'utf8'));
   const percent = (f) => (f.lines === 0 ? 100 : (100 * f.covered) / f.lines).toFixed(1);
   const known = new Set(Object.keys(files).map((f) => path.basename(f)));
   const all = fs.readdirSync(places.library).filter((f) => f.endsWith('.js'));
