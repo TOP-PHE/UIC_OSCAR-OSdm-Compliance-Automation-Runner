@@ -1875,8 +1875,12 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   takes `selection: { base, categories, groups, forms, lastRun }`; without it
   the run list runs, as before (every other caller, the API key's included).
   `utils/runFilters.js` (pure) computes each scenario's facets, none tagged:
-  category `simulated` (`SIM_WRONG_` / `SIM_FAULT_`, or `simulatorFaults`),
-  `refusal` (`isRefusalTest()`), else `happy`; the group of the main
+  category `intrusion` (#1519, 1.11.606: an `attack.` fault or
+  `SIM_FAULT_ATTACK_`; it suspends the endpoint, so it is never ticked with
+  the simulated errors), `simulated` (`SIM_WRONG_` / `SIM_FAULT_`, or
+  `simulatorFaults`), `refusal` (`isRefusalTest()`), else `happy`;
+  `SIMULATED_CATEGORIES` (both simulator ones) is what `splitSimulated()`
+  keeps out of the coverage; the group of the main
   capability, read as `capabilityCoverage` reads it (a test compares them);
   `offerRequestFormOf()`; the latest finished run (`api/helpers/
   runCandidates.js`: failed = FAILED or a failed check; to run again = never,

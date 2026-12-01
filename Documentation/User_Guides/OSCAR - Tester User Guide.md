@@ -1495,7 +1495,11 @@ log volume only — never assertion outcomes.
   - **Category**: *Happy flows*, *Expected refusals* (the `NHF_` scenarios and
     the refusal probes) and, when the data file holds some, *Simulated errors*
     (the simulator's `SIM_WRONG_` and `SIM_FAULT_` scenarios, which fail on
-    purpose);
+    purpose) and *Intrusion tests (suspend the endpoint)* (its
+    `SIM_FAULT_ATTACK_` scenarios). An intrusion test sends an answer OSCAR
+    must refuse as an attack: OSCAR stops the run and suspends your endpoint
+    until a Test Manager resumes it, so every later run of the batch is
+    refused. Run them alone, and resume the endpoint afterwards;
   - **Distribution**: *Product based* and *Fare based*, read as the Test
     Framework's distribution check reads them: a scenario is fare based when
     it asks for fares or expects none, product based when it asks for no
@@ -1512,7 +1516,7 @@ log volume only — never assertion outcomes.
   Each box shows how many scenarios it holds, and the button says how many will
   run. Nothing is tagged by hand: the categories come from the codes and the
   probes. By default the happy flows and the expected refusals run, the
-  simulated errors do not.
+  simulated errors and the intrusion tests do not.
 
   On the dashboard, a batch started this way says what it ran under its date,
   for example *🎯 Expected refusals · Refund* or *🎯 Run list · Simulated

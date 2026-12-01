@@ -190,7 +190,7 @@ describe('POST /v1/runs/preview', () => {
     const res = await preview(TM, { selection: { categories: ['simulated'] } });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ total: 7, selected: 2, seen: 7, runList: 2 });
-    expect(res.body.counts.categories).toEqual({ happy: 4, refusal: 1, simulated: 2 });
+    expect(res.body.counts.categories).toEqual({ happy: 4, refusal: 1, simulated: 2, intrusion: 0 });
     expect(res.body.counts.forms).toEqual({ SEARCH: 6, SPECIFICATION: 0, TRIP_IDS: 1, NON_TRIP_PLACES: 0, NON_TRIP_ZONES: 0, NON_TRIP_NUTS: 0 });
     expect(res.body.counts.modes).toEqual({ PRODUCT: 7, FARE: 0 });
     expect(res.body.labels.modes).toEqual({ PRODUCT: 'Product based', FARE: 'Fare based' });

@@ -776,6 +776,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.606] — 2026-12-01
+
+Issue #1519. Release 2026.647 (`current_release`). No migration, no setting; the collection is unchanged.
+
+### Changed
+- **On New Run, the intrusion tests are a category of their own** (`intrusion`, *Intrusion tests (suspend the endpoint)*), apart from the *Simulated errors* and, like them, off by default.
+  - **Seen:** ticking *Simulated errors* also ran the simulator's `SIM_FAULT_ATTACK_*` scenarios. Each one makes OSCAR see an intrusion, as it should: the run stops and the company's endpoint is suspended until a Test Manager resumes it. The rest of the batch was then refused.
+  - **Now:** `runFilters.categoryOf()` gives `intrusion` to a scenario asking an `attack.` fault (its `simulatorFaults`, read as the collection reads them: a list, or words split on spaces and commas) or coded `SIM_FAULT_ATTACK_`; every other `SIM_WRONG_` / `SIM_FAULT_` stays `simulated`. On the simulator's data file: 18 intrusion tests (three attacks in six OSDM versions), 288 simulated errors.
+  - New Run shows the box only when the data file holds some, as for the simulated errors.
+  - The coverage report keeps both categories apart from the provider's results, as before (`splitSimulated()` takes `SIMULATED_CATEGORIES`).
+  - `POST /v1/runs`, `/v1/runs/preview` and the Company API accounts' selection take `intrusion`; a selection naming `simulated` no longer runs the intrusion tests. The preview's counts have one more category.
+- **Documentation:** the Tester User Guide (New Run's categories), a news entry, `CLAUDE.md`.
+
+### Checked
+- `run-filters.test.js`: the category by code, by fault (list, text with spaces or commas), not for another fault; every `SIM_FAULT_ATTACK_` of the simulator's data file is an intrusion test and every other `SIM_WRONG_` / `SIM_FAULT_` a simulated error; each box runs only its own.
+- `run-selection-page.test.js`: the box is drawn only when the file holds some, with the server's words, and not ticked by default.
+- `simulated-errors.test.js`: the intrusion tests stay out of the coverage.
+- Mutation checks: each of the 8 rules of this change, removed one at a time, fails a test.
+
+---
+
 ## [server-1.11.605] — 2026-11-30
 
 Issue #1501. Release 2026.646 (`current_release`). Dependency updates only, no code change. No migration, no setting; the collection is unchanged.

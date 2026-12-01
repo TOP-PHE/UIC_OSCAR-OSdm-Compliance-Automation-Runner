@@ -40,6 +40,13 @@ describe('which scenarios are simulated errors', () => {
     expect(df.scenarios).toHaveLength(5);
   });
 
+  test('#1519: the intrusion tests, in a box of their own at launch, stay out of the coverage too', () => {
+    const df = { scenarios: [{ code: 'A' }, { code: 'SIM_FAULT_ATTACK_SCRIPT_IN_ANSWER_38', simulatorFaults: ['attack.script-in-answer'] }, { code: 'B', simulatorFaults: 'attack.redirect-internal' }] };
+    const { datafile, simulated } = SE.splitSimulated(df);
+    expect(datafile.scenarios.map((s) => s.code)).toEqual(['A']);
+    expect(simulated.map((s) => s.code)).toEqual(['SIM_FAULT_ATTACK_SCRIPT_IN_ANSWER_38', 'B']);
+  });
+
   test('a data file without any is left as it is', () => {
     const df = { scenarios: [{ code: 'A' }], scenariosToRun: 'ALL' };
     expect(SE.splitSimulated(df)).toEqual({ datafile: df, simulated: [] });

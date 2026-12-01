@@ -34,12 +34,47 @@ describe('the category of a scenario', () => {
     expect([RF.categoryOf(null), RF.categoryOf({})]).toEqual(['happy', 'happy']);
   });
 
-  test('on the simulator\'s data file: every SIM_WRONG_ and SIM_FAULT_ is a simulated error, nothing else is', () => {
+  test('#1519: an intrusion test is a category of its own, whether by its code or by the fault it asks', () => {
+    expect(RF.categoryOf({ code: 'SIM_FAULT_ATTACK_SCRIPT_IN_ANSWER_38' })).toBe('intrusion');
+    expect(RF.categoryOf({ code: 'ANY', simulatorFaults: 'attack.template-in-answer' })).toBe('intrusion');
+    expect(RF.categoryOf({ code: 'ANY', simulatorFaults: ['offer.price-below-parts', ' attack.redirect-internal'] })).toBe('intrusion');
+    expect(RF.categoryOf({ code: 'ANY', simulatorFaults: 'offer.price-below-parts, attack.script-in-answer' })).toBe('intrusion');
+    // Read as the collection reads it (simulatorFaultsValue()): words split on spaces and commas.
+    expect(RF.categoryOf({ code: 'ANY', simulatorFaults: 'offer.price-below-parts,attack.script-in-answer' })).toBe('intrusion');
+    // Another fault, or a word only containing "attack", is a simulated error.
+    expect(RF.categoryOf({ code: 'ANY', simulatorFaults: ['offer.price-below-parts'] })).toBe('simulated');
+    expect(RF.categoryOf({ code: 'ANY', simulatorFaults: 'counter.attack' })).toBe('simulated');
+    expect(RF.categoryOf({ code: 'SIM_FAULT_OFFER_500_38' })).toBe('simulated');
+    expect(RF.CATEGORIES).toEqual(['happy', 'refusal', 'simulated', 'intrusion']);
+    expect(RF.SIMULATED_CATEGORIES).toEqual(['simulated', 'intrusion']);
+    // Neither runs by default.
+    expect(RF.DEFAULT_SELECTION.categories).toEqual(['happy', 'refusal']);
+    expect(RF.CATEGORY_TEXT.intrusion).toBe('Intrusion tests (suspend the endpoint)');
+  });
+
+  test('#1519: ticking the simulated errors runs no intrusion test, and the other way round', () => {
+    const facets = [
+      { code: 'S1', category: 'simulated', modes: ['PRODUCT'], group: 'Sale', groups: ['Sale'], form: 'SEARCH', lastRun: 'never', toRunAgain: true },
+      { code: 'I1', category: 'intrusion', modes: ['PRODUCT'], group: 'Sale', groups: ['Sale'], form: 'SEARCH', lastRun: 'never', toRunAgain: true },
+    ];
+    expect(RF.selectCodes(facets, RF.withDefaults({ categories: ['simulated'] }))).toEqual(['S1']);
+    expect(RF.selectCodes(facets, RF.withDefaults({ categories: ['intrusion'] }))).toEqual(['I1']);
+    expect(RF.selectionLabel({ categories: ['intrusion'] })).toBe('Intrusion tests (suspend the endpoint)');
+    expect(RF.selectionProblem({ categories: ['intrusion'] })).toBeNull();
+  });
+
+  test('on the simulator\'s data file: every SIM_FAULT_ATTACK_ is an intrusion test, every other SIM_WRONG_ and SIM_FAULT_ a simulated error, nothing else is', () => {
+    let intrusions = 0;
     for (const s of simulator.scenarios) {
-      const simulated = /^SIM_(WRONG|FAULT)_/.test(s.code);
+      const intrusion = /^SIM_FAULT_ATTACK_/.test(s.code);
+      const simulated = !intrusion && /^SIM_(WRONG|FAULT)_/.test(s.code);
+      if (intrusion) intrusions += 1;
+      expect([s.code, RF.categoryOf(s) === 'intrusion']).toEqual([s.code, intrusion]);
       expect([s.code, RF.categoryOf(s) === 'simulated']).toEqual([s.code, simulated]);
-      if (!simulated) expect([s.code, RF.categoryOf(s)]).toEqual([s.code, K.isRefusalTest(s) ? 'refusal' : 'happy']);
+      if (!simulated && !intrusion) expect([s.code, RF.categoryOf(s)]).toEqual([s.code, K.isRefusalTest(s) ? 'refusal' : 'happy']);
     }
+    // Three attacks in every OSDM version the simulator answers.
+    expect(intrusions).toBeGreaterThanOrEqual(18);
   });
 });
 
@@ -129,7 +164,7 @@ describe('a selection', () => {
     const p = RF.previewOf(facets, { categories: ['refusal'] });
     expect(p.total).toBe(4);
     expect(p.selected).toBe(1);
-    expect(p.counts.categories).toEqual({ happy: 2, refusal: 1, simulated: 1 });
+    expect(p.counts.categories).toEqual({ happy: 2, refusal: 1, simulated: 1, intrusion: 0 });
     expect(p.counts.forms).toEqual({ SEARCH: 2, SPECIFICATION: 1, TRIP_IDS: 1, NON_TRIP_PLACES: 0, NON_TRIP_ZONES: 0, NON_TRIP_NUTS: 0 });
     expect(p.counts.groups.Refund).toBe(2);
     expect(Object.keys(p.counts.groups)).toEqual([...K.GROUPS]);

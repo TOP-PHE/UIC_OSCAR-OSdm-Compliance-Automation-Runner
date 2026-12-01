@@ -12,10 +12,13 @@
  *
  * Every scenario of the data file has four facets, all computed, none tagged
  * by hand:
- *  - category: `simulated` for the simulator's deliberate errors (a code
- *    `SIM_WRONG_` / `SIM_FAULT_`, or a scenario naming `simulatorFaults`),
- *    `refusal` for an expected refusal (`isRefusalTest()`: the `NHF_` codes
- *    and the refusal probes), else `happy`;
+ *  - category: `intrusion` for the simulator's intrusion tests (#1519: an
+ *    `attack.` fault, or a code `SIM_FAULT_ATTACK_`), which suspend the
+ *    company's endpoint when OSCAR sees them; `simulated` for its other
+ *    deliberate errors (a code `SIM_WRONG_` / `SIM_FAULT_`, or a scenario
+ *    naming `simulatorFaults`); `refusal` for an expected refusal
+ *    (`isRefusalTest()`: the `NHF_` codes and the refusal probes), else
+ *    `happy`;
  *  - group: the group of its main capability, as the coverage report reads
  *    it (the catalogue entry's capability, else `derivedCapability()`);
  *    `groups` adds the groups that capability also belongs to at launch
@@ -41,8 +44,15 @@ const { catalogueEntryForScenario } = require('./scenarioCatalogue');
 const { scenarioHash, toRunAgain } = require('./frameworkCoverage');
 const { DISTRIBUTION_MODES, distributionModesOf } = require('./distributionModes');
 
-const CATEGORIES = Object.freeze(['happy', 'refusal', 'simulated']);
-const CATEGORY_TEXT = Object.freeze({ happy: 'Happy flows', refusal: 'Expected refusals', simulated: 'Simulated errors' });
+const CATEGORIES = Object.freeze(['happy', 'refusal', 'simulated', 'intrusion']);
+const CATEGORY_TEXT = Object.freeze({
+  happy: 'Happy flows', refusal: 'Expected refusals', simulated: 'Simulated errors',
+  // #1519: an intrusion seen stops the run and suspends the endpoint, so the
+  // rest of the batch is refused until a Test Manager resumes it.
+  intrusion: 'Intrusion tests (suspend the endpoint)',
+});
+// The simulator's deliberate errors, whichever box: kept out of the coverage.
+const SIMULATED_CATEGORIES = Object.freeze(['simulated', 'intrusion']);
 const FORMS = Object.freeze(['SEARCH', 'SPECIFICATION', 'TRIP_IDS', 'NON_TRIP_PLACES', 'NON_TRIP_ZONES', 'NON_TRIP_NUTS']);
 const FORM_TEXT = Object.freeze({
   SEARCH: 'Search', SPECIFICATION: 'Specification', TRIP_IDS: 'Trip id',
@@ -66,6 +76,7 @@ const DEFAULT_SELECTION = Object.freeze({
 const ALSO_IN = Object.freeze({ 'fares.refund': Object.freeze(['Refund']) });
 
 const SIMULATED_CODE = /^SIM_(?:WRONG|FAULT)_/;
+const INTRUSION_CODE = /^SIM_FAULT_ATTACK_/;
 const arr = (v) => (Array.isArray(v) ? v : []);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v) => (typeof v === 'string' ? v : '');
@@ -75,9 +86,20 @@ const namesFaults = (scenario) => (Array.isArray(scenario.simulatorFaults)
   ? scenario.simulatorFaults.length > 0
   : text(scenario.simulatorFaults).trim() !== '');
 
-/** happy, refusal or simulated. */
+// #1519: the faults a scenario asks, as words: a list, or a text split on
+// spaces and commas, as the collection reads it (simulatorFaultsValue()).
+const faultsOf = (scenario) => (Array.isArray(scenario.simulatorFaults)
+  ? scenario.simulatorFaults.map(text)
+  : text(scenario.simulatorFaults).split(/[\s,]+/));
+
+// #1519: an intrusion test, whose answer OSCAR must refuse as an attack.
+const isIntrusion = (scenario) => INTRUSION_CODE.test(text(scenario.code))
+  || faultsOf(scenario).some((f) => f.trim().startsWith('attack.'));
+
+/** happy, refusal, simulated or intrusion. */
 function categoryOf(scenario) {
   if (!isObj(scenario)) return 'happy';
+  if (isIntrusion(scenario)) return 'intrusion';
   if (SIMULATED_CODE.test(text(scenario.code)) || namesFaults(scenario)) return 'simulated';
   return K.isRefusalTest(scenario) ? 'refusal' : 'happy';
 }
@@ -258,6 +280,6 @@ function selectionLabel(selection) {
 
 module.exports = {
   selectionLabel,
-  CATEGORIES, CATEGORY_TEXT, MODES, MODE_TEXT, FORMS, FORM_TEXT, BASES, LAST_RUNS, LAST_RUN_TEXT, DEFAULT_SELECTION,
+  CATEGORIES, CATEGORY_TEXT, SIMULATED_CATEGORIES, MODES, MODE_TEXT, FORMS, FORM_TEXT, BASES, LAST_RUNS, LAST_RUN_TEXT, DEFAULT_SELECTION,
   categoryOf, modesOf, groupOf, groupsOf, formOf, lastRunOf, facetsOf, ALSO_IN, selectionProblem, withDefaults, selectCodes, previewOf,
 };

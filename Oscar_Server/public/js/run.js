@@ -196,7 +196,8 @@ function selectionPanelHtml(preview) {
     + selectOptionHtml('radio', 'base', 'list', 'My run list (Test Config)', p.runList, sel.base === 'list')
     + '</fieldset>';
   for (const [key, title] of SELECT_FILTERS) {
-    const values = Object.keys(counts[key] || {}).filter(function(v) { return key !== 'categories' || v !== 'simulated' || counts[key][v] > 0; });
+    // The simulator's boxes (simulated errors, #1519 intrusion tests) only when the data file holds some.
+    const values = Object.keys(counts[key] || {}).filter(function(v) { return key !== 'categories' || (v !== 'simulated' && v !== 'intrusion') || counts[key][v] > 0; });
     const links = key === 'groups'
       ? '<span class="sel-links"><button type="button" data-action="sel-all" data-key="groups">All</button><button type="button" data-action="sel-none" data-key="groups">None</button></span>'
       : '';

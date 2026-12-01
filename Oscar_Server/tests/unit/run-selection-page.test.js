@@ -59,7 +59,10 @@ test('the panel draws every filter and value of the server\'s preview, and reads
     const html = selectionPanelHtml(answer(facets, selection));
     for (const key of ['categories', 'modes', 'groups', 'forms']) {
       const drawn = rootOf(html).querySelectorAll(`input[data-select="${key}"]`).map((i) => i.value);
-      expect([key, drawn]).toEqual([key, Object.keys(RF.previewOf(facets, selection).counts[key])]);
+      // The simulator's boxes (simulated errors, #1519 intrusion tests) are drawn only when the file holds some.
+      const counts = RF.previewOf(facets, selection).counts[key];
+      const shown = Object.keys(counts).filter((v) => key !== 'categories' || !RF.SIMULATED_CATEGORIES.includes(v) || counts[v] > 0);
+      expect([key, drawn]).toEqual([key, shown]);
     }
     expect(selectionFromPanel(rootOf(html))).toEqual(RF.withDefaults(selection));
   }
@@ -79,6 +82,13 @@ test('the labels are the server\'s, the counts shown, the simulated errors only 
   const without = selectionPanelHtml(answer(facets.filter((f) => f.category !== 'simulated'), { categories: ['happy', 'refusal', 'simulated'] }));
   expect(without).not.toContain('value="simulated"');
   expect(selectionFromPanel(rootOf(without)).categories).toEqual(['happy', 'refusal']);
+  // #1519: the intrusion tests the same way, a box of their own, not ticked by default.
+  expect(html).not.toContain('value="intrusion"');
+  const withIntrusion = [...facets, { code: 'I1', category: 'intrusion', group: 'Sale', form: 'SEARCH', lastRun: 'never', toRunAgain: true }];
+  const drawn = selectionPanelHtml(answer(withIntrusion, {}));
+  expect(drawn).toContain(`> ${RF.CATEGORY_TEXT.intrusion} <span class="sel-count">(1)</span>`);
+  expect(drawn).toContain(`> ${RF.CATEGORY_TEXT.simulated} <span class="sel-count">(1)</span>`);
+  expect(selectionFromPanel(rootOf(drawn)).categories).toEqual(['happy', 'refusal']);
 });
 
 test('what the server sends is text, never markup', () => {

@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.646",
+  "current_release": "2026.647",
   "releases": [
+    {
+      "release": "2026.647",
+      "date": "2026-12-01",
+      "server": "1.11.606",
+      "collection": "OTST_V2.0.276",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.647 (current_release): server 1.11.606 (#1519), on top of 2026.646. Collection unchanged. No migration, no setting, nothing to do at the update.",
+        "Server 1.11.606 (#1519): on New Run the intrusion tests (the simulator's SIM_FAULT_ATTACK_ scenarios, faults attack.) are a category of their own, Intrusion tests (suspend the endpoint), apart from the Simulated errors and off by default. Ticking Simulated errors no longer runs them: an intrusion seen suspends the endpoint, and the rest of the batch was refused. The coverage report keeps both apart from the provider's results, as before. POST /v1/runs and the Company API accounts take the category intrusion."
+      ]
+    },
     {
       "release": "2026.646",
       "date": "2026-11-30",
