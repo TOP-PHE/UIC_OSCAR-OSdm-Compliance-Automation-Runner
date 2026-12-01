@@ -131,6 +131,17 @@ if ! within 180 targets_up; then
 fi
 echo "up: $up"
 
+step "the guide's own check says so too: promtool, in the Prometheus container"
+# The line the k3s guide gives after the monitoring is installed or updated
+# (8a step 3 and section 9, with sudo; #1517). The image holds promtool, and
+# neither curl nor wget: a guide line with one of those cannot work.
+guide_check() {
+  kubectl -n monitoring exec prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'up{job="oscar-server"}'
+}
+guide_check > "$work/guide-check.txt" || fail "the guide's promtool check did not run"
+cat "$work/guide-check.txt"
+grep -q '=> 1 @\[' "$work/guide-check.txt" || fail "the guide's promtool check does not say OSCAR is up"
+
 step "the VPS's alerts and the cluster's are loaded and evaluate"
 rules=""
 rules_ok() {
