@@ -787,6 +787,7 @@ Issue #1519. Release 2026.647 (`current_release`). No migration, no setting; the
   - New Run shows the box only when the data file holds some, as for the simulated errors.
   - The coverage report keeps both categories apart from the provider's results, as before (`splitSimulated()` takes `SIMULATED_CATEGORIES`).
   - `POST /v1/runs`, `/v1/runs/preview` and the Company API accounts' selection take `intrusion`; a selection naming `simulated` no longer runs the intrusion tests. The preview's counts have one more category.
+- **The example client** (`OSCAR_API_TestTool` 0.2.2) takes `--categories intrusion`; its list of values is pinned to OSCAR's by a test.
 - **Documentation:** the Tester User Guide (New Run's categories), a news entry, `CLAUDE.md`.
 
 ### Checked
