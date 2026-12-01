@@ -63,8 +63,8 @@ function callsOf(places) {
 }
 
 // A repository with what the script reads, and its places.
-function tree() {
-  const places = replay.placesOf(tempDir());
+function tree(root = tempDir()) {
+  const places = replay.placesOf(root);
   write(places.dataFile, JSON.stringify({ scenarios: [ONE, TWO, OTHER].map((code) => ({ code })) }));
   write(places.catalogueFile, JSON.stringify({ entries: [{ code: 'OTST_ONE', source: ONE, checks: 4 }] }));
   write(places.envFile, ENV_BYTES);
@@ -300,6 +300,65 @@ test('compare: two recordings of the same runs are the same; a check that change
   assert.equal(differs.err, '');
 });
 
+test('#1515: compare names a scenario that did not run in one recording, and compares the others', (t) => {
+  const places = tree();
+  said(t, () => replay.record('before', [], places));
+  // In the second recording the run of TWO writes no report, and a check of OTHER fails.
+  stubDoes(places, { silent: [TWO], failing: [OTHER] });
+  said(t, () => replay.record('after', [], places));
+  assert.deepEqual(readJson(places.recordings.after)[TWO], { error: 'bru wrote no report (status 3): no report for SIM_SALE_TWO_38\n' });
+
+  const second = said(t, () => replay.compare(places));
+  assert.equal(second.value, 1);
+  assert.equal(second.out, [
+    'SIM_REFUND_ONE_37: 4 checks, 0 failed → 4 checks, 1 failed',
+    'SIM_REFUND_ONE_37: check 4 differs:',
+    '    - ["02. POST Booking","the price","pass"]',
+    '    + ["02. POST Booking","the price","fail"]',
+    'SIM_SALE_TWO_38: did not run in the second recording: bru wrote no report (status 3): no report for SIM_SALE_TWO_38',
+    '',
+  ].join('\n'));
+  assert.equal(second.err, '');
+
+  // The other way round: it is the first recording that holds the error.
+  fs.copyFileSync(places.recordings.after, places.recordings.before);
+  stubDoes(places);
+  said(t, () => replay.record('after', [], places));
+  const first = said(t, () => replay.compare(places));
+  assert.equal(first.value, 1);
+  assert.equal(first.out.split('\n').at(-2), 'SIM_SALE_TWO_38: did not run in the first recording: bru wrote no report (status 3): no report for SIM_SALE_TWO_38');
+});
+
+test('#1515: compare says which scenarios did not run in either recording, for the same reason: no difference, and not compared', (t) => {
+  const places = tree();
+  stubDoes(places, { silent: [TWO, OTHER] });
+  said(t, () => replay.record('before', [], places));
+  said(t, () => replay.record('after', [], places));
+  const same = said(t, () => replay.compare(places));
+  assert.equal(same.value, 0);
+  assert.equal(same.out, [
+    'The two recordings are the same (3 scenarios).',
+    'Not compared: 2 scenario(s) that did not run in either recording, for the same reason: SIM_REFUND_ONE_37, SIM_SALE_TWO_38',
+    '',
+  ].join('\n'));
+
+  // Said after the differences too.
+  stubDoes(places, { silent: [TWO], failing: [ONE] });
+  said(t, () => replay.record('after', [], places));
+  const differs = said(t, () => replay.compare(places));
+  assert.equal(differs.value, 1);
+  assert.equal(differs.out, [
+    'SIM_REFUND_ONE_37: did not run in the first recording: bru wrote no report (status 3): no report for SIM_REFUND_ONE_37',
+    'SIM_SALE_ONE_38: 4 checks, 0 failed → 4 checks, 1 failed',
+    'SIM_SALE_ONE_38: check 4 differs:',
+    '    - ["02. POST Booking","the price","pass"]',
+    '    + ["02. POST Booking","the price","fail"]',
+    'Not compared: 1 scenario(s) that did not run in either recording, for the same reason: SIM_SALE_TWO_38',
+    '',
+  ].join('\n'));
+  assert.equal(differs.err, '');
+});
+
 test('catalogue: the entries against the last recording', (t) => {
   const places = tree();
   said(t, () => replay.record('after', [ONE, TWO], places));
@@ -342,19 +401,38 @@ test('coverage: every script of the library is listed, the ones no run loaded to
   assert.match(out, / % of the lines of the \d loaded file\(s\) ran; \d file\(s\) never loaded\.\n$/);
 });
 
-// On Windows a file's address in V8's coverage has forward slashes, and the
-// script looks for its folder written with the system's separator: no file is
-// recognised there. That is how the script was before #1507, and not part of it.
-test('coverage: a file the runs loaded is counted line by line', { skip: process.platform === 'win32' && 'the coverage command recognises no file on Windows' }, (t) => {
+// What coverage says of a tree once a scenario ran: the two lines of code of
+// loaded.js ran, and no run loaded never.js.
+const COVERAGE_OF_THE_TREE = [
+  ' 100.0 %  2/2  loaded.js',
+  '   0.0 %  never loaded  never.js',
+  '100.0 % of the lines of the 1 loaded file(s) ran; 1 file(s) never loaded.',
+  '',
+].join('\n');
+
+// #1515: on Windows too. A file's address in V8's coverage is a URL: it has
+// forward slashes there as well, and the script looked for the library's
+// folder written with the system's separator, so it recognised no file.
+test('coverage: a file the runs loaded is counted line by line', (t) => {
   const places = tree();
   said(t, () => replay.record('after', [ONE, TWO], places));
   const { out } = said(t, () => replay.coverage(places));
-  assert.equal(out, [
-    ' 100.0 %  2/2  loaded.js',
-    '   0.0 %  never loaded  never.js',
-    '100.0 % of the lines of the 1 loaded file(s) ran; 1 file(s) never loaded.',
-    '',
-  ].join('\n'));
+  assert.equal(out, COVERAGE_OF_THE_TREE);
+});
+
+// An address writes a space and an accented letter as %20 and %C3%A9: the
+// file is opened at the path they stand for.
+test('#1515: coverage in a repository whose path holds a space and an accented letter', (t) => {
+  const places = tree(path.join(tempDir(), 'a tree of été'));
+  said(t, () => replay.record('after', [ONE], places));
+  const addresses = fs.readdirSync(places.coverage)
+    .flatMap((file) => readJson(path.join(places.coverage, file)).result)
+    .map((script) => script.url)
+    .filter((url) => url.endsWith('/library-bruno/loaded.js'));
+  assert.equal(addresses.length, 1);
+  assert.match(addresses[0], /^file:\/\/\/.*\/a%20tree%20of%20%C3%A9t%C3%A9\/Bruno_Collection\/library-bruno\/loaded\.js$/);
+  const { out } = said(t, () => replay.coverage(places));
+  assert.equal(out, COVERAGE_OF_THE_TREE);
 });
 
 test('the Bruno CLI: the one REPLAY_BRU_JS names when it is there, else the one installed in Oscar_Server/bruno-cli', (t) => {
