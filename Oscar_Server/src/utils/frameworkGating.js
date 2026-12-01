@@ -439,13 +439,20 @@ function applyFrameworkMigration(framework, scenarios, nowIso) {
   return { migrated, additions };
 }
 
+// #748: an offer request in a form the framework does not take, named with
+// the form so that the collection can say which. #1524: a direct booking
+// asks no offer: its own form of direct booking, if not declared, instead.
+function requestFormWarnings(sc, framework, datafile) {
+  const direct = require('./directBooking');
+  if (direct.isDirectBooking(sc)) return direct.undeclaredDirectBooking(sc, framework, datafile);
+  const form = offerRequestFormOf(sc, datafile);
+  return offerRequestFormDeclared(framework, form) ? [] : [`offerRequestBy:${form}`];
+}
+
 // One scenario's warnings, including those that need the data file.
 function datafileScenarioWarnings(sc, framework, datafile) {
   const warnings = scenarioWarnings(sc, framework);
-  // #748: an offer request in a form the framework does not take. Named
-  // with the form, so that the collection can say which.
-  const form = offerRequestFormOf(sc, datafile);
-  if (!offerRequestFormDeclared(framework, form)) warnings.push(`offerRequestBy:${form}`);
+  warnings.push(...requestFormWarnings(sc, framework, datafile));
   // #766: a place chosen in a way the framework does not declare.
   const flow = placeSelectionFlowOf(sc);
   if (!placeSelectionFlowDeclared(framework, flow)) warnings.push(`placeSelectionBy:${flow}`);

@@ -1530,6 +1530,77 @@
           "nonTripPlaces"
         ]
       }
+    },
+    {
+      "code": "OTST_DIRECT_BOOKING_ZONE_1ADT",
+      "source": "SIM_DIRECT_BOOKING_ZONE_1ADT_312",
+      "checks": 214,
+      "purpose": "Direct booking without a trip (#1524), the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet: for a product of fixed price with no quota and no yield, the retailer computes the offer from the provider's catalogue and books it with POST /bookings (offerSpecifications: product, trip or where, passengers, price, catalogue version). One adult buys a single ride in a zone of the provider (the first of GET /zones) without an offer asked first: no POST /offers; the booking is held to what was specified (failures): the product, the passenger, the price, the start of validity. Then the usual sale: passenger details updated, confirmed, read (03 to 07).",
+      "capability": "sale.direct",
+      "needs": {
+        "trip": "NON_TRIP",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
+    },
+    {
+      "code": "OTST_DIRECT_BOOKING_TRIP_1ADT",
+      "source": "SIM_DIRECT_BOOKING_TRIP_1ADT_312",
+      "checks": 207,
+      "purpose": "Direct booking for a trip (#1524), the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet: for a product of fixed price with no quota and no yield, the retailer computes the offer from the provider's catalogue and books it with POST /bookings (offerSpecifications: product, trip or where, passengers, price, catalogue version). One adult buys a regional train ticket (not bound to a train) for a trip specification without an offer asked first: no POST /offers; the booking is held to what was specified (failures): the product, the passenger, the price, the trip's stop places and day. Then the usual sale: passenger details updated, confirmed, read (03 to 07).",
+      "capability": "sale.direct",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
+    },
+    {
+      "code": "OTST_DIRECT_BOOKING_REFUND_1ADT",
+      "source": "SIM_DIRECT_BOOKING_REFUND_1ADT_312",
+      "checks": 318,
+      "purpose": "Full refund of a direct booking (#1524), the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet: for a product of fixed price with no quota and no yield, the retailer computes the offer from the provider's catalogue and books it with POST /bookings (offerSpecifications: product, trip or where, passengers, price, catalogue version). One adult's regional train ticket, booked without an offer asked first and confirmed, then refunded (refund offer, confirmed): the after-sale of a direct booking is that of any booking.",
+      "capability": "refund.full",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "tariff": "REFUNDABLE",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
+    },
+    {
+      "code": "NHF_DIRECT_BOOKING_PRICE_1ADT",
+      "source": "SIM_NHF_DIRECT_BOOKING_PRICE_1ADT_312",
+      "checks": 92,
+      "purpose": "Negative test (#1524), the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet: for a product of fixed price with no quota and no yield, the retailer computes the offer from the provider's catalogue and books it with POST /bookings (offerSpecifications: product, trip or where, passengers, price, catalogue version). The direct booking of a single ride specified at a price that is not the product's (directBookingExpectRejection price): POST /bookings must refuse it with a 4xx Problem; a refusal that does not say the price that applies is a WARNING, a booking made fails. The scenario ends there.",
+      "capability": "sale.direct",
+      "needs": {
+        "trip": "NON_TRIP",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
+    },
+    {
+      "code": "NHF_DIRECT_BOOKING_CATALOGUE_1ADT",
+      "source": "SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312",
+      "checks": 92,
+      "purpose": "Negative test (#1524), the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet: for a product of fixed price with no quota and no yield, the retailer computes the offer from the provider's catalogue and books it with POST /bookings (offerSpecifications: product, trip or where, passengers, price, catalogue version). The direct booking of a single ride specified with an outdated catalogue version (directBookingExpectRejection catalogueVersion): POST /bookings must refuse it with a 4xx Problem; a refusal that does not name the current catalogue is a WARNING, a booking made fails. The scenario ends there.",
+      "capability": "sale.direct",
+      "needs": {
+        "trip": "NON_TRIP",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
     }
   ]
 }

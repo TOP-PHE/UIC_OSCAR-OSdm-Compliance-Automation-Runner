@@ -208,6 +208,11 @@ function ensureAuthorizationOr403() {
   //     a 200 on /versions (systemVersionCheckCompleted) or an earlier
   //     successful preflight (__authPreflightOk);
   //   - otherwise ONE [INFO] line carries the whole story on success.
+  // #1524: a direct booking asks no offer, not even to try the token.
+  if (require('./directBooking.js').isDirectBooking()) {
+    validationLogger("[DEBUG] Authorization preflight skipped — a direct booking asks no offer (OSDM proposal #1621).");
+    return;
+  }
   if (bru.getEnvVar('systemVersionCheckCompleted') === 'true' ||
       bru.getEnvVar('__authPreflightOk') === 'true') {
     validationLogger("[DEBUG] Authorization preflight skipped — this token already returned 200 earlier in the run.");

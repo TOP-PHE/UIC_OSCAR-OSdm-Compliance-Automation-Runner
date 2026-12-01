@@ -20,7 +20,7 @@ const { PROVIDERS_DIR } = require('./helpers');
 
 const collection = path.join(__dirname, '..', '..', 'Bruno_Collection');
 const fullDatafile = require(path.join(collection, 'data_base', 'simulator_datafile.json'));
-const { VERSIONS, NOT_POSSIBLE, reasonNotPossible, baseOf, copyOf, carrierOf, tripCopies, isTripCopyId, syncedText } = require('../scripts/version-copies-lib');
+const { VERSIONS, NOT_POSSIBLE, reasonNotPossible, baseOf, copyOf, carrierOf, tripCopies, isTripCopyId, syncedText, isOwnScenario, DEVELOPMENT_VERSION } = require('../scripts/version-copies-lib');
 
 // #914: every `_38` scenario has its copies for 3.6, 3.7, 3.9, 3.10 (#920) and 3.12 (#925), made by
 // scripts/version-copies.js and checked by their own test below. The other
@@ -98,6 +98,8 @@ test('each provider\'s OSDM version has every scenario of gamma its version can 
   for (const scenario of fullDatafile.scenarios) {
     assert.equal(scenario.code, `${baseOf(scenario.code)}_${suffixOfVersion(scenario.osdmVersion)}`, 'the code names the version');
     if (scenario.osdmVersion === '3.8.0') continue;
+    // #1524: a scenario of an OSDM proposal is the development version's own.
+    if (isOwnScenario(scenario)) { assert.ok(!sourceOf.has(baseOf(scenario.code)), `${scenario.code} is its version's own and has a _38 namesake`); continue; }
     const source = sourceOf.get(baseOf(scenario.code));
     assert.ok(source, `${scenario.code}: no _38 scenario it is a copy of`);
     assert.equal(strip(scenario), strip(copyOf(source, scenario.osdmVersion, fullDatafile.tripRequirements)), `${scenario.code} differs from the copy of ${source.code} in more than its description: run scripts/version-copies.js`);
@@ -204,7 +206,8 @@ test('the refund scenarios refund a return: in full, and the inbound ticket alon
   const refunds = datafile.scenarios.filter((s) => s.scenarioType === 'REFUND' && s.scenarioAction === 'PATCH'
     // #907: SIM_FARE_REFUND_ ones refund a one-way fare sale, tested with the fares below.
     // #1266: SIM_NONTRIP_REFUND_ refunds a sale without a trip.
-    && !['SIM_NHF_', 'SIM_VARIANT_', 'SIM_WRONG_', 'SIM_FAULT_', 'SIM_FARE_', 'SIM_NONTRIP_'].some((prefix) => s.code.startsWith(prefix))
+    // #1524: SIM_DIRECT_BOOKING_REFUND_ refunds a booking made without an offer, tested below.
+    && !['SIM_NHF_', 'SIM_VARIANT_', 'SIM_WRONG_', 'SIM_FAULT_', 'SIM_FARE_', 'SIM_NONTRIP_', 'SIM_DIRECT_BOOKING_'].some((prefix) => s.code.startsWith(prefix))
     && !BY_SCOPE.has(s.code));
   // Some providers sell a return only as one offer: the SIM_REFUND_COMBINED_ ones refund that.
   // #781: SIM_CURRENCY_EUR_REFUND_RETURN_1ADT_38 is the full refund of a return sold in EUR.
@@ -616,6 +619,42 @@ test('the trip id scenarios: the train named is a later departure of POST /trips
   assert.equal(numbers.indexOf(named.trip.vehicleNumber), 2);
   for (const scenario of byId) {
     assert.equal(datafile.tripRequirements.find((t) => t.id === scenario.tripRequirementId).tripType, 'SEARCH', scenario.code);
+  }
+});
+
+test('the direct booking scenarios: zeta only, each specifying a product it sells directly, at its price unless the probe says otherwise (#1524)', () => {
+  const providers = loadProviders(PROVIDERS_DIR);
+  const zeta = providers.get('zeta');
+  const direct = fullDatafile.scenarios.filter((s) => s.directBooking != null);
+  assert.deepEqual(direct.map((s) => s.code), ['SIM_DIRECT_BOOKING_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_TRIP_1ADT_312', 'SIM_DIRECT_BOOKING_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312']);
+  assert.equal(zeta.osdmVersion, DEVELOPMENT_VERSION);
+  assert.ok(zeta.osdmDevelopment, 'zeta follows OSDM in development');
+  const { buildOfferCollection } = require('../src/osdm/offers');
+  const tripOf = new Map(fullDatafile.tripRequirements.map((t) => [t.id, t]));
+  for (const scenario of direct) {
+    assert.ok(isOwnScenario(scenario), scenario.code);
+    assert.equal(fullDatafile.scenariosToRun.includes(scenario.code), false, `${scenario.code}: not gamma's`);
+    const { productId, price, catalogueVersion } = scenario.directBooking;
+    const code = productId.replace(/^ZETA-PRD-/, '').replace(/-SECOND$/, '');
+    assert.ok(zeta.directBooking.products.includes(code), `${scenario.code}: ${code} is not sold directly`);
+    const probe = scenario.directBookingExpectRejection;
+    assert.equal(probe != null, scenario.code.startsWith('SIM_NHF_'), scenario.code);
+    assert.equal(catalogueVersion === zeta.directBooking.catalogueVersion, probe !== 'catalogueVersion', scenario.code);
+    // The price the simulator gives that product for one adult, from the scenario's trip or zone.
+    const trip = tripOf.get(scenario.tripRequirementId);
+    const pax = [{ externalRef: '00001', type: 'PERSON', dateOfBirth: '1990-01-15' }];
+    const asked = trip.tripType === 'NON_TRIP'
+      ? { nonTripSearchCriteria: { validFrom: '2026-11-20T00:00:00+01:00', zones: [{ id: zeta.nonTrip.zones[0].id, carrier: zeta.carrier.ref }] } }
+      : { tripSpecifications: [{ legs: trip.legs.map((leg) => ({ timedLeg: {
+        start: { stopPlaceRef: { objectType: 'StopPlaceRef', stopPlaceRef: leg.origin }, serviceDeparture: { timetabledTime: leg.startDatetime.replace('%TRIP_DATE%', '2026-11-20') } },
+        end: { stopPlaceRef: { objectType: 'StopPlaceRef', stopPlaceRef: leg.destination }, serviceArrival: { timetabledTime: leg.endDatetime.replace('%TRIP_DATE%', '2026-11-20') } },
+        service: { vehicleNumbers: [leg.vehicleNumber] },
+      } })) }] };
+    if (trip.tripType === 'NON_TRIP') assert.deepEqual(trip.nonTrip.zones, [], `${scenario.code}: the first zone of GET /zones`);
+    const made = buildOfferCollection({ ...asked, anonymousPassengerSpecifications: pax, offerSearchCriteria: { currency: price.currency } }, zeta, Date.parse('2026-11-02T09:00:00Z'));
+    const offer = made.response.offers.find((o) => o.admissionOfferParts.every((p) => p.summaryProductId === productId));
+    assert.ok(offer, `${scenario.code}: ${productId} is not offered there`);
+    assert.equal(offer.offerSummary.minimalPrice.amount === price.amount, probe !== 'price', `${scenario.code}: ${offer.offerSummary.minimalPrice.amount} against ${price.amount}`);
   }
 });
 

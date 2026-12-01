@@ -38,6 +38,7 @@ const { distributionModesOf } = require('./distributionModes');
 const { tripSearchParametersOf, TRIP_SEARCH_PARAMETER_TEXT } = require('./tripSearchParameters');
 const { fareRequirementsOf } = require('./fareDeclarations');
 const { canonical } = require('./datafileOwnership');
+const { declaredDirectBookingForms, directBookingFormOf, DIRECT_BOOKING_TEXT } = require('./directBooking');
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -130,6 +131,8 @@ function declaredFunctions(framework) {
     ...listRows('Passenger types', 'passengerType', fw.passengerTypes, (t) => capital(words(t))),
     ...listRows('Seat selection', 'placeSelection', fw.placeSelectionFlows, (f) => capital(PLACE_SELECTION_TEXT[f] || words(f))),
     ...listRows('Currencies', 'currency', currenciesOf(fw).sold, (c) => c),
+    // #1524: an OSDM proposal, declared only when listed.
+    ...listRows('Direct booking', 'directBooking', declaredDirectBookingForms(fw), (f) => `Direct booking ${DIRECT_BOOKING_TEXT[f]}`),
     ...optionRows(fw),
     ...codeRows(fw),
     ...fareRows(fw, modes),
@@ -223,10 +226,12 @@ function functionsOf(scenario, datafile, { framework = null, entry = null } = {}
   const fares = fareFunctions(scenario, datafile, entry);
   // A bicycle with a fare reservation is that reservation, not a passenger type.
   const types = passengerTypesOf(passengers).filter((t) => !fares.includes(`fareReservation:${t}`));
+  // #1524: a direct booking asks no offer: its form of direct booking instead of an offer request form.
+  const direct = directBookingFormOf(scenario, datafile);
   const ids = [
     ...distributionModesOf(scenario, datafile).map((m) => `distribution:${m}`),
     ...salesFlowsOf(scenario).map((f) => `salesFlow:${f}`),
-    `offerRequestForm:${offerRequestFormOf(scenario, datafile)}`,
+    direct ? `directBooking:${direct}` : `offerRequestForm:${offerRequestFormOf(scenario, datafile)}`,
     ...tripSearchParametersOf(scenario, datafile).map((p) => `tripParameter:${p}`),
     ...types.map((t) => `passengerType:${t}`),
     ...cardCodesOf(passengers).map((c) => `card:${c}`),

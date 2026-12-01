@@ -110,6 +110,15 @@ const NO_FARE_REFUND_FEE = 'OSDM before 3.8 has no RefundSpecification.refundFee
 const NO_FARE_RESERVATION = 'OSDM before 3.8 has no distributionMode: a fare reservation cannot be told from a product one (#255; osdm.io, handling reservations).';
 const rank = (version) => { const [a, b] = String(version).split('.').map(Number); return a * 100 + b; };
 
+// #1524: a scenario of an OSDM proposal in no version yet (a direct booking)
+// exists for the provider of OSDM's version in development only: it is
+// written for that version, has no `_38` source and no copy.
+const DEVELOPMENT_VERSION = '3.12.0';
+const PROPOSAL_MEMBERS = ['directBooking'];
+function isOwnScenario(scenario) {
+  return scenario?.osdmVersion === DEVELOPMENT_VERSION && PROPOSAL_MEMBERS.some((member) => scenario[member] != null);
+}
+
 // Why a `_38` scenario has no copy for `version`, or null when it has one.
 // By rule first (what the version's request schemas cannot express), then by
 // name (what NOT_POSSIBLE lists, each with its reason).
@@ -296,5 +305,5 @@ function syncedText(text) {
 
 module.exports = {
   SOURCE_VERSION, VERSIONS, NOT_POSSIBLE, reasonNotPossible, baseOf, copyOf, missingCopies, layout,
-  carrierOf, tripIdFor, tripCopyOf, tripCopies, isTripCopyId, syncedText,
+  carrierOf, tripIdFor, tripCopyOf, tripCopies, isTripCopyId, syncedText, isOwnScenario, DEVELOPMENT_VERSION,
 };

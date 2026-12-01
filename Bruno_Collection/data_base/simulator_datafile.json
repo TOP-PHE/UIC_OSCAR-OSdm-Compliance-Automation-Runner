@@ -46555,6 +46555,218 @@
         "offerMode": null,
         "requestedOfferParts": ["FARE_ADMISSION"]
       }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_ZONE_1ADT_312",
+      "description": "Simulated provider, direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): one adult buys a single ride (a metro ticket, ZETA-PRD-SIM_SINGLE_RIDE-SECOND) in the first zone of GET /zones (SIM-CITY) without asking an offer first. 01 is skipped; POST /bookings carries offerSpecifications: the product, the zone and the start of validity, the passenger, the price the retailer computed from the catalogue (4.12 EUR) and the catalogue version (SIM-CATALOGUE-2026-12). The booking holds that product, passenger, price and validity; passenger details updated, fulfilled. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 47,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_SINGLE_RIDE-SECOND",
+        "price": {
+          "amount": 412,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_TRIP_1ADT_312",
+      "description": "Simulated provider, direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): one adult buys a regional train ticket (the All-day ticket, ZETA-PRD-SIM_ALL_DAY-SECOND: not bound to a train, no quota, no yield) for regional 2258 from station 0000006 to station 0000009, without asking an offer first. 01 is skipped; POST /bookings carries offerSpecifications: the product, the trip specification, the passenger, the price computed from the catalogue (30.55 EUR) and the catalogue version (SIM-CATALOGUE-2026-12). The booking holds that product, passenger, price and trip; passenger details updated, fulfilled. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 58,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_ALL_DAY-SECOND",
+        "price": {
+          "amount": 3055,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_REFUND_1ADT_312",
+      "description": "Simulated provider: refund of a direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the regional train ticket of SIM_DIRECT_BOOKING_TRIP_1ADT_312, booked without an offer asked first and confirmed, then refunded in full (the refund offer confirmed). The after-sale of a direct booking is that of any booking. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "REFUND",
+      "scenarioAction": "PATCH",
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 58,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_ALL_DAY-SECOND",
+        "price": {
+          "amount": 3055,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_NHF_DIRECT_BOOKING_PRICE_1ADT_312",
+      "description": "Simulated provider, negative direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the single ride of SIM_DIRECT_BOOKING_ZONE_1ADT_312 specified at 4.02 EUR, which is not its price (4.12 EUR). The simulator refuses it (400 PRICE_NOT_APPLICABLE, naming the price that applies). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 47,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_SINGLE_RIDE-SECOND",
+        "price": {
+          "amount": 402,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      },
+      "directBookingExpectRejection": "price"
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312",
+      "description": "Simulated provider, negative direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the single ride of SIM_DIRECT_BOOKING_ZONE_1ADT_312 specified with catalogue version SIM-CATALOGUE-2026-11, which is not the current one (SIM-CATALOGUE-2026-12). The simulator refuses it (400 CATALOGUE_VERSION_OUTDATED, naming the current version). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 47,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_SINGLE_RIDE-SECOND",
+        "price": {
+          "amount": 412,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-11"
+      },
+      "directBookingExpectRejection": "catalogueVersion"
     }
   ],
   "offerSearchCriteriaList": [
@@ -50159,6 +50371,24 @@
         "description": "Non-trip offers (#1437) in zone SIM-OPTIONS (Optionville), where the simulator ignores, refuses or gives no offer for some optional parameters (requestOptions.nonTripZone)"
       },
       "description": "On zeta's carrier (a copy of trip 55, #1022)."
+    },
+    {
+      "id": 58,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000006",
+          "destination": "urn:uic:stn:0000009",
+          "startDatetime": "%TRIP_DATE%T08:10:00+01:00",
+          "endDatetime": "%TRIP_DATE%T08:35:00+01:00",
+          "vehicleNumber": "2258",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated trip for a direct booking (#1524, OSDM proposal #1621): regional 2258 from station 0000006 to station 0000009, on zeta's carrier. A regional ticket is sold without an offer asked first: fixed price, no quota, no yield."
     }
   ],
   "purchaserList": [

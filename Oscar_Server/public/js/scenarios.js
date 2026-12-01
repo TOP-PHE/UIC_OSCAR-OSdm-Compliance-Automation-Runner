@@ -74,6 +74,8 @@ const ENUMS = {
   // #1266: negative test, a NUTS code the provider does not know.
   nutsCodeExpectRejection:           ['off', 'on'],
   nonTripFaresExpectRejection:       ['off', 'on'],
+  // #1524: negative test, a direct booking with a wrong price or catalogue version.
+  directBookingExpectRejection:      [null, 'price', 'catalogueVersion'],
   // #703: negative test, an offer request with no passenger must be refused.
   emptyPassengersExpectRejection:    ['off', 'on'],
   // #704: negative test, a departure in the past or beyond the sales horizon must be refused.
@@ -355,6 +357,60 @@ function distributionPanelHtml(fw) {
       <div id="fw-distribution-note" style="color:#e65100;font-size:12px;margin-top:6px"></div>${faresPanelHtml(fw)}
     </div>
   </div>`;
+}
+
+// #1524: a booking made without an offer asked first (OSDM proposal #1621, in
+// no OSDM version yet), for a trip or without one. Kept in sync with
+// utils/directBooking.js (DIRECT_BOOKING_FORMS), pinned by ui-scripts.test.js.
+// Declared only when ticked: none by default.
+const FW_DIRECT_BOOKING_FORMS = [
+  ['TRIP', '🚆 For a trip', 'A product for a trip specification, such as a regional ticket of fixed price'],
+  ['NON_TRIP', '🚇 Without a trip', 'A product sold without a trip, such as a metro ticket in a zone'],
+];
+
+function fwDirectBookingForms(fw) {
+  const raw = Array.isArray(fw?.directBooking) ? fw.directBooking : [];
+  return FW_DIRECT_BOOKING_FORMS.map(([f]) => f).filter(f => raw.includes(f));
+}
+
+// #1524: the forms after a click on one, in order (none is allowed).
+function toggledDirectBookingForms(fw, form) {
+  const list = fwDirectBookingForms(fw);
+  const next = list.includes(form) ? list.filter(f => f !== form) : [...list, form];
+  return FW_DIRECT_BOOKING_FORMS.map(([f]) => f).filter(f => next.includes(f));
+}
+
+// #1524: the framework editor's Direct booking section.
+function directBookingPanelHtml(fw) {
+  const forms = fwDirectBookingForms(fw);
+  const options = FW_DIRECT_BOOKING_FORMS.map(([form, label, hint]) => `
+        <div class="aftersales-opt${forms.includes(form) ? ' selected' : ''}" data-action="fw-direct-booking" data-val="${esc(form)}">
+          <div class="aftersales-opt-label">${esc(label)}</div>
+          <div class="aftersales-opt-desc">${esc(hint)}</div>
+        </div>`).join('');
+  return `
+  <div class="fw-section">
+    <div class="fw-section-head" data-action="fw-toggle">📦 Direct booking<span class="fw-toggle-icon">▶</span></div>
+    <div class="fw-section-body">
+      <div style="font-size:12px;color:#546e7a;margin-bottom:8px">A booking made without an offer asked first: the OSDM proposal #1621, in no OSDM version yet. For a product of fixed price with no quota and no yield, the retailer computes the offer from the provider's catalogue and sends it with POST /bookings (product, trip or where, passengers, price, catalogue version). Tick what the provider takes; nothing ticked, its scenarios run with a warning.</div>
+      <div class="aftersales-options">${options}</div>
+    </div>
+  </div>`;
+}
+
+// #1524: a click on a form of direct booking, tried before the table of click
+// actions like clickDistributionMode(). True when the click was this one.
+function clickDirectBookingForm(action, el) {
+  if (action !== 'fw-direct-booking') return false;
+  const fw = wizData.framework;
+  const next = toggledDirectBookingForms(fw, el.dataset.val);
+  if (next.length > 0) fw.directBooking = next;
+  else delete fw.directBooking;
+  for (const opt of document.querySelectorAll('[data-action="fw-direct-booking"]')) {
+    opt.classList.toggle('selected', next.includes(opt.dataset.val));
+  }
+  saveFrameworkDebounced();
+  return true;
 }
 
 // #936: a click on a distribution mode, tried before the table of click
@@ -2425,6 +2481,7 @@ function buildDetailHTML(idx) {
         ${buildSelect(idx, 'passengerLimitExpectRejection', 'Over the passenger limit', ENUMS.passengerLimitExpectRejection,
           'Negative test (#699). On: the scenario\'s passengers are one more than the provider\'s maximum (Test Framework → Passenger Types). POST /offers must refuse them (4xx + RFC-9457 Problem, or no offer), or else POST /bookings must; the scenario ends at the refusal, and a booking made over the limit fails.')}
         ${buildLostCardFields(idx)}
+        ${buildDirectBookingFields(idx)}
         ${buildSelect(idx, 'nutsCodeExpectRejection', 'Unknown NUTS code refused', ENUMS.nutsCodeExpectRejection,
           'Negative test (#1266), for a trip without a trip by NUTS codes. On: the NUTS codes of the trip are ones the provider does not know; POST /offers must refuse them (4xx + RFC-9457 Problem) or give no offer; offers given fail. The scenario ends there.')}
         ${buildSelect(idx, 'nonTripFaresExpectRejection', 'Fares without a trip refused', ENUMS.nonTripFaresExpectRejection,
@@ -3321,6 +3378,82 @@ function buildLostCardFields(idx) {
   ${input('code', 'Lost card code', 'its card type, e.g. a code from GET /reduction-cards', '')}
   ${buildSelect(idx, 'lostCardExpectRejection', 'Unknown lost card refused', ENUMS.lostCardExpectRejection,
     'Negative test (#1266). On: the lost card above is one the provider does not know; POST /bookings of the replacement must be refused (4xx + RFC-9457 Problem). The scenario ends there.')}`;
+}
+
+// #1524: a booking made without an offer asked first (OSDM proposal #1621):
+// the product, the price the retailer computed for the scenario's passengers
+// and the catalogue version, and the probe that makes one of them wrong.
+function buildDirectBookingFields(idx) {
+  const direct = state.scenarios[idx]?.directBooking || {};
+  const price = direct.price && typeof direct.price === 'object' ? direct.price : {};
+  const amount = Number.isInteger(price.amount) ? (price.amount / 10 ** (Number.isInteger(price.scale) ? price.scale : 2)).toFixed(Number.isInteger(price.scale) ? price.scale : 2) : '';
+  const hint = 'Direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet): no offer is asked; POST /bookings sends offerSpecifications with this product, the scenario\'s trip (a trip specification) or where its product is valid (a trip without a trip), its passengers, the price and the catalogue version. The booking is held to them. Empty: offers are asked as usual.';
+  const input = (part, label, value, placeholder, hintText) => {
+    const hintHtml = hintText ? '<span class="param-hint">' + esc(hintText) + '</span>' : '';
+    return `
+  <div class="param-field">
+    <span class="param-label">${esc(label)}${hintHtml}</span>
+    <input class="param-input" type="text" value="${esc(value)}" placeholder="${esc(placeholder)}"
+      data-action="set-scenario-direct-booking" data-idx="${esc(idx)}" data-part="${esc(part)}">
+  </div>`;
+  };
+  return `${input('productId', 'Direct booking: product', direct.productId || '', 'a product id of GET /products', hint)}
+  ${input('amount', 'Direct booking: price', amount, 'e.g. 4.60, for all the passengers', 'The price the retailer computed from the provider\'s catalogue, with two decimals.')}
+  ${input('currency', 'Direct booking: currency', price.currency || '', 'e.g. EUR', '')}
+  ${input('catalogueVersion', 'Direct booking: catalogue version', direct.catalogueVersion || '', 'the version of the provider\'s catalogue', 'The version of the catalogue the price comes from: the provider refuses an outdated one.')}
+  ${buildSelect(idx, 'directBookingExpectRejection', 'Direct booking refused', ENUMS.directBookingExpectRejection,
+    'Negative test (#1524). What the direct booking above makes wrong on purpose: the price (not the product\'s) or the catalogue version (outdated). POST /bookings must refuse it (4xx + RFC-9457 Problem) and say what applies (a warning when it does not); a booking made fails. The scenario ends there.')}`;
+}
+
+// #1524: a scenario's direct booking with one part set or emptied; null when
+// nothing is left. The price is typed with its decimals and kept in cents
+// (scale 2); a price or currency that does not read leaves the stored one.
+function withDirectBookingPart(direct, part, value) {
+  const out = { ...directBookingObjectOf(direct) };
+  const text = String(value ?? '').trim();
+  if (part === 'amount' || part === 'currency') {
+    const price = directBookingPrice(directBookingObjectOf(out.price), part, text);
+    if (price) out.price = price;
+    if (Object.keys(directBookingObjectOf(out.price)).length === 0) delete out.price;
+  } else if (part === 'productId' || part === 'catalogueVersion') {
+    if (text) out[part] = text;
+    else delete out[part];
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// #1524: an object as it is, anything else as an empty one.
+function directBookingObjectOf(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+// #1524: a direct booking's price with its amount or currency typed, emptied
+// when the text is empty; undefined when the text does not read.
+function directBookingPrice(price, part, text) {
+  const out = { ...price };
+  if (part === 'amount') {
+    const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(text);
+    if (m) return { ...out, amount: Number.parseInt(m[1], 10) * 100 + Number.parseInt((m[2] || '0').padEnd(2, '0'), 10), scale: 2 };
+    if (text) return undefined;
+    delete out.amount;
+    delete out.scale;
+    return out;
+  }
+  if (/^[A-Za-z]{3}$/.test(text)) return { ...out, currency: text.toUpperCase() };
+  if (text) return undefined;
+  delete out.currency;
+  return out;
+}
+
+function inputDirectBooking(action, el) {
+  if (action !== 'set-scenario-direct-booking') return false;
+  const sc = state.scenarios[Number.parseInt(el.dataset.idx)];
+  if (!sc) return true;
+  const next = withDirectBookingPart(sc.directBooking, el.dataset.part, el.value);
+  if (next) sc.directBooking = next;
+  else delete sc.directBooking;
+  markDirty();
+  return true;
 }
 
 // A scenario's lost card with one part (number, code, issuer) set or
@@ -5482,6 +5615,7 @@ function renderWizardStep1() {
     </div>
   </div>
 ${distributionPanelHtml(fw)}
+${directBookingPanelHtml(fw)}
 
   <!-- Concurrent Session Limit -->
   <div class="fw-section">
@@ -9276,6 +9410,7 @@ document.body.addEventListener('click', function(e) {
   // says whether the action was one of its own.
   if (clickFwList(action, el)) return;   // #887
   if (clickDistributionMode(action, el)) return;   // #936
+  if (clickDirectBookingForm(action, el)) return;   // #1524
   if (clickFarePanel(action, el)) return;   // #937
   if (clickScenarioSearch(action)) return;   // #1314
   // Only what the table itself holds: every object also answers to names
@@ -10033,6 +10168,7 @@ const INPUT_GROUPS = [
   changeNonTrip,
   inputTraceState,
   inputLostCard,
+  inputDirectBooking,   // #1524
   inputScenarioSearch,   // #1314
   inputRequestedSection,
   inputFareRefundFee,

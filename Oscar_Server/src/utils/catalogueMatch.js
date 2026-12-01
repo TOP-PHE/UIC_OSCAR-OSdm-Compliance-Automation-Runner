@@ -144,6 +144,11 @@ function adaptReferenceScenario(scenario, needs, frameworkConfig) {
   if (arr(n.providerValues).includes('zoneOf')) {
     toComplete.push('a stop place of the provider in one of its zones, whose zone is asked (Trip → Zone of a stop place of the trip, now the simulator\'s)');
   }
+  // #1524: a direct booking names the simulator's product, its price and catalogue version.
+  if (arr(n.providerValues).includes('directBooking')) {
+    const product = isObj(out.directBooking) ? out.directBooking.productId : null;
+    toComplete.push(`the product the provider sells without an offer asked first, its price for these passengers and the version of the catalogue it comes from (Scenario Parameters → Direct booking, now the simulator's ${product || 'product'})`);
+  }
   // #1266: the simulator's NUTS codes are made up.
   if (arr(n.providerValues).includes('nutsCodes')) {
     toComplete.push('the NUTS codes of the provider\'s regions (Trip → NUTS codes; empty: those of the first zone of GET /zones that lists some)');

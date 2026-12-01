@@ -111,6 +111,7 @@ function checkProvider(key, raw) {
     checkOsdmDevelopment(raw.osdmDevelopment, bad),
     checkFares(raw.fares, bad),
     checkNonTrip(raw.nonTrip, bad),
+    checkDirectBooking(raw, bad),
   ];
   return Object.assign(profile, ...parts);
 }
@@ -144,6 +145,21 @@ function checkFares(value, bad) {
   }
   if (new Set(Object.values(variants)).size !== Object.keys(variants).length) throw bad('fares');
   return { fares: { clusters: [...clusters], freeUnderAge, variants: { ...variants }, ...checkBorderPoints(value.borderPoints, bad) } };
+}
+
+// #1524 (OSDM proposal): the catalogue a direct booking is checked against,
+// its version and the products sold without an offer asked first, each a code
+// of the profile's products or of what it sells without a trip. Every profile
+// holds it (#824); only a provider on OSDM's version in development answers it
+// (directBooking.js).
+function checkDirectBooking(raw, bad) {
+  const value = raw.directBooking;
+  if (value === undefined) return {};
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !isText(value.catalogueVersion, 1, 40)) throw bad('directBooking');
+  const codes = new Set([...(raw.products || []).map((p) => p?.code), ...(raw.nonTrip?.products || []).map((p) => p?.code)]);
+  const { products } = value;
+  if (!Array.isArray(products) || products.length === 0 || products.length > 20 || !products.every((c) => codes.has(c)) || new Set(products).size !== products.length) throw bad('directBooking');
+  return { directBooking: { catalogueVersion: value.catalogueVersion, products: [...products] } };
 }
 
 // #781: the other currencies a provider sells in, each with its own price

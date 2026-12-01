@@ -85,6 +85,24 @@ and the [user guide § 9](../Documentation/User_Guides/OSCAR%20-%20Tester%20User
 There is no timetable. A trip is built from the request: the same origin,
 destination and time give the same trip and the same prices every time.
 
+
+## Direct booking (OSDM proposal #1621, `zeta` only)
+
+A booking made without an offer asked first: the OSDM proposal
+[UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621),
+in no OSDM version yet (#1524). `POST /bookings` may hold
+`offerSpecifications` (1 to 4, instead of or next to `offers`), each naming
+`productId` (a product of `GET /products`), `tripSpecification` or
+`nonTripSearchCriteria`, `passengerRefs`, `price` and `catalogueVersion`.
+The simulator makes the offer as `POST /offers` would, checks the
+specification against it and books it (`src/osdm/directBooking.js`); it is
+then any booking. Every profile holds the catalogue (`directBooking`), but
+only a provider on OSDM's version in development (`osdmDevelopment`: `zeta`)
+answers it. Refusals (400, with a pointer at the member): `CATALOGUE_VERSION_OUTDATED`
+(naming the current version), `PRODUCT_NOT_FOUND`, `DIRECT_BOOKING_NOT_ALLOWED`
+(a product not sold directly: ask `POST /offers`), `DIRECT_BOOKING_NOT_OFFERED`,
+`PRICE_NOT_APPLICABLE` (naming the price that applies).
+
 ## Providers
 
 One file per provider in [`providers/`](providers/). The file name is the key

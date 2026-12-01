@@ -49,6 +49,7 @@ const CC = require('../../utils/checklistConfiguration');
 const { isOsdmVersion } = require('../../utils/osdmVersion');
 const { distributionModesProblem } = require('../../utils/distributionModes');
 const { fareDeclarationsProblem } = require('../../utils/fareDeclarations');
+const { directBookingProblem } = require('../../utils/directBooking');
 const { offerOptionDiscoveryProblem } = require('../../utils/offerOptionDiscovery');
 const { traceContextProblem } = require('../../../public/js/trace-context');
 const CS = require('../../utils/checklistScenarios');
@@ -290,7 +291,8 @@ router.post('/checklists/:id/apply', limiter, guard, async (req, res) => {
   // #936 / #937: the distribution modes and fare declarations, as the Test Framework route checks them.
   const modesProblem = distributionModesProblem(proposedFramework.distributionModes) || fareDeclarationsProblem(proposedFramework.fares)
     || offerOptionDiscoveryProblem(proposedFramework) || traceContextProblem(proposedFramework.traceContext)
-    || frameworkTemplateProblem(proposedFramework) || frameworkCodesProblem(proposedFramework);
+    || frameworkTemplateProblem(proposedFramework) || frameworkCodesProblem(proposedFramework)
+    || directBookingProblem(proposedFramework.directBooking);
   if (modesProblem) return problem(res, 400, 'Bad Request', `${modesProblem} Nothing was changed.`);
   let testDataOutcome;
   try {

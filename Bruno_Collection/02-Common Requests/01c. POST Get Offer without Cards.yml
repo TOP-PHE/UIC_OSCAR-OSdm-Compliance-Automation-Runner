@@ -24,6 +24,9 @@ runtime:
   scripts:
     - type: before-request
       code: |-
+        // #1524: the run filter skips this request for a direct booking, but
+        // Bruno still runs this script: it does nothing then.
+        if (require(bru.getEnvVar("library_base") + "directBooking.js").isDirectBooking()) return;
         // ── Reduction cards (#597) — the same offer request without cards ─────
         // Reached only from "01. POST Get Offer" when a passenger holds a
         // reduction card: the request of 01 is sent again with the cards taken
