@@ -5625,6 +5625,16 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     memory figures on a run-shaped pod of its own. OSCAR's namespace `oscar`
     is now also written in the Alloy Role, `config.alloy`, the ServiceMonitor
     and the ForwardAuth address. Pinned by `kubernetes-monitoring.test.js`.
+    **To ask Prometheus something from the machine, `promtool` inside its
+    container** (#1517): `kubectl -n monitoring exec
+    prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool
+    query instant http://localhost:9090 'up{job="oscar-server"}'`. The image
+    holds neither `curl` nor `wget`. The guide gives that line after the
+    monitoring is installed or updated, and `ci/check-monitoring.sh` runs it:
+    change both or neither. **A `/health` asked the second a rollout ends can
+    answer `no available server`, 503** (Traefik takes the new pod a moment
+    later): the guide's four such lines use `curl --retry 5 --retry-delay 3`,
+    which asks again on a 503 without `-f`.
     **The ServiceMonitor reads `METRICS_TOKEN` from `oscar-metrics`** (#1479),
     a Secret holding that one key, made by the guides from the server's
     token in `oscar-secrets` (the two change together). kube-state-metrics

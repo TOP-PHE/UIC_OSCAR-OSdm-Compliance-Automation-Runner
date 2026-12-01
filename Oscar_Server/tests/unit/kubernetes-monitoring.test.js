@@ -573,6 +573,28 @@ describe('the guide and the CI', () => {
     expect(guide).toContain('```bash\n' + KUBERNETES_COMMANDS + '\n```');
   });
 
+  // #1517: after an update of a machine, nothing said whether Prometheus
+  // still read OSCAR, and a first try with wget in that container failed.
+  test('the guide\'s check that Prometheus reads OSCAR is a line the CI runs', () => {
+    const check = read('OSCAR_Deploy/kubernetes/ci/check-monitoring.sh');
+    const line = /^ {2}(kubectl -n monitoring exec (\S+) -c prometheus -- promtool query instant http:\/\/localhost:9090 'up\{job="([^"]+)"\}')$/m.exec(check);
+    expect(line).not.toBeNull();
+    // The CI holds the answer to "OSCAR is up", not only to "the command ran".
+    expect(check).toContain('grep -q \'=> 1 @\\[\' "$work/guide-check.txt" || fail');
+    // After the installation (8a step 3) and after a release (section 9).
+    expect(guide.split(`\nsudo ${line[1]}\n`)).toHaveLength(3);
+    expect(guide.split('ends `=> 1 @[…]`').length + guide.split('ending `=> 1 @[…]`').length - 2).toBe(2);
+    // The pod the operator makes for the chart's Prometheus, and the job the
+    // ServiceMonitor gives OSCAR's own metrics.
+    expect(line[2]).toBe(`prometheus-${helmChart.metadata.name}-prometheus-0`);
+    const jobs = serviceMonitor.spec.endpoints.flatMap(e => e.relabelings || []).filter(r => r.targetLabel === 'job').map(r => r.replacement);
+    expect(jobs).toContain(line[3]);
+    expect(jobs.indexOf(line[3])).toBe(0);   // the endpoint without ?source=
+    // The Prometheus image holds neither: a guide line that runs one in it cannot work.
+    expect(guide).not.toMatch(/-c prometheus -- (wget|curl)\b/);
+    expect(check).not.toMatch(/-c prometheus -- (wget|curl)\b/);
+  });
+
   test('the test alert goes to the Alertmanager the chart makes, by the name the CI waits for', () => {
     const m = /kubectl -n monitoring exec statefulset\/(\S+) -c alertmanager -- amtool alert add alertname=OscarTestAlert severity=critical /.exec(guide);
     expect(m).not.toBeNull();

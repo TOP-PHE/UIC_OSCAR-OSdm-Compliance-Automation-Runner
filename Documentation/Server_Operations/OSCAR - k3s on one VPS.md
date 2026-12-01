@@ -415,7 +415,7 @@ grep -rn "example.org" OSCAR_Deploy/kubernetes/overlays/site
 sudo kubectl -n oscar apply -k OSCAR_Deploy/kubernetes/overlays/site
 sudo kubectl -n oscar rollout status deployment/oscar-dispatcher
 sudo kubectl -n oscar rollout status deployment/oscar
-curl -sS -w '\nHTTP %{http_code}\n' "https://$HOST/health"
+curl -sS --retry 5 --retry-delay 3 -w '\nHTTP %{http_code}\n' "https://$HOST/health"
 ```
 
 - **Change only the `HOST=` line**: your name (section 1, *The name*).
@@ -436,6 +436,9 @@ curl -sS -w '\nHTTP %{http_code}\n' "https://$HOST/health"
   then `HTTP 200`. *SSL certificate problem: self-signed certificate* and
   `HTTP 000`: OSCAR may be running, but Traefik has no certificate yet
   (section 11, *Traefik's own certificate*).
+- A line `no available server` above the answer: `curl` first asked before
+  Traefik had taken the new pod, and asked again (`--retry`: five times,
+  3 s apart). Only `HTTP 503` as the last line is a fault (section 11).
 
 ## 6a. Or: OSCAR from a backup (recovery, or the move from the VPS)
 
@@ -578,7 +581,7 @@ cd /opt/oscar
 sudo OSCAR_Deploy/kubernetes/oscar-data.sh load ~/oscar-restore/data
 sudo kubectl -n oscar rollout status deployment/oscar --timeout=900s
 sudo kubectl -n oscar get deployment oscar
-curl -sS -w '\nHTTP %{http_code}\n' "https://$HOST/health"
+curl -sS --retry 5 --retry-delay 3 -w '\nHTTP %{http_code}\n' "https://$HOST/health"
 ```
 
 When it works, the load prints these lines in this order (the numbers are the
@@ -602,7 +605,9 @@ deployment "oscar" successfully rolled out
 - `get deployment oscar` says `READY 1/1`.
 - `/health` names the release of step 2, says `"compatibility_status":"tested"`
   and `"ok":true` for every check, then `HTTP 200`. A large database takes a
-  few minutes to migrate at the first start.
+  few minutes to migrate at the first start. A line `no available server`
+  above the answer is `curl` asking again while Traefik takes the new pod
+  (section 6).
 
 | What you see | Why, and what to do |
 |---|---|
@@ -975,6 +980,21 @@ there. If you ever change `METRICS_TOKEN` in `oscar-secrets`, delete
 `oscar-metrics` and run that line again: the two must hold the same token, or
 Prometheus gets 404 from `/metrics`.
 
+A minute later, to see that Prometheus reads OSCAR's metrics with that token
+(#1517):
+
+```bash
+sudo kubectl -n monitoring exec prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'up{job="oscar-server"}'
+```
+
+- One line ending `=> 1 @[…]`: Prometheus reads OSCAR.
+- `=> 0`: it asks OSCAR's pod and gets no metrics. The two Secrets do not
+  hold the same token (above), or OSCAR is not running
+  (`sudo kubectl -n oscar get pods`).
+- No line at all: Prometheus has not read OSCAR yet. Ask again in a minute.
+- The command is `promtool`, which the Prometheus image holds: it has
+  neither `curl` nor `wget`.
+
 **4. Grafana.** Sign in to OSCAR as an administrator, then Admin →
 *Dashboard* → *Grafana* (`https://oscar-test.example.org/grafana/`). As on
 the VPS, Traefik asks OSCAR who is signed in before each request, and only an
@@ -1068,7 +1088,7 @@ sed -i "s/RUN_KEPT_PODS=o[nf]*/RUN_KEPT_PODS=$KEPT_PODS/" OSCAR_Deploy/kubernete
 grep -n "release-\|$HOST\|RUN_KEPT_PODS=" OSCAR_Deploy/kubernetes/overlays/site/kustomization.yaml OSCAR_Deploy/kubernetes/overlays/site/ingress.yaml
 sudo kubectl -n oscar apply -k OSCAR_Deploy/kubernetes/overlays/site
 sudo kubectl -n oscar rollout status deployment/oscar --timeout=600s
-curl -sS -w '\nHTTP %{http_code}\n' "https://$HOST/health"
+curl -sS --retry 5 --retry-delay 3 -w '\nHTTP %{http_code}\n' "https://$HOST/health"
 ```
 
 - `RELEASE`: a tag of the
@@ -1098,7 +1118,10 @@ curl -sS -w '\nHTTP %{http_code}\n' "https://$HOST/health"
   yet, or `RELEASE` is wrong. Once they are, the pod starts by itself: run
   `rollout status` again.
 - `/health` names the new release and says `"compatibility_status":
-  "tested"`, then `HTTP 200`.
+  "tested"`, then `HTTP 200`. A line `no available server` above it: the
+  rollout ends the second the new pod is ready, Traefik takes that pod a
+  moment later, and `curl` asked in between, then again (`--retry`: five
+  times, 3 s apart; #1517). `HTTP 503` as the last line: section 11.
 
 **3. The monitoring of the same release**, once section 8a is done (8a steps
 2 and 3 again, from the release's files):
@@ -1123,6 +1146,20 @@ sudo kubectl apply -k OSCAR_Deploy/kubernetes/monitoring/oscar
   k3s within minutes; new dashboards and alert rules come with
   `monitoring/oscar`.
 - Alertmanager's Secret is not in these files: it stays as 8a step 1 made it.
+- `sudo kubectl -n monitoring get pods`, read just after the block, shows the
+  pods as they were. k3s applies a changed chart within minutes
+  (`sudo kubectl get jobs -A | grep helm`: `Complete` for
+  `helm-install-kube-prometheus-stack`), and a pod whose definition did not
+  change is not made again.
+
+Then, a minute later, the check of 8a step 3: does Prometheus read OSCAR's
+new pod?
+
+```bash
+sudo kubectl -n monitoring exec prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'up{job="oscar-server"}'
+```
+
+One line that names OSCAR's pod (`pod="oscar-…"`) and ends `=> 1 @[…]`.
 
 ### Kept run pods
 
@@ -1283,7 +1320,7 @@ if [ "$GOING" != "0" ]; then echo "STOP: '$GOING' runs are still queued or runni
   sudo kubectl get nodes
   sudo k3s etcd-snapshot ls
   sudo kubectl -n oscar rollout status deployment/oscar --timeout=600s
-  curl -sS -w '\nHTTP %{http_code}\n' "https://$HOST/health"
+  curl -sS --retry 5 --retry-delay 3 -w '\nHTTP %{http_code}\n' "https://$HOST/health"
 fi
 ```
 
@@ -1298,7 +1335,8 @@ What you should see:
   lines `WARN[0000] Unknown flag --… found in config.yaml, skipping` come
   first, one for each server setting of `config.yaml`: they are expected,
   this command reads that file and leaves out what is not its own.
-- **`/health`:** `HTTP 200`.
+- **`/health`:** `HTTP 200`. A line `no available server` above it is `curl`
+  asking again while Traefik takes the pod (section 6).
 
 OSCAR's pods kept running while k3s was stopped: none restarts.
 
@@ -1425,6 +1463,7 @@ if you need it.
 | Everyone is locked out of signing in after a few failed attempts | OSCAR sees one address for everyone. `sudo kubectl -n kube-system get service traefik -o jsonpath='{.spec.externalTrafficPolicy}'` must say `Local`: `traefik-config.yaml` was not in place, or was changed. |
 | A file over 50 MB is refused with 413 | On purpose, as on the VPS (`overlays/k3s/middleware.yaml`). |
 | Are answers compressed? | Yes, by Traefik, for text (`overlays/k3s/compression.yaml`: JSON, JavaScript, CSS, HTML); OSCAR compresses nothing itself. Check: `curl -sk -o /dev/null -D - -H 'Accept-Encoding: gzip' https://HOST/js/scenarios.js \| grep -i '^content-encoding'` names `gzip`. |
+| `/health` answers `no available server`, `HTTP 503` | Traefik has no pod of OSCAR to send the request to. In the seconds after a rollout that is expected: Traefik takes the new pod a moment after it is ready, which is why the guide's `curl` asks again (`--retry`), and one such line above a good answer is nothing. If `HTTP 503` is the last line: `sudo kubectl -n oscar get pods` must show `oscar-…` as `1/1 Running`. `0/1`: OSCAR is still starting (a large database takes minutes to migrate at the first start of a release), or does not start: `sudo kubectl -n oscar logs deploy/oscar -c oscar --tail=30`. |
 | Runs end as *the run's pod did not start* | `sudo kubectl -n oscar-runs get events`: the run image cannot be pulled (`RUN_IMAGE`), or the quota is full. |
 | Every run fails at once, *the runner agent could not be reached* | The dispatcher is not running: `sudo kubectl -n oscar logs deploy/oscar-dispatcher`. |
 | During a large batch OSCAR's pages stop answering, or a second batch cannot be started | Too many runs at once for the machine's CPUs: OSCAR waits for a CPU and answers its health check late. `sudo kubectl -n oscar get events \| grep -i unhealthy` shows `Readiness probe failed … context deadline exceeded`. Lower *Max Concurrent Runs* to about one per vCPU (section 7). Manifests from before November 2026 took OSCAR out of service after 30 s of slow answers and restarted it after 90 s: pull and apply the overlay again. |

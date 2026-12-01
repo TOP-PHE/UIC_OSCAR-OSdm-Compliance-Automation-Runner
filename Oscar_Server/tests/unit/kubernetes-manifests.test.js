@@ -766,6 +766,24 @@ describe('k3s on one machine (overlays/k3s, k3s/)', () => {
   const nginxTimeout = /proxy_read_timeout\s+(\d+)s;/.exec(nginx)[1];
   const annotations = ingress.metadata.annotations;
 
+  // #1517: a rollout ends the second the new pod is ready, and Traefik takes
+  // that pod a moment later. The guide's check, sent in between, answered
+  // "no available server", HTTP 503, and an update that worked read as failed.
+  test('after a wait for OSCAR\'s pod, the guide\'s health check asks again', () => {
+    const lines = doc.split('\n');
+    const checks = lines.map((l, i) => ({ l: l.trim(), i })).filter(({ l }) => /^curl .*"https:\/\/\$HOST\/health"$/.test(l));
+    // Sections 6 and 6a, a new release, k3s on etcd.
+    expect(checks).toHaveLength(4);
+    for (const { l, i } of checks) {
+      expect(l).toBe('curl -sS --retry 5 --retry-delay 3 -w \'\\nHTTP %{http_code}\\n\' "https://$HOST/health"');
+      // Each comes right after the wait for the pod: that is where the gap is.
+      expect(lines.slice(i - 2, i).join('\n')).toContain('kubectl -n oscar rollout status deployment/oscar');
+    }
+    // What the line seen in between means, where it was met and in "When something does not work".
+    expect(doc.split('`no available server`').length - 1).toBeGreaterThanOrEqual(5);
+    expect(doc).toContain('| `/health` answers `no available server`, `HTTP 503` |');
+  });
+
   test('one host for the Ingress, APP_URL and the redirect; Traefik, on https only', () => {
     const host = ingress.spec.rules[0].host;
     const lit = literalsOf(overlay);
