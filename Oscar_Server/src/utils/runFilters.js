@@ -76,7 +76,7 @@ const DEFAULT_SELECTION = Object.freeze({
 const ALSO_IN = Object.freeze({ 'fares.refund': Object.freeze(['Refund']) });
 
 const SIMULATED_CODE = /^SIM_(?:WRONG|FAULT)_/;
-const INTRUSION_CODE = /^SIM_FAULT_ATTACK_/;
+const INTRUSION_PREFIX = 'SIM_FAULT_ATTACK_';
 const arr = (v) => (Array.isArray(v) ? v : []);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v) => (typeof v === 'string' ? v : '');
@@ -93,7 +93,7 @@ const faultsOf = (scenario) => (Array.isArray(scenario.simulatorFaults)
   : text(scenario.simulatorFaults).split(/[\s,]+/));
 
 // #1519: an intrusion test, whose answer OSCAR must refuse as an attack.
-const isIntrusion = (scenario) => INTRUSION_CODE.test(text(scenario.code))
+const isIntrusion = (scenario) => text(scenario.code).startsWith(INTRUSION_PREFIX)
   || faultsOf(scenario).some((f) => f.trim().startsWith('attack.'));
 
 /** happy, refusal, simulated or intrusion. */
