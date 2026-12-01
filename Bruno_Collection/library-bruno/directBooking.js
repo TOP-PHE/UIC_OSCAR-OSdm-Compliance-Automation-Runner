@@ -41,7 +41,9 @@ const list = (v) => (Array.isArray(v) ? v.filter((x) => x != null) : []);
 const isText = (v, max = 120) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
 
 const PROPOSAL = 'OSDM proposal #1621';
-const PROBES = ['price', 'catalogueVersion'];
+const PROBES = new Set(['price', 'catalogueVersion']);
+// A list of texts in one order, whatever the order given.
+const sortedTexts = (values) => [...values].sort((a, b) => String(a).localeCompare(String(b)));
 
 /** The amount of a Price in cents (scale 2), or null when it is not one. */
 function centsOf(price) {
@@ -71,7 +73,7 @@ function directBookingOf(value) {
 }
 
 /** What a probe makes wrong on purpose: 'price', 'catalogueVersion', or null. */
-const probeOf = (value) => (PROBES.includes(value) ? value : null);
+const probeOf = (value) => (PROBES.has(value) ? value : null);
 
 /**
  * The specification sent, from the scenario's direct booking and the offer
@@ -166,8 +168,8 @@ function specificationChecks(spec, booking) {
   const ids = [...new Set(list(bookedOffer.admissions).flatMap((a) => list(a.passengerIds)))];
   const refs = ids.map((id) => refOf.get(id));
   const known = refs.every((r) => typeof r === 'string');
-  const want = [...spec.passengerRefs].sort();
-  const same = known ? JSON.stringify([...refs].sort()) === JSON.stringify(want) : ids.length === want.length;
+  const want = sortedTexts(spec.passengerRefs);
+  const same = known ? JSON.stringify(sortedTexts(refs)) === JSON.stringify(want) : ids.length === want.length;
   checks.push({
     name: `Direct booking (${PROPOSAL}): the booked offer is for the passengers specified (${want.join(', ')})`,
     ok: same,
@@ -182,8 +184,7 @@ function specificationChecks(spec, booking) {
     name: `Direct booking (${PROPOSAL}): the booked offer is at the price specified (${priceText(asked, spec.price.currency)})`,
     ok: total === asked && currencies.length === 1 && currencies[0] === spec.price.currency,
     message: total === null ? 'a booked part has no price that reads' : `its parts add up to ${priceText(total, currencies.join('/'))}`,
-  });
-  checks.push(...whereChecks(spec, booking, bookedOffer));
+  }, ...whereChecks(spec, booking, bookedOffer));
   return { checks, bookedOffer };
 }
 
@@ -232,7 +233,7 @@ function offerOfBooking(booking, bookedOffer) {
   return offer;
 }
 
-const AMOUNT = /\d+[.,]\d{2}\b/;
+const AMOUNT = /\d[.,]\d\d\b/;
 
 /**
  * Whether a refusal says what applies (WARNING when not): for a wrong price,
@@ -276,8 +277,9 @@ function prepareDirectBooking() {
     bru.setEnvVar('__directBookingSpec', JSON.stringify(spec));
     bru.setEnvVar('__saleCurrency', spec.price.currency);
     const probe = probeOf(env('directBookingExpectRejection'));
-    log(`[INFO] 📦 Direct booking (${PROPOSAL}): no offer is asked. 02 books ${spec.productId} for ${spec.passengerRefs.length} passenger(s) at ${priceText(centsOf(spec.price), spec.price.currency)}, catalogue ${spec.catalogueVersion}`
-      + `${spec.tripSpecification ? ', on the trip specified' : ', without a trip'}${probe ? `; 🧪 probe: the ${probe === 'price' ? 'price' : 'catalogue version'} is wrong on purpose, a refusal is expected` : ''}.`);
+    const where = spec.tripSpecification ? ', on the trip specified' : ', without a trip';
+    const probeText = probe ? `; 🧪 probe: the ${PROBE_TEXT[probe].member} is wrong on purpose, a refusal is expected` : '';
+    log(`[INFO] 📦 Direct booking (${PROPOSAL}): no offer is asked. 02 books ${spec.productId} for ${spec.passengerRefs.length} passenger(s) at ${priceText(centsOf(spec.price), spec.price.currency)}, catalogue ${spec.catalogueVersion}${where}${probeText}.`);
   }
   return true;
 }
@@ -305,8 +307,8 @@ function record(checks) {
  */
 // What the probe makes wrong, and what the refusal should name, in words.
 const PROBE_TEXT = {
-  price: { what: 'a price that is not the product\'s', applies: 'price of the product (an amount, or Problem.pointers at /offerSpecifications/0/price)' },
-  catalogueVersion: { what: 'an outdated catalogue version', applies: 'current catalogue version (Problem.pointers at /offerSpecifications/0/catalogueVersion, or the word catalogue)' },
+  price: { member: 'price', what: 'a price that is not the product\'s', applies: 'price of the product (an amount, or Problem.pointers at /offerSpecifications/0/price)' },
+  catalogueVersion: { member: 'catalogue version', what: 'an outdated catalogue version', applies: 'current catalogue version (Problem.pointers at /offerSpecifications/0/catalogueVersion, or the word catalogue)' },
 };
 
 // 02, a probe: the refusal graded as any refusal probe, then whether it says what applies.

@@ -105,11 +105,12 @@ function offerRequestOf(spec, product, passengers, nonTripCodes, where) {
 }
 
 // What was made for a specification: the offer of its product for exactly its passengers.
+const sortedText = (values) => [...values].sort((a, b) => String(a).localeCompare(String(b))).join('|');
 function offerOfProduct(remembered, product, passengers) {
-  const refs = passengers.map((p) => p.externalRef).sort().join('|');
+  const refs = sortedText(passengers.map((p) => p.externalRef));
   return remembered.find(({ offer }) => offer.admissionOfferParts.length > 0
     && offer.admissionOfferParts.every((part) => part.summaryProductId === product.id)
-    && [...offer.passengerRefs].sort().join('|') === refs);
+    && sortedText(offer.passengerRefs) === refs);
 }
 
 /**
@@ -148,9 +149,9 @@ function offersOfSpecifications(body, provider, nowMs, { buildOfferCollection, p
     const made = buildOfferCollection(request, provider, nowMs, known);
     const entry = offerOfProduct(made.remembered, product, passengers);
     if (!entry) {
-      const said = (made.response.problems || []).map((p) => p.detail || p.title).filter(Boolean).join(' ');
+      const said = (made.response.problems || []).map((p) => p.detail || p.title).filter(Boolean);
       throw refused('DIRECT_BOOKING_NOT_OFFERED', 'Product not offered',
-        `${product.summary} (${product.id}) is not sold for what ${where} names.${said ? ` ${said}` : ''}`, `/${where}`);
+        [`${product.summary} (${product.id}) is not sold for what ${where} names.`, ...said].join(' '), `/${where}`);
     }
     const price = entry.offer.offerSummary.minimalPrice;
     if (price.currency !== spec.price.currency || price.amount !== asked) {

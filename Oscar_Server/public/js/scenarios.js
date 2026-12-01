@@ -3386,7 +3386,8 @@ function buildLostCardFields(idx) {
 function buildDirectBookingFields(idx) {
   const direct = state.scenarios[idx]?.directBooking || {};
   const price = direct.price && typeof direct.price === 'object' ? direct.price : {};
-  const amount = Number.isInteger(price.amount) ? (price.amount / 10 ** (Number.isInteger(price.scale) ? price.scale : 2)).toFixed(Number.isInteger(price.scale) ? price.scale : 2) : '';
+  const scale = Number.isInteger(price.scale) ? price.scale : 2;
+  const amount = Number.isInteger(price.amount) ? (price.amount / 10 ** scale).toFixed(scale) : '';
   const hint = 'Direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet): no offer is asked; POST /bookings sends offerSpecifications with this product, the scenario\'s trip (a trip specification) or where its product is valid (a trip without a trip), its passengers, the price and the catalogue version. The booking is held to them. Empty: offers are asked as usual.';
   const input = (part, label, value, placeholder, hintText) => {
     const hintHtml = hintText ? '<span class="param-hint">' + esc(hintText) + '</span>' : '';
