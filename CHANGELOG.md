@@ -778,7 +778,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [server-1.11.607] / [collection-OTST_V2.0.277] — 2026-12-01
 
-Issue #1524. Simulator 0.79.0. A booking made without an offer asked first, the OSDM proposal [UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621) ("Direct Booking"), tested on the simulator's `zeta` (OSDM 3.12 in development). Listed as release 2026.648; `current_release` is not moved (the release is made with other PRs).
+Issue #1524. Simulator 0.79.0. A booking made without an offer asked first, the OSDM proposal [UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621) ("Direct Booking"), tested on the simulator's `zeta` (OSDM 3.12 in development). Release 2026.648 (`current_release`).
+
+**Release 2026.648 (`current_release`)**, with everything merged since 2026.647: this section (1.11.607, collection OTST_V2.0.277, simulator 0.79.0). No change without version since 2026.647.
+
+**What to do with this release.**
+- **Before approving the promotion:** approve *Simulator · update the installed simulator* (started by the merge of #1526), so that the installed simulator moves to 0.79.0: the five zeta scenarios and the zeta reference need it. Its `/healthz` then reads `"version":"0.79.0"`. A simulator still on 0.78.0 answers a direct booking with `offers must hold 1 to 4 offers`.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself.
+- **At the start:** no migration, no setting.
+- **After it:** a company following the zeta reference reads it *not up to date* until it updates from it (Test Config), which adds the five direct booking scenarios, trip 58 and the declaration *Direct booking* (both forms). No other reference moves.
+- **On oscartest (k3s), when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*; nothing in this release changes it.
 
 OSDM:
 - OSDM#1621 is open on the 3.12.0 milestone, with no pull request; nothing of it is on `master` (our 3.12 pin, a121db9e, is still `master`'s schema): `BookingRequest` requires `offers[].offerId` and is closed.

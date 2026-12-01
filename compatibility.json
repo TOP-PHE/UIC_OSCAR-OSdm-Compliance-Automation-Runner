@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.647",
+  "current_release": "2026.648",
   "releases": [
     {
       "release": "2026.648",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Listed, not current: server 1.11.607 with collection OTST_V2.0.277 (#1524). current_release stays 2026.647; the release is made with other PRs.",
+        "Release 2026.648 (current_release): everything merged since 2026.647, server 1.11.607 with collection OTST_V2.0.277 and simulator 0.79.0 (#1524): a booking made without an offer asked first (the OSDM proposal OSDM#1621), tested on the simulator's zeta. No migration, no setting. Before approving the promotion: approve Simulator · update the installed simulator, so that the installed simulator is 0.79.0 (the five zeta scenarios and the zeta reference need it). After it: a company following the zeta reference reads it not up to date until it updates from it (five scenarios and trip 58 added, Direct booking declared).",
         "Server 1.11.607, collection OTST_V2.0.277, simulator 0.79.0 (#1524): a booking made without an offer asked first, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 (in no OSDM version yet), tested on the simulator's zeta (OSDM 3.12 in development). POST /bookings sends offerSpecifications (product, trip specification or non-trip criteria, passengers, price, catalogue version); 01 is skipped. The booking is held to what was specified (FAIL); a wrong price or an outdated catalogue must be refused saying what applies. Test Framework: directBooking (TRIP, NON_TRIP), declared only when listed; Test Config fields; capability sale.direct; five zeta scenarios and five reference scenarios. The installed simulator must move to 0.79.0 before these scenarios run."
       ]
     },
