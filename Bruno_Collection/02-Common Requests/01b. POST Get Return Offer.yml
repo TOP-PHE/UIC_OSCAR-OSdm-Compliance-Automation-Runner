@@ -24,6 +24,9 @@ runtime:
   scripts:
     - type: before-request
       code: |-
+        // #1524: the run filter skips this request for a direct booking, but
+        // Bruno still runs this script: it does nothing then.
+        if (require(bru.getEnvVar("library_base") + "directBooking.js").isDirectBooking()) return;
         // ── Two-step return (#178, #594), leg 2 — the INWARD (return) offer ────
         // Reached only when "01. POST Get Offer" detected a return scenario and
         // routed here (after capturing the outbound offer and its trip). Build

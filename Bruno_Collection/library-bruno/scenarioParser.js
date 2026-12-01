@@ -182,7 +182,7 @@ function resetScenarioEnvVars() {
     "placeSelectionProbes", "__placeProbeIndex", "placeProbeTarget", "__placeProbeSkipWarned",
     "__bookingFindingKeys",
     "desiredFlexibility", "accommodationSelection", "accommodationGenderPreference", "bookMandatoryReservations", "optionalReservationSelections", "requiresPlaceSelection",
-    "overruleCode", "overruleCodeExpectRejection", "refundDate", "TripType", "nonTripRequirement", "__nonTripAsked", "__nonTripOutcome", "__cardPriceCompareDone", "__cardRates", "OfferCollectionRequestWithoutCards", "__travelDay", "__expectedPassengerTypes", "expectedProduct", "__productNotOffered", "expectedProductAbsent", "offerSearchProbe", "__groupPriceCompareDone", "OfferCollectionRequestIndividual", "expectedCurrency", "currencyExpectRejection", "offerOptionExpectRejection", "offerOptionDiscovery", "offerOptionMaxRequests", "offerOptionValues", "offerOptionInvalidValues", "offerOptionSeed", "offerOptionDeclared", "__offerOptionFull", "__offerOptionReport", "__saleCurrency", "legTravelClasses", "__legClassesNotOffered", "__legClassesSold", "placeSelectionFlow", "placePreferences", "__placePreferencesSent", "__placePreferencesFor", "__placePreferencesAskedFor", "__placePreferencesOutcome", "__placePreferencesListed", "__placePreferencesRetried", "__placePreferencesRefused", "namedPlaceKind", "__namedPlacesAskedFor", "__namedPlaceChoices", "__namedPlaceFees", "__namedPlacesOutcome", "nearbyReference", "nearbyReferenceAuto", "__referenceBookingTried", "__referenceBookingId", "__nearbyAskedFor", "__nearbyOutcome", "reservationBookingForm", "reservationPlaceSelections", "reservationAddLaterSelections", "__reservationsBooked", "__reservationsAddedLater", "__reservationsIgnored", "mandatoryReservationForm", "__mandatoryReservationIds", "offersByTripIds", "tripIdsExpectRejection", "__searchTrainFilter", "__passengerIgnoredFields", "__offerTripLegs", "passengerLimitExpectRejection", "emptyPassengersExpectRejection", "refundAgainProbe", "exchangeRefundedProbe", "confirmAgainProbe", "__tripIdsOutcome", "refundReceiptMaxWaitMinutes", "__fulfillmentsToRead", "__fulfillmentDocHolders", "fulfillmentToReadId", "__infoDocKeysBeforeRefund", "__refundReceiptStart", "__refundReceiptDeadline", "idempotencyCheck", "passengerUpdateScope", "__idempotencyKey_booking", "__idempotencyKey_confirmation", "simulatorFaults", "requestedSections", "isPartOfInternationalTrip", "desiredFareCluster", "bookMode", "expectFares", "fareOfferId", "__fareSale", "__fareIds", "__fareProductIds", "fareRefundFee", "__fareRefundFulfillments", "__fareRefundFeesSent", "__fareReservationIds", "__fareSectionsOutside", "__chosenTripLegs", "exchangeTripType", "exchangeTripSpecifications", "exchangeTripSearchCriteria", "exchangeOfferSearchCriteria", "__exchangeTripAsked", "exchangeNonTrip", "__lostCard", "lostCardExpectRejection", "nutsCodeExpectRejection", "nonTripFaresExpectRejection",
+    "overruleCode", "overruleCodeExpectRejection", "refundDate", "TripType", "nonTripRequirement", "__nonTripAsked", "__nonTripOutcome", "__cardPriceCompareDone", "__cardRates", "OfferCollectionRequestWithoutCards", "__travelDay", "__expectedPassengerTypes", "expectedProduct", "__productNotOffered", "expectedProductAbsent", "offerSearchProbe", "__groupPriceCompareDone", "OfferCollectionRequestIndividual", "expectedCurrency", "currencyExpectRejection", "offerOptionExpectRejection", "offerOptionDiscovery", "offerOptionMaxRequests", "offerOptionValues", "offerOptionInvalidValues", "offerOptionSeed", "offerOptionDeclared", "__offerOptionFull", "__offerOptionReport", "__saleCurrency", "legTravelClasses", "__legClassesNotOffered", "__legClassesSold", "placeSelectionFlow", "placePreferences", "__placePreferencesSent", "__placePreferencesFor", "__placePreferencesAskedFor", "__placePreferencesOutcome", "__placePreferencesListed", "__placePreferencesRetried", "__placePreferencesRefused", "namedPlaceKind", "__namedPlacesAskedFor", "__namedPlaceChoices", "__namedPlaceFees", "__namedPlacesOutcome", "nearbyReference", "nearbyReferenceAuto", "__referenceBookingTried", "__referenceBookingId", "__nearbyAskedFor", "__nearbyOutcome", "reservationBookingForm", "reservationPlaceSelections", "reservationAddLaterSelections", "__reservationsBooked", "__reservationsAddedLater", "__reservationsIgnored", "mandatoryReservationForm", "__mandatoryReservationIds", "offersByTripIds", "tripIdsExpectRejection", "__searchTrainFilter", "__passengerIgnoredFields", "__offerTripLegs", "passengerLimitExpectRejection", "emptyPassengersExpectRejection", "refundAgainProbe", "exchangeRefundedProbe", "confirmAgainProbe", "__tripIdsOutcome", "refundReceiptMaxWaitMinutes", "__fulfillmentsToRead", "__fulfillmentDocHolders", "fulfillmentToReadId", "__infoDocKeysBeforeRefund", "__refundReceiptStart", "__refundReceiptDeadline", "idempotencyCheck", "passengerUpdateScope", "__idempotencyKey_booking", "__idempotencyKey_confirmation", "simulatorFaults", "requestedSections", "isPartOfInternationalTrip", "desiredFareCluster", "bookMode", "expectFares", "fareOfferId", "__fareSale", "__fareIds", "__fareProductIds", "fareRefundFee", "__fareRefundFulfillments", "__fareRefundFeesSent", "__fareReservationIds", "__fareSectionsOutside", "__chosenTripLegs", "exchangeTripType", "exchangeTripSpecifications", "exchangeTripSearchCriteria", "exchangeOfferSearchCriteria", "__exchangeTripAsked", "exchangeNonTrip", "__lostCard", "lostCardExpectRejection", "nutsCodeExpectRejection", "nonTripFaresExpectRejection", "directBooking", "directBookingExpectRejection", "__directBookingSpec",
     "tripStartStopPlaceRef", "tripEndStopPlaceRef", "tripStartDatetime", "tripEndDatetime",
     "tripOperatorCode", "tripVehicleNumber", "tripProductCategoryRef",
     "tripProductCategoryName", "tripProductCategoryShortName",
@@ -1076,6 +1076,12 @@ function setRefusalProbes(scenario) {
   bru.setEnvVar("nutsCodeExpectRejection", flagText(scenario.nutsCodeExpectRejection));
   // #1444: the probe of fares asked without a trip.
   bru.setEnvVar("nonTripFaresExpectRejection", flagText(scenario.nonTripFaresExpectRejection));
+  // #1524 (OSDM proposal): a booking made without an offer asked first, and
+  // its probe (what is wrong on purpose: the price or the catalogue version).
+  const _direct = require("./directBooking.js");
+  const _directBooking = _direct.directBookingOf(scenario.directBooking);
+  bru.setEnvVar("directBooking", _directBooking ? JSON.stringify(_directBooking) : null);
+  bru.setEnvVar("directBookingExpectRejection", _directBooking ? _direct.probeOf(scenario.directBookingExpectRejection) : null);
   // #704: a departure date of the scenario's own, and the probe that
   // expects it refused (past, or beyond the sales horizon).
   bru.setEnvVar("departureDaysFromToday", Number.isInteger(scenario.departureDaysFromToday) ? String(scenario.departureDaysFromToday) : null);
@@ -2222,12 +2228,21 @@ function distributionModeWarning(scenario, field) {
   return `[WARNING] Scenario "${scenario.code}" is a ${text} sale (${mode}), which the Test Framework does not declare (Distribution). The run will proceed; a provider that does not sell this way may answer no offer, or refuse the request. Declare the mode in the Test Framework, or take the scenario out of the run list.`;
 }
 
+// #1524: a direct booking (directBooking:<TRIP|NON_TRIP>) the Test Framework
+// does not declare. An OSDM proposal, declared only when listed.
+const DIRECT_BOOKING_TEXT = { TRIP: 'for a trip', NON_TRIP: 'without a trip' };
+function directBookingWarning(scenario, field) {
+  if (typeof field !== 'string' || !field.startsWith('directBooking:')) return null;
+  const form = field.slice('directBooking:'.length);
+  return `[WARNING] Scenario "${scenario.code}" books directly ${DIRECT_BOOKING_TEXT[form] || form}, without an offer asked first (OSDM proposal #1621, in no OSDM version yet), which the Test Framework does not declare (Direct booking). The run will proceed; a provider that does not take it will refuse the booking. Declare it in the Test Framework, or take the scenario out of the run list.`;
+}
+
 // The [WARNING] for one entry of __featureNotDeclaredWarnings: a field the
 // scenario arms that the Test Framework does not declare (#218, #619, #713),
-// or a distribution mode it does not declare (#936). Two functions, so that
-// each stays under Sonar's complexity limit.
+// a distribution mode (#936) or a direct booking (#1524) it does not declare.
+// Separate functions, so that each stays under Sonar's complexity limit.
 function featureNotDeclaredWarning(scenario, field) {
-  return distributionModeWarning(scenario, field) || capabilityWarning(scenario, field);
+  return distributionModeWarning(scenario, field) || directBookingWarning(scenario, field) || capabilityWarning(scenario, field);
 }
 
 // The [WARNING] for a capability the scenario uses and the Test Framework

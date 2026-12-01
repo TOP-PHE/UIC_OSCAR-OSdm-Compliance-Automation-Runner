@@ -4,6 +4,18 @@
   "current_release": "2026.647",
   "releases": [
     {
+      "release": "2026.648",
+      "date": "2026-12-01",
+      "server": "1.11.607",
+      "collection": "OTST_V2.0.277",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.607 with collection OTST_V2.0.277 (#1524). current_release stays 2026.647; the release is made with other PRs.",
+        "Server 1.11.607, collection OTST_V2.0.277, simulator 0.79.0 (#1524): a booking made without an offer asked first, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 (in no OSDM version yet), tested on the simulator's zeta (OSDM 3.12 in development). POST /bookings sends offerSpecifications (product, trip specification or non-trip criteria, passengers, price, catalogue version); 01 is skipped. The booking is held to what was specified (FAIL); a wrong price or an outdated catalogue must be refused saying what applies. Test Framework: directBooking (TRIP, NON_TRIP), declared only when listed; Test Config fields; capability sale.direct; five zeta scenarios and five reference scenarios. The installed simulator must move to 0.79.0 before these scenarios run."
+      ]
+    },
+    {
       "release": "2026.647",
       "date": "2026-12-01",
       "server": "1.11.606",

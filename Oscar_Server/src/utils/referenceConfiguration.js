@@ -423,6 +423,15 @@ function withNonTripTags(tags, nonTrip) {
   for (const tag of [...types, ...lost]) if (!tags.includes(tag)) tags.push(tag);
 }
 
+// #1524: the checklist does not ask about the OSDM proposal of a booking
+// without an offer asked first; a provider on OSDM's version in development
+// with a direct booking catalogue (zeta) declares both forms.
+function withDirectBooking(framework, profile) {
+  if (!profile?.osdmDevelopment || !profile?.directBooking) return;
+  const nonTrip = Array.isArray(profile.nonTrip?.products) && profile.directBooking.products.some((code) => profile.nonTrip.products.some((p) => p?.code === code));
+  framework.directBooking = nonTrip ? ['TRIP', 'NON_TRIP'] : ['TRIP'];
+}
+
 /** The reference of one provider, as stored in the repository. */
 function buildReference({ provider, profile, answers, datafile }) {
   if (!PROVIDERS.includes(provider)) throw new Error(`Unknown simulated provider ${provider}.`);
@@ -439,6 +448,7 @@ function buildReference({ provider, profile, answers, datafile }) {
   // checklist's; the profile only checks them, as it checks the version.
   checkFaresAgainstProfile(provider, framework, profile);
   withNonTripForms(framework, profile);
+  withDirectBooking(framework, profile);
   // Last, where 1.11.388 wrote it: the stored text, and so its version, stays.
   const { fares } = framework;
   delete framework.fares;

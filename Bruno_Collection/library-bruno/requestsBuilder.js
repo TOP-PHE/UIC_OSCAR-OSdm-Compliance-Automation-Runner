@@ -159,6 +159,11 @@ function buildOfferCollectionRequest() {
 // Function to build the booking request
 function buildBookingRequest() {
   validationLogger("[DEBUG] ➤ buildBookingRequest");
+  // #1524 (OSDM proposal): a direct booking names no offer: its specification.
+  if (require("./directBooking.js").isDirectBooking()) {
+    buildDirectBookingRequest();
+    return;
+  }
   accommodationAndPlaceSelection();
   // #378: during a place-selection probe pass the request is corrupted on
   // purpose — the pre-flight self-check would (rightly) scream. Skip it for
@@ -291,6 +296,23 @@ function buildBookingRequest() {
   // (exactly one corruption per pass; 02's after-response grades and loops).
   if (_placeProbe) applyPlaceProbeCorruption(body);
 
+  bru.setEnvVar("BookingRequest", JSON.stringify(body));
+}
+
+// #1524 (OSDM proposal): the body of a direct booking — the offer
+// specification 01 prepared instead of offers, with the passengers and the
+// purchaser as any booking sends them.
+function buildDirectBookingRequest() {
+  const bookingPassengerSpecifications = passengersWithCardIssuers("bookingPassengerSpecifications");
+  const firstPassenger = bookingPassengerSpecifications[0];
+  const passengerSpecifications = (firstPassenger?.detail?.firstName && firstPassenger?.detail?.lastName)
+    ? bookingPassengerSpecifications
+    : passengersWithCardIssuers("offerPassengerSpecifications");
+  const body = { offerSpecifications: require("./directBooking.js").specificationsToSend(), passengerSpecifications };
+  if (String(bru.getEnvVar("bookingPurchaserMode") || "inline").toLowerCase() === "inline") {
+    body.purchaser = parseEnvJson("bookingPurchaserSpecifications");
+  }
+  if (!(bru.getEnvVar("api_base") || "").includes("paxone")) body.externalRef = "00001";
   bru.setEnvVar("BookingRequest", JSON.stringify(body));
 }
 

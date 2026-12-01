@@ -1460,6 +1460,60 @@ describe('#733 the place lookup offers Test Data stop places first', () => {
   });
 });
 
+describe('js/scenarios.js — direct booking (#1524)', () => {
+  const page = 'js/scenarios.js';
+  const escHtml = require('../../public/js/esc.js').esc;
+  const DB = require('../../src/utils/directBooking');
+  const lines = read(page).split('\n');
+  const start = lines.indexOf('const FW_DIRECT_BOOKING_FORMS = [');
+  const FW_DIRECT_BOOKING_FORMS = vm.runInNewContext(
+    lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_DIRECT_BOOKING_FORMS = ', ''));
+  const fwDirectBookingForms = loadFunction(page, 'fwDirectBookingForms', { FW_DIRECT_BOOKING_FORMS });
+  const toggledDirectBookingForms = loadFunction(page, 'toggledDirectBookingForms', { FW_DIRECT_BOOKING_FORMS, fwDirectBookingForms });
+  const withDirectBookingPart = loadFunction(page, 'withDirectBookingPart', { directBookingPrice: loadFunction(page, 'directBookingPrice'), directBookingObjectOf: loadFunction(page, 'directBookingObjectOf') });
+
+  test('the page\'s forms are the server\'s, and read as the server reads them', () => {
+    expect(FW_DIRECT_BOOKING_FORMS.map(([form]) => form)).toEqual([...DB.DIRECT_BOOKING_FORMS]);
+    for (const fw of [{}, null, { directBooking: [] }, { directBooking: ['NON_TRIP', 'TRIP'] }, { directBooking: ['X'] }, { directBooking: 'TRIP' }]) {
+      expect(fwDirectBookingForms(fw)).toEqual(DB.declaredDirectBookingForms(fw));
+    }
+  });
+
+  test('a click adds or removes a form, in order; none is allowed', () => {
+    expect(toggledDirectBookingForms({}, 'NON_TRIP')).toEqual(['NON_TRIP']);
+    expect(toggledDirectBookingForms({ directBooking: ['NON_TRIP'] }, 'TRIP')).toEqual(['TRIP', 'NON_TRIP']);
+    expect(toggledDirectBookingForms({ directBooking: ['TRIP'] }, 'TRIP')).toEqual([]);
+  });
+
+  test('the section: one option per form, selected when declared, none by default', () => {
+    const panel = loadFunction(page, 'directBookingPanelHtml', { FW_DIRECT_BOOKING_FORMS, fwDirectBookingForms, esc: escHtml });
+    expect(panel({}).match(/aftersales-opt selected/g)).toBeNull();
+    expect(panel({}).match(/data-action="fw-direct-booking"/g)).toHaveLength(2);
+    expect(panel({ directBooking: ['NON_TRIP'] })).toContain('class="aftersales-opt selected" data-action="fw-direct-booking" data-val="NON_TRIP"');
+    expect(panel({})).toContain('OSDM proposal #1621');
+  });
+
+  test('a typed block is kept as typed, the price in cents; the server and the collection read it once complete', () => {
+    const lib = require('../../../Bruno_Collection/library-bruno/directBooking.js');
+    let block = null;
+    for (const [part, value] of [['productId', ' ZETA-PRD-X '], ['amount', '4,6'], ['currency', 'eur']]) {
+      block = withDirectBookingPart(block, part, value);
+      expect(DB.directBookingOf(block)).toBeNull();
+    }
+    expect(block).toEqual({ productId: 'ZETA-PRD-X', price: { amount: 460, scale: 2, currency: 'EUR' } });
+    block = withDirectBookingPart(block, 'catalogueVersion', 'V1');
+    expect(DB.directBookingOf(block)).toEqual({ productId: 'ZETA-PRD-X', price: { amount: 460, currency: 'EUR', scale: 2 }, catalogueVersion: 'V1' });
+    expect(lib.directBookingOf(block)).toEqual(DB.directBookingOf(block));
+    expect(withDirectBookingPart(block, 'amount', '4.123')).toEqual(block);
+    expect(withDirectBookingPart(block, 'amount', '12')).toEqual({ ...block, price: { ...block.price, amount: 1200 } });
+    expect(withDirectBookingPart(block, 'currency', 'EURO')).toEqual(block);
+    expect(withDirectBookingPart(block, 'amount', '')).toEqual({ ...block, price: { currency: 'EUR' } });
+    let empty = block;
+    for (const part of ['productId', 'amount', 'currency', 'catalogueVersion']) empty = withDirectBookingPart(empty, part, '');
+    expect(empty).toBeNull();
+  });
+});
+
 describe('js/scenarios.js — the Distribution section (#936)', () => {
   const page = 'js/scenarios.js';
   const escHtml = require('../../public/js/esc.js').esc;
@@ -2662,7 +2716,7 @@ describe('scenarios.js — a click is looked up in a table of actions (#1396)', 
   const src = read('js/scenarios.js');
   const from = src.indexOf('\nfunction findAction(target) {');
   const to = src.indexOf('\n// ── Change event delegation');
-  const HEAD = ['isLockedControl', 'clickFwList', 'clickDistributionMode', 'clickFarePanel', 'clickScenarioSearch'];
+  const HEAD = ['isLockedControl', 'clickFwList', 'clickDistributionMode', 'clickDirectBookingForm', 'clickFarePanel', 'clickScenarioSearch'];
 
   // The page's own text from findAction() to the end of the click delegate,
   // run as it is. Every name it does not declare is a recorder: the call is
@@ -2706,6 +2760,7 @@ describe('scenarios.js — a click is looked up in a table of actions (#1396)', 
       ['isLockedControl', el],
       ['clickFwList', 'toggle-section', el],
       ['clickDistributionMode', 'toggle-section', el],
+      ['clickDirectBookingForm', 'toggle-section', el],
       ['clickFarePanel', 'toggle-section', el],
       ['clickScenarioSearch', 'toggle-section'],
       ['toggleSection', 'framework'],
@@ -2998,7 +3053,7 @@ describe('scenarios.js — an input is looked up in a table of actions (#1405)',
   // The handlers tried before the table, in the order they are tried: one
   // that takes the action ends the input, so the order is part of what the
   // page does.
-  const GROUPS = ['changeExchange', 'changeNonTrip', 'inputTraceState', 'inputLostCard', 'inputScenarioSearch',
+  const GROUPS = ['changeExchange', 'changeNonTrip', 'inputTraceState', 'inputLostCard', 'inputDirectBooking', 'inputScenarioSearch',
     'inputRequestedSection', 'inputFareRefundFee'];
   const HEAD = ['isLockedControl', ...GROUPS];
   const EXPIRY_WAITS = {

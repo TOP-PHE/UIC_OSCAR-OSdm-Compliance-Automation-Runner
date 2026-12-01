@@ -78,6 +78,18 @@ runtime:
         // #776: passenger A's booking, made for the reference place, is deleted now that this booking is answered.
         await require(bru.getEnvVar("library_base") + "offers.js").releaseReferenceBooking();
 
+        // #1524 (OSDM proposal): a direct booking. A probe's refusal is graded
+        // and the scenario ends; otherwise the booking is held to its
+        // specification and its booked offer stands for the offer from here on.
+        {
+          let _directBody;
+          try { _directBody = res.getBody(); } catch (_e) { _directBody = null; }
+          if (require(bru.getEnvVar("library_base") + "directBooking.js").checkDirectBooking(res.getStatus(), _directBody)) {
+            loopbackOrStop("POST Create Booking (direct booking probe)");
+            return;
+          }
+        }
+
         // #699: one passenger over the provider's maximum, offers given at 01:
         // the booking must be refused. Graded, then the scenario ends.
         {

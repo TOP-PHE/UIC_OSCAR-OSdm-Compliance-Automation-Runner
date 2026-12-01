@@ -776,6 +776,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.607] / [collection-OTST_V2.0.277] — 2026-12-01
+
+Issue #1524. Simulator 0.79.0. A booking made without an offer asked first, the OSDM proposal [UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621) ("Direct Booking"), tested on the simulator's `zeta` (OSDM 3.12 in development). Listed as release 2026.648; `current_release` is not moved (the release is made with other PRs).
+
+OSDM:
+- OSDM#1621 is open on the 3.12.0 milestone, with no pull request; nothing of it is on `master` (our 3.12 pin, a121db9e, is still `master`'s schema): `BookingRequest` requires `offers[].offerId` and is closed.
+- The thread: for urban products described in NeTEx or GTFS fares, the retailer computes the offer and books it without `POST /offers`, the distributor checking it (Olivier Bigex); an optional offer specification on `POST /bookings` with the product, the trip coverage, the passengers and the price (Manuel Quemerais); the catalogue version and a refusal naming the applicable price (the maintainer's comment); basic products only (meeting of 9 October).
+
+Decided (maintainer, 2026-12-01): build on the proposal, `zeta` only; two product-based use cases, a metro ticket in a zone and a regional train ticket for a trip (fixed price, no quota, no yield); the direct booking is a pre-booking that checks the specified offer, confirmed when paid, and a booking not holding what was specified fails; two negative scenarios, a reference scenario in the catalogue, and a refund after a direct booking.
+
+### Collection OTST_V2.0.277
+- **The draft request.** `POST /bookings` sends `offerSpecifications` instead of `offers`: one specification naming `productId` (a product of `GET /products`), `tripSpecification` (OSDM's `TripSpecification`) or `nonTripSearchCriteria` (OSDM's `NonTripSearchCriteria`), `passengerRefs`, `price` (an OSDM `Price`) and `catalogueVersion`. A scenario asks it with `directBooking` { productId, price, catalogueVersion } (`library-bruno/directBooking.js`).
+- **No offer is asked.** 01's before-request builds the offer request as usual, takes its trip specification or non-trip criteria (after the stop place or zone lookups) into the specification, and skips 01. Bruno then walks to 02: the run filter skips the other offer requests (01b, 01c, 01d, the parameter check), whose own scripts return at once (Bruno runs a skipped request's own before-request), and the authorization preflight sends no `POST /offers`. A search or trip ids cannot be specified: an `[ERROR]` and a failed check at 02.
+- **02 holds the booking to what was specified (failures):** a booked offer holds the product, for the passengers specified, at the price specified (its parts added up, in its currency), valid from the time specified (without a trip) or for the trip's first and last stop places and day (for a trip; a booking naming no trip is a WARNING). The booked offer then stands for the offer (`offerOfBooking()`): 05 and 07 compare their reads with it, and the refund goes on as after any sale.
+- **The probe** (`directBookingExpectRejection`: `price` or `catalogueVersion`, wrong on purpose) is graded as any refusal probe (`validateProblemResponse()`: a 4xx passes, a booking made or a 5xx fails, a 501 is "not supported"); a refusal that does not say what applies (an amount or a pointer at the price; a pointer at the version or the word catalogue) is a WARNING. The scenario ends at 02.
+- **OSCAR's request check names the proposal** (`osdmRequestSchema.js`, `PROPOSALS`): the body is checked as OSDM has it without `offerSpecifications`, `offers` being optional then, and each specification's parts that OSDM defines are checked against OSDM's schemas; any other issue is still OSCAR's.
+- The warning of a direct booking the Test Framework does not declare (`directBooking:<TRIP|NON_TRIP>`).
+- Reset lists: `directBooking`, `directBookingExpectRejection`, `__directBookingSpec`. Data file schema: `directBooking`, `directBookingExpectRejection`.
+
+### Server 1.11.607
+- **Test Framework `directBooking`**: the forms the provider takes, `TRIP` and `NON_TRIP` (`utils/directBooking.js`). A proposal, so declared only when listed: absent or empty is none. A value that is not a list of known forms, each once, is a 400 at the three framework writers.
+- The run's copy warns a direct booking whose form is not declared; a direct booking gets no offer request form warning (it asks no offer). A scenario's direct booking is read when complete only, as the collection reads it (`directBookingOf()`, pinned by a test): Test Config keeps a block being typed.
+- Capability `sale.direct` (*Direct booking, without an offer asked first*): the main capability of a direct sale and its probes (expected refusals), a trait of the refund of a direct booking. Coverage by function: `directBooking:<FORM>` rows and elements, in place of the offer request form.
+- Catalogue: `OTST_DIRECT_BOOKING_ZONE_1ADT`, `OTST_DIRECT_BOOKING_TRIP_1ADT`, `OTST_DIRECT_BOOKING_REFUND_1ADT`, `NHF_DIRECT_BOOKING_PRICE_1ADT`, `NHF_DIRECT_BOOKING_CATALOGUE_1ADT`. They need their form declared and OSDM 3.12; no tariff is chosen (the product's own flexibility); the product, price and catalogue version are the provider's to complete.
+- Test Config: *Direct booking* in the Test Framework (two options, none by default) and the scenario's fields (product, price with its decimals, currency, catalogue version, the probe).
+- The `zeta` reference declares both forms; its run list holds the five scenarios.
+
+### Simulator 0.79.0
+- Every profile holds `directBooking` (catalogue `SIM-CATALOGUE-2026-12`; sold directly: the single ride, the day pass, the ten-ride card, the All-day ticket), but only a provider on OSDM's version in development (`zeta`) answers `offerSpecifications`; the others refuse it as not in their version.
+- `src/osdm/directBooking.js`: each specification's offer is made as `POST /offers` would (`buildOfferCollection()`), checked and remembered, then booked as any offer, so confirmation, refund and exchange are those of any booking. Refused (400, with a pointer): an outdated catalogue (`CATALOGUE_VERSION_OUTDATED`, naming the current one, checked first), an unknown product (`PRODUCT_NOT_FOUND`), one not sold directly (`DIRECT_BOOKING_NOT_ALLOWED`: ask `POST /offers`), a product not sold for what is named (`DIRECT_BOOKING_NOT_OFFERED`), another price (`PRICE_NOT_APPLICABLE`, naming the applicable price).
+- Data file: trip 58 (regional 2258 from 0000006 to 0000009, `zeta`'s carrier) and five `_312` scenarios of `zeta`'s own, with no `_38` source and no copy (`isOwnScenario()` in `version-copies-lib.js`, a scenario of an OSDM proposal on the version in development).
+
+Replay (Bruno 4.3.0, simulator 0.79.0): the five new scenarios give 214, 207, 318, 92 and 92 checks, none failed, no warning; the 232 scenarios *Checks by scenario* names give the same checks, results and warnings before (`origin/main`) and after. *Checks by scenario* and `simulator-checks.json` are regenerated from the 237. Mutation check: 34 breakings of the new rules (collection 17, simulator 5, server 11, Test Config 1), each failing a test.
+
+---
+
 ## [server-1.11.606] — 2026-12-01
 
 Issue #1519. Release 2026.647 (`current_release`). No migration, no setting; the collection is unchanged.

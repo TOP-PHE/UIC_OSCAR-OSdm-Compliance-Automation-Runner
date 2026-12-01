@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-01-direct-booking",
+    "date": "December 1, 2026",
+    "tag": "New Feature",
+    "title": "Direct booking: a booking made without an offer asked first",
+    "summary": "OSCAR can test a booking made without POST /offers, as the OSDM proposal #1621 suggests, on the OSDM simulator's zeta. Declare it in your Test Framework to use it with your provider.",
+    "content": "The OSDM proposal #1621 (Direct Booking, not yet in any OSDM version) lets a retailer book a product of fixed price with no quota and no yield without asking an offer first. A metro ticket in a zone and a regional train ticket are examples. The retailer computes the offer from the provider's catalogue, then sends it with POST /bookings: the product, the trip or the zone, the passengers, the price and the catalogue version. The provider checks it and pre-books it, or refuses it and says what applies.\n\nOSCAR now tests it. A scenario books directly when its Direct booking fields are filled (Test Config): no offer is asked, and the booking must hold the product, passengers, price and trip or validity that were specified. Two negative tests check that a wrong price and an outdated catalogue are refused. The OSDM simulator's zeta, which follows OSDM 3.12 in development, answers it: five scenarios show it there.\n\nTo use it with your provider, tick Direct booking in your Test Framework (for a trip, without a trip, or both): nothing is ticked by default. The reference scenarios OTST_DIRECT_BOOKING_ and NHF_DIRECT_BOOKING_ need it, and need OSDM 3.12; their product, price and catalogue version are yours to complete. No action is required otherwise."
+  },
+  {
     "id": "2026-12-01-intrusion-tests-apart",
     "date": "December 1, 2026",
     "tag": "Improvement",

@@ -24,6 +24,9 @@ runtime:
   scripts:
     - type: before-request
       code: |-
+        // #1524: the run filter skips this request for a direct booking, but
+        // Bruno still runs this script: it does nothing then.
+        if (require(bru.getEnvVar("library_base") + "directBooking.js").isDirectBooking()) return;
         // ── Group tariffs (#599) — the same offer request, INDIVIDUAL ─────────
         // Reached only through routeAfterOfferStep() after a COLLECTIVE
         // request: the request of 01 is sent again in the INDIVIDUAL mode, and

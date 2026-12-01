@@ -139,6 +139,35 @@ does.
 | `SIM_REFUND_RETURN_1ADT_39` | As `SIM_REFUND_RETURN_1ADT_36`, in 3.9. | As on `alpha`, in PLN. | No failed check; the two merged-PDF warnings. |
 | `SIM_REFUND_INBOUND_1ADT_39` | As `SIM_REFUND_INBOUND_1ADT_36`, in 3.9. | As on `alpha`, in PLN. | No failed check; the two merged-PDF warnings. |
 
+## zeta — OSDM 3.12.0 in development: direct booking (#1524)
+
+A booking made without an offer asked first: the OSDM proposal
+[UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621)
+("Direct Booking"), in no OSDM version yet. For a product of fixed price with
+no quota and no yield, the retailer computes the offer from the provider's
+catalogue and sends it with `POST /bookings`: `offerSpecifications` names
+the product (`productId` of `GET /products`), the trip
+(`tripSpecification`) or where the product is valid
+(`nonTripSearchCriteria`), the passengers (`passengerRefs`), the price
+computed and the catalogue version. The simulator makes the offer as
+`POST /offers` would, checks the specification against it and pre-books it;
+the payment confirms it as usual. Every profile holds the catalogue
+(`directBooking`: version `SIM-CATALOGUE-2026-12`, the single ride, the day
+pass, the ten-ride card and the All-day ticket), but only `zeta`, which
+follows OSDM's version in development, answers it; the others refuse
+`offerSpecifications` as not in their version. These scenarios are `zeta`'s
+own: they have no `_38` source and no copy (`isOwnScenario()`,
+`version-copies-lib.js`). Step 01 is skipped (no offer is asked), 02 sends
+the specification.
+
+| Scenario | What it tests | What the simulator answers | Expected |
+|---|---|---|---|
+| `SIM_DIRECT_BOOKING_ZONE_1ADT_312` | A metro ticket: one adult, the single ride (`ZETA-PRD-SIM_SINGLE_RIDE-SECOND`) in the first zone of `GET /zones` (`SIM-CITY`, trip 47), at 4.12 EUR, catalogue `SIM-CATALOGUE-2026-12`, booked without an offer asked first; passenger details updated, fulfilled. | The booking of that product, PREBOOKED, at that price, valid from the day asked; confirmed as any booking. | No failed check and no warning: the four direct booking checks at 02 (product, passenger, price, start of validity), then the usual sale. |
+| `SIM_DIRECT_BOOKING_TRIP_1ADT_312` | A regional train ticket: one adult, the All-day ticket (`ZETA-PRD-SIM_ALL_DAY-SECOND`, not bound to a train) for regional 2258 from 0000006 to 0000009 (trip 58), at 30.55 EUR, booked without an offer asked first; passenger details updated, fulfilled. | The booking of that product for the trip specified, at that price. | No failed check and no warning: the four direct booking checks at 02 (the last one the trip's stop places and day), then the usual sale. |
+| `SIM_DIRECT_BOOKING_REFUND_1ADT_312` | The refund of a direct booking: the regional ticket of `SIM_DIRECT_BOOKING_TRIP_1ADT_312`, confirmed, then refunded in full (refund offer confirmed). | The refund of any booking. | No failed check and no warning. |
+| `SIM_NHF_DIRECT_BOOKING_PRICE_1ADT_312` | The single ride specified at 4.02 EUR, which is not its price. | `400 PRICE_NOT_APPLICABLE`, naming the price that applies (4.12 EUR) and pointing at `/offerSpecifications/0/price`. | No failed check and no warning: the refusal passes, and says what applies. Ends at 02. |
+| `SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312` | The single ride specified with catalogue version `SIM-CATALOGUE-2026-11`, which is not the current one. | `400 CATALOGUE_VERSION_OUTDATED`, naming the current version and pointing at `/offerSpecifications/0/catalogueVersion`. | No failed check and no warning: the refusal passes, and says what applies. Ends at 02. |
+
 ## gamma — OSDM 3.8.0
 
 ### Sale, return and refund

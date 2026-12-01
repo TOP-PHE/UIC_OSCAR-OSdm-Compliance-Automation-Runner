@@ -42,6 +42,7 @@ const persons = require('./osdm/persons');
 const { shapeAnswer, rank: osdmRank } = require('./osdm/versionShapes');
 const faults = require('./osdm/faults');
 const variants = require('./osdm/variants');
+const directBooking = require('./osdm/directBooking');
 const { version: VERSION } = require('../package.json');
 
 // OSDM resources this simulator knows of and does not provide. They answer
@@ -361,10 +362,26 @@ function createApp({
     return result;
   }
 
+  // #1524 (OSDM proposal, zeta only): the offers a direct booking specifies
+  // are made, checked and remembered as if POST /offers had given them; the
+  // booking then books them as it books any offer.
+  function withSpecifiedOffers(body, provider, scope) {
+    if (!directBooking.asksDirectBooking(body)) return body;
+    const known = {
+      offer: (id) => store.get('offer', scope, id),
+      trip: (id) => store.get('trip', scope, id),
+    };
+    const made = directBooking.offersOfSpecifications(body, provider, now(), { buildOfferCollection, productsOf, known });
+    for (const entry of made.remembered) store.put('offer', scope, entry.offer.offerId, entry, charsOf(entry.offer));
+    for (const trip of made.trips) store.put('trip', scope, trip.id, trip);
+    return { ...body, offers: [...(Array.isArray(body.offers) ? body.offers : []), ...made.selections] };
+  }
+
   // POST /bookings
   async function newBooking(req, provider, scope) {
     requireMethod(req, 'POST');
-    return idempotent(req, provider, scope, 'POST /bookings', (body) => {
+    return idempotent(req, provider, scope, 'POST /bookings', (asked) => {
+      const body = withSpecifiedOffers(asked, provider, scope);
       const booking = createBooking(body, (offerId) => store.get('offer', scope, offerId), provider, now());
       store.put('booking', scope, booking.id, booking, bookingChars(booking));
       // #1299: a variant may answer without the trips (the stored booking keeps them).

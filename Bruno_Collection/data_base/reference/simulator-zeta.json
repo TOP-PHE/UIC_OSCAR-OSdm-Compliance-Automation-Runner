@@ -264,6 +264,10 @@
         "code": "SIM-PROMO-10"
       }
     ],
+    "directBooking": [
+      "TRIP",
+      "NON_TRIP"
+    ],
     "fares": {
       "clusters": [
         "FULL_FLEX",
@@ -1355,6 +1359,32 @@
     },
     {
       "id": 42,
+      "resource_type": "TRAIN",
+      "label": "Train 2258 0000006–0000009",
+      "data": {
+        "originURN": "urn:uic:stn:0000006",
+        "destinationURN": "urn:uic:stn:0000009",
+        "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+        "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+        "productCategoryName": "Regional",
+        "productCategoryShortName": "R",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "2258",
+            "departureTime": "08:10:00+01:00",
+            "arrivalTime": "08:35:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 43,
       "resource_type": "JOURNEY",
       "label": "Trip 31204: 0000001–0000002, 2 legs",
       "data": {
@@ -1371,7 +1401,7 @@
       }
     },
     {
-      "id": 43,
+      "id": 44,
       "resource_type": "JOURNEY",
       "label": "Trip 31205: 0000001–0000002, 2 legs",
       "data": {
@@ -1388,7 +1418,7 @@
       }
     },
     {
-      "id": 44,
+      "id": 45,
       "resource_type": "JOURNEY",
       "label": "Trip 31211: 0000095–0000002, 2 legs",
       "data": {
@@ -1405,7 +1435,7 @@
       }
     },
     {
-      "id": 45,
+      "id": 46,
       "resource_type": "JOURNEY",
       "label": "Trip 31224: 0000001–0000002, 2 legs",
       "data": {
@@ -1590,6 +1620,11 @@
     "SIM_NONTRIP_OFFER_OPTION_DISCOVERY_ZONES_312",
     "SIM_FARE_NONTRIP_ZONE_1ADT_312",
     "SIM_FARE_NONTRIP_NUTS_1ADT_312",
-    "SIM_FARE_NONTRIP_PLACES_1ADT_312"
+    "SIM_FARE_NONTRIP_PLACES_1ADT_312",
+    "SIM_DIRECT_BOOKING_ZONE_1ADT_312",
+    "SIM_DIRECT_BOOKING_TRIP_1ADT_312",
+    "SIM_DIRECT_BOOKING_REFUND_1ADT_312",
+    "SIM_NHF_DIRECT_BOOKING_PRICE_1ADT_312",
+    "SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312"
   ]
 }

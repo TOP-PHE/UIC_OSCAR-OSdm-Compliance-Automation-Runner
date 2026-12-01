@@ -76,6 +76,14 @@ runtime:
         // #227: which optional parameters of the request the provider supports;
         // this request is sent with the mandatory parameters only.
         require(bru.getEnvVar("library_base") + "offerOptions.js").prepareOptionDiscovery();
+        // #1524 (OSDM proposal): a direct booking asks no offer. The offer
+        // request just built gives the specification 02 sends; 01 is skipped
+        // (skipRequest() is the last bru call), and the run filter skips the
+        // other offer requests on the way to 02.
+        if (require(bru.getEnvVar("library_base") + "directBooking.js").prepareDirectBooking()) {
+          bru.runner.skipRequest();
+          return;
+        }
     - type: after-response
       code: |-
         if (require(bru.getEnvVar("library_base") + "answerThreats.js").answerRefused(res, req)) return;

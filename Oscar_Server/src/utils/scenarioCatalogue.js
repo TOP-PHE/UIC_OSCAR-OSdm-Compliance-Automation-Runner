@@ -236,6 +236,8 @@ function minimumVersionOf(requirements) {
 // `reasonNotPossible()` of the simulator's version copies
 // (`version-copies-lib.js`) rules it.
 function requestVersionOf(scenario, model) {
+  // #1524: a direct booking is an OSDM proposal, answered on the version in development only.
+  if (require('./directBooking').isDirectBooking(scenario)) return '3.12';
   if (scenario.namedPlaceKind === 'COMPARTMENT') return '3.8';
   if (arr(scenario.offerSearchCriteria?.productSelections).length > 0) return '3.7';
   return model === 'COMBINED' ? '3.7' : null;
@@ -252,13 +254,16 @@ function requirementsOf(scenario, datafile) {
   const list = arr(datafile.passengersList).find((l) => isObj(l) && l.id === scenario.passengersListId);
   const types = [...new Set(arr(list?.passengers).map((p) => p?.type).filter((t) => typeof t === 'string' && t !== 'PERSON'))];
   const model = scenarioReturnModel(scenario);
+  // #1524: a direct booking asks no offer; it needs its form of direct booking declared.
+  const direct = require('./directBooking').directBookingFormOf(scenario, datafile);
   return {
     salesFlows: salesFlowsOf(scenario),
     partialRefundScopes: partialRefundScopesOf(scenario),
     returnModel: model,
     minOsdmVersion: requestVersionOf(scenario, model),
     passengerTypes: types,
-    offerRequest: offerRequestOf(scenario, datafile),
+    offerRequest: direct ? { form: offerRequestFormOf(scenario, datafile), convertible: false, direct: true } : offerRequestOf(scenario, datafile),
+    ...(direct ? { directBooking: direct } : {}),
     placeSelectionFlow: placeSelectionFlowOf(scenario),
     // #809: a purchaser written after the booking (POST /bookings/{id}/purchaser).
     purchaserAfterBooking: require('./undeclaredSteps').purchaserAfterBooking(scenario),
@@ -310,8 +315,15 @@ function missingFor(requirements, framework) {
     ...missing, ...placeSelectionMissing(requirements.placeSelectionFlow, fw),
     ...offerRequestMissing(requirements.offerRequest, fw), ...limitsMissing(requirements, fw),
     ...stepsMissing(requirements, fw), ...tripParametersMissing(requirements, fw),
-    ...productTagsMissing(requirements, fw),
+    ...productTagsMissing(requirements, fw), ...directBookingMissing(requirements, fw),
   ];
+}
+
+// #1524: a form of direct booking the framework does not declare, as a sentence.
+function directBookingMissing(requirements, fw) {
+  const { directBookingDeclared, DIRECT_BOOKING_TEXT } = require('./directBooking');
+  const form = requirements.directBooking;
+  return form && !directBookingDeclared(fw, form) ? [`direct booking ${DIRECT_BOOKING_TEXT[form]}, without an offer asked first (Direct booking, OSDM proposal #1621)`] : [];
 }
 
 // #1266: a product tag asked that the framework's list leaves out (an absent
@@ -362,7 +374,7 @@ function placeSelectionMissing(flow, fw) {
 // a search that can go in another form the framework takes (#759: by trip id
 // too).
 function offerRequestMissing(request, fw) {
-  if (!request || offerRequestFormDeclared(fw, request.form)) return [];
+  if (!request || request.direct || offerRequestFormDeclared(fw, request.form)) return [];
   const forms = Array.isArray(fw.offerRequestForms) ? fw.offerRequestForms : [];
   if (request.convertible && (forms.includes('SPECIFICATION') || forms.includes('TRIP_IDS'))) return [];
   return [`offer requests ${OFFER_REQUEST_TEXT[request.form]}`];
@@ -404,6 +416,8 @@ function tariffNeed(scenario, overrule) {
   const type = String(scenario.scenarioType || 'SALE').toUpperCase();
   if (type === 'REFUND') return overrule ? null : 'REFUNDABLE';
   if (type === 'EXCHANGE') return 'EXCHANGEABLE';
+  // #1524: a direct booking names its product, whose flexibility is its own: no tariff is chosen.
+  if (require('./directBooking').isDirectBooking(scenario)) return null;
   return scenario.desiredFlexibility === 'NON_FLEXIBLE' ? 'NON_FLEXIBLE' : null;
 }
 
@@ -458,6 +472,8 @@ function dataNeedsOf(scenario, datafile, facts) {
     // #766 PR 4: a reference place is a coach and place of the provider's train.
     // #776: "AUTO" takes it from a first booking, so the provider gives it.
     ...(typeof scenario.referencePlace === 'string' && !['', 'AUTO'].includes(scenario.referencePlace.trim().toUpperCase()) ? ['referencePlace'] : []),
+    // #1524: the product, price and catalogue version of a direct booking are the simulator's.
+    ...(require('./directBooking').isDirectBooking(scenario) ? ['directBooking'] : []),
   ];
   const needs = {
     trip: ['SPECIFICATION', 'NON_TRIP'].includes(trip.tripType) ? trip.tripType : 'SEARCH',
@@ -492,6 +508,7 @@ const RETURN_TEXT = { COMBINED: 'one offer for both directions', SEPARATE: 'one 
 const PROVIDER_VALUE_TEXT = Object.freeze({
   nonTripPlaces: 'stop places to sell between', placeLookup: 'name for POST /places', nonTripZones: 'zone', nutsCodes: 'NUTS codes',
   zoneOf: 'stop place of the trip whose zone is asked',
+  directBooking: 'product, price and catalogue version of a direct booking',
   productCode: 'product code (Product selections)',
   lostCard: 'lost card (lostCard: its number and code)',
   lostTicketHolder: "holder of a lost ticket (the passenger's last name and date of birth)",

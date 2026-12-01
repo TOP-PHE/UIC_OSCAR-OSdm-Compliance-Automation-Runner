@@ -24,6 +24,11 @@ http://www.apache.org/licenses/LICENSE-2.0
  * A request a scenario makes wrong on purpose (a negative test) is checked
  * too, but its check passes and says so (NEGATIVE_TESTS).
  *
+ * #1524: a member of an OSDM proposal in no version yet (PROPOSALS), sent on
+ * purpose to the provider of OSDM's version in development, is left out of
+ * the check of the body, and its own parts are checked as far as they are
+ * OSDM's (proposalIssues); the check names the proposal.
+ *
  * Paths and member names only, never values: a body holds passengers' names.
  *
  * Pure apart from recordRequestConformance(), which reads req and bru.
@@ -183,13 +188,76 @@ function visit(value, schema, ctx, path) {
   else if (t === 'string') checkString(value, schema, ctx, path);
 }
 
-// The issues of one body against a named schema of a version.
-function requestIssues(body, schemaName, version) {
+// The issues of one body against a named schema of a version; `at` is the
+// path the value sits at (#1524: a part of a proposal's member).
+function requestIssues(body, schemaName, version, at = '') {
   const v = pickVersion(version);
   const schemas = requestSchemas[v].schemas;
   const ctx = { schemas, owner: schemaName, depth: 0, issues: [] };
-  visit(body, { $ref: schemaName }, ctx, '');
+  visit(body, { $ref: schemaName }, ctx, at);
   return ctx.issues;
+}
+
+// #1524: the members of OSDM proposals in no version yet. A body holding
+// `member` is checked as OSDM has it without that member, the members of
+// `optional` being optional then (the proposal makes them so); the member is
+// a list of objects with the draft's members (`items`): a text, a list of
+// texts, an amount (Price, which OSDM has in no request), or an OSDM schema
+// of the request schemas, checked as such.
+const PROPOSALS = [{
+  method: 'POST',
+  path: '/bookings',
+  member: 'offerSpecifications',
+  label: 'OSDM proposal #1621 (direct booking)',
+  optional: ['offers'],
+  items: {
+    productId: 'text',
+    tripSpecification: 'TripSpecification',
+    nonTripSearchCriteria: 'NonTripSearchCriteria',
+    passengerRefs: 'texts',
+    price: 'price',
+    catalogueVersion: 'text',
+  },
+}];
+
+function proposalOf(op, body) {
+  if (!op || typeOf(body) !== 'object') return null;
+  return PROPOSALS.find((p) => p.method === op.method && p.path === op.path && body[p.member] !== undefined) || null;
+}
+
+const isText = (v) => typeof v === 'string' && v.length > 0;
+function draftItemIssues(value, kind, version, at) {
+  if (kind === 'text') return isText(value) ? [] : [`${at}: expected a text`];
+  if (kind === 'texts') return Array.isArray(value) && value.length > 0 && value.every(isText) ? [] : [`${at}: expected a list of texts`];
+  if (kind === 'price') {
+    const ok = typeOf(value) === 'object' && Number.isInteger(value.amount) && typeof value.currency === 'string'
+      && /^[A-Z]{3}$/.test(value.currency) && (value.scale === undefined || Number.isInteger(value.scale));
+    return ok ? [] : [`${at}: expected a Price (amount, currency, scale)`];
+  }
+  return requestIssues(value, kind, version, at);
+}
+
+// The issues of a body holding a proposal's member.
+function proposalIssues(body, op, proposal) {
+  const { [proposal.member]: drafted, ...rest } = body;
+  const issues = [];
+  for (const issue of requestIssues(rest, op.schema, op.version)) {
+    const missing = /^\(body\): missing (.+)$/.exec(issue);
+    if (!missing) { issues.push(issue); continue; }
+    const still = missing[1].split(', ').filter((name) => !proposal.optional.includes(name));
+    if (still.length) issues.push(`(body): missing ${still.join(', ')}`);
+  }
+  if (!Array.isArray(drafted) || drafted.length === 0) return [...issues, `${proposal.member}: expected a list of at least one item`];
+  drafted.forEach((item, i) => {
+    const at = `${proposal.member}[${i}]`;
+    if (typeOf(item) !== 'object') { issues.push(`${at}: expected object, got ${typeOf(item)}`); return; }
+    for (const [name, value] of Object.entries(item)) {
+      const kind = proposal.items[name];
+      if (!kind) issues.push(`${at}.${name}: not a member of the proposal`);
+      else if (value !== undefined && value !== null) issues.push(...draftItemIssues(value, kind, op.version, `${at}.${name}`));
+    }
+  });
+  return issues;
 }
 
 // The requests a scenario makes wrong on purpose, to see the provider refuse
@@ -211,6 +279,21 @@ function negativeTestOf(op, readVariable) {
   return hit ? hit.label : null;
 }
 
+// #1524: the check of a body holding a proposal's member, sent on purpose:
+// OSCAR's own part is the rest of the body and the member's parts.
+function proposalCheck(value, op, proposal) {
+  const name = `${TAG} ${op.method} ${op.path} conforms to OSDM ${op.version} ${op.schema}, with ${proposal.member} of the ${proposal.label}, in no OSDM version yet`;
+  const issues = proposalIssues(value, op, proposal);
+  if (!issues.length) return { name, ok: true, message: '', proposal: proposal.label };
+  const more = issues.length > MAX_SHOWN ? `; and ${issues.length - MAX_SHOWN} more` : '';
+  return {
+    name,
+    ok: false,
+    message: `OSCAR's own request does not conform to OSDM and the proposal (an OSCAR issue, not the provider's): ${issues.slice(0, MAX_SHOWN).join('; ')}${more}`,
+    proposal: proposal.label,
+  };
+}
+
 function parseBody(body) {
   if (body === undefined || body === null || body === '') return { missing: true };
   if (typeof body !== 'string') return { value: body };
@@ -228,6 +311,8 @@ function checkRequestBody(method, url, body, version, readVariable) {
   const name = `${TAG} ${op.method} ${op.path} conforms to OSDM ${op.version} ${op.schema}`;
   const negative = negativeTestOf(op, readVariable);
   const parsed = parseBody(body);
+  const proposal = proposalOf(op, parsed.value);
+  if (proposal) return proposalCheck(parsed.value, op, proposal);
   let issues;
   if (parsed.missing) issues = ['(body): no body sent'];
   else if (parsed.notJson) issues = ['(body): not JSON'];
@@ -274,6 +359,8 @@ module.exports = {
   operationFor,
   requestIssues,
   negativeTestOf,
+  proposalIssues,
+  PROPOSALS,
   checkRequestBody,
   recordRequestConformance,
   isDataGap,

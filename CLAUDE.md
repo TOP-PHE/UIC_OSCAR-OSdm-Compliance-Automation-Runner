@@ -243,6 +243,31 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     **To regenerate *Checks by scenario* from a partial change**, record the
     scenarios it names in chunks and merge the recordings (the
     simulator's `replay.js record` keeps only its last call).
+  - **A booking without an offer asked first** (#1524, 1.11.607 /
+    OTST_V2.0.277, simulator 0.79.0): the OSDM proposal OSDM#1621 ("Direct
+    Booking"), **in no OSDM version yet** (no PR on `master` on 2026-12-01).
+    Draft `POST /bookings` member `offerSpecifications` [{ productId,
+    tripSpecification | nonTripSearchCriteria, passengerRefs, price,
+    catalogueVersion }]; a scenario's `directBooking` { productId, price,
+    catalogueVersion } (read when complete only: `directBookingOf()` on both
+    sides, pinned), probe `directBookingExpectRejection` `price` /
+    `catalogueVersion`. **01 loads the scenario, then skips itself**
+    (`prepareDirectBooking()` takes the built request's trip specification
+    or non-trip criteria); **Bruno still runs a skipped request's own
+    before-request**, so the run filter skips 01b, 01c, 01d and the parameter
+    check, and their scripts return at once (a stray return warning showed
+    it). 02 holds the booking to the specification (FAIL), then the booked
+    offer stands for the offer (`offerOfBooking()`). `osdmRequestSchema.js`
+    `PROPOSALS`: the body is checked without the member, `offers` optional,
+    the member's OSDM parts against OSDM's schemas. Framework `directBooking`
+    [TRIP, NON_TRIP], declared only when listed; it replaces the offer
+    request form in gating (`requestFormWarnings()`) and coverage
+    (`directBooking:<FORM>`); capability `sale.direct`. Simulator: every
+    profile holds `directBooking`, only `osdmDevelopment` (`zeta`) answers;
+    the offer is made by `buildOfferCollection()` and booked as any. The
+    five scenarios are `zeta`'s own (`isOwnScenario()`, no `_38`, no copy).
+    In our code `#1524` is ours, `OSDM#1621` OSDM's: a bare `#1621` would
+    read as one of ours.
   - **Place selection flows** (#766, PR 1 = 1.11.297): `placeSelectionFlows`
     (OSDM `PlaceSelectionFlow`: `AUTOMATIC_PLACE_SELECTION`, `…_PREFERENCES`,
     `…_NEARBY`, `MANUAL_PLACE_SELECTION_WITHOUT_FEE`, `…_WITH_FEE`). Absent =

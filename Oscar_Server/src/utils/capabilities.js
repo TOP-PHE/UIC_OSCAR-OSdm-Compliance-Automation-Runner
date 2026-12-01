@@ -28,6 +28,7 @@
 const {
   offerRequestFormOf, placeSelectionFlowOf, scenarioReturnModel, scenarioOfferCriteria, NON_TRIP_REQUEST_FORMS,
 } = require('./frameworkGating');
+const { isDirectBooking } = require('./directBooking');
 const { tripSearchParametersOf } = require('./tripSearchParameters');
 const { distributionModesOf } = require('./distributionModes');
 
@@ -70,6 +71,8 @@ const CAPABILITIES = Object.freeze([
   { id: 'sale.limits', group: 'Sale', label: 'Limits: passengers, sales horizon, departure date', stage: 'sale' },
   { id: 'sale.idempotency', group: 'Sale', label: 'Idempotency-Key', optional: true, stage: 'sale' },
   { id: 'sale.replacement', group: 'Sale', label: 'Replacement of a lost ticket or card', stage: 'sale' },
+  // #1524: a booking made without an offer asked first (OSDM proposal #1621).
+  { id: 'sale.direct', group: 'Sale', label: 'Direct booking, without an offer asked first (OSDM proposal #1621)', stage: 'sale' },
   { id: 'passengers.ages', group: 'Passengers', label: 'Passenger type from the age', stage: 'offer' },
   { id: 'passengers.names', group: 'Passengers', label: 'Accented and long names', stage: 'sale' },
   { id: 'passengers.update', group: 'Passengers', label: 'Passenger details updated after the booking', goal: ['03. PATCH Multi Passenger'] },
@@ -207,6 +210,8 @@ function isRefusalTest(scenario) {
   if (!isObj(scenario)) return false;
   if (text(scenario.code).startsWith('NHF_')) return true;
   if (scenario.expectFares === false || text(scenario.requestedInformationProbe) || ['invalid', 'invalid_at_booking'].includes(text(scenario.bookingPurchaserMode))) return true;
+  // #1524: a direct booking with a wrong price or catalogue version on purpose.
+  if (['price', 'catalogueVersion'].includes(text(scenario.directBookingExpectRejection))) return true;
   return REFUSAL_FLAGS.some((f) => armed(scenario[f]));
 }
 
@@ -251,6 +256,8 @@ function asksProductTag(scenario, datafile) {
 }
 
 const SALE_RULES = [
+  // #1524: a direct booking is for itself, whatever else it names.
+  [(s) => isDirectBooking(s), 'sale.direct'],
   [(s) => armed(s.idempotencyCheck), 'sale.idempotency'],
   [(s) => armed(s.confirmAgainProbe) || armed(s.emptyPassengersExpectRejection), 'sale'],
   [(s) => reservationCapability(s) !== null, (s) => reservationCapability(s)],
@@ -343,6 +350,8 @@ const FEATURE_RULES = [
   (s, df) => (tripSearchParametersOf(s, df).length > 0 ? ['offers.tripParameters'] : []),
   (s, df) => (text(s.expectedCurrency) || text(scenarioOfferCriteria(s, df)?.currency) ? ['sale.currencies'] : []),
   (s, df) => (isFareScenario(s, df) ? ['fares.offers'] : []),
+  // #1524: the refund of a direct booking proves the direct booking at its sale.
+  (s) => (isDirectBooking(s) ? ['sale.direct'] : []),
 ];
 
 function traitsOf(scenario, datafile) {

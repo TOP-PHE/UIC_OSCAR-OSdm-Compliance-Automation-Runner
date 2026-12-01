@@ -42,6 +42,7 @@ const { declaredProducts, declaredGroupProducts } = require('./namedProducts');
 const { currenciesOf } = require('./currencies');
 const { declarationsOf } = require('./offerOptionDiscovery');
 const { TRIP_SEARCH_PARAMETER_TEXT } = require('./tripSearchParameters');
+const { declaredDirectBookingForms, DIRECT_BOOKING_TEXT } = require('./directBooking');
 const {
   declaredFunctions, functionsOf, scenarioEntry, withDefaultCurrency, notDeclaredOf, frameworkOf, stateOf,
   SALES_FLOW_TEXT, OPTION_TEXT, FARE_TEXT,
@@ -89,6 +90,8 @@ const FAMILIES = {
   fareReservation: { group: 'Fares', label: (r) => `Fare reservation for a ${words(r)}`, listed: (fw) => fw.fares?.reservations },
   fareSalesFlow: { group: 'Fares', label: (f) => `Fares: ${flowLabel(f).toLowerCase()}`, listed: (fw) => fw.fares?.salesFlows },
   fare: { group: 'Fares', label: (k) => FARE_TEXT[k] || k, listed: fareFlagsOf },
+  // #1524: an OSDM proposal, declared only when listed.
+  directBooking: { group: 'Direct booking', label: (f) => `Direct booking ${DIRECT_BOOKING_TEXT[f] || words(f)}`, listed: declaredDirectBookingForms },
   limit: { group: 'Limits', label: (k) => LIMIT_TEXT[k] || k,
     listed: (fw) => declaredFunctions(fw).filter((f) => f.id.startsWith('limit:')).map((f) => f.id.slice(6)) },
 };
@@ -172,7 +175,7 @@ function providerRefusalsOf(lines) {
 // whose flow is not declared) is about the whole flow.
 const WARNING_PREFIXES = [
   ['currency:', 'currency:'], ['placeSelectionBy:', 'placeSelection:'], ['offerRequestBy:', 'offerRequestForm:'],
-  ['tripParameter:', 'tripParameter:'], ['distributionMode:', 'distribution:'],
+  ['tripParameter:', 'tripParameter:'], ['distributionMode:', 'distribution:'], ['directBooking:', 'directBooking:'],
 ];
 const STEP_WARNINGS = new Set(['passengerUpdate', 'passengerUpdateScope', 'purchaserAfterBooking']);
 function warnedElements(warnings, ids) {

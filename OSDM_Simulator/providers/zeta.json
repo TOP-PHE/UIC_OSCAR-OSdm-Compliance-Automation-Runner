@@ -257,5 +257,6 @@
       "ticket": { "code": "SIM_LOST_TICKET", "name": "Replacement of a lost ten-ride card", "type": "ADMISSION_MULTI_RIDE", "validityMinutes": 43200, "holders": [{ "lastName": "Example", "dateOfBirth": "1990-01-15" }] },
       "card": { "code": "SIM_LOST_CARD", "name": "Replacement of a lost reduction card", "validityMinutes": 525600, "cards": [{ "code": "SIM_CARD_25", "number": "SIM-CARD-0001" }] }
     }
-  }
+  },
+  "directBooking": { "catalogueVersion": "SIM-CATALOGUE-2026-12", "products": ["SIM_SINGLE_RIDE", "SIM_DAY_PASS", "SIM_TEN_RIDES", "SIM_ALL_DAY"] }
 }
