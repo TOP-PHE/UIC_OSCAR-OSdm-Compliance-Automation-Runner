@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-01-intrusion-tests-apart",
+    "date": "December 1, 2026",
+    "tag": "Improvement",
+    "title": "New Run: intrusion tests apart from the simulated errors",
+    "summary": "On a simulator company, ticking Simulated errors no longer runs the intrusion tests, which suspend your endpoint: they have a box of their own.",
+    "content": "The simulator's intrusion tests (the SIM_FAULT_ATTACK_ scenarios) send an answer that OSCAR must refuse as an attack. When OSCAR sees one, it stops the run and suspends your company's endpoint until a Test Manager resumes it, so the rest of the batch is refused.\n\nThey were under Simulated errors on New Run, so a batch of simulated errors ended almost all refused. They now have a box of their own, Intrusion tests (suspend the endpoint), off by default. Tick it only when you mean to test that protection, and resume the endpoint afterwards.\n\nNothing else changes: the simulated errors run as before, and the coverage report still keeps both apart from your provider's results. No action is required."
+  },
+  {
     "id": "2026-11-30-asking-for-access-and-forgotten-passwords",
     "date": "November 30, 2026",
     "tag": "Security",

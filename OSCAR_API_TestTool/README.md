@@ -122,7 +122,7 @@ the guide's § 11.
 | `--suite <name>` | a named suite of the company |
 | `--scenarios <A,B,…>` | scenario codes |
 | `--selection <file.json>` | a selection as the Run page makes it: `{ "categories": ["happy"], "groups": ["Refund"] }` (OSCAR's spelling, case included) |
-| `--categories`, `--modes`, `--groups`, `--forms` | the Run page's filters, each a list, upper or lower case: `happy,refusal,simulated`; `PRODUCT,FARE`; `"Sale,Refund,Seat reservations"`…; `SEARCH,SPECIFICATION,TRIP_IDS`… (`--help` lists every value) |
+| `--categories`, `--modes`, `--groups`, `--forms` | the Run page's filters, each a list, upper or lower case: `happy,refusal,simulated,intrusion` (since 0.2.2, `intrusion` = the simulator's intrusion tests, which suspend the endpoint); `PRODUCT,FARE`; `"Sale,Refund,Seat reservations"`…; `SEARCH,SPECIFICATION,TRIP_IDS`… (`--help` lists every value) |
 | `--last-run <all\|toRunAgain\|failed>` | the Run page's *Last run* |
 | `--run-list` | each provider's own run list (the Run page's *My run list*) instead of every scenario |
 | `--reference <text>` | your own id (a pipeline number), given back as it is |

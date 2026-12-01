@@ -74,7 +74,8 @@ const FLAGS = new Set(['whoami', 'suites', 'help', 'run-list']);
 // (Oscar_Server/src/utils/runFilters.js), matched without case; the tests pin
 // them to OSCAR's when the repository is there.
 const FILTERS = Object.freeze({
-  categories: ['happy', 'refusal', 'simulated'],
+  // #1519: intrusion = the simulator's intrusion tests, apart from the simulated errors.
+  categories: ['happy', 'refusal', 'simulated', 'intrusion'],
   modes: ['PRODUCT', 'FARE'],
   groups: ['Reference data', 'Offers', 'Sale', 'Passengers', 'Seat reservations', 'Return journeys',
     'Fulfilment', 'Refund', 'Exchange', 'Fares', 'Time limits'],

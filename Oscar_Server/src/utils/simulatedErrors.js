@@ -26,7 +26,7 @@
  *  - **not run**: no finished run.
  */
 
-const { categoryOf } = require('./runFilters');
+const { categoryOf, SIMULATED_CATEGORIES } = require('./runFilters');
 const { faultsOfScenario, detect } = require('./faultDetection');
 
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -42,7 +42,8 @@ const KIND_TEXT = Object.freeze({ wrong: 'Wrong answer', fault: 'Fault' });
  */
 function splitSimulated(datafile) {
   const scenarios = arr(datafile?.scenarios);
-  const simulated = scenarios.filter((s) => isObj(s) && categoryOf(s) === 'simulated');
+  // #1519: the intrusion tests are simulated errors too, in a box of their own.
+  const simulated = scenarios.filter((s) => isObj(s) && SIMULATED_CATEGORIES.includes(categoryOf(s)));
   if (simulated.length === 0) return { datafile, simulated };
   const codes = new Set(simulated.map((s) => s.code));
   const out = { ...datafile, scenarios: scenarios.filter((s) => !simulated.includes(s)) };
