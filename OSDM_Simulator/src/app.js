@@ -381,8 +381,15 @@ function createApp({
   async function newBooking(req, provider, scope) {
     requireMethod(req, 'POST');
     return idempotent(req, provider, scope, 'POST /bookings', (asked) => {
+      // #1528, Flow 1 of OSDM#1621: a direct booking already sold names how
+      // it was paid; it is confirmed and issued in this same call.
+      const paid = directBooking.paymentMethodsOf(asked);
       const body = withSpecifiedOffers(asked, provider, scope);
       const booking = createBooking(body, (offerId) => store.get('offer', scope, offerId), provider, now());
+      if (paid) {
+        booking.paymentMethods = paid;
+        for (const fulfillment of confirmBooking(booking, provider, now())) store.put('fulfillment', scope, fulfillment.id, booking.id);
+      }
       store.put('booking', scope, booking.id, booking, bookingChars(booking));
       // #1299: a variant may answer without the trips (the stored booking keeps them).
       // #1300: a price changed at pre-booking is said by a problem.

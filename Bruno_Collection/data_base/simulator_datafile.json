@@ -46767,6 +46767,300 @@
         "catalogueVersion": "SIM-CATALOGUE-2026-11"
       },
       "directBookingExpectRejection": "catalogueVersion"
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_FARE_1ADT_312",
+      "description": "Simulated provider, direct booking of fares (#1528, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet; OSCAR's reading of it for fares, put to its authors): one adult books the second class full flex fare of zeta's fare delivery for regional 2258 from station 0000006 to station 0000009 (SIM-T06-57137-10001-SECOND-FULL_FLEX, 1262.60 NOK), without asking an offer first. 01 is skipped; POST /bookings carries offerSpecifications with the trip specification, the fare described (fareSpecifications: its id in the delivery, the section, the passenger, its price), the total and the delivery's id (SIM-FARE-DELIVERY-2026-12) as catalogue version. The booking holds that fare for that passenger at that price on that section and trip, then goes the fare sale's way: read (05), confirmed (06), its fulfilment read (06b), read again (07). OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 58,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": [
+          "FARE_ADMISSION"
+        ]
+      },
+      "directBooking": {
+        "fares": [
+          {
+            "fareRef": "SIM-T06-57137-10001-SECOND-FULL_FLEX",
+            "price": {
+              "amount": 126260,
+              "currency": "NOK",
+              "scale": 2
+            }
+          }
+        ],
+        "catalogueVersion": "SIM-FARE-DELIVERY-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312",
+      "description": "Simulated provider: refund of a direct booking of fares (#1528, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the full flex fare of SIM_DIRECT_BOOKING_FARE_1ADT_312, booked without an offer asked first and confirmed, then refunded in full (the fare refund: refund offer for the fare fulfilment, confirmed). OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "REFUND",
+      "scenarioAction": "PATCH",
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 58,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": [
+          "FARE_ADMISSION"
+        ]
+      },
+      "directBooking": {
+        "fares": [
+          {
+            "fareRef": "SIM-T06-57137-10001-SECOND-FULL_FLEX",
+            "price": {
+              "amount": 126260,
+              "currency": "NOK",
+              "scale": 2
+            }
+          }
+        ],
+        "catalogueVersion": "SIM-FARE-DELIVERY-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_NHF_DIRECT_BOOKING_FARE_PRICE_1ADT_312",
+      "description": "Simulated provider, negative direct booking of fares (#1528, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the fare of SIM_DIRECT_BOOKING_FARE_1ADT_312 described at 1250.00 NOK, which is not its price (1262.60 NOK). The simulator refuses it (400 PRICE_NOT_APPLICABLE, pointing at the fare's price and naming the one that applies). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 58,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": [
+          "FARE_ADMISSION"
+        ]
+      },
+      "directBooking": {
+        "fares": [
+          {
+            "fareRef": "SIM-T06-57137-10001-SECOND-FULL_FLEX",
+            "price": {
+              "amount": 125000,
+              "currency": "NOK",
+              "scale": 2
+            }
+          }
+        ],
+        "catalogueVersion": "SIM-FARE-DELIVERY-2026-12"
+      },
+      "directBookingExpectRejection": "price"
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312",
+      "description": "Simulated provider, negative direct booking of fares (#1528, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the fare of SIM_DIRECT_BOOKING_FARE_1ADT_312 described from fare delivery SIM-FARE-DELIVERY-2026-11, which is not the current one (SIM-FARE-DELIVERY-2026-12). The simulator refuses it (400 CATALOGUE_VERSION_OUTDATED, naming the current delivery). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 58,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": [
+          "FARE_ADMISSION"
+        ]
+      },
+      "directBooking": {
+        "fares": [
+          {
+            "fareRef": "SIM-T06-57137-10001-SECOND-FULL_FLEX",
+            "price": {
+              "amount": 126260,
+              "currency": "NOK",
+              "scale": 2
+            }
+          }
+        ],
+        "catalogueVersion": "SIM-FARE-DELIVERY-2026-11"
+      },
+      "directBookingExpectRejection": "catalogueVersion"
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_SOLD_ZONE_1ADT_312",
+      "description": "Simulated provider, direct booking of a sale already paid (#1528, Flow 1 of the discussion of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): an automat sold one adult a single ride in the first zone of GET /zones (SIM-CITY), paid by card, and adds the sale to the provider: POST /bookings carries the offer specification of SIM_DIRECT_BOOKING_ZONE_1ADT_312 and usedPaymentMethods (CARD). The booking comes back confirmed and issued in that one call, holding the product, passenger, price and validity specified, and keeps how it was paid (Booking.paymentMethods, a WARNING when not); no confirmation is sent: 02 goes to the fulfilment read (06b) and the booking read (07). OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 47,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_SINGLE_RIDE-SECOND",
+        "price": {
+          "amount": 412,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12",
+        "usedPaymentMethods": [
+          {
+            "type": "CARD"
+          }
+        ]
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312",
+      "description": "Simulated provider, direct booking of fares already paid (#1528, Flow 1 of the discussion of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): an automat sold one adult the full flex fare of SIM_DIRECT_BOOKING_FARE_1ADT_312, paid in cash, and adds the sale to the provider: POST /bookings carries the fare described and usedPaymentMethods (CASH). The booking comes back confirmed and issued in that one call (the fare and its fare fulfilment), holding the fare specified, and keeps how it was paid (a WARNING when not); no confirmation is sent: 02 goes to the fulfilment read (06b) and the booking read (07). OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 58,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": [
+          "FARE_ADMISSION"
+        ]
+      },
+      "directBooking": {
+        "fares": [
+          {
+            "fareRef": "SIM-T06-57137-10001-SECOND-FULL_FLEX",
+            "price": {
+              "amount": 126260,
+              "currency": "NOK",
+              "scale": 2
+            }
+          }
+        ],
+        "catalogueVersion": "SIM-FARE-DELIVERY-2026-12",
+        "usedPaymentMethods": [
+          {
+            "type": "CASH"
+          }
+        ]
+      }
     }
   ],
   "offerSearchCriteriaList": [

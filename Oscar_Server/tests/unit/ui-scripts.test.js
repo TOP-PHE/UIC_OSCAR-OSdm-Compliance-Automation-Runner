@@ -1470,7 +1470,9 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
     lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_DIRECT_BOOKING_FORMS = ', ''));
   const fwDirectBookingForms = loadFunction(page, 'fwDirectBookingForms', { FW_DIRECT_BOOKING_FORMS });
   const toggledDirectBookingForms = loadFunction(page, 'toggledDirectBookingForms', { FW_DIRECT_BOOKING_FORMS, fwDirectBookingForms });
-  const withDirectBookingPart = loadFunction(page, 'withDirectBookingPart', { directBookingPrice: loadFunction(page, 'directBookingPrice'), directBookingObjectOf: loadFunction(page, 'directBookingObjectOf') });
+  const directBookingFaresOf = loadFunction(page, 'directBookingFaresOf');
+  const directBookingFaresText = loadFunction(page, 'directBookingFaresText');
+  const withDirectBookingPart = loadFunction(page, 'withDirectBookingPart', { directBookingPrice: loadFunction(page, 'directBookingPrice'), directBookingObjectOf: loadFunction(page, 'directBookingObjectOf'), setDirectBookingSale: loadFunction(page, 'setDirectBookingSale', { directBookingFaresOf }) });
 
   test('the page\'s forms are the server\'s, and read as the server reads them', () => {
     expect(FW_DIRECT_BOOKING_FORMS.map(([form]) => form)).toEqual([...DB.DIRECT_BOOKING_FORMS]);
@@ -1488,7 +1490,8 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
   test('the section: one option per form, selected when declared, none by default', () => {
     const panel = loadFunction(page, 'directBookingPanelHtml', { FW_DIRECT_BOOKING_FORMS, fwDirectBookingForms, esc: escHtml });
     expect(panel({}).match(/aftersales-opt selected/g)).toBeNull();
-    expect(panel({}).match(/data-action="fw-direct-booking"/g)).toHaveLength(2);
+    expect(panel({}).match(/data-action="fw-direct-booking"/g)).toHaveLength(4);
+    expect(panel({ directBooking: ['FARE', 'SOLD'] }).match(/aftersales-opt selected/g)).toHaveLength(2);
     expect(panel({ directBooking: ['NON_TRIP'] })).toContain('class="aftersales-opt selected" data-action="fw-direct-booking" data-val="NON_TRIP"');
     expect(panel({})).toContain('OSDM proposal #1621');
   });
@@ -1511,6 +1514,40 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
     let empty = block;
     for (const part of ['productId', 'amount', 'currency', 'catalogueVersion']) empty = withDirectBookingPart(empty, part, '');
     expect(empty).toBeNull();
+  });
+
+  test('#1528: fares typed "fare id price currency" separated by ";", read back as typed; the price left empty is their total', () => {
+    const lib = require('../../../Bruno_Collection/library-bruno/directBooking.js');
+    expect(directBookingFaresOf('SIM-F1 1262.6 nok; SIM-F2 75,56 NOK')).toEqual([
+      { fareRef: 'SIM-F1', price: { amount: 126260, currency: 'NOK', scale: 2 } },
+      { fareRef: 'SIM-F2', price: { amount: 7556, currency: 'NOK', scale: 2 } },
+    ]);
+    expect(directBookingFaresOf('SIM-F1 12 EUR')).toEqual([{ fareRef: 'SIM-F1', price: { amount: 1200, currency: 'EUR', scale: 2 } }]);
+    for (const bad of ['', ' ; ', 'SIM-F1', 'SIM-F1 12', 'SIM-F1 1.234 EUR', 'SIM-F1 12 EURO', 'SIM-F1 -12 EUR', 'A B 12 EUR', Array.from({ length: 10 }, (_, i) => `F${i} 1 EUR`).join(';')]) {
+      expect([bad, directBookingFaresOf(bad)]).toEqual([bad, null]);
+    }
+    const fares = directBookingFaresOf('SIM-F1 1262.60 NOK; SIM-F2 75.56 NOK');
+    expect(directBookingFaresText(fares)).toBe('SIM-F1 1262.60 NOK; SIM-F2 75.56 NOK');
+    expect(directBookingFaresOf(directBookingFaresText(fares))).toEqual(fares);
+    expect([undefined, null, 'x'].map(directBookingFaresText)).toEqual(['', '', '']);
+    let block = withDirectBookingPart(null, 'fares', 'SIM-F1 1262.60 NOK; SIM-F2 75.56 NOK');
+    block = withDirectBookingPart(block, 'catalogueVersion', 'SIM-FARE-DELIVERY-2026-12');
+    expect(DB.directBookingOf(block)).toEqual({ fares, price: { amount: 133816, currency: 'NOK', scale: 2 }, catalogueVersion: 'SIM-FARE-DELIVERY-2026-12' });
+    expect(lib.directBookingOf(block)).toEqual(DB.directBookingOf(block));
+    // A text that does not read keeps what is stored; an empty one removes the fares.
+    expect(withDirectBookingPart(block, 'fares', 'SIM-F1')).toEqual(block);
+    expect(withDirectBookingPart(block, 'fares', '')).toEqual({ catalogueVersion: 'SIM-FARE-DELIVERY-2026-12' });
+    // A product and fares at once read as neither.
+    expect(DB.directBookingOf(withDirectBookingPart(block, 'productId', 'P'))).toBeNull();
+  });
+
+  test('#1528: already paid with a payment type, sent as usedPaymentMethods; empty is paid at the confirmation', () => {
+    const block = { productId: 'P', price: { amount: 412, currency: 'EUR', scale: 2 }, catalogueVersion: 'C' };
+    const paid = withDirectBookingPart(block, 'paid', ' card ');
+    expect(paid.usedPaymentMethods).toEqual([{ type: 'CARD' }]);
+    expect(DB.directBookingOf(paid).usedPaymentMethods).toEqual([{ type: 'CARD' }]);
+    expect(withDirectBookingPart(paid, 'paid', 'CARD 4111')).toEqual(paid);
+    expect(withDirectBookingPart(paid, 'paid', '')).toEqual(block);
   });
 });
 

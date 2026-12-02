@@ -22,6 +22,7 @@ const providers = loadAllProviders();
 const zeta = providers.get('zeta');
 const REAL = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'];
 const CATALOGUE = 'SIM-CATALOGUE-2026-12';
+const FARE_DELIVERY = 'SIM-FARE-DELIVERY-2026-12';
 const SINGLE_RIDE = 'ZETA-PRD-SIM_SINGLE_RIDE-SECOND';
 const ALL_DAY = 'ZETA-PRD-SIM_ALL_DAY-SECOND';
 const TRAIN_BOUND = 'ZETA-PRD-SIM_TRAIN_BOUND-SECOND';
@@ -86,7 +87,7 @@ const regional = async (overrides = {}) => ({
 
 test('every profile holds the same catalogue for direct booking (#824); only zeta answers it', () => {
   for (const key of REAL) assert.deepEqual(providers.get(key).directBooking, zeta.directBooking, key);
-  assert.deepEqual(zeta.directBooking, { catalogueVersion: CATALOGUE, products: ['SIM_SINGLE_RIDE', 'SIM_DAY_PASS', 'SIM_TEN_RIDES', 'SIM_ALL_DAY'] });
+  assert.deepEqual(zeta.directBooking, { catalogueVersion: CATALOGUE, products: ['SIM_SINGLE_RIDE', 'SIM_DAY_PASS', 'SIM_TEN_RIDES', 'SIM_ALL_DAY'], fareDeliveryId: FARE_DELIVERY });
   assert.equal(providers.get('plain').directBooking, undefined);
   assert.ok(zeta.osdmDevelopment, 'zeta follows OSDM in development');
   for (const key of REAL.filter((k) => k !== 'zeta')) assert.equal(providers.get(key).osdmDevelopment, undefined, key);
@@ -105,6 +106,17 @@ test('a profile naming a product it does not sell, or no catalogue version, stop
   }
   assert.deepEqual(checkProvider('zeta', base).directBooking, zeta.directBooking);
   assert.equal(checkProvider('zeta', { ...base, directBooking: undefined }).directBooking, undefined);
+});
+
+test('#1528: a fare delivery is named only by a profile that sells fares, as a short text', () => {
+  const base = JSON.parse(fs.readFileSync(path.join(PROVIDERS_DIR, 'zeta.json'), 'utf8'));
+  const products = base.directBooking.products;
+  for (const fareDeliveryId of ['', 'x'.repeat(41), 7]) {
+    assert.throws(() => checkProvider('zeta', { ...base, directBooking: { catalogueVersion: CATALOGUE, products, fareDeliveryId } }), /directBooking/, String(fareDeliveryId));
+  }
+  assert.throws(() => checkProvider('zeta', { ...base, fares: undefined }), /directBooking/);
+  const withoutFares = checkProvider('zeta', { ...base, directBooking: { catalogueVersion: CATALOGUE, products } });
+  assert.equal(withoutFares.directBooking.fareDeliveryId, undefined);
 });
 
 test('a metro ticket in a zone, booked without an offer: PREBOOKED at the price asked, then confirmed', async () => {
@@ -215,4 +227,190 @@ test('a provider of a released OSDM version says the proposal is not in its vers
   const res = await call(sim.base, gammaToken, 'POST', '/gamma/bookings', directBody([{ productId: 'GAMMA-PRD-SIM_SINGLE_RIDE-SECOND', nonTripSearchCriteria: WHERE, passengerRefs: ['00001'], price: { amount: 100, currency: 'EUR', scale: 2 }, catalogueVersion: CATALOGUE }]));
   assert.equal(res.status, 400);
   assert.ok(res.body.detail.includes('OSDM#1621') && res.body.detail.includes('3.8.0'), res.body.detail);
+});
+
+// ── #1528: fares described, and Flow 1 (a booking already sold) ────────────
+
+const { fareRefOf } = require('../src/osdm/directBooking');
+
+const SECTION = { startPlace: stop('urn:uic:stn:0000001'), endPlace: stop('urn:uic:stn:0000003') };
+const SECOND_PASSENGER = { ...PASSENGERS[0], externalRef: '00002', detail: { ...PASSENGERS[0].detail, firstName: 'Billie' } };
+const TWO = [...anonymous, { externalRef: '00002', type: 'PERSON', dateOfBirth: '1990-01-15' }];
+
+// The fares POST /offers gives for the trip's section, by cluster and class:
+// what a retailer's copy of the fare delivery holds when it is up to date.
+async function offeredFares(passengers = anonymous) {
+  const res = await call(sim.base, token, 'POST', '/zeta/offers', {
+    tripSpecifications: [TRIP],
+    requestedSections: [SECTION],
+    anonymousPassengerSpecifications: passengers,
+    offerSearchCriteria: { requestedOfferParts: ['FARE_ADMISSION'], travelClasses: ['FIRST', 'SECOND'] },
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return res.body.offers.filter((o) => Array.isArray(o.fares) && o.fares.length > 0);
+}
+const fareOfOffer = (offers, cluster, travelClass, ref = '00001') => offers
+  .map((o) => o.fares.find((f) => f.combinationConstraint[0].referenceCluster === cluster && f.travelClass === travelClass && f.passengerRefs[0] === ref))
+  .find(Boolean);
+const described = (fare, ref = '00001') => ({ fareRef: fareRefOf(fare), section: SECTION, passengerRefs: [ref], price: fare.prices[0] });
+
+async function fareSpec(overrides = {}) {
+  const fare = fareOfOffer(await offeredFares(), 'FULL_FLEX', 'SECOND');
+  assert.ok(fare, 'zeta sells a full flex second class fare there');
+  return { tripSpecification: TRIP, fareSpecifications: [described(fare)], passengerRefs: ['00001'], price: fare.prices[0], catalogueVersion: FARE_DELIVERY, ...overrides };
+}
+
+test('#1528: a fare described is pre-booked as the fare POST /offers gives, then confirmed and refunded', async () => {
+  const spec = await fareSpec();
+  assert.match(spec.fareSpecifications[0].fareRef, /^SIM-T\d+-\d+-\d+-SECOND-FULL_FLEX$/);
+  const res = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([spec]));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const { booking } = res.body;
+  assert.equal(booking.bookedOffers.length, 1);
+  const [fare] = booking.bookedOffers[0].fares;
+  assert.equal(fareRefOf(fare), spec.fareSpecifications[0].fareRef);
+  assert.deepEqual(fare.prices[0], spec.price);
+  assert.equal(fare.status, 'PREBOOKED');
+  assert.deepEqual(fare.coveredSection, SECTION);
+  assert.deepEqual(booking.provisionalPrice, spec.price);
+  assert.equal(booking.trips.length, 1);
+  assert.equal(booking.paymentMethods, undefined);
+  assert.equal((await call(sim.base, token, 'POST', `/zeta/bookings/${booking.id}/fulfillments`, {})).status, 200);
+  const read = (await call(sim.base, token, 'GET', `/zeta/bookings/${booking.id}`)).body.booking;
+  assert.equal(read.bookedOffers[0].fares[0].status, 'FULFILLED');
+  const refund = await call(sim.base, token, 'POST', `/zeta/bookings/${booking.id}/refund-offers`, { fulfillmentIds: read.fulfillments.map((f) => f.id) });
+  assert.equal(refund.status, 200, JSON.stringify(refund.body));
+});
+
+test('#1528: a wrong fare price is refused at that fare, and a wrong total at the specification', async () => {
+  const spec = await fareSpec();
+  const right = spec.fareSpecifications[0].price;
+  const wrong = { ...right, amount: right.amount - 100 };
+  const fareWrong = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([{ ...spec, price: wrong, fareSpecifications: [{ ...spec.fareSpecifications[0], price: wrong }] }]));
+  assert.equal(fareWrong.status, 400);
+  assert.equal(fareWrong.body.code, 'PRICE_NOT_APPLICABLE');
+  assert.deepEqual(fareWrong.body.pointers, [{ requestPointer: '/offerSpecifications/0/fareSpecifications/0/price' }]);
+  assert.ok(fareWrong.body.detail.includes(`${(right.amount / 100).toFixed(2)} ${right.currency}`), fareWrong.body.detail);
+  const totalWrong = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([{ ...spec, price: wrong }]));
+  assert.equal(totalWrong.status, 400);
+  assert.equal(totalWrong.body.code, 'PRICE_NOT_APPLICABLE');
+  assert.deepEqual(totalWrong.body.pointers, [{ requestPointer: '/offerSpecifications/0/price' }]);
+});
+
+test('#1528: an outdated fare delivery is refused first, naming the current one; the product catalogue is not a fare delivery', async () => {
+  const spec = await fareSpec();
+  for (const version of ['SIM-FARE-DELIVERY-2026-11', CATALOGUE]) {
+    const res = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([{ ...spec, catalogueVersion: version, price: { ...spec.price, amount: 1 } }]));
+    assert.equal(res.status, 400, version);
+    assert.equal(res.body.code, 'CATALOGUE_VERSION_OUTDATED');
+    assert.ok(res.body.detail.includes(FARE_DELIVERY) && res.body.detail.includes('fare delivery'), res.body.detail);
+    assert.deepEqual(res.body.pointers, [{ requestPointer: '/offerSpecifications/0/catalogueVersion' }]);
+  }
+});
+
+test('#1528: a fare the delivery does not hold is refused, naming the fares there', async () => {
+  const spec = await fareSpec();
+  const res = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([{ ...spec, fareSpecifications: [{ ...spec.fareSpecifications[0], fareRef: 'SIM-T00-0-0-SECOND-FULL_FLEX' }] }]));
+  assert.equal(res.status, 400);
+  assert.equal(res.body.code, 'FARE_NOT_FOUND');
+  assert.deepEqual(res.body.pointers, [{ requestPointer: '/offerSpecifications/0/fareSpecifications/0/fareRef' }]);
+  assert.ok(res.body.detail.includes(spec.fareSpecifications[0].fareRef), res.body.detail);
+});
+
+test('#1528: fares of two clusters are not one offer; two passengers of one cluster are', async () => {
+  const offers = await offeredFares(TWO);
+  const full = [fareOfOffer(offers, 'FULL_FLEX', 'SECOND', '00001'), fareOfOffer(offers, 'FULL_FLEX', 'SECOND', '00002')];
+  const total = (fares) => ({ amount: fares.reduce((s, f) => s + f.prices[0].amount, 0), currency: fares[0].prices[0].currency, scale: 2 });
+  const spec = (fares) => ({ tripSpecification: TRIP, fareSpecifications: fares.map((f, i) => described(f, TWO[i].externalRef)), passengerRefs: ['00001', '00002'], price: total(fares), catalogueVersion: FARE_DELIVERY });
+  const passengers = { passengerSpecifications: [PASSENGERS[0], SECOND_PASSENGER] };
+  const together = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([spec(full)], passengers));
+  assert.equal(together.status, 200, JSON.stringify(together.body));
+  assert.equal(together.body.booking.bookedOffers[0].fares.length, 2);
+  const mixed = [full[0], fareOfOffer(offers, 'SEMI_FLEX', 'SECOND', '00002')];
+  const apart = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([spec(mixed)], passengers));
+  assert.equal(apart.status, 400);
+  assert.equal(apart.body.code, 'DIRECT_BOOKING_NOT_OFFERED');
+});
+
+test('#1528: a fare description that does not read is refused, naming what is wrong', async () => {
+  const spec = await fareSpec();
+  const [fare] = spec.fareSpecifications;
+  const cases = [
+    [{ ...spec, productId: ALL_DAY }, 'either a product (productId) or fares'],
+    [{ ...spec, fareSpecifications: undefined }, 'either a product (productId) or fares'],
+    [{ ...spec, tripSpecification: undefined }, 'tripSpecification must name the trip'],
+    [{ ...spec, nonTripSearchCriteria: WHERE }, 'fares are sold for a trip'],
+    [{ ...spec, fareSpecifications: [] }, 'must hold 1 to'],
+    [{ ...spec, fareSpecifications: [{ ...fare, fareRef: '' }] }, 'fareRef must name a fare'],
+    [{ ...spec, fareSpecifications: [{ ...fare, section: { startPlace: SECTION.startPlace } }] }, 'section must name its startPlace and endPlace'],
+    [{ ...spec, fareSpecifications: [{ ...fare, passengerRefs: ['00001', '00002'] }] }, 'must name one passenger'],
+    [{ ...spec, fareSpecifications: [{ ...fare, passengerRefs: ['00009'] }] }, 'is not a passenger of this specification'],
+    [{ ...spec, fareSpecifications: [{ ...fare, price: { amount: 'x', currency: 'NOK' } }] }, 'price must be a Price'],
+    [{ ...spec, fareSpecifications: [fare, fare] }, 'one fare: "00001" has 2'],
+  ];
+  for (const [wrong, words] of cases) {
+    const res = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([wrong]));
+    assert.equal(res.status, 400, words);
+    assert.ok(res.body.detail.includes(words), `${words}: ${res.body.detail}`);
+  }
+});
+
+test('#1528: fares on two sections of one specification are refused; each section is a specification of its own', async () => {
+  const offers = await offeredFares(TWO);
+  const first = described(fareOfOffer(offers, 'FULL_FLEX', 'SECOND', '00001'), '00001');
+  const other = { ...described(fareOfOffer(offers, 'FULL_FLEX', 'SECOND', '00002'), '00002'), section: { startPlace: SECTION.startPlace, endPlace: stop('urn:uic:stn:0000002') } };
+  const spec = { tripSpecification: TRIP, fareSpecifications: [first, other], passengerRefs: ['00001', '00002'], price: first.price, catalogueVersion: FARE_DELIVERY };
+  const res = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([spec], { passengerSpecifications: [PASSENGERS[0], SECOND_PASSENGER] }));
+  assert.equal(res.status, 400);
+  assert.ok(res.body.detail.includes('one section per offer specification'), res.body.detail);
+});
+
+test('#1528, Flow 1: a booking already paid is created confirmed and issued, stating how it was paid', async () => {
+  const paid = [{ type: 'CARD', transactionId: 'SHOP-0001' }];
+  const res = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([await singleRide()], { usedPaymentMethods: paid }));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const { booking } = res.body;
+  assert.equal(booking.bookedOffers[0].admissions[0].status, 'FULFILLED');
+  assert.ok(booking.fulfillments.length > 0);
+  assert.deepEqual(booking.paymentMethods, paid);
+  assert.deepEqual(booking.confirmedPrice, booking.bookedOffers[0].admissions[0].price);
+  // Confirming it again changes nothing: the same fulfilments, each read by its id.
+  const again = await call(sim.base, token, 'POST', `/zeta/bookings/${booking.id}/fulfillments`, {});
+  assert.deepEqual(again.body.fulfillments.map((f) => f.id), booking.fulfillments.map((f) => f.id));
+  assert.equal((await call(sim.base, token, 'GET', `/zeta/fulfillments/${booking.fulfillments[0].id}`)).status, 200);
+});
+
+test('#1528, Flow 1: fares already paid are issued in the same call', async () => {
+  const res = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([await fareSpec()], { usedPaymentMethods: [{ type: 'CASH' }] }));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.booking.bookedOffers[0].fares[0].status, 'FULFILLED');
+  assert.ok(res.body.booking.fulfillments.length > 0);
+  assert.deepEqual(res.body.booking.paymentMethods, [{ type: 'CASH' }]);
+});
+
+test('#1528, Flow 1: a payment named without a description, or that does not read, is refused; so is a wrong description', async () => {
+  const ride = await singleRide();
+  const alone = await call(sim.base, token, 'POST', '/zeta/bookings', { passengerSpecifications: PASSENGERS, purchaser: PURCHASER, offers: [], usedPaymentMethods: [{ type: 'CARD' }] });
+  assert.equal(alone.status, 400);
+  assert.ok(alone.body.detail.includes('needs offerSpecifications'), alone.body.detail);
+  for (const methods of [[], [{}], [{ type: '' }], 'CARD', Array.from({ length: 5 }, () => ({ type: 'CARD' }))]) {
+    const res = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([ride], { usedPaymentMethods: methods }));
+    assert.equal(res.status, 400, JSON.stringify(methods));
+    assert.ok(res.body.pointers?.[0]?.requestPointer?.startsWith('/usedPaymentMethods'), JSON.stringify(res.body));
+  }
+  const wrongPrice = await call(sim.base, token, 'POST', '/zeta/bookings', directBody([{ ...ride, price: { ...ride.price, amount: ride.price.amount + 1 } }], { usedPaymentMethods: [{ type: 'CARD' }] }));
+  assert.equal(wrongPrice.status, 400);
+  assert.equal(wrongPrice.body.code, 'PRICE_NOT_APPLICABLE');
+});
+
+test('#1528: a provider naming no fare delivery sells no fare directly, whatever version is named', () => {
+  const { offersOfSpecifications } = require('../src/osdm/directBooking');
+  const { buildOfferCollection, productsOf } = require('../src/osdm/offers');
+  const { fareDeliveryId, ...withoutFares } = zeta.directBooking;
+  assert.equal(fareDeliveryId, FARE_DELIVERY);
+  const provider = { ...zeta, directBooking: withoutFares };
+  const price = { amount: 126260, currency: 'NOK', scale: 2 };
+  const spec = { tripSpecification: TRIP, fareSpecifications: [{ fareRef: 'ANY', section: SECTION, passengerRefs: ['00001'], price }], passengerRefs: ['00001'], price, catalogueVersion: FARE_DELIVERY };
+  assert.throws(() => offersOfSpecifications(directBody([spec]), provider, Date.now(), { buildOfferCollection, productsOf, known: {} }),
+    (e) => e.status === 400 && e.code === 'DIRECT_BOOKING_NOT_ALLOWED' && /no fare without an offer asked first/.test(e.detail));
 });

@@ -146,8 +146,13 @@ function adaptReferenceScenario(scenario, needs, frameworkConfig) {
   }
   // #1524: a direct booking names the simulator's product, its price and catalogue version.
   if (arr(n.providerValues).includes('directBooking')) {
-    const product = isObj(out.directBooking) ? out.directBooking.productId : null;
-    toComplete.push(`the product the provider sells without an offer asked first, its price for these passengers and the version of the catalogue it comes from (Scenario Parameters → Direct booking, now the simulator's ${product || 'product'})`);
+    const direct = isObj(out.directBooking) ? out.directBooking : {};
+    // #1528: a direct booking of fares names fares of the provider's offline delivery.
+    if (Array.isArray(direct.fares)) {
+      toComplete.push(`the fares the provider sells without an offer asked first, one per passenger, each as its offline fare delivery names it with its price, and the id of that delivery (Scenario Parameters → Direct booking, now the simulator's ${direct.fares.map((f) => f?.fareRef).filter(Boolean).join(', ') || 'fares'})`);
+    } else {
+      toComplete.push(`the product the provider sells without an offer asked first, its price for these passengers and the version of the catalogue it comes from (Scenario Parameters → Direct booking, now the simulator's ${direct.productId || 'product'})`);
+    }
   }
   // #1266: the simulator's NUTS codes are made up.
   if (arr(n.providerValues).includes('nutsCodes')) {

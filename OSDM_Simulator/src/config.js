@@ -151,15 +151,18 @@ function checkFares(value, bad) {
 // its version and the products sold without an offer asked first, each a code
 // of the profile's products or of what it sells without a trip. Every profile
 // holds it (#824); only a provider on OSDM's version in development answers it
-// (directBooking.js).
+// (directBooking.js). #1528: fares are sold so too when the profile sells
+// fares and names the fare delivery they come from (`fareDeliveryId`).
 function checkDirectBooking(raw, bad) {
   const value = raw.directBooking;
   if (value === undefined) return {};
   if (!value || typeof value !== 'object' || Array.isArray(value) || !isText(value.catalogueVersion, 1, 40)) throw bad('directBooking');
   const codes = new Set([...(raw.products || []).map((p) => p?.code), ...(raw.nonTrip?.products || []).map((p) => p?.code)]);
-  const { products } = value;
+  const { products, fareDeliveryId } = value;
   if (!Array.isArray(products) || products.length === 0 || products.length > 20 || !products.every((c) => codes.has(c)) || new Set(products).size !== products.length) throw bad('directBooking');
-  return { directBooking: { catalogueVersion: value.catalogueVersion, products: [...products] } };
+  if (fareDeliveryId !== undefined && (!isText(fareDeliveryId, 1, 40) || !raw.fares)) throw bad('directBooking');
+  const fares = fareDeliveryId === undefined ? {} : { fareDeliveryId };
+  return { directBooking: { catalogueVersion: value.catalogueVersion, products: [...products], ...fares } };
 }
 
 // #781: the other currencies a provider sells in, each with its own price

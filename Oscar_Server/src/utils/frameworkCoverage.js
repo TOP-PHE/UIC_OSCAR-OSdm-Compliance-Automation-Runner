@@ -38,7 +38,7 @@ const { distributionModesOf } = require('./distributionModes');
 const { tripSearchParametersOf, TRIP_SEARCH_PARAMETER_TEXT } = require('./tripSearchParameters');
 const { fareRequirementsOf } = require('./fareDeclarations');
 const { canonical } = require('./datafileOwnership');
-const { declaredDirectBookingForms, directBookingFormOf, DIRECT_BOOKING_TEXT } = require('./directBooking');
+const { declaredDirectBookingForms, directBookingFormsOf, DIRECT_BOOKING_TEXT } = require('./directBooking');
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -226,12 +226,13 @@ function functionsOf(scenario, datafile, { framework = null, entry = null } = {}
   const fares = fareFunctions(scenario, datafile, entry);
   // A bicycle with a fare reservation is that reservation, not a passenger type.
   const types = passengerTypesOf(passengers).filter((t) => !fares.includes(`fareReservation:${t}`));
-  // #1524: a direct booking asks no offer: its form of direct booking instead of an offer request form.
-  const direct = directBookingFormOf(scenario, datafile);
+  // #1524: a direct booking asks no offer: its forms of direct booking (#1528: SOLD
+  // too when already paid) instead of an offer request form.
+  const direct = directBookingFormsOf(scenario, datafile);
   const ids = [
     ...distributionModesOf(scenario, datafile).map((m) => `distribution:${m}`),
     ...salesFlowsOf(scenario).map((f) => `salesFlow:${f}`),
-    direct ? `directBooking:${direct}` : `offerRequestForm:${offerRequestFormOf(scenario, datafile)}`,
+    ...(direct.length ? direct.map((f) => `directBooking:${f}`) : [`offerRequestForm:${offerRequestFormOf(scenario, datafile)}`]),
     ...tripSearchParametersOf(scenario, datafile).map((p) => `tripParameter:${p}`),
     ...types.map((t) => `passengerType:${t}`),
     ...cardCodesOf(passengers).map((c) => `card:${c}`),

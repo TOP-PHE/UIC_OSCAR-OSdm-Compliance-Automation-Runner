@@ -419,5 +419,5 @@ function checkFareConfirmedStep(body) {
 
 module.exports = {
   FARE_FULFILLMENT_STATUSES, bookedFaresOf, productPartIdsOf, farePartIdsOf, pairFares, bookingChecks, fulfillmentChecks, confirmedBookingChecks,
-  recordFareChecks, checkFareBookingStep, checkFarePrebookedStep, checkFareFulfillmentStep, fulfillmentReadChecks, checkFareConfirmedStep,
+  recordFareChecks, keepPartIds, checkFareBookingStep, checkFarePrebookedStep, checkFareFulfillmentStep, fulfillmentReadChecks, checkFareConfirmedStep,
 };

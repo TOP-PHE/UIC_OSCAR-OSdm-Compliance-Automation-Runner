@@ -203,7 +203,8 @@ function requestIssues(body, schemaName, version, at = '') {
 // `optional` being optional then (the proposal makes them so); the member is
 // a list of objects with the draft's members (`items`): a text, a list of
 // texts, an amount (Price, which OSDM has in no request), or an OSDM schema
-// of the request schemas, checked as such.
+// of the request schemas, checked as such. #1528: `besides` are members of
+// the request itself the proposal adds (Flow 1's `usedPaymentMethods`).
 const PROPOSALS = [{
   method: 'POST',
   path: '/bookings',
@@ -214,11 +215,17 @@ const PROPOSALS = [{
     productId: 'text',
     tripSpecification: 'TripSpecification',
     nonTripSearchCriteria: 'NonTripSearchCriteria',
+    fareSpecifications: 'fareSpecifications',
     passengerRefs: 'texts',
     price: 'price',
     catalogueVersion: 'text',
   },
+  besides: { usedPaymentMethods: 'paymentMethods' },
 }];
+
+// #1528: the members of a fare described, and of OSDM's PaymentMethod a request sends.
+const FARE_SPECIFICATION = { fareRef: 'text', section: 'Section', passengerRefs: 'texts', price: 'price' };
+const PAYMENT_METHOD = { type: 'text', transactionId: 'text', voucherInformation: 'object' };
 
 function proposalOf(op, body) {
   if (!op || typeOf(body) !== 'object') return null;
@@ -226,21 +233,49 @@ function proposalOf(op, body) {
 }
 
 const isText = (v) => typeof v === 'string' && v.length > 0;
+// The draft's lists of objects: their members and the required ones.
+const DRAFT_LISTS = {
+  fareSpecifications: [FARE_SPECIFICATION, ['fareRef', 'section', 'passengerRefs', 'price']],
+  paymentMethods: [PAYMENT_METHOD, ['type']],
+};
 function draftItemIssues(value, kind, version, at) {
   if (kind === 'text') return isText(value) ? [] : [`${at}: expected a text`];
   if (kind === 'texts') return Array.isArray(value) && value.length > 0 && value.every(isText) ? [] : [`${at}: expected a list of texts`];
-  if (kind === 'price') {
-    const ok = typeOf(value) === 'object' && Number.isInteger(value.amount) && typeof value.currency === 'string'
-      && /^[A-Z]{3}$/.test(value.currency) && (value.scale === undefined || Number.isInteger(value.scale));
-    return ok ? [] : [`${at}: expected a Price (amount, currency, scale)`];
-  }
+  if (kind === 'object') return typeOf(value) === 'object' ? [] : [`${at}: expected an object`];
+  if (DRAFT_LISTS[kind]) return draftListIssues(value, DRAFT_LISTS[kind][0], DRAFT_LISTS[kind][1], version, at);
+  if (kind === 'price') return isPrice(value) ? [] : [`${at}: expected a Price (amount, currency, scale)`];
   return requestIssues(value, kind, version, at);
+}
+
+// An amount: OSDM has Price in no request.
+function isPrice(value) {
+  return typeOf(value) === 'object' && Number.isInteger(value.amount) && typeof value.currency === 'string'
+    && /^[A-Z]{3}$/.test(value.currency) && (value.scale === undefined || Number.isInteger(value.scale));
+}
+
+// A list of at least one object with the members `items` gives, `required` among them.
+function draftListIssues(value, items, required, version, at) {
+  if (!Array.isArray(value) || value.length === 0) return [`${at}: expected a list of at least one item`];
+  return value.flatMap((item, i) => {
+    const where = `${at}[${i}]`;
+    if (typeOf(item) !== 'object') return [`${where}: expected object, got ${typeOf(item)}`];
+    const missing = required.filter((name) => item[name] === undefined || item[name] === null);
+    return [
+      ...(missing.length ? [`${where}: missing ${missing.join(', ')}`] : []),
+      ...Object.entries(item).flatMap(([name, v]) => {
+        if (!items[name]) return [`${where}.${name}: not a member of the proposal`];
+        return v === undefined || v === null ? [] : draftItemIssues(v, items[name], version, `${where}.${name}`);
+      }),
+    ];
+  });
 }
 
 // The issues of a body holding a proposal's member.
 function proposalIssues(body, op, proposal) {
-  const { [proposal.member]: drafted, ...rest } = body;
-  const issues = [];
+  const { [proposal.member]: drafted, ...others } = body;
+  const besides = proposal.besides || {};
+  const rest = Object.fromEntries(Object.entries(others).filter(([name]) => !besides[name]));
+  const issues = Object.entries(besides).flatMap(([name, kind]) => (others[name] === undefined || others[name] === null ? [] : draftItemIssues(others[name], kind, op.version, name)));
   for (const issue of requestIssues(rest, op.schema, op.version)) {
     const missing = /^\(body\): missing (.+)$/.exec(issue);
     if (!missing) { issues.push(issue); continue; }

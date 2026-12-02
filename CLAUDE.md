@@ -268,6 +268,29 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     five scenarios are `zeta`'s own (`isOwnScenario()`, no `_38`, no copy).
     In our code `#1524` is ours, `OSDM#1621` OSDM's: a bare `#1621` would
     read as one of ours.
+    **Fares and a sale already paid** (#1528, 1.11.608 / OTST_V2.0.278,
+    simulator 0.80.0). Fares are **OSCAR's reading** of the proposal (it names
+    a product only), put to its authors: `directBooking.fares` [{ fareRef,
+    price }] (one per passenger, the price their total when left out, the
+    catalogue version the fare delivery's id) → `fareSpecifications` [{
+    fareRef, section, passengerRefs (one), price }] with the trip
+    specification (`fareSpecificationOf()`; the section the first requested
+    one, else the trip's ends). 02 holds the booking to them
+    (`fareSpecificationChecks()`: no link from a booked fare to its fareRef in
+    OSDM, so price, passenger and section stand for it), sets `__fareSale`,
+    and the sale goes the fare sale's way. **Flow 1** (a sale paid elsewhere):
+    `directBooking.usedPaymentMethods` → `usedPaymentMethods` beside the
+    specifications (`PROPOSALS[].besides` in the request check); 02 checks
+    confirmed + issued (FAIL) + `Booking.paymentMethods` kept (WARNING),
+    then `routeSoldBooking()` keeps the booking's fulfilments as the
+    confirmation's and goes to 06b / 07: **no 06 is sent**;
+    `checkDirectBooking()` answers `'routed'`. Framework forms `FARE` and
+    `SOLD` (`SOLD` comes with any other: `directBookingFormsOf()`;
+    `requirements.directBooking` is a list now). A direct sale of fares is
+    `sale.direct`, not `fares.offers`. Simulator: `fareRef` =
+    `<accountingId>-<travelClass>-<cluster>` (`fareRefOf()`), profile
+    `directBooking.fareDeliveryId`; `zeta`'s fare on trip 58 is the same on
+    any day (the data file test computes it, as for the products).
   - **Place selection flows** (#766, PR 1 = 1.11.297): `placeSelectionFlows`
     (OSDM `PlaceSelectionFlow`: `AUTOMATIC_PLACE_SELECTION`, `…_PREFERENCES`,
     `…_NEARBY`, `MANUAL_PLACE_SELECTION_WITHOUT_FEE`, `…_WITH_FEE`). Absent =

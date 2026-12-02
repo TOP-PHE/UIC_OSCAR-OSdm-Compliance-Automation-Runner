@@ -425,11 +425,14 @@ function withNonTripTags(tags, nonTrip) {
 
 // #1524: the checklist does not ask about the OSDM proposal of a booking
 // without an offer asked first; a provider on OSDM's version in development
-// with a direct booking catalogue (zeta) declares both forms.
+// with a direct booking catalogue (zeta) declares both forms. #1528: fares
+// too when it names a fare delivery, and a sale already paid (Flow 1), which
+// the simulator takes wherever it books directly.
 function withDirectBooking(framework, profile) {
   if (!profile?.osdmDevelopment || !profile?.directBooking) return;
   const nonTrip = Array.isArray(profile.nonTrip?.products) && profile.directBooking.products.some((code) => profile.nonTrip.products.some((p) => p?.code === code));
-  framework.directBooking = nonTrip ? ['TRIP', 'NON_TRIP'] : ['TRIP'];
+  const fares = profile.directBooking.fareDeliveryId && profile.fares ? ['FARE'] : [];
+  framework.directBooking = [...(nonTrip ? ['TRIP', 'NON_TRIP'] : ['TRIP']), ...fares, 'SOLD'];
 }
 
 /** The reference of one provider, as stored in the repository. */

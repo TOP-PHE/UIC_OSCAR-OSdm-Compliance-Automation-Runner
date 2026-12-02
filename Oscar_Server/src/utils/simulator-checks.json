@@ -1,9 +1,9 @@
 {
  "about": {
-  "collection": "OTST_V2.0.277",
-  "simulator": "0.79.0",
-  "day": "2026-12-01",
-  "scenarios": 185
+  "collection": "OTST_V2.0.278",
+  "simulator": "0.80.0",
+  "day": "2026-12-02",
+  "scenarios": 191
  },
  "checks": {
   "del exchange offer|Status code is N, offer is deleted": [
@@ -143,7 +143,7 @@
    0
   ],
   "get booking after fulfillments|'…' object exists": [
-   118,
+   119,
    0
   ],
   "get booking after fulfillments|Booking (classes of the offer sold): leg N (<id>-L1) in SECOND class — SECOND, by its admission": [
@@ -155,7 +155,7 @@
    0
   ],
   "get booking after fulfillments|Booking contains exactly the expected number of passengers - expected: N, actual: N": [
-   118,
+   119,
    0
   ],
   "get booking after fulfillments|Booking: a booked offer holds a product of the tag asked (<id>)": [
@@ -215,11 +215,11 @@
    0
   ],
   "get booking after fulfillments|Confirmed: non-trip booking — nothing covers a trip (tripCoverage absent)": [
-   13,
+   14,
    0
   ],
   "get booking after fulfillments|Confirmed: non-trip booking: each admission says where it is valid (regionalValidities) — N admission": [
-   13,
+   14,
    0
   ],
   "get booking after fulfillments|Expired booking: admissions/reservations are EXPIRED/RELEASED/CANCELLED after the deadline": [
@@ -255,19 +255,19 @@
    0
   ],
   "get booking after fulfillments|Fulfillment[N] bookingParts.id exist in admissionReservationAncillaryBookingPartsIds - expected: [<id>], actual: [<id>]": [
-   53,
+   54,
    0
   ],
   "get booking after fulfillments|Fulfillment[N] bookingRef exists": [
-   164,
+   165,
    0
   ],
   "get booking after fulfillments|Fulfillment[N] controlNumber exists": [
-   164,
+   165,
    0
   ],
   "get booking after fulfillments|Fulfillment[N] createdOn is a valid datetime at or before now (clock tolerance <duration>)": [
-   164,
+   165,
    0
   ],
   "get booking after fulfillments|Fulfillment[N] documents exist and contain valid data": [
@@ -275,15 +275,15 @@
    0
   ],
   "get booking after fulfillments|Fulfillment[N] id exists": [
-   164,
+   165,
    0
   ],
   "get booking after fulfillments|Fulfillment[N] status comparison - expected: FULFILLED,CONFIRMED, actual: FULFILLED": [
-   164,
+   165,
    0
   ],
   "get booking after fulfillments|Fulfillment[N].bookingRef matches current bookingId (expected: <id>, actual: <id>)": [
-   164,
+   165,
    0
   ],
   "get booking after fulfillments|Fulfillment[N].document[N] - fields exist": [
@@ -291,27 +291,27 @@
    0
   ],
   "get booking after fulfillments|Fulfillment[N].fulfillmentDocumentRefs all resolve to a sibling fulfillmentDocuments[].id (OSDM v3.N integrity, when siblings present)": [
-   146,
+   147,
    0
   ],
   "get booking after fulfillments|Fulfillment[N].fulfillmentDocumentRefs are non-empty strings (OSDM v3.N: replaces fulfillmentDocuments)": [
-   146,
+   147,
    0
   ],
   "get booking after fulfillments|Fulfillment[N].status '…' is a valid OSDM FulfillmentStatus": [
-   164,
+   165,
    0
   ],
   "get booking after fulfillments|Fulfillments exist at index N": [
-   116,
+   117,
    0
   ],
   "get booking after fulfillments|HTTP response status — expected N, actual: N": [
-   143,
+   147,
    0
   ],
   "get booking after fulfillments|Price fields exist (currency, amount) in confirmedPrice": [
-   118,
+   119,
    0
   ],
   "get booking after fulfillments|Return: N fulfillment(s) as the scenario expects (ONE) — actual: N": [
@@ -323,7 +323,7 @@
    0
   ],
   "get booking after fulfillments|Status is FULFILLED,CONFIRMED for admission[N] - expected: FULFILLED,CONFIRMED, actual: FULFILLED": [
-   194,
+   195,
    0
   ],
   "get booking after fulfillments|Status is FULFILLED,CONFIRMED for reservation[N] - expected: FULFILLED,CONFIRMED, actual: FULFILLED": [
@@ -335,23 +335,23 @@
    0
   ],
   "get booking after fulfillments|[OSDM] Content-Type is JSON": [
-   145,
+   149,
    0
   ],
   "get booking after fulfillments|[fares B1] The booking holds the fares booked (bookedOffers[].fares)": [
-   24,
+   27,
    0
   ],
   "get booking after fulfillments|[fares B2] Every fare of the offer is in the booking (paired by id, else passengers, section and price)": [
-   24,
+   27,
    0
   ],
   "get booking after fulfillments|[fares B3] Each booked fare has the members OSDM requires (Fare.required, passengerRefs)": [
-   24,
+   27,
    0
   ],
   "get booking after fulfillments|[fares B6] Each booked fare's status is CONFIRMED or FULFILLED": [
-   24,
+   27,
    0
   ],
   "get booking after fulfillments|[fares B7] Nothing of a booking without a trip covers a trip (tripCoverage absent)": [
@@ -359,19 +359,19 @@
    0
   ],
   "get booking after fulfillments|[fares F1] Each fare fulfilment is CONFIRMED or FULFILLED": [
-   25,
+   28,
    0
   ],
   "get booking after fulfillments|[fares F3] Each fare fulfilment names only parts of this booking (Fulfillment.bookingParts)": [
-   25,
+   28,
    0
   ],
   "get booking after fulfillments|[fares F4] No fulfilment holds both fares and product booking parts (OSDM processes)": [
-   25,
+   28,
    0
   ],
   "get booking after fulfillments|[fares F5] Every booked fare is in a fare fulfilment": [
-   25,
+   28,
    0
   ],
   "get booking after fulfillments|[fares V10] Each booked fare reservation's status is CONFIRMED or FULFILLED": [
@@ -399,7 +399,7 @@
    0
   ],
   "get booking after fulfillments|admission exchangeable values have at least one member in common between offer and booking offer=[NO] booking=[NO]": [
-   6,
+   7,
    0
   ],
   "get booking after fulfillments|admission exchangeable values have at least one member in common between offer and booking offer=[WITH_CONDITION,WITH_CONDITION] booking=[WITH_CONDITION,WITH_CONDITION]": [
@@ -435,7 +435,7 @@
    0
   ],
   "get booking after fulfillments|admission prices have at least one member in common between offer and booking": [
-   194,
+   195,
    0
   ],
   "get booking after fulfillments|admission refundable values have at least one member in common between offer and booking offer=[NO,NO] booking=[NO,NO]": [
@@ -443,7 +443,7 @@
    0
   ],
   "get booking after fulfillments|admission refundable values have at least one member in common between offer and booking offer=[NO] booking=[NO]": [
-   6,
+   7,
    0
   ],
   "get booking after fulfillments|admission refundable values have at least one member in common between offer and booking offer=[WITH_CONDITION,WITH_CONDITION] booking=[WITH_CONDITION,WITH_CONDITION]": [
@@ -559,39 +559,39 @@
    0
   ],
   "get booking after fulfillments|admission[N].isReservationRequired matches between offer and booking : offer='…' booking='…'": [
-   194,
+   195,
    0
   ],
   "get booking after fulfillments|admission[N].offerMode matches between offer and booking : offer='…' booking='…'": [
-   194,
+   195,
    0
   ],
   "get booking after fulfillments|admission[N].status '…' is a valid OSDM BookingPartStatus": [
-   194,
+   195,
    0
   ],
   "get booking after fulfillments|admission[N].validFrom is present in both offer and booking": [
-   194,
+   195,
    0
   ],
   "get booking after fulfillments|admission[N].validUntil is present in both offer and booking": [
-   194,
+   195,
    0
   ],
   "get booking after fulfillments|booking.bookedOffers is a non-empty array (OSDM: required)": [
-   118,
+   119,
    0
   ],
   "get booking after fulfillments|booking.bookingCode is a non-empty string when present": [
-   117,
+   118,
    0
   ],
   "get booking after fulfillments|booking.createdOn: <instant>, offer.createdOn: <instant>": [
-   118,
+   119,
    0
   ],
   "get booking after fulfillments|booking.id is a non-empty string (OSDM: Booking.id required)": [
-   118,
+   119,
    0
   ],
   "get booking after fulfillments|booking.provisionalPrice.currency matches offer currency (expected: CHF, actual: CHF)": [
@@ -607,11 +607,11 @@
    0
   ],
   "get booking after fulfillments|confirmedPrice structure exists (booking stage: FULFILLED,CONFIRMED)": [
-   118,
+   119,
    0
   ],
   "get booking after fulfillments|provisionalPrice.currency matches confirmedPrice.currency (OSDM: currency consistency)": [
-   118,
+   119,
    0
   ],
   "get booking after fulfillments|reservation exchangeable values have at least one member in common between offer and booking offer=[YES,YES] booking=[YES,YES]": [
@@ -879,7 +879,7 @@
    0
   ],
   "get booking after patch refund|Booked fare <id> is REFUNDED - status: REFUNDED": [
-   7,
+   8,
    0
   ],
   "get booking after patch refund|Booking contains exactly the expected number of passengers - expected: N, actual: N": [
@@ -895,7 +895,7 @@
    0
   ],
   "get booking after patch refund|Fulfillment <id> is REFUNDED (held by the confirmed refund offer) - status: REFUNDED": [
-   84,
+   85,
    0
   ],
   "get booking after patch refund|Fulfillment <id> is not REFUNDED (left out of the refund) - status: FULFILLED": [
@@ -971,11 +971,11 @@
    0
   ],
   "get booking after patch refund|Full refund: every fulfillment of the booking is refunded (N/N)": [
-   25,
+   26,
    0
   ],
   "get booking after patch refund|HTTP response status — expected N, actual: N": [
-   52,
+   53,
    0
   ],
   "get booking after patch refund|Price fields exist (currency, amount) in confirmedPrice": [
@@ -995,19 +995,19 @@
    0
   ],
   "get booking after patch refund|[OSDM] Content-Type is JSON": [
-   52,
+   53,
    0
   ],
   "get booking after patch refund|[fares B1] The booking holds the fares booked (bookedOffers[].fares)": [
-   7,
+   8,
    0
   ],
   "get booking after patch refund|[fares B2] Every fare of the offer is in the booking (paired by id, else passengers, section and price)": [
-   7,
+   8,
    0
   ],
   "get booking after patch refund|[fares B3] Each booked fare has the members OSDM requires (Fare.required, passengerRefs)": [
-   7,
+   8,
    0
   ],
   "get booking after patch refund|admission exchangeable values have at least one member in common between offer and booking offer=[WITH_CONDITION,WITH_CONDITION] booking=[WITH_CONDITION]": [
@@ -1219,7 +1219,7 @@
    0
   ],
   "get booking before fulfillments|HTTP response status — expected N, actual: N": [
-   145,
+   147,
    0
   ],
   "get booking before fulfillments|Pre-booked: non-trip booking — nothing covers a trip (tripCoverage absent)": [
@@ -1243,27 +1243,27 @@
    0
   ],
   "get booking before fulfillments|[OSDM] Content-Type is JSON": [
-   145,
+   147,
    0
   ],
   "get booking before fulfillments|[fares B1] The booking holds the fares booked (bookedOffers[].fares)": [
-   24,
+   26,
    0
   ],
   "get booking before fulfillments|[fares B2] Every fare of the offer is in the booking (paired by id, else passengers, section and price)": [
-   24,
+   26,
    0
   ],
   "get booking before fulfillments|[fares B3] Each booked fare has the members OSDM requires (Fare.required, passengerRefs)": [
-   24,
+   26,
    0
   ],
   "get booking before fulfillments|[fares B4] Each booked fare'…'s": [
-   24,
+   26,
    0
   ],
   "get booking before fulfillments|[fares B6] Each booked fare's status is PREBOOKED": [
-   24,
+   26,
    0
   ],
   "get booking before fulfillments|[fares B7] Nothing of a booking without a trip covers a trip (tripCoverage absent)": [
@@ -1831,7 +1831,7 @@
    0
   ],
   "get booking before patch refund|HTTP response status — expected N, actual: N": [
-   37,
+   38,
    0
   ],
   "get booking before patch refund|Price fields exist (currency, amount) in confirmedPrice": [
@@ -1843,23 +1843,23 @@
    0
   ],
   "get booking before patch refund|[OSDM] Content-Type is JSON": [
-   37,
+   38,
    0
   ],
   "get booking before patch refund|[fares B1] The booking holds the fares booked (bookedOffers[].fares)": [
-   7,
+   8,
    0
   ],
   "get booking before patch refund|[fares B2] Every fare of the offer is in the booking (paired by id, else passengers, section and price)": [
-   7,
+   8,
    0
   ],
   "get booking before patch refund|[fares B3] Each booked fare has the members OSDM requires (Fare.required, passengerRefs)": [
-   7,
+   8,
    0
   ],
   "get booking before patch refund|[fares B6] Each booked fare's status is CONFIRMED or FULFILLED": [
-   7,
+   8,
    0
   ],
   "get booking before patch refund|admission exchangeable values have at least one member in common between offer and booking offer=[WITH_CONDITION,WITH_CONDITION] booking=[WITH_CONDITION,WITH_CONDITION]": [
@@ -2015,7 +2015,7 @@
    0
   ],
   "get coach|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ],
   "get exchange offer|'…' exists in response": [
@@ -2087,35 +2087,35 @@
    0
   ],
   "get fulfillment|Fulfillment <id>: the answer is that fulfillment": [
-   166,
+   167,
    0
   ],
   "get fulfillment|HTTP response status — expected N, actual: N": [
-   191,
+   195,
    0
   ],
   "get fulfillment|[OSDM] Content-Type is JSON": [
-   191,
+   195,
    0
   ],
   "get fulfillment|[fares F1] Each fare fulfilment is CONFIRMED or FULFILLED": [
-   25,
+   28,
    0
   ],
   "get fulfillment|[fares F1] GET /fulfillments/{id} gives the fulfilment asked": [
-   25,
+   28,
    0
   ],
   "get fulfillment|[fares F3] Each fare fulfilment names only parts of this booking (Fulfillment.bookingParts)": [
-   25,
+   28,
    0
   ],
   "get fulfillment|[fares F4] No fulfilment holds both fares and product booking parts (OSDM processes)": [
-   25,
+   28,
    0
   ],
   "get passenger categories|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ],
   "get passenger|HTTP response status — expected N, actual: N": [
@@ -2603,195 +2603,195 @@
    0
   ],
   "get product by productid|GET /products/{productId} response body is present": [
-   185,
+   191,
    0
   ],
   "get product by productid|GET /products/{productId} → \"…\" (when present) is array": [
-   185,
+   191,
    0
   ],
   "get product by productid|GET /products/{productId} → \"…\" (when present) is boolean": [
-   370,
+   382,
    0
   ],
   "get product by productid|GET /products/{productId} → \"…\" (when present) is object": [
-   185,
+   191,
    0
   ],
   "get product by productid|GET /products/{productId} → \"…\" (when present) is string": [
-   925,
+   955,
    0
   ],
   "get product by productid|GET /products/{productId} → \"…\" is a Product object": [
-   185,
+   191,
    0
   ],
   "get product by productid|GET /products/{productId} → N OK": [
-   185,
+   191,
    0
   ],
   "get product by productid|GET /products/{productId} → Product has required \"…\" (string)": [
-   740,
+   764,
    0
   ],
   "get product by productid|GET /products/{productId} → conforms to OSDM N.N Product schema (deep)": [
-   185,
+   191,
    0
   ],
   "get product by productid|GET /products/{productId} → response is a resource object": [
-   185,
+   191,
    0
   ],
   "get product by productid|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags response body is present and not empty": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → N OK": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → conforms to OSDM N.N ProductTagGroup schema (deep)": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → conforms to OSDM N.N ProductTagName schema (deep)": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → every productTagGroup has required \"…\" (Text object)": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → every productTagGroup has required \"…\" (string)": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → every productTagName has required \"…\" (Text object)": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → every productTagName has required \"…\" (string)": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → required \"…\" is an array<ProductTagGroup>": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → required \"…\" is an array<ProductTagName>": [
-   185,
+   191,
    0
   ],
   "get product tags|GET /product-tags → response is a ProductTagsResponse object": [
-   185,
+   191,
    0
   ],
   "get product tags|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ],
   "get products|GET /products response body is present and not empty": [
-   185,
+   191,
    0
   ],
   "get products|GET /products response contains at least one product id": [
-   185,
+   191,
    0
   ],
   "get products|GET /products → \"…\" (when present) is array": [
-   185,
+   191,
    0
   ],
   "get products|GET /products → \"…\" (when present) is boolean": [
-   370,
+   382,
    0
   ],
   "get products|GET /products → \"…\" (when present) is object": [
-   185,
+   191,
    0
   ],
   "get products|GET /products → \"…\" (when present) is string": [
-   925,
+   955,
    0
   ],
   "get products|GET /products → \"…\" is an array<Product>": [
-   185,
+   191,
    0
   ],
   "get products|GET /products → N OK": [
-   185,
+   191,
    0
   ],
   "get products|GET /products → conforms to OSDM N.N Product schema (deep)": [
-   185,
+   191,
    0
   ],
   "get products|GET /products → every Product has required \"…\" (string)": [
-   740,
+   764,
    0
   ],
   "get products|GET /products → response is a collection object": [
-   185,
+   191,
    0
   ],
   "get products|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ],
   "get promotion codes|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ],
   "get reduction cards|GET /reduction-cards response body is present and not empty": [
-   185,
+   191,
    0
   ],
   "get reduction cards|GET /reduction-cards → \"…\" (when present) is boolean": [
-   185,
+   191,
    0
   ],
   "get reduction cards|GET /reduction-cards → \"…\" (when present) is string": [
-   185,
+   191,
    0
   ],
   "get reduction cards|GET /reduction-cards → \"…\" is an array<ReductionCardType>": [
-   185,
+   191,
    0
   ],
   "get reduction cards|GET /reduction-cards → N OK": [
-   185,
+   191,
    0
   ],
   "get reduction cards|GET /reduction-cards → conforms to OSDM N.N ReductionCardType schema (deep)": [
-   185,
+   191,
    0
   ],
   "get reduction cards|GET /reduction-cards → every ReductionCardType has required \"…\" (object)": [
-   185,
+   191,
    0
   ],
   "get reduction cards|GET /reduction-cards → every ReductionCardType has required \"…\" (string)": [
-   370,
+   382,
    0
   ],
   "get reduction cards|GET /reduction-cards → response is a collection object": [
-   185,
+   191,
    0
   ],
   "get reduction cards|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ],
   "get refund offer|'…' array exists with N refund offer(s)": [
-   37,
+   38,
    0
   ],
   "get refund offer|AppliedOverruleCode is null as expected (actual: undefined → treated as null)": [
-   32,
+   33,
    0
   ],
   "get refund offer|AppliedOverruleCode matches expected — expected: CONNECTION_BROKEN, actual: \"…\"": [
@@ -2811,7 +2811,7 @@
    0
   ],
   "get refund offer|HTTP response status — expected N, actual: N": [
-   37,
+   38,
    0
   ],
   "get refund offer|Partial refund: refundFee(N) + refundableAmount(N) < confirmedPrice(N) (partial scope returns strictly less than full)": [
@@ -2839,23 +2839,23 @@
    0
   ],
   "get refund offer|Refund offer at index N has a valid Offer Id <id>": [
-   37,
+   38,
    0
   ],
   "get refund offer|Refund offer[N] breakdown[N] is valid, refundFee amount: N, refundableAmount amount: N": [
-   37,
+   38,
    0
   ],
   "get refund offer|Refund offer[N] createdOn is valid and in the past: <instant> (= <instant> Europe/Paris)": [
-   37,
+   38,
    0
   ],
   "get refund offer|Refund offer[N] fulfillments is a non-empty array (OSDM: minItems:N)": [
-   37,
+   38,
    0
   ],
   "get refund offer|Refund offer[N] has valid status, expected: PROPOSED, actual: PROPOSED": [
-   37,
+   38,
    0
   ],
   "get refund offer|Refund offer[N] refundFee Price structure is well-formed — amount=N, currency=CHF, scale=N (= no carrier retention)": [
@@ -2874,6 +2874,10 @@
    4,
    0
   ],
+  "get refund offer|Refund offer[N] refundFee Price structure is well-formed — amount=N, currency=NOK, scale=N (= no carrier retention)": [
+   1,
+   0
+  ],
   "get refund offer|Refund offer[N] refundableAmount Price structure is well-formed — amount=N, currency=CHF, scale=N": [
    2,
    0
@@ -2886,56 +2890,60 @@
    4,
    0
   ],
+  "get refund offer|Refund offer[N] refundableAmount Price structure is well-formed — amount=N, currency=NOK, scale=N": [
+   1,
+   0
+  ],
   "get refund offer|Refund offer[N] validFrom is before or equal to validUntil (OSDM: temporal order)": [
-   37,
+   38,
    0
   ],
   "get refund offer|Refund offer[N] validFrom is valid: <instant> (= <instant> Europe/Paris)": [
-   37,
+   38,
    0
   ],
   "get refund offer|Refund offer[N] validUntil is valid and in the future: <instant> (= <instant> Europe/Paris)": [
-   37,
+   38,
    0
   ],
   "get refund offer|Refund response bounds — refundable(N) and fee(N) are non-negative, sum ≤ confirmedPrice(N), currencies consistent": [
-   37,
+   38,
    0
   ],
   "get refund offer|[OSDM] Content-Type is JSON": [
-   37,
+   38,
    0
   ],
   "get system version check|GET /versions → \"…\" (when present) is an ISO-N date-time": [
-   185,
+   191,
    0
   ],
   "get system version check|GET /versions → \"…\" (when present) is an object": [
-   185,
+   191,
    0
   ],
   "get system version check|GET /versions → N OK": [
-   185,
+   191,
    0
   ],
   "get system version check|GET /versions → at least one ApiVersion entry": [
-   185,
+   191,
    0
   ],
   "get system version check|GET /versions → conforms to OSDM N.N ApiVersion schema (deep)": [
-   185,
+   191,
    0
   ],
   "get system version check|GET /versions → every entry has required \"…\" (non-empty string)": [
-   185,
+   191,
    0
   ],
   "get system version check|GET /versions → response is an array<ApiVersion>": [
-   185,
+   191,
    0
   ],
   "get system version check|OSDM version check (soft): data file \"…\" vs API [N.N] — match": [
-   185,
+   191,
    0
   ],
   "get system version check|Trip Search Criteria has at least one leg": [
@@ -2943,47 +2951,47 @@
    0
   ],
   "get system version check|Trip Specification has at least one leg": [
-   43,
+   48,
    0
   ],
   "get system version check|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ],
   "get zones|GET /zones response body is present and not empty": [
-   185,
+   191,
    0
   ],
   "get zones|GET /zones → \"…\" (when present) is array": [
-   185,
+   191,
    0
   ],
   "get zones|GET /zones → \"…\" (when present) is string": [
-   185,
+   191,
    0
   ],
   "get zones|GET /zones → \"…\" is an array<ZoneDefinition>": [
-   185,
+   191,
    0
   ],
   "get zones|GET /zones → N OK": [
-   185,
+   191,
    0
   ],
   "get zones|GET /zones → conforms to OSDM N.N ZoneDefinition schema (deep)": [
-   185,
+   191,
    0
   ],
   "get zones|GET /zones → every ZoneDefinition has required \"…\" (string)": [
-   370,
+   382,
    0
   ],
   "get zones|GET /zones → response is a collection object": [
-   185,
+   191,
    0
   ],
   "get zones|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ],
   "patch multi passenger|HTTP response status — expected N, actual: N": [
@@ -3511,11 +3519,11 @@
    0
   ],
   "patch refund offer|'…' array exists with N refund offer(s)": [
-   52,
+   53,
    0
   ],
   "patch refund offer|AppliedOverruleCode is null as expected (actual: undefined → treated as null)": [
-   42,
+   43,
    0
   ],
   "patch refund offer|AppliedOverruleCode matches expected — expected: CONNECTION_BROKEN, actual: \"…\"": [
@@ -3543,31 +3551,31 @@
    0
   ],
   "patch refund offer|HTTP response status — expected N, actual: N": [
-   52,
+   53,
    0
   ],
   "patch refund offer|Refund offer at index N has a valid Offer Id <id>": [
-   52,
+   53,
    0
   ],
   "patch refund offer|Refund offer[N] breakdown[N] is valid, refundFee amount: N, refundableAmount amount: N": [
-   52,
+   53,
    0
   ],
   "patch refund offer|Refund offer[N] confirmed with the amounts it was proposed at - proposed: refundable N, fee N; confirmed: refundable N, fee N": [
-   52,
+   53,
    0
   ],
   "patch refund offer|Refund offer[N] createdOn is valid and in the past: <instant> (= <instant> Europe/Paris)": [
-   52,
+   53,
    0
   ],
   "patch refund offer|Refund offer[N] fulfillments is a non-empty array (OSDM: minItems:N)": [
-   52,
+   53,
    0
   ],
   "patch refund offer|Refund offer[N] has valid status, expected: CONFIRMED, actual: CONFIRMED": [
-   52,
+   53,
    0
   ],
   "patch refund offer|Refund offer[N] refundFee Price structure is well-formed — amount=N, currency=CHF, scale=N (= no carrier retention)": [
@@ -3586,6 +3594,10 @@
    6,
    0
   ],
+  "patch refund offer|Refund offer[N] refundFee Price structure is well-formed — amount=N, currency=NOK, scale=N (= no carrier retention)": [
+   1,
+   0
+  ],
   "patch refund offer|Refund offer[N] refundableAmount Price structure is well-formed — amount=N, currency=CHF, scale=N": [
    3,
    0
@@ -3598,12 +3610,16 @@
    6,
    0
   ],
+  "patch refund offer|Refund offer[N] refundableAmount Price structure is well-formed — amount=N, currency=NOK, scale=N": [
+   1,
+   0
+  ],
   "patch refund offer|Refund offer[N] validFrom is before or equal to validUntil (OSDM: temporal order)": [
-   52,
+   53,
    0
   ],
   "patch refund offer|Refund offer[N] validFrom is valid: <instant> (= <instant> Europe/Paris)": [
-   52,
+   53,
    0
   ],
   "patch refund offer|[<id>] Expired refund offer: PATCH /refund-offers/{id} is rejected with a client error (4xx) — an expired refund offer must not be confirmable (got N)": [
@@ -3615,11 +3631,11 @@
    0
   ],
   "patch refund offer|[OSCAR request] PATCH /bookings/{bookingId}/refund-offers/{refundOfferId} conforms to OSDM N.N RefundOfferPatchRequest": [
-   54,
+   55,
    0
   ],
   "patch refund offer|[OSDM] Content-Type is JSON": [
-   54,
+   55,
    0
   ],
   "post add reservation to booking|Added reservation: holds the reservation on leg <id>-L1": [
@@ -3738,28 +3754,56 @@
    2,
    0
   ],
+  "post create booking|Direct booking (OSDM proposal #N): a booked offer holds the fares specified (<id>)": [
+   3,
+   0
+  ],
   "post create booking|Direct booking (OSDM proposal #N): a booked offer holds the product specified (ZETA-PRD-SIM_ALL_DAY-SECOND)": [
    2,
    0
   ],
   "post create booking|Direct booking (OSDM proposal #N): a booked offer holds the product specified (ZETA-PRD-SIM_SINGLE_RIDE-SECOND)": [
-   1,
-   0
-  ],
-  "post create booking|Direct booking (OSDM proposal #N): the booked offer is at the price specified (N EUR)": [
-   3,
-   0
-  ],
-  "post create booking|Direct booking (OSDM proposal #N): the booked offer is for the passengers specified (N)": [
-   3,
-   0
-  ],
-  "post create booking|Direct booking (OSDM proposal #N): the booking is for the trip specified (urn:uic:stn:N → urn:uic:stn:N, <instant>)": [
    2,
    0
   ],
+  "post create booking|Direct booking (OSDM proposal #N): each fare covers the section specified (urn:uic:stn:N → urn:uic:stn:N)": [
+   3,
+   0
+  ],
+  "post create booking|Direct booking (OSDM proposal #N): each passenger's fare is at the price specified for it": [
+   3,
+   0
+  ],
+  "post create booking|Direct booking (OSDM proposal #N): the booked offer holds one fare per passenger specified (N)": [
+   3,
+   0
+  ],
+  "post create booking|Direct booking (OSDM proposal #N): the booked offer is at the price specified (N EUR)": [
+   4,
+   0
+  ],
+  "post create booking|Direct booking (OSDM proposal #N): the booked offer is for the passengers specified (N)": [
+   4,
+   0
+  ],
+  "post create booking|Direct booking (OSDM proposal #N): the booking is for the trip specified (urn:uic:stn:N → urn:uic:stn:N, <instant>)": [
+   5,
+   0
+  ],
   "post create booking|Direct booking (OSDM proposal #N): the booking is valid from the time specified (<instant>)": [
-   1,
+   2,
+   0
+  ],
+  "post create booking|Direct booking (OSDM proposal #N): the fares booked add up to the price specified (N NOK)": [
+   3,
+   0
+  ],
+  "post create booking|Direct booking already paid (OSDM proposal #N, Flow N): the booking is confirmed (every booked part CONFIRMED or FULFILLED)": [
+   2,
+   0
+  ],
+  "post create booking|Direct booking already paid (OSDM proposal #N, Flow N): the booking is issued (Booking.fulfillments, CONFIRMED or FULFILLED)": [
+   2,
    0
   ],
   "post create booking|Expired offer: POST /bookings is rejected with a client error (4xx) — an expired offer must not be bookable (got N)": [
@@ -3767,6 +3811,50 @@
    0
   ],
   "post create booking|Expired offer: error body is an RFC-N Problem (title/detail/code present)": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N] bookingParts.id exist in admissionReservationAncillaryBookingPartsIds - expected: [<id>], actual: [<id>]": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N] bookingRef exists": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N] controlNumber exists": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N] createdOn is a valid datetime at or before now (clock tolerance <duration>)": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N] id exists": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N] status comparison - expected: CONFIRMED,FULFILLED, actual: FULFILLED": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N].bookingRef matches current bookingId (expected: <id>, actual: <id>)": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N].fulfillmentDocumentRefs all resolve to a sibling fulfillmentDocuments[].id (OSDM v3.N integrity, when siblings present)": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N].fulfillmentDocumentRefs are non-empty strings (OSDM v3.N: replaces fulfillmentDocuments)": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillment[N].status '…' is a valid OSDM FulfillmentStatus": [
+   1,
+   0
+  ],
+  "post create booking|Fulfillments exist at index N": [
    1,
    0
   ],
@@ -3795,15 +3883,15 @@
    0
   ],
   "post create booking|GET /zones: HTTP N — actual N": [
-   3,
+   4,
    0
   ],
   "post create booking|GET /zones: at least one zone with its id and carrier (ZoneDefinition.id, .carrier required)": [
-   3,
+   4,
    0
   ],
   "post create booking|HTTP response status — expected N, actual: N": [
-   131,
+   133,
    0
   ],
   "post create booking|Idempotency-Key, POST /bookings sent again with the same key: HTTP status N — actual N": [
@@ -3875,7 +3963,7 @@
    0
   ],
   "post create booking|[OSCAR request] POST /bookings conforms to OSDM N.N BookingRequest, with offerSpecifications of the OSDM proposal #N (direct booking), in no OSDM version yet": [
-   5,
+   11,
    0
   ],
   "post create booking|[OSCAR request] POST /bookings does not conform to OSDM N.N BookingRequest, on purpose (negative test: purchaser negative sweep in the booking)": [
@@ -3883,7 +3971,7 @@
    0
   ],
   "post create booking|[OSDM] Content-Type is JSON": [
-   155,
+   161,
    0
   ],
   "post create booking|[OSDM] Vendor books a round trip (both offers) in a single booking": [
@@ -3891,23 +3979,39 @@
    0
   ],
   "post create booking|[fares B1] The booking holds the fares booked (bookedOffers[].fares)": [
-   24,
+   26,
    0
   ],
   "post create booking|[fares B2] Every fare of the offer is in the booking (paired by id, else passengers, section and price)": [
-   24,
+   26,
    0
   ],
   "post create booking|[fares B3] Each booked fare has the members OSDM requires (Fare.required, passengerRefs)": [
-   24,
+   26,
    0
   ],
   "post create booking|[fares B4] Each booked fare'…'s": [
-   24,
+   26,
    0
   ],
   "post create booking|[fares B7] Nothing of a booking without a trip covers a trip (tripCoverage absent)": [
    3,
+   0
+  ],
+  "post create booking|[fares F1] Each fare fulfilment is CONFIRMED or FULFILLED": [
+   1,
+   0
+  ],
+  "post create booking|[fares F1] The confirmation gives the fare fulfilment (fulfillments)": [
+   1,
+   0
+  ],
+  "post create booking|[fares F3] Each fare fulfilment names only parts of this booking (Fulfillment.bookingParts)": [
+   1,
+   0
+  ],
+  "post create booking|[fares F4] No fulfilment holds both fares and product booking parts (OSDM processes)": [
+   1,
    0
   ],
   "post create booking|[fares V1] Each booked fare reservation is in FARE_MODE (Reservation.distributionMode; absent = PRODUCT_MODE)": [
@@ -4210,6 +4314,14 @@
    17,
    0
   ],
+  "post create booking|🧪 Direct booking probe [POST /bookings, a fare price that is not the fare's]: error body is an RFC-N Problem (title/detail/code present)": [
+   1,
+   0
+  ],
+  "post create booking|🧪 Direct booking probe [POST /bookings, a fare price that is not the fare's]: provider rejects with a client error (4xx)": [
+   1,
+   0
+  ],
   "post create booking|🧪 Direct booking probe [POST /bookings, a price that is not the product's]: error body is an RFC-N Problem (title/detail/code present)": [
    1,
    0
@@ -4223,6 +4335,14 @@
    0
   ],
   "post create booking|🧪 Direct booking probe [POST /bookings, an outdated catalogue version]: provider rejects with a client error (4xx)": [
+   1,
+   0
+  ],
+  "post create booking|🧪 Direct booking probe [POST /bookings, an outdated fare delivery]: error body is an RFC-N Problem (title/detail/code present)": [
+   1,
+   0
+  ],
+  "post create booking|🧪 Direct booking probe [POST /bookings, an outdated fare delivery]: provider rejects with a client error (4xx)": [
    1,
    0
   ],
@@ -5475,7 +5595,7 @@
    0
   ],
   "post obtaining fulfillments from booking|Status code is N or N": [
-   150,
+   152,
    0
   ],
   "post obtaining fulfillments from booking|[<id>] Expired booking: error body is an RFC-N Problem (title/detail/code present)": [
@@ -5487,27 +5607,27 @@
    0
   ],
   "post obtaining fulfillments from booking|[OSCAR request] POST /bookings/{bookingId}/fulfillments conforms to OSDM N.N FulfillmentPostRequest": [
-   152,
+   154,
    0
   ],
   "post obtaining fulfillments from booking|[OSDM] Content-Type is JSON": [
-   152,
+   154,
    0
   ],
   "post obtaining fulfillments from booking|[fares F1] Each fare fulfilment is CONFIRMED or FULFILLED": [
-   25,
+   27,
    0
   ],
   "post obtaining fulfillments from booking|[fares F1] The confirmation gives the fare fulfilment (fulfillments)": [
-   25,
+   27,
    0
   ],
   "post obtaining fulfillments from booking|[fares F3] Each fare fulfilment names only parts of this booking (Fulfillment.bookingParts)": [
-   25,
+   27,
    0
   ],
   "post obtaining fulfillments from booking|[fares F4] No fulfilment holds both fares and product booking parts (OSDM processes)": [
-   25,
+   27,
    0
   ],
   "post obtaining fulfillments from booking|🧪 Confirm again: no new ticket — HTTP N, the same fulfillments": [
@@ -5515,11 +5635,11 @@
    0
   ],
   "post refund offers|'…' array exists with N refund offer(s)": [
-   37,
+   38,
    0
   ],
   "post refund offers|AppliedOverruleCode is null as expected (actual: undefined → treated as null)": [
-   46,
+   47,
    0
   ],
   "post refund offers|AppliedOverruleCode matches expected — expected: CONNECTION_BROKEN, actual: \"…\"": [
@@ -5539,7 +5659,7 @@
    0
   ],
   "post refund offers|HTTP response status — expected N, actual: N": [
-   37,
+   38,
    0
   ],
   "post refund offers|No fulfillment is in two of the N refund offers": [
@@ -5591,11 +5711,11 @@
    0
   ],
   "post refund offers|Refund offer N (<id>) names fulfillments of this booking": [
-   56,
+   57,
    0
   ],
   "post refund offers|Refund offer at index N has a valid Offer Id <id>": [
-   56,
+   57,
    0
   ],
   "post refund offers|Refund offer request for fulfillment <id> alone — HTTP N": [
@@ -5603,19 +5723,19 @@
    0
   ],
   "post refund offers|Refund offer[N] breakdown[N] is valid, refundFee amount: N, refundableAmount amount: N": [
-   56,
+   57,
    0
   ],
   "post refund offers|Refund offer[N] createdOn is valid and in the past: <instant> (= <instant> Europe/Paris)": [
-   56,
+   57,
    0
   ],
   "post refund offers|Refund offer[N] fulfillments is a non-empty array (OSDM: minItems:N)": [
-   56,
+   57,
    0
   ],
   "post refund offers|Refund offer[N] has valid status, expected: PROPOSED, actual: PROPOSED": [
-   56,
+   57,
    0
   ],
   "post refund offers|Refund offer[N] refundFee Price structure is well-formed — amount=N, currency=CHF, scale=N (= no carrier retention)": [
@@ -5634,6 +5754,10 @@
    6,
    0
   ],
+  "post refund offers|Refund offer[N] refundFee Price structure is well-formed — amount=N, currency=NOK, scale=N (= no carrier retention)": [
+   1,
+   0
+  ],
   "post refund offers|Refund offer[N] refundableAmount Price structure is well-formed — amount=N, currency=CHF, scale=N": [
    3,
    0
@@ -5646,16 +5770,20 @@
    6,
    0
   ],
+  "post refund offers|Refund offer[N] refundableAmount Price structure is well-formed — amount=N, currency=NOK, scale=N": [
+   1,
+   0
+  ],
   "post refund offers|Refund offer[N] validFrom is before or equal to validUntil (OSDM: temporal order)": [
-   56,
+   57,
    0
   ],
   "post refund offers|Refund offer[N] validFrom is valid: <instant> (= <instant> Europe/Paris)": [
-   56,
+   57,
    0
   ],
   "post refund offers|Refund offer[N] validUntil is valid and in the future: <instant> (= <instant> Europe/Paris)": [
-   56,
+   57,
    0
   ],
   "post refund offers|Refund offer[N]: priced in the sale's currency (CHF)": [
@@ -5670,24 +5798,28 @@
    6,
    0
   ],
+  "post refund offers|Refund offer[N]: priced in the sale's currency (NOK)": [
+   1,
+   0
+  ],
   "post refund offers|Refund response bounds — refundable(N) and fee(N) are non-negative, sum ≤ confirmedPrice(N), currencies consistent": [
-   56,
+   57,
    0
   ],
   "post refund offers|[OSCAR request] POST /bookings/{bookingId}/refund-offers conforms to OSDM N.N RefundOfferRequest": [
-   38,
+   39,
    0
   ],
   "post refund offers|[OSDM] Content-Type is JSON": [
-   38,
+   39,
    0
   ],
   "post refund offers|[fares R1] The refund offers cover every fare fulfilment asked": [
-   7,
+   8,
    0
   ],
   "post refund offers|[fares R2] Each refund offer gives back and keeps what its fares cost (refundableAmount + refundFee)": [
-   7,
+   8,
    0
   ],
   "post refund offers|[fares R3] COMBINING: each refund offer'…' after-sales conditions give (osdm.io: the distributor must obey the fares' fees)": [
@@ -5707,11 +5839,11 @@
    0
   ],
   "simulator access token|Authentication: access token acquired for Simulator": [
-   185,
+   191,
    0
   ],
   "simulator access token|[OSDM] Content-Type is JSON": [
-   185,
+   191,
    0
   ]
  }

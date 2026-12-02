@@ -2228,9 +2228,10 @@ function distributionModeWarning(scenario, field) {
   return `[WARNING] Scenario "${scenario.code}" is a ${text} sale (${mode}), which the Test Framework does not declare (Distribution). The run will proceed; a provider that does not sell this way may answer no offer, or refuse the request. Declare the mode in the Test Framework, or take the scenario out of the run list.`;
 }
 
-// #1524: a direct booking (directBooking:<TRIP|NON_TRIP>) the Test Framework
+// #1524: a direct booking (directBooking:<TRIP|NON_TRIP|FARE|SOLD>) the Test Framework
 // does not declare. An OSDM proposal, declared only when listed.
-const DIRECT_BOOKING_TEXT = { TRIP: 'for a trip', NON_TRIP: 'without a trip' };
+// #1528: FARE, fares for a trip; SOLD, a sale already paid (Flow 1).
+const DIRECT_BOOKING_TEXT = { TRIP: 'for a trip', NON_TRIP: 'without a trip', FARE: 'fares for a trip', SOLD: 'a sale already paid (Flow 1)' };
 function directBookingWarning(scenario, field) {
   if (typeof field !== 'string' || !field.startsWith('directBooking:')) return null;
   const form = field.slice('directBooking:'.length);
