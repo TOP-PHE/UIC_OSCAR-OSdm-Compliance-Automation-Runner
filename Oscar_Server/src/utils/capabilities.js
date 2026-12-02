@@ -322,6 +322,8 @@ function derivedCapability(scenario, datafile) {
     return tripSearchParametersOf(scenario, datafile).length > 0 ? 'offers.tripParameters' : 'offers.options';
   }
   if (['expiredOfferTest', 'expiredBookingTest', 'expiredExchangeOfferTest'].some((f) => armed(scenario[f]))) return 'expiry';
+  // #1528: a direct sale of fares is a direct booking first, as one of a product.
+  if (isDirectBooking(scenario) && !['REFUND', 'EXCHANGE'].includes(typeOf(scenario))) return 'sale.direct';
   if (isFareScenario(scenario, datafile)) return fareCapability(scenario, datafile);
   const type = typeOf(scenario);
   if (type === 'REFUND') return refundScenarioCapability(scenario, datafile);
@@ -349,7 +351,8 @@ const FEATURE_RULES = [
   (s) => (arr(s.legTravelClasses).length > 0 ? ['sale.classPerLeg'] : []),
   (s, df) => (tripSearchParametersOf(s, df).length > 0 ? ['offers.tripParameters'] : []),
   (s, df) => (text(s.expectedCurrency) || text(scenarioOfferCriteria(s, df)?.currency) ? ['sale.currencies'] : []),
-  (s, df) => (isFareScenario(s, df) ? ['fares.offers'] : []),
+  // #1528: a direct booking of fares asks no fare offer.
+  (s, df) => (isFareScenario(s, df) && !isDirectBooking(s) ? ['fares.offers'] : []),
   // #1524: the refund of a direct booking proves the direct booking at its sale.
   (s) => (isDirectBooking(s) ? ['sale.direct'] : []),
 ];

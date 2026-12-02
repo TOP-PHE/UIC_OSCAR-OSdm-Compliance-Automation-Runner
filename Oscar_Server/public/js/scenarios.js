@@ -366,6 +366,8 @@ function distributionPanelHtml(fw) {
 const FW_DIRECT_BOOKING_FORMS = [
   ['TRIP', '🚆 For a trip', 'A product for a trip specification, such as a regional ticket of fixed price'],
   ['NON_TRIP', '🚇 Without a trip', 'A product sold without a trip, such as a metro ticket in a zone'],
+  ['FARE', '🎫 Fares for a trip', 'Fares of the provider\'s offline fare delivery, one per passenger, for a trip specification (#1528)'],
+  ['SOLD', '💳 Already paid (Flow 1)', 'A sale made and paid elsewhere, such as at an automat: booked, confirmed and issued in one call (#1528)'],
 ];
 
 function fwDirectBookingForms(fw) {
@@ -392,7 +394,7 @@ function directBookingPanelHtml(fw) {
   <div class="fw-section">
     <div class="fw-section-head" data-action="fw-toggle">📦 Direct booking<span class="fw-toggle-icon">▶</span></div>
     <div class="fw-section-body">
-      <div style="font-size:12px;color:#546e7a;margin-bottom:8px">A booking made without an offer asked first: the OSDM proposal #1621, in no OSDM version yet. For a product of fixed price with no quota and no yield, the retailer computes the offer from the provider's catalogue and sends it with POST /bookings (product, trip or where, passengers, price, catalogue version). Tick what the provider takes; nothing ticked, its scenarios run with a warning.</div>
+      <div style="font-size:12px;color:#546e7a;margin-bottom:8px">A booking made without an offer asked first: the OSDM proposal #1621, in no OSDM version yet. For a product of fixed price with no quota and no yield, the retailer computes the offer from the provider's catalogue and sends it with POST /bookings (product, trip or where, passengers, price, catalogue version); for fares, the fares of the provider's offline delivery instead of the product. A sale already paid also says how it was paid, and is booked and issued at once. Tick what the provider takes; nothing ticked, its scenarios run with a warning.</div>
       <div class="aftersales-options">${options}</div>
     </div>
   </div>`;
@@ -3383,11 +3385,13 @@ function buildLostCardFields(idx) {
 // #1524: a booking made without an offer asked first (OSDM proposal #1621):
 // the product, the price the retailer computed for the scenario's passengers
 // and the catalogue version, and the probe that makes one of them wrong.
+// #1528: or the fares, one per passenger, and how a sale already paid was paid.
 function buildDirectBookingFields(idx) {
   const direct = state.scenarios[idx]?.directBooking || {};
   const price = direct.price && typeof direct.price === 'object' ? direct.price : {};
   const scale = Number.isInteger(price.scale) ? price.scale : 2;
   const amount = Number.isInteger(price.amount) ? (price.amount / 10 ** scale).toFixed(scale) : '';
+  const paid = Array.isArray(direct.usedPaymentMethods) ? (direct.usedPaymentMethods[0]?.type || '') : '';
   const hint = 'Direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet): no offer is asked; POST /bookings sends offerSpecifications with this product, the scenario\'s trip (a trip specification) or where its product is valid (a trip without a trip), its passengers, the price and the catalogue version. The booking is held to them. Empty: offers are asked as usual.';
   const input = (part, label, value, placeholder, hintText) => {
     const hintHtml = hintText ? '<span class="param-hint">' + esc(hintText) + '</span>' : '';
@@ -3399,9 +3403,11 @@ function buildDirectBookingFields(idx) {
   </div>`;
   };
   return `${input('productId', 'Direct booking: product', direct.productId || '', 'a product id of GET /products', hint)}
+  ${input('fares', 'Direct booking: fares', directBookingFaresText(direct.fares), 'e.g. FARE-ID 12.60 EUR; one per passenger', 'Instead of a product (#1528): the fares of the provider\'s offline fare delivery, one per passenger in their order, each "fare id price currency", separated by ";". The price below may stay empty: it is then their total. The catalogue version is the delivery\'s id.')}
   ${input('amount', 'Direct booking: price', amount, 'e.g. 4.60, for all the passengers', 'The price the retailer computed from the provider\'s catalogue, with two decimals.')}
   ${input('currency', 'Direct booking: currency', price.currency || '', 'e.g. EUR', '')}
   ${input('catalogueVersion', 'Direct booking: catalogue version', direct.catalogueVersion || '', 'the version of the provider\'s catalogue', 'The version of the catalogue the price comes from: the provider refuses an outdated one.')}
+  ${input('paid', 'Direct booking: already paid with', paid, 'e.g. CARD; empty: paid at the confirmation', 'A sale made and paid elsewhere (#1528, Flow 1), such as at an automat: OSDM\'s PaymentType (CARD, CASH, VOUCHER…). POST /bookings then also sends usedPaymentMethods, and the booking must come back confirmed and issued.')}
   ${buildSelect(idx, 'directBookingExpectRejection', 'Direct booking refused', ENUMS.directBookingExpectRejection,
     'Negative test (#1524). What the direct booking above makes wrong on purpose: the price (not the product\'s) or the catalogue version (outdated). POST /bookings must refuse it (4xx + RFC-9457 Problem) and say what applies (a warning when it does not); a booking made fails. The scenario ends there.')}`;
 }
@@ -3419,8 +3425,48 @@ function withDirectBookingPart(direct, part, value) {
   } else if (part === 'productId' || part === 'catalogueVersion') {
     if (text) out[part] = text;
     else delete out[part];
+  } else {
+    setDirectBookingSale(out, part, text);
   }
   return Object.keys(out).length ? out : null;
+}
+
+// #1528: the fares typed, or how a sale already paid was paid; a text that
+// does not read leaves what is stored, an empty one removes it.
+function setDirectBookingSale(out, part, text) {
+  if (part === 'fares') {
+    const fares = directBookingFaresOf(text);
+    if (fares) out.fares = fares;
+    else if (!text) delete out.fares;
+  } else if (part === 'paid') {
+    if (/^[A-Za-z_]{1,30}$/.test(text)) out.usedPaymentMethods = [{ type: text.toUpperCase() }];
+    else if (!text) delete out.usedPaymentMethods;
+  }
+}
+
+// #1528: the fares typed, "fare id price currency" separated by ";", as
+// [{ fareRef, price }]; null when the text is empty or does not read.
+function directBookingFaresOf(text) {
+  const items = String(text || '').split(';').map(s => s.trim()).filter(Boolean);
+  if (items.length === 0 || items.length > 9) return null;
+  const fares = items.map(item => {
+    const m = /^(\S{1,120})\s+(\d{1,7})(?:[.,](\d{1,2}))?\s+([A-Za-z]{3})$/.exec(item);
+    if (!m) return null;
+    const amount = Number.parseInt(m[2], 10) * 100 + Number.parseInt((m[3] || '0').padEnd(2, '0'), 10);
+    return { fareRef: m[1], price: { amount, currency: m[4].toUpperCase(), scale: 2 } };
+  });
+  return fares.includes(null) ? null : fares;
+}
+
+// #1528: the fares of a direct booking as they are typed.
+function directBookingFaresText(fares) {
+  if (!Array.isArray(fares)) return '';
+  return fares.map(f => {
+    const p = f?.price || {};
+    const scale = Number.isInteger(p.scale) ? p.scale : 2;
+    const amount = Number.isInteger(p.amount) ? (p.amount / 10 ** scale).toFixed(scale) : '';
+    return [f?.fareRef, amount, p.currency].filter(Boolean).join(' ');
+  }).join('; ');
 }
 
 // #1524: an object as it is, anything else as an empty one.

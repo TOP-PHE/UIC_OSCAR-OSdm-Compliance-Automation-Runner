@@ -32,7 +32,9 @@ const FARE_FW = {
   reductionCards: [{ code: 'CARD25', issuer: '9999' }],
   fares: { clusters: ['FULL_FLEX', 'NON_FLEX'], combinationModels: ['CLUSTERING', 'COMBINING'], statedRefundFee: true, reservations: ['BICYCLE'], salesFlows: ['SALE', 'REFUND_FULL'], freeUnderAge: 6 },
 };
-const fareEntries = (fw) => catalogueFor(catalogue, simulator, fw).filter((e) => /FARE/.test(e.code));
+// #1528: the direct bookings of fares are the proposal's (OSDM 3.12, Test Framework `directBooking`), counted apart.
+const isDirect = (e) => /DIRECT_BOOKING/.test(e.code);
+const fareEntries = (fw) => catalogueFor(catalogue, simulator, fw).filter((e) => /FARE/.test(e.code) && !isDirect(e));
 
 describe('#937 what a framework declares in fares', () => {
   test('absent means every cluster, either model, no stated fee, no reservation, SALE only, no free age', () => {
@@ -104,6 +106,15 @@ describe('#937 the fare entries of the catalogue', () => {
     // #1444: the probe of fares without a trip also needs offers without a trip declared.
     expect(entries.find((e) => e.code === 'NHF_NONTRIP_FARES_1ADT').missing).toEqual(['offer requests without a trip, in zones']);
     expect(fareEntries({ ...FARE_FW, offerRequestForms: ['SEARCH', 'NON_TRIP_ZONES'] }).find((e) => e.code === 'NHF_NONTRIP_FARES_1ADT').missing).toEqual([]);
+  });
+
+  test('#1528: the five direct bookings of fares ask OSDM 3.12 and the direct booking of fares, besides', () => {
+    const direct = (fw) => catalogueFor(catalogue, simulator, fw).filter((e) => isDirect(e) && /FARE/.test(e.code));
+    const refused = direct(FARE_FW);
+    expect(refused.map((e) => e.code)).toHaveLength(5);
+    expect(refused.every((e) => e.missing.includes('OSDM 3.12 or later') && e.missing.some((m) => /^direct booking of fares /.test(m)))).toBe(true);
+    const declared = { ...FARE_FW, osdmVersion: '3.12.0', directBooking: ['FARE', 'SOLD'], offerRequestForms: ['SPECIFICATION'] };
+    expect(direct(declared).filter((e) => e.missing.length)).toEqual([]);
   });
 
   test('a fare entry keeps its form: no _SPEC or _TRIPID twin', () => {

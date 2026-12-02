@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-02-direct-booking-fares-paid",
+    "date": "December 2, 2026",
+    "tag": "New Feature",
+    "title": "Direct booking of fares, and of a sale already paid",
+    "summary": "The direct booking of the OSDM proposal #1621 can now be tested for fares, and for a sale made and paid elsewhere, such as at an automat. Both are shown on the OSDM simulator's zeta.",
+    "content": "OSCAR tested a direct booking (OSDM proposal #1621) for a product of fixed price. It now tests two more cases.\n\nFares. A retailer holding the provider's offline fare delivery describes each passenger's fare in POST /bookings: the fare's id in the delivery, the section, the passenger and the price, with the delivery's id as catalogue version. The booking must hold those fares at those prices on that section and trip, and then goes on as any fare sale. The proposal names a product only: this form is OSCAR's reading of it, put to its authors.\n\nA sale already paid. When a sale was made and paid elsewhere, the booking also says how it was paid (usedPaymentMethods). The provider must book, confirm and issue it in that one call; OSCAR then reads its tickets and sends no confirmation.\n\nTo use them with your provider, tick Fares for a trip and/or Already paid under Direct booking in your Test Framework. In Test Config, a scenario takes its fares as \"fare id price currency\", separated by \";\", and the payment type under Already paid with. Six reference scenarios are new (OTST_DIRECT_BOOKING_FARE_, _SOLD_ and NHF_DIRECT_BOOKING_FARE_); the fares, prices and delivery id are yours to complete. No action is required otherwise."
+  },
+  {
     "id": "2026-12-01-direct-booking",
     "date": "December 1, 2026",
     "tag": "New Feature",

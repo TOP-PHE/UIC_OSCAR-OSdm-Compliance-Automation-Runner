@@ -81,10 +81,13 @@ runtime:
         // #1524 (OSDM proposal): a direct booking. A probe's refusal is graded
         // and the scenario ends; otherwise the booking is held to its
         // specification and its booked offer stands for the offer from here on.
+        // #1528: a booking already paid (Flow 1) goes on to its fulfilment reads.
         {
           let _directBody;
           try { _directBody = res.getBody(); } catch (_e) { _directBody = null; }
-          if (require(bru.getEnvVar("library_base") + "directBooking.js").checkDirectBooking(res.getStatus(), _directBody)) {
+          const _direct = require(bru.getEnvVar("library_base") + "directBooking.js").checkDirectBooking(res.getStatus(), _directBody);
+          if (_direct === "routed") return;
+          if (_direct === "stop") {
             loopbackOrStop("POST Create Booking (direct booking probe)");
             return;
           }

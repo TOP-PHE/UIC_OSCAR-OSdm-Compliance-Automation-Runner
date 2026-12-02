@@ -103,6 +103,22 @@ answers it. Refusals (400, with a pointer at the member): `CATALOGUE_VERSION_OUT
 (a product not sold directly: ask `POST /offers`), `DIRECT_BOOKING_NOT_OFFERED`,
 `PRICE_NOT_APPLICABLE` (naming the price that applies).
 
+**Fares** (#1528, OSCAR's reading of the proposal for fares): a specification
+may name `fareSpecifications` instead of `productId`, each `{ fareRef,
+section, passengerRefs, price }` (one passenger each), with a
+`tripSpecification`, the price the fares' total and the profile's
+`directBooking.fareDeliveryId` as `catalogueVersion`. `fareRef` is
+`<accountingRef.accountingId>-<travelClass>-<cluster>` of a fare
+`POST /offers` gives for that trip and section (`fareRefOf()`). Refusals:
+`FARE_NOT_FOUND` (naming the fares there are), `PRICE_NOT_APPLICABLE` (at
+the fare or the total), `DIRECT_BOOKING_NOT_OFFERED` (fares of different
+offers), `CATALOGUE_VERSION_OUTDATED` (naming the current delivery).
+
+**A sale already paid** (#1528, Flow 1 of the proposal's discussion):
+`usedPaymentMethods` (OSDM `PaymentMethod`, 1 to 4) beside the
+specifications: the booking is confirmed and its fulfilments issued in the same
+call, and `Booking.paymentMethods` keeps them.
+
 ## Providers
 
 One file per provider in [`providers/`](providers/). The file name is the key

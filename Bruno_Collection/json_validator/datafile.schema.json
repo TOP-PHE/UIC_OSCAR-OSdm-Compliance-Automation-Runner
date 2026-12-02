@@ -390,7 +390,36 @@
                   "scale": { "type": ["integer", "null"] }
                 }
               },
-              "catalogueVersion": { "type": ["string", "null"] }
+              "catalogueVersion": { "type": ["string", "null"] },
+              "fares": {
+                "description": "#1528: instead of a product, the fares of the provider's offline fare delivery, one per passenger in the order of the scenario's passengers: each its id in the delivery (fareRef) and its price. The trip must be a trip specification; the fares cover the scenario's first requested section, else the whole trip. The price above may be left out: it is then their total. The catalogue version is the delivery's id.",
+                "type": ["array", "null"],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fareRef": { "type": ["string", "null"] },
+                    "price": {
+                      "type": ["object", "null"],
+                      "properties": {
+                        "amount": { "type": ["integer", "null"] },
+                        "currency": { "type": ["string", "null"] },
+                        "scale": { "type": ["integer", "null"] }
+                      }
+                    }
+                  }
+                }
+              },
+              "usedPaymentMethods": {
+                "description": "#1528, Flow 1 of the proposal's discussion: a sale made and paid elsewhere (an automat). How it was paid, as OSDM's PaymentMethod (type: a PaymentType such as CARD, CASH, VOUCHER; transactionId optional). POST /bookings sends it beside offerSpecifications; the booking must come back confirmed and issued, and the run goes from 02 to the fulfilment reads.",
+                "type": ["array", "null"],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": ["string", "null"] },
+                    "transactionId": { "type": ["string", "null"] }
+                  }
+                }
+              }
             }
           },
           "directBookingExpectRejection": {

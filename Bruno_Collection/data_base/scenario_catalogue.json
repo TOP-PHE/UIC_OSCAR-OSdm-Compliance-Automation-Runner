@@ -1601,6 +1601,91 @@
           "directBooking"
         ]
       }
+    },
+    {
+      "code": "OTST_DIRECT_BOOKING_FARE_1ADT",
+      "source": "SIM_DIRECT_BOOKING_FARE_1ADT_312",
+      "checks": 130,
+      "purpose": "Direct booking of fares (#1528): for fares (OSCAR's reading of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet, put to its authors), POST /bookings carries offerSpecifications with fareSpecifications instead of a product: each fare as the provider's offline fare delivery names it, the section it covers within the trip specification, its passenger and its price; the specification's price is their total and its catalogue version the delivery's id. One adult's fare for a trip specification, without an offer asked first: no POST /offers; the booking is held to what was specified (failures): a booked offer holds the fares, one per passenger, each at its price and on its section, their total, the trip. Then the fare sale: read (05), confirmed (06), fulfilment read (06b), read again (07).",
+      "capability": "sale.direct",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
+    },
+    {
+      "code": "OTST_DIRECT_BOOKING_FARE_REFUND_1ADT",
+      "source": "SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312",
+      "checks": 194,
+      "purpose": "Full refund of a direct booking of fares (#1528): for fares (OSCAR's reading of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet, put to its authors), POST /bookings carries offerSpecifications with fareSpecifications instead of a product: each fare as the provider's offline fare delivery names it, the section it covers within the trip specification, its passenger and its price; the specification's price is their total and its catalogue version the delivery's id. One adult's fare, booked without an offer asked first and confirmed, then refunded (the fare refund: refund offer for the fare fulfilment, confirmed): the after-sale of a direct booking is that of any fare sale.",
+      "capability": "fares.refund",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "tariff": "REFUNDABLE",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
+    },
+    {
+      "code": "NHF_DIRECT_BOOKING_FARE_PRICE_1ADT",
+      "source": "SIM_NHF_DIRECT_BOOKING_FARE_PRICE_1ADT_312",
+      "checks": 91,
+      "purpose": "Negative test (#1528): for fares (OSCAR's reading of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet, put to its authors), POST /bookings carries offerSpecifications with fareSpecifications instead of a product: each fare as the provider's offline fare delivery names it, the section it covers within the trip specification, its passenger and its price; the specification's price is their total and its catalogue version the delivery's id. The direct booking of a fare described at a price that is not the fare's (directBookingExpectRejection price): POST /bookings must refuse it with a 4xx Problem; a refusal that does not say the price that applies is a WARNING, a booking made fails. The scenario ends there.",
+      "capability": "sale.direct",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
+    },
+    {
+      "code": "NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT",
+      "source": "SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312",
+      "checks": 91,
+      "purpose": "Negative test (#1528): for fares (OSCAR's reading of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet, put to its authors), POST /bookings carries offerSpecifications with fareSpecifications instead of a product: each fare as the provider's offline fare delivery names it, the section it covers within the trip specification, its passenger and its price; the specification's price is their total and its catalogue version the delivery's id. The direct booking of a fare described from an outdated fare delivery (directBookingExpectRejection catalogueVersion): POST /bookings must refuse it with a 4xx Problem; a refusal that does not name the current delivery is a WARNING, a booking made fails. The scenario ends there.",
+      "capability": "sale.direct",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
+    },
+    {
+      "code": "OTST_DIRECT_BOOKING_SOLD_ZONE_1ADT",
+      "source": "SIM_DIRECT_BOOKING_SOLD_ZONE_1ADT_312",
+      "checks": 143,
+      "purpose": "Direct booking of a sale already paid (#1528), Flow 1 of the discussion of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet: a sale made and paid elsewhere (an automat) is added to the provider with POST /bookings carrying the offer specification and usedPaymentMethods (OSDM PaymentMethod); the provider books, confirms and issues it in that one call. One adult's single ride in a zone of the provider (the first of GET /zones), paid by card: the booking is held to what was specified (the product, the passenger, the price, the start of validity), and must come back confirmed and issued (failures) and keep how it was paid (a WARNING); no confirmation is sent: its fulfilments are read (06b), then the booking (07).",
+      "capability": "sale.direct",
+      "needs": {
+        "trip": "NON_TRIP",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
+    },
+    {
+      "code": "OTST_DIRECT_BOOKING_SOLD_FARE_1ADT",
+      "source": "SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312",
+      "checks": 117,
+      "purpose": "Direct booking of fares already paid (#1528), Flow 1 of the discussion of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet: a sale made and paid elsewhere (an automat) is added to the provider with POST /bookings carrying the offer specification and usedPaymentMethods (OSDM PaymentMethod); the provider books, confirms and issues it in that one call; for fares (OSCAR's reading of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet, put to its authors), POST /bookings carries offerSpecifications with fareSpecifications instead of a product: each fare as the provider's offline fare delivery names it, the section it covers within the trip specification, its passenger and its price; the specification's price is their total and its catalogue version the delivery's id. One adult's fare for a trip specification, paid in cash: the booking is held to the fares specified, and must come back confirmed and issued (the fare and its fare fulfilment; failures) and keep how it was paid (a WARNING); no confirmation is sent: its fulfilments are read (06b), then the booking (07).",
+      "capability": "sale.direct",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "passengers": 1,
+        "providerValues": [
+          "directBooking"
+        ]
+      }
     }
   ]
 }

@@ -256,6 +256,8 @@ function requirementsOf(scenario, datafile) {
   const model = scenarioReturnModel(scenario);
   // #1524: a direct booking asks no offer; it needs its form of direct booking declared.
   const direct = require('./directBooking').directBookingFormOf(scenario, datafile);
+  // #1528: SOLD too, for a sale already paid.
+  const directForms = require('./directBooking').directBookingFormsOf(scenario, datafile);
   return {
     salesFlows: salesFlowsOf(scenario),
     partialRefundScopes: partialRefundScopesOf(scenario),
@@ -263,7 +265,7 @@ function requirementsOf(scenario, datafile) {
     minOsdmVersion: requestVersionOf(scenario, model),
     passengerTypes: types,
     offerRequest: direct ? { form: offerRequestFormOf(scenario, datafile), convertible: false, direct: true } : offerRequestOf(scenario, datafile),
-    ...(direct ? { directBooking: direct } : {}),
+    ...(direct ? { directBooking: directForms } : {}),
     placeSelectionFlow: placeSelectionFlowOf(scenario),
     // #809: a purchaser written after the booking (POST /bookings/{id}/purchaser).
     purchaserAfterBooking: require('./undeclaredSteps').purchaserAfterBooking(scenario),
@@ -319,11 +321,11 @@ function missingFor(requirements, framework) {
   ];
 }
 
-// #1524: a form of direct booking the framework does not declare, as a sentence.
+// #1524: the forms of direct booking the framework does not declare, each as a sentence.
 function directBookingMissing(requirements, fw) {
   const { directBookingDeclared, DIRECT_BOOKING_TEXT } = require('./directBooking');
-  const form = requirements.directBooking;
-  return form && !directBookingDeclared(fw, form) ? [`direct booking ${DIRECT_BOOKING_TEXT[form]}, without an offer asked first (Direct booking, OSDM proposal #1621)`] : [];
+  return arr(requirements.directBooking).filter((form) => !directBookingDeclared(fw, form))
+    .map((form) => `direct booking ${DIRECT_BOOKING_TEXT[form]}, without an offer asked first (Direct booking, OSDM proposal #1621)`);
 }
 
 // #1266: a product tag asked that the framework's list leaves out (an absent

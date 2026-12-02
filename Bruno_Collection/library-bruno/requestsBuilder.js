@@ -308,7 +308,11 @@ function buildDirectBookingRequest() {
   const passengerSpecifications = (firstPassenger?.detail?.firstName && firstPassenger?.detail?.lastName)
     ? bookingPassengerSpecifications
     : passengersWithCardIssuers("offerPassengerSpecifications");
-  const body = { offerSpecifications: require("./directBooking.js").specificationsToSend(), passengerSpecifications };
+  const direct = require("./directBooking.js");
+  const body = { offerSpecifications: direct.specificationsToSend(), passengerSpecifications };
+  // #1528, Flow 1: a sale already paid names how (OSDM PaymentMethod, as in BookingPatchRequest).
+  const paid = direct.paymentMethodsToSend();
+  if (paid) body.usedPaymentMethods = paid;
   if (String(bru.getEnvVar("bookingPurchaserMode") || "inline").toLowerCase() === "inline") {
     body.purchaser = parseEnvJson("bookingPurchaserSpecifications");
   }

@@ -4,6 +4,19 @@
   "current_release": "2026.648",
   "releases": [
     {
+      "release": "2026.649",
+      "date": "2026-12-02",
+      "server": "1.11.608",
+      "collection": "OTST_V2.0.278",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.608 with collection OTST_V2.0.278 (#1528). current_release stays 2026.648; the release is made with other PRs.",
+        "Server 1.11.608, collection OTST_V2.0.278, simulator 0.80.0 (#1528): the direct booking of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 for fares and for a sale already paid. Fares (OSCAR's reading of the proposal, put to its authors): POST /bookings carries fareSpecifications (each fare as the provider's offline fare delivery names it, its section, passenger and price; the delivery's id as catalogue version) instead of a product; the booking is held to them (FAIL), then goes on as a fare sale. Flow 1 of the discussion: a sale made and paid elsewhere adds usedPaymentMethods (OSDM PaymentMethod); the booking must come back confirmed and issued (FAIL) and keep how it was paid (WARNING), and no confirmation is sent. Test Framework: directBooking forms FARE and SOLD; Test Config fields \"fares\" and \"already paid with\"; six zeta scenarios and six reference scenarios. The installed simulator must move to 0.80.0 before these scenarios run.",
+        "Bruno CLI tree (#1529): overrides cross-spawn ^7.1.2 (CVE-2026-137199) and ws ^8.23.0 (CVE-2026-140009), found by the image scan; Bruno stays 4.3.0, and 30 scenarios recorded with the new tree give the same recording."
+      ]
+    },
+    {
       "release": "2026.648",
       "date": "2026-12-01",
       "server": "1.11.607",

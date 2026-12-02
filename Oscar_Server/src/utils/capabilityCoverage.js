@@ -81,7 +81,7 @@ const CAPABILITY_FUNCTIONS = Object.freeze({
   'refund.partial.leg': ['partialRefund:LEG'], 'exchange.full': ['salesFlow:EXCHANGE_FULL'], sale: ['distribution:PRODUCT'],
   'fares.offers': ['distribution:FARE'], 'fares.sale': ['distribution:FARE'], 'fares.refund': ['distribution:FARE'],
   'fares.reservation': ['distribution:FARE'], 'fares.nonTrip': ['fare:nonTrip'],
-  'sale.direct': ['directBooking:TRIP', 'directBooking:NON_TRIP'],
+  'sale.direct': ['directBooking:TRIP', 'directBooking:NON_TRIP', 'directBooking:FARE', 'directBooking:SOLD'],
   'reservation.preferences': ['placeSelection:AUTOMATIC_PLACE_SELECTION_PREFERENCES'],
   'reservation.nearby': ['placeSelection:AUTOMATIC_PLACE_SELECTION_NEARBY'],
   'reservation.namedPlace': ['placeSelection:MANUAL_PLACE_SELECTION_WITHOUT_FEE', 'placeSelection:MANUAL_PLACE_SELECTION_WITH_FEE'],
