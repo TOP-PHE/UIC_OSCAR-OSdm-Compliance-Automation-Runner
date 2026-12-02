@@ -314,7 +314,11 @@ function fareTripChecks(spec, booking) {
   if (trips.length === 0) return [{ level: 'warn', name, ok: false, message: 'the booking names no trip (Booking.trips): the trip sold cannot be checked' }];
   const shown = trips.map((t) => ({ from: stopOf(t.origin), to: stopOf(t.destination), day: String(t.startTime || '').slice(0, 10) }));
   const ok = shown.some((t) => sameStopPlace(t.from, want.from) && sameStopPlace(t.to, want.to) && t.day === want.day);
-  return [{ name, ok, message: `the booking's trips are ${shown.map((t) => `${t.from} → ${t.to} on ${t.day}`).join('; ')}` }];
+  return [{ name, ok, message: `the booking's trips are ${shown.map(tripText).join('; ')}` }];
+}
+
+function tripText(t) {
+  return `${t.from} → ${t.to} on ${t.day}`;
 }
 
 /**
@@ -520,8 +524,8 @@ function soldChecks(booking, methods) {
   const notConfirmed = partsWithStatus(booking).filter(({ part }) => !CONFIRMED.includes(part.status)).map(({ part, path }) => `${path} ${part.status ?? 'without status'}`);
   const fulfillments = list(booking?.fulfillments);
   const notIssued = fulfillments.filter((f) => !CONFIRMED.includes(f.status)).map((f) => `${f.id} ${f.status ?? 'without status'}`);
-  const kept = list(booking?.paymentMethods).map((m) => m?.type);
-  const missing = list(methods).map((m) => m.type).filter((type) => !kept.includes(type));
+  const kept = new Set(list(booking?.paymentMethods).map((m) => m?.type));
+  const missing = list(methods).map((m) => m.type).filter((type) => !kept.has(type));
   return [
     { name: `Direct booking already paid (${PROPOSAL}, Flow 1): the booking is confirmed (every booked part ${CONFIRMED.join(' or ')})`, ok: partsWithStatus(booking).length > 0 && notConfirmed.length === 0, message: notConfirmed.length ? `parts not confirmed: ${notConfirmed.join('; ')}` : 'the booking holds no booked part' },
     { name: `Direct booking already paid (${PROPOSAL}, Flow 1): the booking is issued (Booking.fulfillments, ${CONFIRMED.join(' or ')})`, ok: fulfillments.length > 0 && notIssued.length === 0, message: fulfillments.length ? `fulfilments not issued: ${notIssued.join('; ')}` : 'the booking lists no fulfilment: nothing is issued' },
@@ -591,33 +595,33 @@ function gradeProbe(probe, status, body, spec) {
 }
 
 /**
- * 02's after-response, first. A probe is graded and the scenario ends (true).
- * A direct booking answered 200 is held to its specification and its booked
- * offer stands for the offer of the later steps: false, the step goes on (a
- * booking of fares as a fare sale, #1528); 'routed' when the booking was
- * already paid (Flow 1) and the next step is set; true when a booking of
- * fares holds none of the fares specified (the scenario ends).
+ * 02's after-response, first; it answers what the step does next.
+ * 'stop': a probe was graded, or a booking of fares holds none of the fares
+ * specified, and the scenario ends. 'goOn': not a direct booking, or one
+ * held to its specification whose booked offer stands for the offer of the
+ * later steps (a booking of fares as a fare sale, #1528); the step goes on.
+ * 'routed': the booking was already paid (Flow 1) and the next step is set.
  */
 function checkDirectBooking(status, body) {
-  if (!isDirectBooking()) return false;
+  if (!isDirectBooking()) return 'goOn';
   // #1258: the stop place or zone lookup 01's before-request made (01's own
   // after-response never ran); nothing found ends the scenario.
-  if (require('./nonTrip.js').checkNonTripLookup(test)) return true;
+  if (require('./nonTrip.js').checkNonTripLookup(test)) return 'stop';
   const spec = parse(env('__directBookingSpec'), null);
   const probe = probeOf(env('directBookingExpectRejection'));
   if (probe) {
     gradeProbe(probe, status, body, spec);
-    return true;
+    return 'stop';
   }
-  if (status !== 200 || !isObject(body?.booking)) return false;
+  if (status !== 200 || !isObject(body?.booking)) return 'goOn';
   if (!isObject(spec) || spec.error) {
     test(`Direct booking (${PROPOSAL}): the booking was specified`, () => { throw new Error(spec?.error || 'no specification was built at 01'); });
-    return false;
+    return 'goOn';
   }
   const { checks, bookedOffer } = specificationChecks(spec, body.booking);
   record(checks);
   const ofFares = Array.isArray(spec.fareSpecifications);
-  if (!bookedOffer) return ofFares;
+  if (!bookedOffer) return ofFares ? 'stop' : 'goOn';
   const offer = offerOfBooking(body.booking, bookedOffer);
   bru.setEnvVar('offer', offer);
   bru.setEnvVar('offerId', offer.offerId);
@@ -626,7 +630,7 @@ function checkDirectBooking(status, body) {
   if (ofFares) bru.setEnvVar('__fareSale', 'true');
   log(`[INFO] 📦 Direct booking (${PROPOSAL}): the offer the provider made from the specification is booked offer ${offer.offerId}; the later reads of the booking are compared with it.`);
   const methods = directBookingOf(env('directBooking'))?.usedPaymentMethods;
-  if (!methods) return false;
+  if (!methods) return 'goOn';
   routeSoldBooking(body.booking, methods);
   return 'routed';
 }

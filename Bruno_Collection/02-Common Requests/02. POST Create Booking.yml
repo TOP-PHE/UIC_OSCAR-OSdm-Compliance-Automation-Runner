@@ -87,7 +87,7 @@ runtime:
           try { _directBody = res.getBody(); } catch (_e) { _directBody = null; }
           const _direct = require(bru.getEnvVar("library_base") + "directBooking.js").checkDirectBooking(res.getStatus(), _directBody);
           if (_direct === "routed") return;
-          if (_direct) {
+          if (_direct === "stop") {
             loopbackOrStop("POST Create Booking (direct booking probe)");
             return;
           }

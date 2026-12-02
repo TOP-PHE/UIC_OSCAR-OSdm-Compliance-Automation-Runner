@@ -277,7 +277,7 @@ describe('the glue of 01 and 02', () => {
     expect(D.prepareDirectBooking()).toBe(true);
     expect(D.specificationsToSend()).toEqual([]);
     expect(mockLogs.join('\n')).toMatch(/\[ERROR\] Direct booking/);
-    expect(bruno(() => D.checkDirectBooking(200, { booking: {} }))).toBe(false);
+    expect(bruno(() => D.checkDirectBooking(200, { booking: {} }))).toBe('goOn');
     expect(recorded).toEqual([expect.objectContaining({ ok: false, message: expect.stringMatching(/cannot search for a trip/) })]);
   });
 
@@ -286,7 +286,7 @@ describe('the glue of 01 and 02', () => {
     envStore.OfferCollectionRequest = JSON.stringify(offerRequest);
     D.prepareDirectBooking();
     const booking = booked(specOf(RIDE, offerRequest));
-    expect(bruno(() => D.checkDirectBooking(200, { booking }))).toBe(false);
+    expect(bruno(() => D.checkDirectBooking(200, { booking }))).toBe('goOn');
     expect(recorded.map((r) => r.ok)).toEqual([true, true, true, true]);
     expect(envStore.offerId).toBe(booking.bookedOffers[0].offerId);
     expect(envStore.offer.admissionOfferParts[0].passengerRefs).toEqual(['00001']);
@@ -296,7 +296,7 @@ describe('the glue of 01 and 02', () => {
     envStore.directBooking = JSON.stringify(RIDE);
     envStore.OfferCollectionRequest = JSON.stringify(offerRequest);
     D.prepareDirectBooking();
-    expect(bruno(() => D.checkDirectBooking(400, { code: 'X' }))).toBe(false);
+    expect(bruno(() => D.checkDirectBooking(400, { code: 'X' }))).toBe('goOn');
     expect(recorded).toEqual([]);
   });
 
@@ -311,7 +311,7 @@ describe('the glue of 01 and 02', () => {
     envStore.directBookingExpectRejection = 'price';
     envStore.OfferCollectionRequest = JSON.stringify(offerRequest);
     D.prepareDirectBooking();
-    expect(bruno(() => D.checkDirectBooking(status, body))).toBe(true);
+    expect(bruno(() => D.checkDirectBooking(status, body))).toBe('stop');
     expect(recorded.map((r) => r.ok)).toEqual(oks);
     expect(mockLogs.join('\n')).toMatch(line);
   });
@@ -430,13 +430,13 @@ describe('#1528: a direct booking of fares', () => {
     expect(mockLogs.join('\n')).toMatch(/02 books 1 fare\(s\) \(SIM-T/);
     expect(mockLogs.join('\n')).toMatch(/fare delivery SIM-FARE-DELIVERY-2026-12, on the trip specified\./);
     const booking = booked(fareSpec());
-    expect(bruno(() => D.checkDirectBooking(200, { booking }))).toBe(false);
+    expect(bruno(() => D.checkDirectBooking(200, { booking }))).toBe('goOn');
     expect(recorded.every((r) => r.ok)).toBe(true);
     expect(envStore.__fareSale).toBe('true');
     expect(envStore.offer.fares).toHaveLength(1);
     booking.bookedOffers[0].fares = [];
     recorded = [];
-    expect(bruno(() => D.checkDirectBooking(200, { booking }))).toBe(true);
+    expect(bruno(() => D.checkDirectBooking(200, { booking }))).toBe('stop');
   });
 });
 
