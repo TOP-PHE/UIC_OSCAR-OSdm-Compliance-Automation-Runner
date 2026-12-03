@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A first run of the test automation API, in order, and the Bruno collection's set-up** (#1543, from the maintainer's own set-up on oscartest after a first outside user did not succeed). Documentation only, no version.
+  - The guide's *A first run, in order*, before § 1: the six steps across OSCAR's page and the machine that calls the API. For each: what the screen shows (the key on the card, ⚠️ *not set* per provider, the ids `--whoami` and request 2 list) and the section that details it.
+  - Guide § 11.6: what the Bruno app met the first time.
+    - Safe Mode.
+    - An environment not saved, which gives "No private key" although the file is there.
+    - `client_id` in the *Secrets* tab.
+    - The wrong folder opened.
+    - The values written into the repository's file.
+    - Request 4 sent alone.
+  - The collection's README:
+    - how to get the folder outside the repository (`git archive`, or the repository's ZIP);
+    - the clicks for Developer Mode and the environment's two tabs;
+    - a first try with requests 1 and 2;
+    - the same problems.
+
 - **An example Bruno collection for the test automation API** (#1455). A tool, its tests and documentation, no version. A first user of the API, whose application does not run Node, was building one and looked for the endpoints in OSCAR's source.
   - `OSCAR_API_TestTool/bruno/`: six requests: token (the client assertion signed in a script, ES256 or PS256), the provider, the test request (codes or a suite, an Idempotency-Key), the wait (a 50 s long poll asked again until finished, a proxy's 502/504 included), the results (the test fails unless the verdict is passed), JUnit. A token is asked again before it ends. The token and ids are runtime variables, never written to the environment file.
   - Its scripts' logic is `bruno/lib/oscarApi.js` (Node's `crypto` and `fs` only, Developer mode), tested by `tests/bruno-example.test.js` and counted in Sonar.
