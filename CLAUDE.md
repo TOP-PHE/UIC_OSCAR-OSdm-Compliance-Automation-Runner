@@ -291,6 +291,23 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     `<accountingId>-<travelClass>-<cluster>` (`fareRefOf()`), profile
     `directBooking.fareDeliveryId`; `zeta`'s fare on trip 58 is the same on
     any day (the data file test computes it, as for the products).
+    **An urban network** (#1539, 1.11.612 / OTST_V2.0.280, simulator
+    0.81.0): every profile holds the same `network`
+    (`src/osdm/network.js`), five stop places of IDFM's stop register
+    (Licence Ouverte v2.0: cite the source and date wherever its data is
+    used), `urn:x_idfm:zdc:<id>` an interchange, `urn:x_idfm:zda:<id>` one
+    mode's stop place, the 2026 tariff under the simulator's own codes
+    (`SIM_IDF_*`, never IDFM's product names). The stop places asked choose
+    the product (mode, airport); each product not sold has its reason
+    (`notOffered`), which `productOffer()` gives in
+    `DIRECT_BOOKING_NOT_OFFERED`. Probe `product`
+    (`directBookingExpectRejection`): a product not sold there or then, the
+    refusal saying why (`PRODUCT_REASON` words) or pointing at what was
+    named. Ten `SIM_*_IDF_*_312` scenarios on trips 59–64; passenger types
+    YOUNG_CHILD / CHILD / ADULT as gamma's age bands. A request naming the
+    network's places with the provider's own is refused. Every catalogue
+    `checks` and *Checks by scenario* moved only if the system requests'
+    counts did (see the CHANGELOG entry).
   - **Place selection flows** (#766, PR 1 = 1.11.297): `placeSelectionFlows`
     (OSDM `PlaceSelectionFlow`: `AUTOMATIC_PLACE_SELECTION`, `…_PREFERENCES`,
     `…_NEARBY`, `MANUAL_PLACE_SELECTION_WITHOUT_FEE`, `…_WITH_FEE`). Absent =

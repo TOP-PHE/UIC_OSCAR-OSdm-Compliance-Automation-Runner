@@ -87,7 +87,7 @@ const regional = async (overrides = {}) => ({
 
 test('every profile holds the same catalogue for direct booking (#824); only zeta answers it', () => {
   for (const key of REAL) assert.deepEqual(providers.get(key).directBooking, zeta.directBooking, key);
-  assert.deepEqual(zeta.directBooking, { catalogueVersion: CATALOGUE, products: ['SIM_SINGLE_RIDE', 'SIM_DAY_PASS', 'SIM_TEN_RIDES', 'SIM_ALL_DAY'], fareDeliveryId: FARE_DELIVERY });
+  assert.deepEqual(zeta.directBooking, { catalogueVersion: CATALOGUE, products: ['SIM_SINGLE_RIDE', 'SIM_DAY_PASS', 'SIM_TEN_RIDES', 'SIM_ALL_DAY', 'SIM_IDF_METRO_TRAIN_RER', 'SIM_IDF_BUS_TRAM', 'SIM_IDF_AIRPORT', 'SIM_IDF_DAY_PASS'], fareDeliveryId: FARE_DELIVERY });
   assert.equal(providers.get('plain').directBooking, undefined);
   assert.ok(zeta.osdmDevelopment, 'zeta follows OSDM in development');
   for (const key of REAL.filter((k) => k !== 'zeta')) assert.equal(providers.get(key).osdmDevelopment, undefined, key);

@@ -174,7 +174,9 @@ function productOffer(spec, ctx, where) {
   const made = ctx.buildOfferCollection(request, ctx.provider, ctx.nowMs, ctx.known);
   const entry = offerOfProduct(made.remembered, product, passengers);
   if (!entry) {
-    const said = (made.response.problems || []).map((p) => p.detail || p.title).filter(Boolean);
+    // The urban network (network.js) says why one of its products is not sold.
+    const why = made.notOffered?.[product.code];
+    const said = why ? [why] : (made.response.problems || []).map((p) => p.detail || p.title).filter(Boolean);
     throw refused('DIRECT_BOOKING_NOT_OFFERED', 'Product not offered',
       [`${product.summary} (${product.id}) is not sold for what ${where} names.`, ...said].join(' '), `/${where}`);
   }
@@ -300,7 +302,7 @@ function offersOfSpecifications(body, provider, nowMs, { buildOfferCollection, p
     buildOfferCollection,
     products: productsOf(provider),
     specsByRef: new Map(passengerSpecs.filter((s) => isText(s?.externalRef)).map((s) => [s.externalRef, s])),
-    nonTripCodes: new Set((provider.nonTrip?.products || []).map((p) => p.code)),
+    nonTripCodes: new Set([...(provider.nonTrip?.products || []), ...(provider.network?.products || [])].map((p) => p.code)),
   };
   const selections = [];
   const remembered = [];

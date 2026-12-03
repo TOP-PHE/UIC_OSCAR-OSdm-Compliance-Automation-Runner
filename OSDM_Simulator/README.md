@@ -119,6 +119,30 @@ offers), `CATALOGUE_VERSION_OUTDATED` (naming the current delivery).
 specifications: the booking is confirmed and its fulfilments issued in the same
 call, and `Booking.paymentMethods` keeps them.
 
+**An urban network** (#1539, `src/osdm/network.js`): every profile holds the
+same simulated Île-de-France network (`network`), which `POST /offers`
+answers without a trip on every provider, and `zeta` books directly. Its
+stop places are five of Île-de-France Mobilités' stop register
+(Référentiel des arrêts, Licence Ouverte v2.0, read on 2026-12-03):
+`urn:x_idfm:zdc:<id>` an interchange (every mode stopping there),
+`urn:x_idfm:zda:<id>` the stop place of one mode, each in its fare zone; its
+zones `SIM-IDF-ZONE-1` to `-5` are its authority's
+(`urn:x_osdm_simulator:authority:sim-idf`). Its products are the tariff of
+1 January 2026 under the simulator's own codes, in EUR: the single ticket
+for metro, train and RER (2.55, not valid at an airport station), the one for
+bus and tram (2.05), the airport ticket (14.00, to or from an airport
+station only), all between exactly two stop places of different
+interchanges, and the day pass of zones 1 to 5 (12.30, by zones, sold for
+today up to 6 days ahead). A child under 4 travels free, one from 4 to 9
+pays the reduced price (none for the day pass). The stop places asked choose
+the products: a stop place of one mode allows that mode's ticket only. The
+answer offers what is sold there and then, and each product that is not
+has its reason, which a direct booking of it gives
+(`DIRECT_BOOKING_NOT_OFFERED`); nothing sold is `OFFER_NO_RESULTS` with
+those reasons. `GET /places`, `/places/{id}`, `POST /places` and `GET
+/zones` name the network's stop places and zones after the provider's own.
+A request mixing them with the provider's own is refused.
+
 ## Providers
 
 One file per provider in [`providers/`](providers/). The file name is the key
@@ -149,6 +173,7 @@ used in the path.
 | `secondClassOnlyCategories` | optional: the train categories (short names) that run in second class only (#600). `gamma`: `R`, `Os`. Each non-group product then has an upgrade product `<prefix>-PRD-UPG-<code>` in `GET /products`. Absent: every train has a first class |
 | `reductionCards` | optional: the cards it knows, `{ code, name, percent }` (#597). A passenger's known card takes `percent` off its price and is named in the admission's `appliedPassengerTypes`; of several, the largest. An unknown card is ignored with a `REDUCTION_CARD_NOT_APPLIED` Problem in `problems`. Absent: `GET /reduction-cards` is `501` and every card is unknown |
 | `fares` | optional: fare offers for a requested section (#903): `clusters` (OSDM's spelling), `freeUnderAge`, `variants` (a station per variant, the deliberately wrong ones and `combiningFares`, `alternativeRoutes`) and `borderPoints` (station → the provider's code for that border point, #1048). Each fare is laid from a template of `fares/templates.json` (#1047): a border template where a section starts or ends at a border point, else one from station to station, always the same one for a section. Its places are the section's ends, the trip's stops between them, and stations of the simulator's own (`99…`). FULL_FLEX takes the template's price; SEMI_FLEX and NON_FLEX are 80 % and 60 % of it, always strictly cheaper. One fare per passenger: the passenger constraint of its age (under `freeUnderAge`, a child's fare priced 0 with ages 0 to `freeUnderAge - 1`), the template's card fare for a card of the same reduction (`requiredCards`), group fares from six weighted passengers, a bicycle fare when no bicycle place is asked, in each class asked |
+| `network` | optional: the simulated urban network (#1539), the same in every profile: `code`, `name`, `source` (the data's origin and licence), `authority` (the zones' carrier), `currency`, `utcOffset`, `places` (interchanges `{ id, name, fareZone, airport?, stops: [{ id, name, mode }] }`, mode METRO, RAIL, TRAM or BUS), `zones` (`{ id, name, fareZone, zoneId }`), `ages` (`{ freeUnder, reducedUnder }`) and `products` (`{ code, name, type, flexibility, by: PLACES \| ZONES, modes, airports: EXCLUDED \| REQUIRED, price, reducedPrice?, validityMinutes, daysAhead? }`, prices in hundredths). Checked at start (`checkNetwork()`). |
 
 Shipped: `alpha` (EUR and CHF, OSDM 3.6.0, one-hour tokens), `beta` (CHF and
 EUR, 3.7.0, two-minute tokens, so a long run goes through OSCAR's token
