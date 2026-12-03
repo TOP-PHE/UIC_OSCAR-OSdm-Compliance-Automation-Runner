@@ -269,6 +269,10 @@ test('the rules alone: ages, days, and what a product refuses', () => {
   assert.equal(network.refusalOf(pass, zones, { day: '2026-11-09', today: '2026-11-03' }), null);
   assert.match(network.refusalOf(pass, zones, { day: '2026-11-10', today: '2026-11-03' }), /7 days ahead/);
   assert.deepEqual(network.priceOf(metro, child8, DAY, net), { amount: 130, band: 'reduced' });
+  // The edges of the bands, on the birthday: 4 pays the reduced price, 10 the full price.
+  const bornOn = (years) => ({ externalRef: 'E', type: 'PERSON', dateOfBirth: `${Number(DAY.slice(0, 4)) - years}${DAY.slice(4)}` });
+  assert.deepEqual([3, 4, 9, 10].map((years) => network.priceOf(metro, bornOn(years), DAY, net)), [
+    { amount: 0, band: 'free' }, { amount: 130, band: 'reduced' }, { amount: 130, band: 'reduced' }, { amount: 255, band: 'adult' }]);
   assert.deepEqual(network.priceOf(pass, child8, DAY, net), { amount: 1230, band: 'full' });
   assert.equal(network.asksNetwork(between(DEFENSE, CHATELET), { ...zeta, network: undefined }), false);
   assert.equal(network.asksNetwork(null, zeta), false);

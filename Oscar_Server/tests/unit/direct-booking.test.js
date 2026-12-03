@@ -157,6 +157,9 @@ describe('the capability', () => {
     expect(traitsOf(scenario('SIM_DIRECT_BOOKING_REFUND_1ADT_312'), simulator).features).toContain('sale.direct');
     expect(DIRECT.map((c) => isRefusalTest(scenario(c)))).toEqual([false, false, false, true, true]);
     expect(isRefusalTest({ directBookingExpectRejection: 'on' })).toBe(false);
+    // #1539: the network's scenarios are direct sales; its four probes are expected refusals.
+    expect(NETWORK.map((c) => derivedCapability(scenario(c), simulator))).toEqual(NETWORK.map(() => 'sale.direct'));
+    expect(NETWORK.map((c) => isRefusalTest(scenario(c)))).toEqual([false, false, false, false, false, false, true, true, true, true]);
   });
 
   test('what the framework says of it', () => {

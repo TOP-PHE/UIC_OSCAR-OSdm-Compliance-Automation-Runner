@@ -305,9 +305,8 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     refusal saying why (`PRODUCT_REASON` words) or pointing at what was
     named. Ten `SIM_*_IDF_*_312` scenarios on trips 59–64; passenger types
     YOUNG_CHILD / CHILD / ADULT as gamma's age bands. A request naming the
-    network's places with the provider's own is refused. Every catalogue
-    `checks` and *Checks by scenario* moved only if the system requests'
-    counts did (see the CHANGELOG entry).
+    network's places with the provider's own is refused. It moved no other
+    scenario's checks (the 243 of *Checks by scenario* replayed alike).
   - **Place selection flows** (#766, PR 1 = 1.11.297): `placeSelectionFlows`
     (OSDM `PlaceSelectionFlow`: `AUTOMATIC_PLACE_SELECTION`, `…_PREFERENCES`,
     `…_NEARBY`, `MANUAL_PLACE_SELECTION_WITHOUT_FEE`, `…_WITH_FEE`). Absent =
