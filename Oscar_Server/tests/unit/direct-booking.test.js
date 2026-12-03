@@ -35,7 +35,11 @@ const DIRECT = ['SIM_DIRECT_BOOKING_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_TRIP_1AD
 // #1528: fares booked directly, and a sale already paid (Flow 1).
 const FARES = ['SIM_DIRECT_BOOKING_FARE_1ADT_312', 'SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312'];
 const SOLD = ['SIM_DIRECT_BOOKING_SOLD_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312'];
-const ALL = [...DIRECT, ...FARES, ...SOLD];
+// #1539: the simulated Île-de-France network, every one booked directly without a trip.
+const NETWORK = ['SIM_DIRECT_BOOKING_IDF_RER_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_METRO_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_TRAM_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312',
+  'SIM_DIRECT_BOOKING_IDF_DAY_PASS_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_FAMILY_1ADT_2CHD_312', 'SIM_NHF_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_IDF_MODE_1ADT_312',
+  'SIM_NHF_DIRECT_BOOKING_IDF_DAY_PASS_AHEAD_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312'];
+const ALL = [...DIRECT, ...FARES, ...SOLD, ...NETWORK];
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 describe('the Test Framework\'s declaration', () => {
@@ -58,14 +62,15 @@ describe('the Test Framework\'s declaration', () => {
 });
 
 describe('a scenario\'s direct booking', () => {
-  test('the eleven simulator scenarios book directly, in their forms; none other does', () => {
+  test('the twenty-one simulator scenarios book directly, in their forms; none other does', () => {
     expect(simulator.scenarios.filter(DB.isDirectBooking).map((s) => s.code)).toEqual(ALL);
     expect(ALL.map((c) => DB.directBookingFormOf(scenario(c), simulator))).toEqual([
-      'NON_TRIP', 'TRIP', 'TRIP', 'NON_TRIP', 'NON_TRIP', 'FARE', 'FARE', 'FARE', 'FARE', 'NON_TRIP', 'FARE']);
+      'NON_TRIP', 'TRIP', 'TRIP', 'NON_TRIP', 'NON_TRIP', 'FARE', 'FARE', 'FARE', 'FARE', 'NON_TRIP', 'FARE', ...NETWORK.map(() => 'NON_TRIP')]);
     expect(SOLD.map((c) => DB.directBookingFormsOf(scenario(c), simulator))).toEqual([['NON_TRIP', 'SOLD'], ['FARE', 'SOLD']]);
     expect(DB.directBookingFormsOf(scenario(FARES[0]), simulator)).toEqual(['FARE']);
     expect(DB.directBookingFormsOf(scenario('SIM_SALE_SEARCH_1ADT_38'), simulator)).toEqual([]);
-    expect(ALL.map((c) => DB.directBookingProbeOf(scenario(c)))).toEqual([null, null, null, 'price', 'catalogueVersion', null, null, 'price', 'catalogueVersion', null, null]);
+    expect(ALL.map((c) => DB.directBookingProbeOf(scenario(c)))).toEqual([null, null, null, 'price', 'catalogueVersion', null, null, 'price', 'catalogueVersion', null, null,
+      null, null, null, null, null, null, 'product', 'product', 'product', 'price']);
   });
 
   test('fares: one per passenger, the price their total when left out; a product and fares at once is neither', () => {
@@ -152,6 +157,9 @@ describe('the capability', () => {
     expect(traitsOf(scenario('SIM_DIRECT_BOOKING_REFUND_1ADT_312'), simulator).features).toContain('sale.direct');
     expect(DIRECT.map((c) => isRefusalTest(scenario(c)))).toEqual([false, false, false, true, true]);
     expect(isRefusalTest({ directBookingExpectRejection: 'on' })).toBe(false);
+    // #1539: the network's scenarios are direct sales; its four probes are expected refusals.
+    expect(NETWORK.map((c) => derivedCapability(scenario(c), simulator))).toEqual(NETWORK.map(() => 'sale.direct'));
+    expect(NETWORK.map((c) => isRefusalTest(scenario(c)))).toEqual([false, false, false, false, false, false, true, true, true, true]);
   });
 
   test('what the framework says of it', () => {

@@ -143,9 +143,9 @@ describe('the direct booking a scenario asks', () => {
     expect(D.directBookingOf({ ...RIDE, usedPaymentMethods: [] })).toBeNull();
   });
 
-  test('its probe is the price or the catalogue version, nothing else', () => {
-    expect(['price', 'catalogueVersion', 'on', true, '', null].map(D.probeOf)).toEqual(['price', 'catalogueVersion', null, null, null, null]);
-    expect(['price', 'catalogueVersion', 'on'].map((p) => server.directBookingProbeOf({ directBookingExpectRejection: p }))).toEqual(['price', 'catalogueVersion', null]);
+  test('its probe is the price, the catalogue version or the product (#1539), nothing else', () => {
+    expect(['price', 'catalogueVersion', 'product', 'on', true, '', null].map(D.probeOf)).toEqual(['price', 'catalogueVersion', 'product', null, null, null, null]);
+    expect(['price', 'catalogueVersion', 'product', 'on'].map((p) => server.directBookingProbeOf({ directBookingExpectRejection: p }))).toEqual(['price', 'catalogueVersion', 'product', null]);
   });
 
   test('the specification takes the offer request\'s trip specification or non-trip criteria, never a search or trip ids', () => {
@@ -251,6 +251,14 @@ describe('the probe\'s refusal says what applies', () => {
     ['catalogueVersion', { detail: 'Read the catalogue again.' }, true],
     ['catalogueVersion', { pointers: ['/offerSpecifications/0/catalogueVersion'] }, true],
     ['catalogueVersion', { detail: 'The price is 4.12 EUR.' }, false],
+    // #1539: a product not sold there or then says why, or points at what was named.
+    ['product', { detail: 'Single ticket for metro, train and RER is not valid at an airport station: the airport ticket is.' }, true],
+    ['product', { detail: 'Day pass is sold at most 6 days ahead: 2026-11-12 is 10 days ahead.' }, true],
+    ['product', { detail: 'Single ticket for bus and tram is valid on bus, tram only.' }, true],
+    ['product', { pointers: [{ requestPointer: '/offerSpecifications/0/nonTripSearchCriteria/places/1' }] }, true],
+    ['product', { pointers: ['/offerSpecifications/0/productId'] }, true],
+    ['product', { detail: 'Refused.', pointers: ['/offerSpecifications/0'] }, false],
+    ['product', { title: 'Not valid', detail: 'Refused.' }, false],
   ])('%s, %j: %s', (probe, body, says) => {
     expect(D.namesWhatApplies(probe, body)).toBe(says);
   });

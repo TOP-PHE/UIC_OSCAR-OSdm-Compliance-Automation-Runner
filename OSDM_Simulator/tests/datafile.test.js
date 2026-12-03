@@ -622,13 +622,17 @@ test('the trip id scenarios: the train named is a later departure of POST /trips
   }
 });
 
-test('the direct booking scenarios: zeta only, each specifying a product it sells directly or a fare of its delivery, at its price unless the probe says otherwise (#1524, #1528)', () => {
+test('the direct booking scenarios: zeta only, each specifying a product it sells directly or a fare of its delivery, at its price unless the probe says otherwise (#1524, #1528, #1539)', () => {
   const providers = loadProviders(PROVIDERS_DIR);
   const zeta = providers.get('zeta');
   const direct = fullDatafile.scenarios.filter((s) => s.directBooking != null);
   assert.deepEqual(direct.map((s) => s.code), ['SIM_DIRECT_BOOKING_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_TRIP_1ADT_312', 'SIM_DIRECT_BOOKING_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312',
     'SIM_DIRECT_BOOKING_FARE_1ADT_312', 'SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312',
-    'SIM_DIRECT_BOOKING_SOLD_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312']);
+    'SIM_DIRECT_BOOKING_SOLD_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312',
+    // #1539: the simulated Île-de-France network.
+    'SIM_DIRECT_BOOKING_IDF_RER_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_METRO_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_TRAM_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312',
+    'SIM_DIRECT_BOOKING_IDF_DAY_PASS_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_FAMILY_1ADT_2CHD_312', 'SIM_NHF_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_IDF_MODE_1ADT_312',
+    'SIM_NHF_DIRECT_BOOKING_IDF_DAY_PASS_AHEAD_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312']);
   assert.equal(zeta.osdmVersion, DEVELOPMENT_VERSION);
   assert.ok(zeta.osdmDevelopment, 'zeta follows OSDM in development');
   const { buildOfferCollection } = require('../src/osdm/offers');
@@ -671,19 +675,37 @@ test('the direct booking scenarios: zeta only, each specifying a product it sell
     const { price } = scenario.directBooking;
     const code = productId.replace(/^ZETA-PRD-/, '').replace(/-SECOND$/, '');
     assert.ok(zeta.directBooking.products.includes(code), `${scenario.code}: ${code} is not sold directly`);
-    // The price the simulator gives that product for one adult, from the scenario's trip or zone.
+    // The price the simulator gives that product to the scenario's passengers, from its trip or zone,
+    // on its day: departureDaysFromToday from the tests' clock, else a day of the sales horizon.
     const trip = tripOf.get(scenario.tripRequirementId);
-    const pax = [{ externalRef: '00001', type: 'PERSON', dateOfBirth: '1990-01-15' }];
+    const day = scenario.departureDaysFromToday == null ? '2026-11-20' : new Date(Date.parse('2026-11-02T00:00:00Z') + scenario.departureDaysFromToday * 86400000).toISOString().slice(0, 10);
+    const pax = fullDatafile.passengersList.find((l) => l.id === scenario.passengersListId).passengers.map((p) => ({
+      externalRef: p.reference, type: 'PERSON',
+      dateOfBirth: p.bornYearsBeforeTravel == null ? '1990-01-15' : `${Number(day.slice(0, 4)) - p.bornYearsBeforeTravel}${day.slice(4)}`,
+    }));
+    // #1539: a trip on the network asks its own places or zones; zeta's own, the first zone of GET /zones.
+    const own = trip.tripType === 'NON_TRIP' && !(trip.nonTrip.places?.length || trip.nonTrip.zones?.length);
+    const ownWhere = { zones: [{ id: zeta.nonTrip.zones[0].id, carrier: zeta.carrier.ref }] };
+    const networkWhere = () => (trip.nonTrip.places?.length
+      ? { places: trip.nonTrip.places.map((ref) => ({ objectType: 'StopPlaceRef', stopPlaceRef: ref })) }
+      : { zones: trip.nonTrip.zones });
     const asked = trip.tripType === 'NON_TRIP'
-      ? { nonTripSearchCriteria: { validFrom: '2026-11-20T00:00:00+01:00', zones: [{ id: zeta.nonTrip.zones[0].id, carrier: zeta.carrier.ref }] } }
+      ? { nonTripSearchCriteria: { validFrom: trip.nonTrip.validFrom.replace('%TRIP_DATE%', day), ...(own ? ownWhere : networkWhere()) } }
       : { tripSpecifications: [{ legs: trip.legs.map((leg) => ({ timedLeg: {
         start: { stopPlaceRef: { objectType: 'StopPlaceRef', stopPlaceRef: leg.origin }, serviceDeparture: { timetabledTime: leg.startDatetime.replace('%TRIP_DATE%', '2026-11-20') } },
         end: { stopPlaceRef: { objectType: 'StopPlaceRef', stopPlaceRef: leg.destination }, serviceArrival: { timetabledTime: leg.endDatetime.replace('%TRIP_DATE%', '2026-11-20') } },
         service: { vehicleNumbers: [leg.vehicleNumber] },
       } })) }] };
-    if (trip.tripType === 'NON_TRIP') assert.deepEqual(trip.nonTrip.zones, [], `${scenario.code}: the first zone of GET /zones`);
+    if (own) assert.deepEqual(trip.nonTrip.zones, [], `${scenario.code}: the first zone of GET /zones`);
+    assert.equal(scenario.code.includes('_IDF_'), trip.tripType === 'NON_TRIP' && !own, `${scenario.code}: on the network`);
     const made = buildOfferCollection({ ...asked, anonymousPassengerSpecifications: pax, offerSearchCriteria: { currency: price.currency } }, zeta, Date.parse('2026-11-02T09:00:00Z'));
-    const offer = made.response.offers.find((o) => o.admissionOfferParts.every((p) => p.summaryProductId === productId));
+    const offer = (made.response.offers || []).find((o) => o.admissionOfferParts.every((p) => p.summaryProductId === productId));
+    // #1539: the probe `product` books a product not sold there or then.
+    if (probe === 'product') {
+      assert.equal(offer, undefined, `${scenario.code}: ${productId} is offered there`);
+      assert.ok(made.notOffered?.[code], `${scenario.code}: the simulator says no reason`);
+      continue;
+    }
     assert.ok(offer, `${scenario.code}: ${productId} is not offered there`);
     assert.equal(offer.offerSummary.minimalPrice.amount === price.amount, probe !== 'price', `${scenario.code}: ${offer.offerSummary.minimalPrice.amount} against ${price.amount}`);
   }
@@ -718,7 +740,11 @@ test('the sales-horizon scenarios: the only ones on gamma\'s horizon stop place,
   const origins = (t) => (t.trip ? [t.trip.origin] : (t.legs || []).map((l) => l.origin));
   const trips = datafile.tripRequirements.filter((t) => origins(t).includes(from)).map((t) => t.id);
   assert.deepEqual(trips, [12]);
-  const dated = datafile.scenarios.filter((s) => s.departureDaysFromToday !== undefined);
+  // #1539: the network's day pass is dated by its own rule (sold at most 6 days
+  // ahead), tested with the direct booking scenarios.
+  const dated = datafile.scenarios.filter((s) => s.departureDaysFromToday !== undefined && !s.code.includes('_IDF_'));
+  assert.deepEqual(datafile.scenarios.filter((s) => s.departureDaysFromToday !== undefined && s.code.includes('_IDF_')).map((s) => [s.code, s.departureDaysFromToday]),
+    [['SIM_DIRECT_BOOKING_IDF_DAY_PASS_1ADT_312', 2], ['SIM_NHF_DIRECT_BOOKING_IDF_DAY_PASS_AHEAD_1ADT_312', 10]]);
   assert.deepEqual(dated.map((s) => [s.code, s.tripRequirementId, s.departureDaysFromToday, s.departureExpectRejection]), [
     ['SIM_SALE_AT_SALES_HORIZON_38', 12, gamma.salesHorizon.days, undefined],
     ['SIM_NHF_BEYOND_SALES_HORIZON_38', 12, gamma.salesHorizon.days + 1, 'on'],

@@ -33,7 +33,10 @@ const WEST = 'urn:uic:stn:0000044';
 const SOUTH = 'urn:uic:stn:0000045';
 // #1437: where the offer request options apply without a trip.
 const OPTIONVILLE = 'urn:uic:stn:0000046';
-const ALL_PLACES = [CENTRAL, AIRPORT, NORTH, EAST, WEST, SOUTH, OPTIONVILLE];
+// #1539: then the interchanges of the urban network.
+const NETWORK_PLACES = ['urn:x_idfm:zdc:71517', 'urn:x_idfm:zdc:71264', 'urn:x_idfm:zdc:474151', 'urn:x_idfm:zdc:71045', 'urn:x_idfm:zdc:73699'];
+const OWN_PLACES = [CENTRAL, AIRPORT, NORTH, EAST, WEST, SOUTH, OPTIONVILLE];
+const ALL_PLACES = [...OWN_PLACES, ...NETWORK_PLACES];
 const PAX = [{ externalRef: '00001', type: 'PERSON', dateOfBirth: '1990-01-15' }];
 
 const stop = (stopPlaceRef) => ({ objectType: 'StopPlaceRef', stopPlaceRef });
@@ -55,7 +58,7 @@ after(async () => { await sim.close(); });
 
 test('every provider sells without a trip, with the same stop places and zones; plain does not', () => {
   for (const key of REAL) assert.deepEqual(providers.get(key).nonTrip, gamma.nonTrip, key);
-  assert.deepEqual(gamma.nonTrip.places.map((p) => p.id), ALL_PLACES);
+  assert.deepEqual(gamma.nonTrip.places.map((p) => p.id), OWN_PLACES);
   assert.equal(gamma.nonTrip.withoutValidityFrom, NORTH);
   assert.deepEqual(gamma.nonTrip.variants, { tripCoverage: EAST, otherPlaces: WEST, otherCarrier: SOUTH });
   assert.deepEqual(gamma.nonTrip.products.map((p) => [p.code, p.type, p.by.join('+')]), [
@@ -388,7 +391,7 @@ test("over HTTP, in each provider's version: GET /zones names the NUTS codes; a 
   for (const key of REAL) {
     const token = await tokenFor(sim.base, key, SECRETS[key][0]);
     const zones = await call(sim.base, token, 'GET', `/${key}/zones`);
-    assert.deepEqual(zones.body.zones.map((z) => z.nutsCodes), [['XS111'], ['XS112'], undefined, undefined], key);
+    assert.deepEqual(zones.body.zones.map((z) => z.nutsCodes), [['XS111'], ['XS112'], undefined, undefined, ...Array(5).fill(undefined)], key);
     const offers = await call(sim.base, token, 'POST', `/${key}/offers`, byNuts(['XS111']));
     assert.equal(offers.status, 200, `${key} ${JSON.stringify(offers.body).slice(0, 300)}`);
     const offer = offers.body.offers[0];
