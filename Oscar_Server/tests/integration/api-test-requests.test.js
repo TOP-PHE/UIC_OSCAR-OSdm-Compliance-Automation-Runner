@@ -129,7 +129,9 @@ describe('launching', () => {
   });
 
   test('refused before anything is queued: a provider not given, a suspended endpoint, missing credentials', async () => {
-    expect((await launch({ providers: [P1, OTHER], scenarios: ['OTST_SALE_A'] })).status).toBe(404);
+    const notGiven = await launch({ providers: [P1, OTHER], scenarios: ['OTST_SALE_A'] });
+    expect(notGiven.status).toBe(404);
+    expect(notGiven.body.detail).toContain('GET /v1/api/key lists the ones it may test');
     run("UPDATE companies SET endpoint_suspended_at = datetime('now'), endpoint_suspended_reason = 'test' WHERE id = ?", [P2]);
     try {
       const res = await launch({ providers: [P1, P2], scenarios: ['OTST_SALE_A'] });

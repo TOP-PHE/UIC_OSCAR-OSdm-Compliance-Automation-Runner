@@ -4,6 +4,18 @@
   "current_release": "2026.652",
   "releases": [
     {
+      "release": "2026.654",
+      "date": "2026-12-03",
+      "server": "1.11.613",
+      "collection": "OTST_V2.0.280",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.613 with collection OTST_V2.0.280 (#1541). current_release stays 2026.652; the release is made with other PRs.",
+        "Server 1.11.613 (#1541): the test automation API says where the ids are. A name in `providers` of POST /v1/api/test-requests is refused with: ids, not names; GET /v1/api/key gives them, the company's under `company`; an account with no provider names the company's id. A provider the account is not given: GET /v1/api/key lists the ones it may test. The guide says that `providers` in GET /v1/api/key holds only the providers ticked for the account, and that a company testing its own OSDM system is its own target. No route, setting or migration changes."
+      ]
+    },
+    {
       "release": "2026.653",
       "date": "2026-12-03",
       "server": "1.11.612",

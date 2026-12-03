@@ -21,11 +21,20 @@ before it ends, so a long campaign needs nothing more.
 ## Before you start
 
 1. A Test Manager has made the account on OSCAR (*API Accounts*): its
-   providers ticked, its OSDM credentials set, your public key added. Note its
-   **client id** (a UUID, under *Signing in to the API*). The guide's § 1 and
-   § 3 explain each step, and § 11 the usual problems.
-2. The scenarios you ask for are **shared** in the provider's Test Config: the
-   account runs shared scenarios only.
+   providers ticked if your company has any, its OSDM credentials set, your
+   public key added. Note its **client id** (a UUID, under *Signing in to the
+   API*). The guide's § 1 and § 3 explain each step, and § 11 the usual
+   problems.
+2. The scenarios you ask for are **shared** in the Test Config of the company
+   or provider tested: the account runs shared scenarios only.
+
+**What the account tests.** Its company, and each provider ticked for it on
+*API Accounts*: not every provider of the company. Request 2's answer lists
+them; an empty `providers` list there usually means none is ticked yet. A
+company that tests its own OSDM system has no provider: the account then
+tests the company itself, and `provider` is the company's name. `GAMMA` and
+the other simulators belong to OSCAR's own company: another company's account
+does not see them.
 
 ## Open it in Bruno
 
@@ -40,8 +49,8 @@ before it ends, so a long campaign needs nothing more.
 | `client_id` (secret) | the account's client id |
 | `private_key_file` | the full path of the private key's PEM file, kept outside any repository and synchronised drive |
 | `private_key` (secret) | or, instead of the file, the PEM text itself (line breaks may be written `\n`) |
-| `provider` | the provider's name as OSCAR shows it (`GAMMA`), or its id |
-| `scenarios` | scenario codes, separated by commas |
+| `provider` | the name, as OSCAR shows it, of your company or of a provider the account is given (without case), or its id. Left empty, request 2 lists the names the account may use |
+| `scenarios` | scenario codes of that company or provider, separated by commas |
 | `suite` | or a named suite of your company: it is used instead of `scenarios` |
 | `reference` | your own id for this campaign, given back as it is |
 | `wait_minutes` | how long to wait for the verdict (60) |
@@ -63,7 +72,7 @@ variables:
 bru run --sandbox=developer --env OSCAR \
   --env-var "client_id=$OSCAR_CLIENT_ID" \
   --env-var "private_key=$OSCAR_PRIVATE_KEY" \
-  --env-var provider=GAMMA --env-var scenarios=SIM_SALE_SEARCH_1ADT_38 \
+  --env-var "provider=$OSCAR_PROVIDER" --env-var "scenarios=$OSCAR_SCENARIOS" \
   --reporter-junit bruno-results.xml
 ```
 
@@ -78,7 +87,8 @@ makes the CI step fail. The collection was run this way with the Bruno CLI
 | `No private key: set private_key_file …` | `private_key_file` or `private_key` in the environment |
 | `Cannot find module 'crypto'` or `'fs'` | The collection is in Safe Mode: switch it to Developer Mode |
 | `OSCAR refused the token request (HTTP 401). invalid_client` | The client id, the public key on the account's card, `oscar_url`, your machine's clock (guide § 11.1) |
-| `"X" is not a company or provider this account may test` | Tick the provider for the account on *API Accounts* |
+| `Name the company or provider to test …` | `provider`: one of the names the message lists |
+| `"X" is not a company or provider this account may test` | One of the names the message lists. A provider not among them is ticked for the account on *API Accounts*; a simulator (`GAMMA`…) is never another company's |
 | `3 Ask for tests` refused with 409 | The account's OSDM credentials for that provider (guide § 11.2) |
 | `3 Ask for tests` refused with 400 `Nothing would run` | A code that is private or not that provider's own (guide § 11.3) |
 | `4 Wait for the verdict` answered 502 or 504 | A proxy in front of OSCAR cut the wait; the request asks again by itself (guide § 11.4) |

@@ -9,9 +9,9 @@ variables:
   - secret: true
     name: private_key
   - name: provider
-    value: GAMMA
+    value: ""
   - name: scenarios
-    value: SIM_SALE_SEARCH_1ADT_38
+    value: ""
   - name: suite
     value: ""
   - name: reference

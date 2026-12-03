@@ -130,14 +130,18 @@ async function ensureToken(bru, now = Date.now()) {
   if (!kept.ok) throw new Error(kept.error);
 }
 
-/** The id of the provider named (name without case, or id), among those the account may test. */
+/**
+ * The id of the place named (name without case, or id), among those the account
+ * may test: its company, then the providers it is given. A company that tests
+ * its own OSDM system has no provider: its name is the one to give.
+ */
 function providerIdOf(account, name) {
   const places = [account?.company, ...(account?.providers || [])].filter(Boolean);
+  const choices = `It may test: ${places.map(p => p.name).join(', ')}.`;
   const wanted = String(name || '').trim().toLowerCase();
+  if (!wanted) throw new Error(`Name the company or provider to test in the environment's provider. ${choices}`);
   const found = places.find(p => p.id === name || String(p.name).toLowerCase() === wanted);
-  if (!found) {
-    throw new Error(`"${name}" is not a company or provider this account may test. It may test: ${places.map(p => p.name).join(', ')}.`);
-  }
+  if (!found) throw new Error(`"${name}" is not a company or provider this account may test. ${choices}`);
   return found.id;
 }
 

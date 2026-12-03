@@ -243,7 +243,7 @@ async function plansFor(request, req) {
   // runs' facets in slices (#1256); all at once would hold the server's thread longer.
   for (const companyId of request.providers) {
     if (!canUseCompany(req.user, companyId)) {
-      return { refusal: [404, { status: 404, title: 'Not Found', detail: `Unknown company or provider, or one this account is not given: ${companyId}.`, provider: companyId }] };
+      return { refusal: [404, { status: 404, title: 'Not Found', detail: `Unknown company or provider, or one this account is not given: ${companyId}. GET /v1/api/key lists the ones it may test.`, provider: companyId }] };
     }
     const ready = launchReadiness(account.id, companyId);
     if (ready.refusal) return { refusal: providerRefusal(companyId, ready.refusal) };

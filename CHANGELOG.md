@@ -36,6 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The test automation API says where the ids are, and that the company is a target** (#1541, server 1.11.613). A first user outside our company could not target anything: their account listed no provider, and they sent names (`GAMMA`, their company's) in `providers`.
+  - `POST /v1/api/test-requests` with a name in `providers` answers: ids, not names; `GET /v1/api/key` gives them, the company's under `company`; an account with no provider names the company's id. A provider the account is not given: `GET /v1/api/key` lists the ones it may test.
+  - Guide § 1, § 5, § 10.2 and § 11.2:
+    - `providers` in `GET /v1/api/key` holds only the providers ticked for the account, not every provider of the company: an empty list usually means none is ticked yet.
+    - A company that tests its own OSDM system names its own id.
+    - The simulators are providers of OSCAR's own company.
+  - The example clients:
+    - The Bruno environment no longer holds simulator values (`provider`, `scenarios` empty).
+    - An empty `provider` lists what the account may test.
+    - Both READMEs say the same as the guide.
 - **A seventh campaign in *OSCAR - Kubernetes run campaigns*** (#1536). Documentation only, no version.
   - Campaign G, 2026-11-20: the same 939 runs, release 2026.594, etcd and kept pods, the settings of E and F. 939 completed, 95 % in 30.7 minutes (29.1 runs a minute), 529 etcd warnings, no k3s restart.
   - Its row in section 2, its line under *What each showed*, its step times beside E's and F's in section 3: about 10 % slower than E on the long steps. One setting gave 22 to 32 runs a minute on the shared VPS.

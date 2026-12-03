@@ -27,7 +27,8 @@ conformance tests through an API and reads their results. Issue #1342.
 1. **Make the account.** Menu **API Accounts** → *Make an account*. Give it a
    name (the tool that uses it: "Nightly CI") and tick the providers it may
    test besides your company. You can change the providers later, and taking
-   one away stops the account there at once.
+   one away stops the account there at once. A company that tests its own
+   OSDM system has no provider to tick: the account tests the company itself.
 2. **Give it OSDM credentials.** In the account's row, *Set its OSDM
    credentials* opens **API Config** for the account. Fill one section per
    company or provider it tests, as you would your own credentials, and use
@@ -199,8 +200,20 @@ environment and run it from the Bruno app or a CI.
   different scenarios. A provider with no run list set runs every scenario.
   `"all"` (the default) cuts it from every scenario. Either way, the account
   runs shared scenarios only.
-- **`providers`:** 1 to 20. `GET /v1/api/key` lists the account's company and
-  providers with their ids.
+- **`providers`:** 1 to 20 **ids, never names**, each of the account's company
+  or of a provider it is given. `GET /v1/api/key` lists them: the company's id
+  under `company`, each provider's under `providers`. That list holds only
+  the providers ticked for the account on **API Accounts** (§ 1), not every
+  provider of the company: an empty list usually means none is ticked yet. A
+  company that tests its own OSDM system has no provider: the request then
+  names the company's id:
+
+  ```json
+  { "providers": ["<the id under company>"], "scenarios": ["<a shared code>"] }
+  ```
+
+  The simulators (`GAMMA`…) are providers of OSCAR's own company: another
+  company's account does not see them.
 - **`reference`:** your own id, given back as it is.
 - **Header `Idempotency-Key`** (optional, 8 to 100 of letters, digits,
   `. _ : -`): a retry with the same key and request gives the same test
@@ -367,7 +380,9 @@ node oscar-test.js --whoami
 ```
 
 It answers with the account's name, its company and every provider it may
-test, with their ids. That proves:
+test, with their ids: only the providers ticked for the account, so tick them
+first (§ 1). No provider listed is normal for a company that tests its own
+OSDM system: `--provider` then names the company. That proves:
 - the server knows the API (1.11.561 or later) and has `APP_URL`;
 - the address is the right one;
 - the key OSCAR holds matches yours;
@@ -465,6 +480,9 @@ the `.pub` text into OSCAR.
 | Symptom | Cause | What to do |
 |---|---|---|
 | `"X" is not a company or provider this account may test` | The provider is not ticked for the account | Tick it in the account's row on **API Accounts**, then `--whoami` again |
+| `GET /v1/api/key` answers `"providers": []`, and no name works | No provider is ticked for the account: the list holds only those ticked in its row, not every provider of the company. Or the company has no provider and tests its own OSDM system. A simulator's name (`GAMMA`…) is OSCAR's own company's | Tick the providers in the account's row on **API Accounts**, and set its OSDM credentials for each. With no provider, name the company: its id, under `company`, in the request; its name in the example clients |
+| `HTTP 400 — providers must be a list of 1 to 20 ids, not names` | A name was sent in `providers` | The ids of `GET /v1/api/key`, the company's included |
+| `HTTP 404 — Unknown company or provider, or one this account is not given` | An id of another company, or of a provider not ticked for the account | An id `GET /v1/api/key` lists |
 | `HTTP 409 — X: Cannot start run — missing: …` | The account has no OSDM credentials for that provider | **API Config** opened from the account's row (*Set its OSDM credentials*): the page then says *The account's credentials*. Your own are not changed |
 | Runs fail with 401 after some minutes | The account's credentials are a pre-obtained bearer token, which expires | Choose OAuth2 (client id and secret, token URL): OSCAR then gets a token at each run |
 

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-03-api-account-targets",
+    "date": "December 3, 2026",
+    "tag": "Improvement",
+    "title": "Test automation API: what an account may test, said plainly",
+    "summary": "When a request names a provider by its name, or one the account is not given, the API now says where the right ids are.",
+    "content": "A Company API account tests its company and the providers ticked for it in its row on API Accounts, not every provider of the company. Its GET /v1/api/key answer lists exactly those, with their ids: the company's under company, each provider's under providers. An empty providers list usually means no provider is ticked yet for the account.\n\nA test request names them by id, never by name. A request that sends a name, or an id the account is not given, is now refused with that explanation. A company that tests its own OSDM system has no provider: its account names the company's own id.\n\nThe Test Automation API Guide and the example clients (Node and Bruno) say the same. The example Bruno collection's environment no longer holds simulator values: fill in your own company or provider and scenarios.\n\nAction: if your account's providers list is empty, tick the providers it must test on API Accounts and set its OSDM credentials for each."
+  },
+  {
     "id": "2026-12-03-direct-booking-urban-network",
     "date": "December 3, 2026",
     "tag": "New Feature",
