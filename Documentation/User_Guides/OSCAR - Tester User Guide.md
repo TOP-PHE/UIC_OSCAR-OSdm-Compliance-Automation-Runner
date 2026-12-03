@@ -1811,6 +1811,13 @@ all on finished runs only (completed, failed or cancelled):
 
 Each share and unshare is written to the audit log, run by run.
 
+A certifier finds the runs shared with it under **All Reports**: run, company,
+status, who ran it and when, each opening its report. That page offers it no
+other action: it deletes, flags and restores nothing (#1533). A shared run is
+not a shared coverage report: the certifier's *Test Framework Coverage* card
+and *Published Coverage Reports* list only the companies or providers that
+published a coverage report and shared it (below).
+
 ### Published coverage reports (Test Managers and certifiers)
 
 A Test Manager can **publish** the coverage shown, with *Publish this
