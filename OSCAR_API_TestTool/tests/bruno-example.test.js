@@ -105,6 +105,15 @@ test('the provider by name without case, or by id; the others listed when it is 
   assert.throws(() => api.providerIdOf(account, 'ALPHA'), /"ALPHA" is not a company or provider this account may test\. It may test: UIC Simulateurs, GAMMA\./);
 });
 
+test('a company with no provider is its own target, and an empty name lists what may be tested', () => {
+  const account = { company: { id: 'c1', name: 'SBB' }, providers: [] };
+  assert.equal(api.providerIdOf(account, 'sbb'), 'c1');
+  assert.throws(() => api.providerIdOf(account, 'GAMMA'), /"GAMMA" is not a company or provider this account may test\. It may test: SBB\./);
+  for (const empty of ['', '  ', undefined]) {
+    assert.throws(() => api.providerIdOf(account, empty), /^Error: Name the company or provider to test in the environment's provider\. It may test: SBB\.$/);
+  }
+});
+
 test('the request: a suite when named, else the codes; nothing named is said', () => {
   assert.deepEqual(api.testRequestBody({ providerId: 'g1', scenarios: ' A, B ,', suite: '', reference: 'Bruno example' }),
     { providers: ['g1'], scenarios: ['A', 'B'], reference: 'Bruno example' });

@@ -28,6 +28,12 @@ const MAX_REFERENCE = 100;
 const MAX_WAIT_S = 60;
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
+// A first user sent names ("SBB", "GAMMA") and did not see that the company
+// itself is a target: the refusal says both.
+const PROVIDERS_ARE_IDS = `providers must be a list of 1 to ${MAX_PROVIDERS} ids, not names. `
+  + 'GET /v1/api/key gives them: the company\'s under company, each provider\'s under providers. '
+  + 'An account whose company has no provider names the company\'s own id.';
+
 // What a run that ended without a result was stopped by (runner.js sentinels).
 const NOT_A_RESULT = new Set(['NO_CHECKS', 'RUN_PROCESS_ERROR', 'RUN_NOT_FINISHED']);
 
@@ -48,7 +54,7 @@ function requestOf(body) {
   const providers = b.providers;
   if (!Array.isArray(providers) || providers.length === 0 || providers.length > MAX_PROVIDERS
       || providers.some(p => typeof p !== 'string' || !UUID.test(p))) {
-    return { error: `providers must be a list of 1 to ${MAX_PROVIDERS} company or provider ids.` };
+    return { error: PROVIDERS_ARE_IDS };
   }
   const has = ['scenarios', 'selection', 'suite'].filter(k => b[k] !== undefined);
   if (has.length !== 1) return { error: 'Send exactly one of scenarios (a list of codes), selection (as the Run page makes it) and suite (the name of a suite).' };

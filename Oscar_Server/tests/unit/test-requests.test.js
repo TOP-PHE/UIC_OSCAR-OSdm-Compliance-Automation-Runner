@@ -47,6 +47,13 @@ describe('requestOf()', () => {
   ])('refused: %s', (_, body) => {
     expect(TR.requestOf(body).error).toEqual(expect.any(String));
   });
+
+  test('a name sent as a provider is told where the ids are, the company\'s own included', () => {
+    const { error } = TR.requestOf({ providers: ['SBB'], scenarios: ['A'] });
+    expect(error).toContain('ids, not names');
+    expect(error).toContain('GET /v1/api/key');
+    expect(error).toContain('names the company\'s own id');
+  });
 });
 
 describe('the same request, asked again', () => {

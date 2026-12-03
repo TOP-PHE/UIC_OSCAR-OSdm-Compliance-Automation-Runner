@@ -118,7 +118,7 @@ the guide's § 11.
 
 | Option | |
 |---|---|
-| `--provider <name or id>` | a simulator (or the company) to test; repeat it, or separate with commas. Names are matched without case |
+| `--provider <name or id>` | the company, or a provider the account is given (a simulator…), to test; repeat it, or separate with commas. Names are matched without case. `--whoami` lists what the account may test: its company and the providers ticked for it on API Accounts. A company that tests its own OSDM system has no provider: name the company |
 | `--suite <name>` | a named suite of the company |
 | `--scenarios <A,B,…>` | scenario codes |
 | `--selection <file.json>` | a selection as the Run page makes it: `{ "categories": ["happy"], "groups": ["Refund"] }` (OSCAR's spelling, case included) |
