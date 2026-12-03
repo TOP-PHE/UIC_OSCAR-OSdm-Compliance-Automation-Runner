@@ -12,7 +12,10 @@ http://www.apache.org/licenses/LICENSE-2.0
  * "Parameter 'offers.optionalReservationSelections' was ignored." next to
  * HTTP 200. The member is named by the problem's `pointers` (OSDM 3.x:
  * ProblemPointer objects, or text from some providers), else by the quoted
- * name in its title. Only the last segment is kept, lower-cased:
+ * name in its title, else by the quoted name in its detail (#1531: OSDM's
+ * Problem requires no member, and a provider writes the sentence in
+ * `detail`, "a human readable explanation specific to this occurrence",
+ * with no title). Only the last segment is kept, lower-cased:
  * "offers.placeSelections.accommodations" is `accommodations`, not
  * `placeselections`.
  *
@@ -27,17 +30,23 @@ function pointerText(pointer) {
   return '';
 }
 
+// The first quoted name of a problem's text, as a list: [] when it quotes none.
+function quotedName(text) {
+  const m = /'([^']+)'/.exec(text);
+  return m ? [m[1]] : [];
+}
+
 // The members one problem says were ignored, lower-cased; [] for any other problem.
 function ignoredNamesOf(p) {
   if (!p || typeof p !== 'object') return [];
   const code = String(p.code || '');
   const title = String(p.title || '');
-  if (!code.endsWith('PARAMETER_NOT_SUPPORTED') && !/\bignored\b/i.test(title)) return [];
+  const detail = String(p.detail || '');
+  const saysIgnored = /\bignored\b/i.test(title) || /\bignored\b/i.test(detail);
+  if (!code.endsWith('PARAMETER_NOT_SUPPORTED') && !saysIgnored) return [];
   let refs = Array.isArray(p.pointers) ? p.pointers.map(pointerText).filter(Boolean) : [];
-  if (!refs.length) {
-    const m = /'([^']+)'/.exec(title);
-    refs = m ? [m[1]] : [];
-  }
+  if (!refs.length) refs = quotedName(title);
+  if (!refs.length) refs = quotedName(detail);
   return refs
     .map((ref) => ref.split(/[./]/).findLast(Boolean))
     .filter(Boolean)

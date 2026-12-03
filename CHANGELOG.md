@@ -776,6 +776,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.609] / [collection-OTST_V2.0.279] — 2026-12-03
+
+Issue #1531. Listed as release 2026.650; `current_release` is not moved (the release is made with other PRs). Simulator unchanged.
+
+### Collection OTST_V2.0.279
+
+#### Fixed
+- **A parameter the provider says it ignored is read from the problem's `detail` too.**
+  - **Seen:** on a real provider (OSDM 3.8), the sale scenarios `OTST_SALE_ONE_WAY_1ADT` and `_SPEC` failed "Passenger 0 - Date of birth is correct (expected: 1990-01-16, actual: 1990-01-15)" at `03. PATCH Multi Passenger` and `04. GET Passenger`. The coverage report showed it as a point of *Sale: pre-booking and confirmation*.
+  - **What happened:** 02 booked the passenger born 1990-01-15. 03 sent the scenario's update, 1990-01-16 (the passenger list's `updateDateOfBirth`). The provider kept the date it had. Its HTTP 200 answer said so in three `PARAMETER_NOT_SUPPORTED` problems: `"detail": "Parameter 'dateOfBirth' was ignored."` and the same for `gender` and `type`. Those problems have no `title` and no `pointers`. The one day is the scenario's own change, not a time zone.
+  - **Why it failed:** since #729, a member the provider says it ignored, and that comes back unchanged, is a WARNING. `ignoredNamesOf()` (`library-bruno/ignoredParameters.js`) read that member from the problem's `pointers`, else from the quoted name in its `title`. OSDM's `Problem` requires no member, and `detail` is "a human readable explanation specific to this occurrence of the problem": the answer is conformant and says what happened.
+  - **Now:** when neither the pointers nor the title name a member, the first quoted name of the `detail` does (pointers first, then title, then detail, as before for the first two). A problem without the code counts when its title *or its detail* says "ignored". On that answer, 03 and 04 log "the provider said it ignored 'dateOfBirth' (sent: 1990-01-16, kept: 1990-01-15)" and pass the check "Date of birth not changed: the provider ignored 'dateOfBirth' (WARNING)". A different value with nothing said still fails.
+  - **Every reader of `ignoredParameters()` gets it:** the passenger update (03/04), the offer search options and trip parameters at 01, the offer option discovery, the undeclared option probe, and the reservations a booking ignored (#774). An option said ignored in a `detail` now reads "ignored, and the answer says so" instead of "ignored without saying so".
+
+#### How it was checked
+- **The run:** the batch's results were read for the values above, on both scenarios. The answer to `04. GET Passenger` holds the same passenger, with no problem.
+- **The simulator:** every problem it sends that says "ignored" carries `pointers` (offers, product selection, request options), and no other of its `detail` texts says "ignored". `ignoredParameters()` therefore gives the same names on all of its answers: no simulator scenario's checks move, and no replay was recorded.
+- **Mutation check:** seven faults, one at a time, each failing at least one test:
+  - the `detail` never read for the name;
+  - the `detail` left out of the "ignored" test;
+  - the `title` left out of it;
+  - the `detail` read before the `title`;
+  - the `detail` taken before the pointers;
+  - the `detail` emptied;
+  - the problem's code and words not looked at.
+
+  An unchanged copy, run as a control, passes.
+
+#### Tests
+- `bruno-passenger-update.test.js`, five more tests, on the answer as seen:
+  - the three members named by their `detail`, and a dotted name's last segment;
+  - pointers first, then the title, then the detail (a title naming nothing leaves it to the detail);
+  - without the code, a title or a detail saying "ignored" counts, and other text does not;
+  - step 03 is a WARNING;
+  - step 04 (a GET, no problem) grades the same way.
+
+### Server 1.11.609
+- The welcome page's news says it. Nothing else of the server changes.
+
+---
+
 ## [server-1.11.608] / [collection-OTST_V2.0.278] — 2026-12-02
 
 Issue #1528. Simulator 0.80.0. The direct booking of the OSDM proposal [UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621) (#1524) for fares and for a sale already paid, on the simulator's `zeta`. Release 2026.649 (`current_release`).

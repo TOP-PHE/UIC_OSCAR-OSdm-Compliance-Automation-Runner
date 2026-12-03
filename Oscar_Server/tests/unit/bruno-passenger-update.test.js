@@ -190,3 +190,65 @@ describe('patchMultiPassengerResponse: a member the provider says it ignored (#7
     expect(JSON.parse(envStore.__passengerIgnoredFields)).toEqual({ 0: ['dateofbirth'] });
   });
 });
+
+describe('#1531: the member named in the problem\'s detail', () => {
+  // A real provider's answer to 03 (OSDM 3.8): the sentence is in `detail`,
+  // with no title and no pointers. OSDM's Problem requires no member.
+  const NOT_SUPPORTED = 'urn:uic:problem:PARAMETER_NOT_SUPPORTED';
+  const inDetail = (name) => ({ code: NOT_SUPPORTED, status: 501, detail: `Parameter '${name}' was ignored.` });
+  const sent = {
+    updateFirstName: 'Alexis', updateLastName: 'Sample', updateDateOfBirth: '1990-01-16',
+    updateEmail: 'alexis.sample@example.org', updatePhoneNumber: '', updateGender: 'X',
+  };
+  const kept = {
+    id: '00001', externalRef: '00001', dateOfBirth: '1990-01-15', type: 'ADULT', cards: [],
+    detail: { firstName: 'Alexis', lastName: 'Sample', contact: { email: sent.updateEmail } }, prmNeeds: [],
+  };
+  const run = (response) => {
+    envStore.offerPassengerNumber = '1';
+    envStore.passengerAdditionalData = JSON.stringify([sent]);
+    withBrunoExpect(() => patchMultiPassengerResponse(response, 0));
+    return mockResults.filter((r) => !r.ok).map((r) => r.name);
+  };
+
+  test('the quoted name of the detail names the member when neither pointers nor title do', () => {
+    expect(ignoredParameters({ problems: [inDetail('gender'), inDetail('dateOfBirth'), inDetail('type')] }))
+      .toEqual(['gender', 'dateofbirth', 'type']);
+    expect(ignoredParameters({ problems: [inDetail('passengerSpecifications.detail.contact')] })).toEqual(['contact']);
+  });
+
+  test('the pointers come first, then the title, then the detail', () => {
+    expect(ignoredParameters({ problems: [{ ...inDetail('gender'), pointers: [{ requestPointer: '/passenger/dateOfBirth' }] }] }))
+      .toEqual(['dateofbirth']);
+    expect(ignoredParameters({ problems: [{ ...inDetail('gender'), title: "Parameter 'dateOfBirth' was ignored." }] }))
+      .toEqual(['dateofbirth']);
+    // A title naming nothing leaves the detail to name the member.
+    expect(ignoredParameters({ problems: [{ ...inDetail('dateOfBirth'), title: 'Parameter not supported' }] }))
+      .toEqual(['dateofbirth']);
+  });
+
+  test('without the code, a title or a detail saying "ignored" counts; any other text does not', () => {
+    expect(ignoredParameters({ problems: [{ detail: "Parameter 'dateOfBirth' was ignored." }] })).toEqual(['dateofbirth']);
+    expect(ignoredParameters({ problems: [{ title: "Parameter 'gender' was ignored." }] })).toEqual(['gender']);
+    expect(ignoredParameters({ problems: [{ code: 'urn:uic:problem:PROPERTY_SUBSTITUTED',
+      detail: "The value of item 'passengerSpecifications.type' has been changed." }] })).toEqual([]);
+    expect(ignoredParameters({ problems: [{ code: NOT_SUPPORTED, detail: 'Parameter not supported.' }] })).toEqual([]);
+  });
+
+  test('step 03: the date of birth the answer says it ignored is a WARNING, not a failure', () => {
+    const failures = run({ problems: [inDetail('gender'), inDetail('dateOfBirth'), inDetail('type')], passenger: kept });
+    expect(failures).toEqual([]);
+    expect(mockLogs.filter((l) => l.startsWith('[WARNING]'))).toContain(
+      "[WARNING] Passenger 0 - Date of birth: the provider said it ignored 'dateOfBirth' (sent: 1990-01-16, kept: 1990-01-15).");
+    expect(mockResults.map((r) => r.name)).toContain(
+      "Passenger 0 - Date of birth not changed: the provider ignored 'dateOfBirth' (WARNING)");
+  });
+
+  test('step 04 (a GET, no problem) grades the date of birth 03 was told was ignored the same way', () => {
+    run({ problems: [inDetail('gender'), inDetail('dateOfBirth'), inDetail('type')], passenger: kept });
+    mockResults = []; mockLogs = [];
+    expect(run({ passenger: kept })).toEqual([]);
+    expect(mockLogs.filter((l) => l.startsWith('[WARNING]'))).toContain(
+      "[WARNING] Passenger 0 - Date of birth: the provider said it ignored 'dateOfBirth' (sent: 1990-01-16, kept: 1990-01-15).");
+  });
+});
