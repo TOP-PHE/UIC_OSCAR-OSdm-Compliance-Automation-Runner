@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A seventh campaign in *OSCAR - Kubernetes run campaigns*** (#1536). Documentation only, no version.
+  - Campaign G, 2026-11-20: the same 939 runs, release 2026.594, etcd and kept pods, the settings of E and F. 939 completed, 95 % in 30.7 minutes (29.1 runs a minute), 529 etcd warnings, no k3s restart.
+  - Its row in section 2, its line under *What each showed*, its step times beside E's and F's in section 3: about 10 % slower than E on the long steps. One setting gave 22 to 32 runs a minute on the shared VPS.
+  - The k3s guide's kept-pods results say so in one line.
 - **k3s guide: the health check after a rollout asks again; a check that Prometheus reads OSCAR after an update** (#1517). The guide, the CI's monitoring check and their tests; no version.
   - **Seen** on 2026-12-01, moving a k3s machine from release 2026.629 to 2026.646 with section 9 of *OSCAR - k3s on one VPS*. The block ends with `rollout status`, then `curl …/health`: the rollout ended *successfully rolled out* and the `curl`, sent in the same second, answered `no available server`, `HTTP 503`. Traefik had not taken the new pod yet; a few minutes later `/health` named the new release with `HTTP 200`. The guide said to expect `HTTP 200` and nothing about a 503, so an update that worked read as failed.
   - **Now:** the `/health` line that follows a wait for OSCAR's pod is `curl -sS --retry 5 --retry-delay 3 …`, in the four blocks that have it (sections 6 and 6a, *A new OSCAR release*, *k3s on etcd*). `curl` asks again on a 503, up to five times, 3 s apart: a line `no available server` above the answer is that, and the guide says so. Section 11 has a line for `/health` answering `no available server`, `HTTP 503`.

@@ -28,7 +28,7 @@ in section 14.12 of the
   (median 2.4 ms), above the 10 ms etcd asks for. k3s was moved to etcd all
   the same (#1271): on one node etcd only needs its own disk.
 
-## 2. The campaigns of 18 and 19 November
+## 2. The campaigns of 18 to 20 November
 
 All on the same series. "95 %" is the time until 95 % of the runs had ended,
 from the first run's start; one long run does not move it. The etcd warnings
@@ -42,6 +42,7 @@ are k3s's *slow fdatasync* and *apply request took too long* lines.
 | D | 2026-11-19 06:15 | 2026.591 | etcd | kept for the batch | 19 | 31.1 min | 28.6 | 30.8 s | 559 |
 | E | 2026-11-19 12:30 | 2026.593 | etcd | kept for the batch | 0 | 27.6 min | 32.3 | 27.4 s | 426 |
 | F | 2026-11-19 14:28 | 2026.594 | etcd | kept for the batch | 1 | 39.8 min | 22.4 | 39.0 s | 1,141 |
+| G | 2026-11-20 08:32 | 2026.594 | etcd | kept for the batch | 0 | 30.7 min | 29.1 | 29.9 s | 529 |
 
 **E is the reference** for this machine: all 939 runs ended in 29.1 minutes.
 That is 37 % faster than A, the same series on SQLite with a pod per run.
@@ -92,6 +93,10 @@ That is 37 % faster than A, the same series on SQLite with a pod per run.
   simulator's host that could not open: `connect ETIMEDOUT` after 2 min 14 s
   on `GET /products`. A request that never connects runs no check, so Bruno
   ends with 1 and the run shows no failed check.
+- **G, the same once more, the next morning.** All 939 runs completed, all
+  of them in 31.8 minutes. It came close to E (29.1 runs a minute against
+  32.3), with no k3s restart, no fatal error and no "too many open files".
+  The longest runs were the expiry scenarios again (3.1 minutes).
 
 ### Before these: the server's own thread (17 November)
 
@@ -112,17 +117,18 @@ The plan behind these is #1233.
 
 ## 3. Two identical campaigns can differ
 
-E and F ran the same series, with the same settings, a few hours apart. The
-time each step of a run took, read by `step-times.js` (section 5):
+E, F and G ran the same series, with the same settings: E and F a few
+hours apart, G the next morning. The time each step of a run took, read by
+`step-times.js` (section 5):
 
-| Step (mean / 95th percentile, seconds) | E | F |
-|---|---|---|
-| From its slot to its final status | 27.4 / 75.7 | 39.0 / 79.8 |
-| Its pod preparing the work folder (until Bruno's first line) | 9.9 / 15.0 | 14.2 / 20.6 |
-| The requests | 15.9 / 41.5 | 22.3 / 57.6 |
-| The reports | 0.3 / 1.0 | 0.6 / 1.7 |
-| Sending the results | 0.3 / 1.0 | 0.5 / 1.4 |
-| Asking for its pod | 0.7 / 3.2 | 0.9 / 6.3 |
+| Step (mean / 95th percentile, seconds) | E | F | G |
+|---|---|---|---|
+| From its slot to its final status | 27.4 / 75.7 | 39.0 / 79.8 | 29.9 / 66.9 |
+| Its pod preparing the work folder (until Bruno's first line) | 9.9 / 15.0 | 14.2 / 20.6 | 11.1 / 15.4 |
+| The requests | 15.9 / 41.5 | 22.3 / 57.6 | 17.3 / 49.2 |
+| The reports | 0.3 / 1.0 | 0.6 / 1.7 | 0.4 / 1.0 |
+| Sending the results | 0.3 / 1.0 | 0.5 / 1.4 | 0.4 / 1.0 |
+| Asking for its pod | 0.7 / 3.2 | 0.9 / 6.3 | 0.5 / 4.8 |
 
 Every step was slower in F by about 40 %. What was ruled out:
 - **The simulator.** It answered in about 5 ms (median and 95th
@@ -140,6 +146,10 @@ work. Waiting for a network uses none, so the machine's processor did less
 work per second. On a VPS that is the mark of physical cores shared with
 other customers, which the kernel's *steal* figure does not show (it stayed
 at 0 in both).
+
+G, run to check this, was about 10 % slower than E on the long steps (the
+work folder, the requests), with no failure. One series with one setting
+thus gave 22 to 32 runs a minute on this machine.
 
 **So:** to compare two settings, run their campaigns one right after the
 other, or each more than once, and compare the time per step as well as
