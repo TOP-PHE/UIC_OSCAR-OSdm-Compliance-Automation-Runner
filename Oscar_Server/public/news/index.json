@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-03-ignored-parameter-in-detail",
+    "date": "December 3, 2026",
+    "tag": "Bug Fix",
+    "title": "A parameter your provider says it ignored is a warning, wherever the answer says it",
+    "summary": "When a provider keeps a value it does not let change, such as a date of birth, and says so in the problem's detail, OSCAR now reads it: a warning, no longer a failure.",
+    "content": "When step 03 updates a passenger, a provider may keep a value it does not let change, such as the date of birth, and say so in its answer with a PARAMETER_NOT_SUPPORTED problem: \"Parameter 'dateOfBirth' was ignored.\". OSDM lets it refuse such a change, so OSCAR grades it as a warning, at 03 and at 04.\n\nOSCAR read that sentence only in the problem's pointers or title. A provider writing it in the problem's detail, with no title, which OSDM allows, got a failed check \"Date of birth is correct\" instead, at 03 and at 04, and a point under Sale in the coverage report.\n\nOSCAR now reads the detail too. The same applies wherever OSCAR looks for a parameter said ignored: the offer search options, the trip search parameters, the offer request options and the reservations of a booking. A value that changed with nothing said still fails.\n\nNo action is required. Run the scenarios again to see the warning in place of the failure."
+  },
+  {
     "id": "2026-12-02-direct-booking-fares-paid",
     "date": "December 2, 2026",
     "tag": "New Feature",

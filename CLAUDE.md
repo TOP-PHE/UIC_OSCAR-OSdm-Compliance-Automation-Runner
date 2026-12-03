@@ -4288,7 +4288,8 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     name (`productCategoryOf()` in `scenarioParser.js`); `{}` was refused as
     malformed. And **a member the provider says it ignored is a WARNING**:
     a PATCH answer's `PARAMETER_NOT_SUPPORTED` problems name it (`pointers`,
-    else the quoted name in the title, `ignoredParameters()` in
+    else the quoted name in the title, else in the `detail`, #1531: a real
+    provider writes it there with no title; `ignoredParameters()` in
     `passengers.js`), kept in `__passengerIgnoredFields` so that 04 grades
     alike. An empty `/trips-collection` answer is described in the log
     (`describeTripsAnswer()`), since its body is not in the report.

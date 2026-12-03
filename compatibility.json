@@ -4,6 +4,18 @@
   "current_release": "2026.649",
   "releases": [
     {
+      "release": "2026.650",
+      "date": "2026-12-03",
+      "server": "1.11.609",
+      "collection": "OTST_V2.0.279",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.609 with collection OTST_V2.0.279 (#1531). current_release stays 2026.649; the release is made with other PRs.",
+        "Collection OTST_V2.0.279, server 1.11.609 (#1531): a parameter the provider says it ignored is read from the problem's detail too. A provider answered the passenger update (03) with HTTP 200 and PARAMETER_NOT_SUPPORTED problems \"Parameter 'dateOfBirth' was ignored.\" in their detail, with no title and no pointers (OSDM's Problem requires no member). OSCAR read the member from the pointers or the title only, so 03 and 04 failed \"Date of birth is correct\" (sent 1990-01-16, kept 1990-01-15) where #729 makes it a WARNING. ignoredNamesOf() now takes the quoted name of the detail when the pointers and the title name none, and a problem without the code counts when its title or detail says \"ignored\". Every reader gets it: the passenger update, the offer search options and trip parameters, the offer option discovery, the undeclared option probe, the reservations a booking ignored (#774). The simulator's problems all carry pointers, so no simulator scenario moves. Server: the news entry only."
+      ]
+    },
+    {
       "release": "2026.649",
       "date": "2026-12-02",
       "server": "1.11.608",
