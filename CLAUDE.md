@@ -3190,7 +3190,9 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   - A new Bruno version is a server release (bump + `compatibility.json`),
     even though no server code changes: it is the engine of every run.
     **Prove it with the replay first**: record the `_38` scenarios with the
-    old and the new `bru.js` (`REPLAY_BRU_JS`), then `compare`. 4.3.0
+    old and the new `bru.js` (`REPLAY_BRU_JS`), then `compare`. 4.4.0
+    (#1483, 1.11.611) gave the same recordings of the 221 `_38` scenarios as
+    4.3.0, and the same exit codes (`run-exit.test.js` reads them). 4.3.0
     (#971, 1.11.404) gave the same 165 recordings as 4.2.1; nanoid is still
     3.3.18 and js-yaml 4.3.2 in its tree.
 - **Several Dependabot npm PRs open at once: combine them** (2026-10-06, #547).

@@ -41,8 +41,9 @@
   // finished run before it stands, or none).
   const NOT_A_RESULT = Object.freeze(['NO_CHECKS', 'RUN_PROCESS_ERROR', NOT_FINISHED, ...RESTARTED]);
 
-  // Bruno CLI 4.3's codes (src/constants.js), then the run pod's and the
-  // dispatcher's (run-dispatcher/dispatcher.js, run-pod/runPod.js).
+  // Bruno CLI 4.3's and 4.4's codes (src/constants.js, the same in both),
+  // then the run pod's and the dispatcher's (run-dispatcher/dispatcher.js,
+  // run-pod/runPod.js).
   const MEANINGS = Object.freeze({
     2: 'Bruno could not run the collection: an output folder is missing (or, on a cluster, the run pod was given wrong inputs)',
     3: 'Bruno stopped the run: its request chain went round in a loop',
