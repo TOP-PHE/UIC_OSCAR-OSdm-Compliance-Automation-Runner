@@ -631,6 +631,42 @@ async function loadReports() {
   renderReportsTables();
 }
 
+// #1533: a run's buttons, for the administrator only. A certifier reads the
+// list of runs shared with it; the server refuses it every one of these
+// actions (bulk-admin-action is administrators only), so it is not offered.
+function runActionsHtml(r, manage) {
+  if (!manage) return '';
+  const id = esc(r.id);
+  const buttons = r.status === 'DELETED_BY_ADMIN'
+    ? `<button class="btn btn-small btn-secondary" data-action="single-admin" data-admin-action="restore" data-run-id="${id}">↩ Restore</button>
+             <button class="btn btn-small btn-danger"    data-action="single-admin" data-admin-action="purge" data-run-id="${id}">⚠ Purge</button>`
+    : `<button class="btn btn-small" style="background:#e65100;color:#fff;font-size:11px;padding:4px 8px"
+               data-action="single-admin" data-admin-action="soft_delete" data-run-id="${id}">🏷 Flag Delete</button>
+             <button class="btn btn-small btn-danger" data-action="single-admin" data-admin-action="purge" data-run-id="${id}">⚠ Purge</button>`;
+  return `<td style="white-space:nowrap">
+        ${buttons}
+      </td>`;
+}
+
+// One row of All Runs; the selection box and the buttons only when `manage`.
+function runRowHtml(r, manage) {
+  const isDel = r.status === 'DELETED_BY_ADMIN';
+  const select = manage ? `<td><input type="checkbox" class="chk-run" value="${esc(r.id)}" data-action="toggle-run"></td>` : '';
+  const deletedBy = isDel ? `<span style="font-size:10px;color:#c62828;margin-left:4px">by ${esc(r.deleted_by || 'admin')}</span>` : '';
+  return `
+    <tr class="${isDel ? 'del-by-admin' : ''}">
+      ${select}
+      <td class="mono"><a href="/run-detail.html?id=${encodeURIComponent(r.id)}">${esc(r.id.slice(0, 8))}</a></td>
+      <td>${esc(r.company_name || '-')}</td>
+      <td><span class="status-badge sb-${esc(r.status)}">${esc(r.status)}</span>
+        ${deletedBy}
+      </td>
+      <td class="mono">${esc(r.submitted_by || '-')}</td>
+      <td>${fmtDate(r.queued_at)}</td>
+      ${runActionsHtml(r, manage)}
+    </tr>`;
+}
+
 // Re-render tables based on current filter state. Called by loadReports() and
 // by filter dropdown 'change' events (no DB hit — uses _allRunsCache).
 function renderReportsTables() {
@@ -647,7 +683,7 @@ function renderReportsTables() {
   // ── Pending deletion section (also respects filters) ──────────────────────
   const pending = allRuns.filter(r => r.status === 'DELETION_REQUESTED' && matchesFilter(r));
   const pendingCard = document.getElementById('pending-del-card');
-  pendingCard.style.display = pending.length > 0 ? 'block' : 'none';
+  pendingCard.style.display = isAdmin && pending.length > 0 ? 'block' : 'none';
   document.getElementById('pending-del-count').textContent = pending.length;
 
   document.getElementById('pending-del-tbody').innerHTML = pending.map(r => `
@@ -681,30 +717,9 @@ function renderReportsTables() {
   if (masterChk) masterChk.checked = false;
   updateRunsBar();
 
-  document.getElementById('runs-tbody').innerHTML = mainRuns.map(r => {
-    const isDel = r.status === 'DELETED_BY_ADMIN';
-    const rowCls = isDel ? 'del-by-admin' : '';
-    return `
-    <tr class="${rowCls}">
-      <td><input type="checkbox" class="chk-run" value="${r.id}" data-action="toggle-run"></td>
-      <td class="mono"><a href="/run-detail.html?id=${encodeURIComponent(r.id)}">${esc(r.id.slice(0,8))}</a></td>
-      <td>${esc(r.company_name || '-')}</td>
-      <td><span class="status-badge sb-${esc(r.status)}">${esc(r.status)}</span>
-        ${isDel ? `<span style="font-size:10px;color:#c62828;margin-left:4px">by ${esc(r.deleted_by||'admin')}</span>` : ''}
-      </td>
-      <td class="mono">${esc(r.submitted_by || '-')}</td>
-      <td>${fmtDate(r.queued_at)}</td>
-      <td style="white-space:nowrap">
-        ${isDel
-          ? `<button class="btn btn-small btn-secondary" data-action="single-admin" data-admin-action="restore" data-run-id="${r.id}">↩ Restore</button>
-             <button class="btn btn-small btn-danger"    data-action="single-admin" data-admin-action="purge" data-run-id="${r.id}">⚠ Purge</button>`
-          : `<button class="btn btn-small" style="background:#e65100;color:#fff;font-size:11px;padding:4px 8px"
-               data-action="single-admin" data-admin-action="soft_delete" data-run-id="${r.id}">🏷 Flag Delete</button>
-             <button class="btn btn-small btn-danger" data-action="single-admin" data-admin-action="purge" data-run-id="${r.id}">⚠ Purge</button>`
-        }
-      </td>
-    </tr>`;
-  }).join('');
+  // #1533: the selection and Actions columns are the administrator's.
+  document.querySelectorAll('#panel-reports .admin-only').forEach(el => { el.style.display = isAdmin ? '' : 'none'; });
+  document.getElementById('runs-tbody').innerHTML = mainRuns.map(r => runRowHtml(r, isAdmin)).join('');
 
   // ── Comparisons ───────────────────────────────────────────────────────────
   document.getElementById('comparisons-tbody').innerHTML = _comparisonsCache.map(c => `

@@ -1222,6 +1222,12 @@ Administrator has flagged (`DELETED_BY_ADMIN`). Per-run content is
 unreachable to the Administrator from this view; they can only act on
 the lifecycle metadata (confirm deletion, restore).
 
+A certifier reaches the same tab, as its list of the runs shared with
+certifiers. Since 1.11.610 (#1533) it gets the list only: no selection
+boxes, no *Flag Delete*, *Purge* or *Restore*, and no *Pending Deletion
+Requests* card. The server already refused it every one of those actions
+(`POST /v1/runs/bulk-admin-action` is administrators only).
+
 If a genuine support case requires an Administrator to inspect a
 specific report, the current procedure is to ask the company's Test
 Manager to share the run with a designated certifier-role account

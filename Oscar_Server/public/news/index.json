@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-03-certifier-all-reports",
+    "date": "December 3, 2026",
+    "tag": "Bug Fix",
+    "title": "All Reports no longer shows a certifier the administrator's buttons",
+    "summary": "A certifier's All Reports lists the runs shared with it, each opening its report, without Flag Delete, Purge or selection boxes it could not use.",
+    "content": "Under All Reports, a certifier reads the runs a Test Manager or tester shared with certifiers: run, company, status, who ran it and when, each opening its report.\n\nThe page also showed it the administrator's controls: Flag Delete and Purge on every run, selection boxes and their bulk actions. OSCAR refused every one of those actions to a certifier, so nothing could be deleted, but the buttons were misleading. They are now shown to the administrator only.\n\nA shared run is not a shared coverage report: the certifier's Test Framework Coverage card and Published Coverage Reports list only the companies or providers whose Test Manager published a coverage report in the Report Builder and shared it.\n\nNo action is required."
+  },
+  {
     "id": "2026-12-03-ignored-parameter-in-detail",
     "date": "December 3, 2026",
     "tag": "Bug Fix",

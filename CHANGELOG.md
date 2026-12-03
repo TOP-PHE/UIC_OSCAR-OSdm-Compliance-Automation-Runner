@@ -776,6 +776,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.610] / [collection-OTST_V2.0.279] — 2026-12-03
+
+Issue #1533. Listed as release 2026.651; `current_release` is not moved (the release is made with other PRs). Collection and simulator unchanged.
+
+### Server 1.11.610
+
+#### Fixed
+- **All Reports gives a certifier the runs shared with it, and no administrator control.**
+  - **Seen:** a certifier's *All Reports* showed **Flag Delete** and **Purge** on every run, the selection boxes with their bulk bar (*Restore*, *Flag for Deletion*, *Permanently Delete*), and the *Pending Deletion Requests* card when one of its runs had that status.
+  - **Why it did no harm:** `POST /v1/runs/bulk-admin-action` answers 403 to anyone but an administrator, so a certifier could delete nothing. The page drew the administrator's controls for every role that reaches the tab.
+  - **Now:** `runRowHtml(r, manage)` draws a row, with its selection box and `runActionsHtml()` buttons only when `manage` (the administrator). The two header cells are marked `admin-only` and hidden for anyone else, and the pending card shows for an administrator only. A certifier reads run, company, status, submitted by and date, each run opening its report. The server rule does not change.
+- **Documentation:** the Tester User Guide says what a certifier finds under All Reports, and that a shared run is not a shared coverage report (the coverage card lists only companies or providers that published and shared one). The Server Admin Guide §15.3 says what a certifier gets on that tab.
+
+#### How it was checked
+- `all-reports-certifier.test.js` lifts the two functions out of the page: a certifier's row has five cells and no control; an administrator's seven, with Flag Delete and Purge, or Restore and Purge for a run it deleted; the table, its headers and the pending card follow `isAdmin`.
+- **Mutation check:** seven faults, one at a time, each failing the test: the buttons or the box drawn for anyone, the rows drawn as an administrator's, the pending card or the headers shown to anyone, the Actions header not marked, a deleted run offered Flag Delete.
+- **In a browser,** on a throwaway server: a certifier with three shared runs and one not shared read three rows of five columns (Run, Company, Status, Submitted By, Date), no control, no bulk bar, no pending card, no console error.
+
+---
 ## [server-1.11.609] / [collection-OTST_V2.0.279] — 2026-12-03
 
 Issue #1531. Listed as release 2026.650; `current_release` is not moved (the release is made with other PRs). Simulator unchanged.
