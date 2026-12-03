@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-03-bruno-cli-4-4-0",
+    "date": "December 3, 2026",
+    "tag": "Changed",
+    "title": "Test engine update",
+    "summary": "Runs now use Bruno CLI 4.4.0.",
+    "content": "The engine that sends each scenario's requests moves to Bruno CLI 4.4.0. Every simulator scenario of OSDM 3.8 was run with the old and the new version and gave the same results."
+  },
+  {
     "id": "2026-12-03-certifier-all-reports",
     "date": "December 3, 2026",
     "tag": "Bug Fix",

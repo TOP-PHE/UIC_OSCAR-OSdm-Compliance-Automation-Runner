@@ -69,7 +69,7 @@ bru run --sandbox=developer --env OSCAR \
 
 The exit code is 0 when every request's tests passed, so a failed verdict
 makes the CI step fail. The collection was run this way with the Bruno CLI
-OSCAR pins (4.3.0), against a local OSCAR.
+4.3.0, which OSCAR pinned then, against a local OSCAR.
 
 ## When it stops
 

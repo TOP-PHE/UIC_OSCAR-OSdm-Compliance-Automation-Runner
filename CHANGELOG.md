@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A seventh campaign in *OSCAR - Kubernetes run campaigns*** (#1536). Documentation only, no version.
+  - Campaign G, 2026-11-20: the same 939 runs, release 2026.594, etcd and kept pods, the settings of E and F. 939 completed, 95 % in 30.7 minutes (29.1 runs a minute), 529 etcd warnings, no k3s restart.
+  - Its row in section 2, its line under *What each showed*, its step times beside E's and F's in section 3: about 10 % slower than E on the long steps. One setting gave 22 to 32 runs a minute on the shared VPS.
+  - The k3s guide's kept-pods results say so in one line.
 - **k3s guide: the health check after a rollout asks again; a check that Prometheus reads OSCAR after an update** (#1517). The guide, the CI's monitoring check and their tests; no version.
   - **Seen** on 2026-12-01, moving a k3s machine from release 2026.629 to 2026.646 with section 9 of *OSCAR - k3s on one VPS*. The block ends with `rollout status`, then `curl …/health`: the rollout ended *successfully rolled out* and the `curl`, sent in the same second, answered `no available server`, `HTTP 503`. Traefik had not taken the new pod yet; a few minutes later `/health` named the new release with `HTTP 200`. The guide said to expect `HTTP 200` and nothing about a 503, so an update that worked read as failed.
   - **Now:** the `/health` line that follows a wait for OSCAR's pod is `curl -sS --retry 5 --retry-delay 3 …`, in the four blocks that have it (sections 6 and 6a, *A new OSCAR release*, *k3s on etcd*). `curl` asks again on a 503, up to five times, 3 s apart: a line `no available server` above the answer is that, and the guide says so. Section 11 has a line for `/health` answering `no available server`, `HTTP 503`.
@@ -773,6 +777,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [server-1.11.611] / [collection-OTST_V2.0.279] — 2026-12-03
+
+Bruno CLI 4.4.0 and Dependabot's updates, combined (the #547 practice). Release 2026.652 (`current_release`). Collection and simulator unchanged.
+
+**Release 2026.652 (`current_release`)**, with everything merged since 2026.649:
+- 1.11.609 (2026.650, #1531) with collection OTST_V2.0.279: a parameter the provider says it ignored is read from the problem's `detail` too. A passenger update a provider declined and said so (a date of birth kept) is a WARNING at 03 and 04, no longer a failed check.
+- 1.11.610 (2026.651, #1533): All Reports gives a certifier the runs shared with it, without the administrator's buttons.
+- 1.11.611, this section.
+- Without version: campaign G in *OSCAR - Kubernetes run campaigns* (#1536).
+
+**What to do with this release.**
+- **Before approving the promotion:** approve the waiting *Release · auto-tag on merge* runs in their order. The run of #1535 (tag `server-v1.11.610`) was waiting when this PR was opened: approve it **before** this PR is merged. This PR changes workflow files (#1525), and a run approved after such a change fails with GH013. Then approve this PR's own run (tags `server-v1.11.611` and `release-2026.652`).
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The image it builds holds Bruno CLI 4.4.0.
+- **At the start:** no migration, no setting.
+- **After it:** run the scenarios a provider's declined passenger update failed again (where it was seen, `OTST_SALE_ONE_WAY_1ADT` and `OTST_SALE_ONE_WAY_1ADT_SPEC`): 03 and 04 then give a WARNING instead of the failed check "Date of birth is correct".
+- **The VPS's monitoring stack** moves to Grafana 13.3.2 and Alertmanager 0.35.1 only when it is started again: `cd /opt/OSCAR/OSCAR_Deploy && sudo docker compose -f docker-compose.yml -f docker-compose.metrics.yml up -d grafana alertmanager`. Nothing is lost if it waits.
+- **On oscartest (k3s), when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*, with its monitoring block: the chart's Grafana moves to 13.3.2.
+
+### Server 1.11.611
+
+#### Changed
+- **`@usebruno/cli` 4.3.0 → 4.4.0** (Dependabot's #1483; `Oscar_Server/bruno-cli/package.json` and its lockfile), the engine every run is executed by, hence a server release of its own (#545).
+  - The tree keeps the overrides' floors: `cross-spawn` 7.1.2, `ws` 8.23.1, `minimatch` 11.0.9 under `glob` 14.0.6, `rimraf` 6.1.4, `nanoid` 3.3.18, `js-yaml` 4.3.2, `axios` 1.20.0, `undici` 7.30.2.
+  - The only install script in the tree is still protobufjs's postinstall, skipped by `--ignore-scripts` as before.
+  - Bruno's exit codes (`src/constants.js`) are the same as 4.3.0's, so `run-exit.js` reads them as before; its comment says so.
+- **Combined with it, unchanged** (the #547 practice; Dependabot closes its PRs once this is on `main`):
+  - `cross-spawn` 7.0.6 → 7.1.2 in the server's development tree (#1522).
+  - GitHub Actions (#1525): `actions/create-github-app-token` 3.4.0, `github/codeql-action` 4.39.5, `docker/login-action` 4.8.0, `SonarSource/sonarqube-scan-action` 8.5.1.
+  - The VPS's monitoring stack: Grafana 13.3.1 → 13.3.2 (#1484), Alertmanager 0.35.0 → 0.35.1 (#1485).
+- **The k3s monitoring chart's Grafana follows the VPS's**: `13.3.2-distroless`, by digest (`OSCAR_Deploy/kubernetes/monitoring/stack/kube-prometheus-stack.yaml`). `kubernetes-monitoring.test.js` pins the chart's version to the compose file's, and Dependabot changes the compose file only: that test is what failed #1484 on its own.
+- **The example client's Bruno README** says the collection was run with Bruno CLI 4.3.0, which OSCAR pinned then.
+
+#### How it was checked
+- **On the simulator:** the 221 `_38` scenarios were recorded with Bruno 4.3.0 (on `main`) and with 4.4.0 (on this branch), at the same time on one local simulator (`OSDM_Simulator/scripts/replay.js`, in chunks of 30). The two recordings are the same, check by check.
+- **Digests:** Grafana's `13.3.2-distroless` index digest was read from Docker Hub, by the same request that gives the chart's former `13.3.1-distroless` digest and Dependabot's `13.3.2` one.
 
 ---
 

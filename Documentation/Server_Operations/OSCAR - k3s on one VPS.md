@@ -1244,7 +1244,8 @@ On the test machine:
 - **With 2026.593's fixes:** 32.3 runs a minute on, and all 939 runs
   completed.
 
-Two identical campaigns on a shared VPS can still differ by a third.
+Two identical campaigns on a shared VPS can still differ by a third: three
+campaigns of one setting gave 22 to 32 runs a minute.
 [OSCAR - Kubernetes run campaigns](OSCAR%20-%20Kubernetes%20run%20campaigns.md)
 has every campaign, what each one found, and the read-only scripts that read
 a campaign.

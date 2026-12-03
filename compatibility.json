@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.649",
+  "current_release": "2026.652",
   "releases": [
+    {
+      "release": "2026.652",
+      "date": "2026-12-03",
+      "server": "1.11.611",
+      "collection": "OTST_V2.0.279",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.652 (current_release): everything merged since 2026.649. Server 1.11.609 (2026.650, #1531) with collection OTST_V2.0.279: a parameter the provider says it ignored is read from the problem's detail too, so a passenger update a provider declined and said so (a date of birth kept) is a WARNING at 03 and 04, as #729 meant, no longer a failed check. 1.11.610 (2026.651, #1533): All Reports gives a certifier the runs shared with it, without the administrator's buttons. 1.11.611, this entry: the Bruno CLI 4.4.0 and Dependabot's updates, combined. Without version: campaign G in the Kubernetes run campaigns document (#1536). No migration, no setting; the simulator does not change (0.80.0).",
+        "Server 1.11.611: Bruno CLI 4.3.0 → 4.4.0 (Dependabot #1483), the engine of every run. Replayed on the simulator: the 221 `_38` scenarios give the same checks and results under both versions, and its exit codes (src/constants.js) are the same. Its tree keeps the overrides' floors (cross-spawn 7.1.2, ws 8.23.1, minimatch 11 under glob 14, nanoid 3.3.18, js-yaml 4.3.2); protobufjs's postinstall is still its only install script (--ignore-scripts). Combined with it (the #547 practice): cross-spawn 7.1.2 in the server's development tree (#1522); GitHub Actions create-github-app-token 3.4.0, codeql-action 4.39.5, docker/login-action 4.8.0, sonarqube-scan-action 8.5.1 (#1525); on a VPS with the monitoring stack, Grafana 13.3.1 → 13.3.2 (#1484) and Alertmanager 0.35.0 → 0.35.1 (#1485), which change only when the metrics stack is started again; the k3s monitoring chart's Grafana follows the VPS's, 13.3.2-distroless by digest (kubernetes-monitoring.test.js pins it to the VPS's, which failed #1484 alone)."
+      ]
+    },
     {
       "release": "2026.651",
       "date": "2026-12-03",
