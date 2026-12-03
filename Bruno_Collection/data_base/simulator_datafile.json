@@ -47061,6 +47061,432 @@
           }
         ]
       }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_IDF_RER_1ADT_312",
+      "description": "Simulated provider, direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. One adult goes from La Défense to Châtelet - Les Halles (the RER A): the single ticket for metro, train and RER (ZETA-PRD-SIM_IDF_METRO_TRAIN_RER-SECOND, 2.55 EUR), between the two interchanges (urn:x_idfm:zdc:71517, urn:x_idfm:zdc:474151). 01 is skipped; POST /bookings carries offerSpecifications: the product, the stop places (or zones) and the start of validity, the passenger(s), the price the retailer computed from the catalogue and the catalogue version (SIM-CATALOGUE-2026-12). The booking holds that product, passengers, price and validity; passenger details updated, fulfilled. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 59,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_METRO_TRAIN_RER-SECOND",
+        "price": {
+          "amount": 255,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_IDF_METRO_1ADT_312",
+      "description": "Simulated provider, direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. The same ticket as SIM_DIRECT_BOOKING_IDF_RER_1ADT_312 to Châtelet by the metro 1: in IDFM's register the metro's Châtelet (interchange 71264) is not the RER's Châtelet - Les Halles (interchange 474151), so the retailer names one of two interchanges for one ticket, and the provider takes both at the same price (2.55 EUR). 01 is skipped; POST /bookings carries offerSpecifications: the product, the stop places (or zones) and the start of validity, the passenger(s), the price the retailer computed from the catalogue and the catalogue version (SIM-CATALOGUE-2026-12). The booking holds that product, passengers, price and validity; passenger details updated, fulfilled. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 60,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_METRO_TRAIN_RER-SECOND",
+        "price": {
+          "amount": 255,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_IDF_TRAM_1ADT_312",
+      "description": "Simulated provider, direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. One adult takes the tram T2 from La Défense to Porte de Versailles: the single ticket for bus and tram (ZETA-PRD-SIM_IDF_BUS_TRAM-SECOND, 2.05 EUR), between the tram's stop places (zones d'arrêt urn:x_idfm:zda:462395 and urn:x_idfm:zda:473705), which keep the request to the tram. 01 is skipped; POST /bookings carries offerSpecifications: the product, the stop places (or zones) and the start of validity, the passenger(s), the price the retailer computed from the catalogue and the catalogue version (SIM-CATALOGUE-2026-12). The booking holds that product, passengers, price and validity; passenger details updated, fulfilled. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 61,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_BUS_TRAM-SECOND",
+        "price": {
+          "amount": 205,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312",
+      "description": "Simulated provider, direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. One adult goes from La Défense to Aéroport Charles de Gaulle 2: an airport station, so the airport ticket (ZETA-PRD-SIM_IDF_AIRPORT-SECOND, 14.00 EUR), not the single ticket for metro, train and RER. 01 is skipped; POST /bookings carries offerSpecifications: the product, the stop places (or zones) and the start of validity, the passenger(s), the price the retailer computed from the catalogue and the catalogue version (SIM-CATALOGUE-2026-12). The booking holds that product, passengers, price and validity; passenger details updated, fulfilled. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 62,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_AIRPORT-SECOND",
+        "price": {
+          "amount": 1400,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_IDF_DAY_PASS_1ADT_312",
+      "description": "Simulated provider, direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. One adult buys the day pass (ZETA-PRD-SIM_IDF_DAY_PASS-SECOND, 12.30 EUR, no reduced price) for the five fare zones, two days ahead (departureDaysFromToday 2; it is sold at most 6 days ahead), valid from the day's start for the day. 01 is skipped; POST /bookings carries offerSpecifications: the product, the stop places (or zones) and the start of validity, the passenger(s), the price the retailer computed from the catalogue and the catalogue version (SIM-CATALOGUE-2026-12). The booking holds that product, passengers, price and validity; passenger details updated, fulfilled. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "SEMI_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 63,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "departureDaysFromToday": 2,
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_DAY_PASS-SECOND",
+        "price": {
+          "amount": 1230,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_IDF_FAMILY_1ADT_2CHD_312",
+      "description": "Simulated provider, direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. A family goes from La Défense to Châtelet - Les Halles: an adult (35), a child of 8 (reduced price, 4 to 9) and a child of 3 (free under 4), passenger list 39, one specification for the three at 3.85 EUR (2.55 + 1.30 + 0.00): the retailer prices each passenger by age on the day. 01 is skipped; POST /bookings carries offerSpecifications: the product, the stop places (or zones) and the start of validity, the passenger(s), the price the retailer computed from the catalogue and the catalogue version (SIM-CATALOGUE-2026-12). The booking holds that product, passengers, price and validity; passenger details updated, fulfilled. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 59,
+      "passengersListId": 39,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_METRO_TRAIN_RER-SECOND",
+        "price": {
+          "amount": 385,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_NHF_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312",
+      "description": "Simulated provider, negative direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. The single ticket for metro, train and RER (2.55 EUR) specified from La Défense to Aéroport Charles de Gaulle 2: not valid at an airport station. The simulator refuses it (400 DIRECT_BOOKING_NOT_OFFERED, saying the airport ticket is). Passes on a 4xx refusal; a WARNING when the refusal does not say why; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 62,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_METRO_TRAIN_RER-SECOND",
+        "price": {
+          "amount": 255,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      },
+      "directBookingExpectRejection": "product"
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_NHF_DIRECT_BOOKING_IDF_MODE_1ADT_312",
+      "description": "Simulated provider, negative direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. The single ticket for bus and tram (2.05 EUR) specified between the RER's stop places of La Défense (urn:x_idfm:zda:470549) and Châtelet - Les Halles (urn:x_idfm:zda:45102): the stop places name the mode, and the ticket is not valid on it. The simulator refuses it (400 DIRECT_BOOKING_NOT_OFFERED, naming the mode asked). Passes on a 4xx refusal; a WARNING when the refusal does not say why; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 64,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_BUS_TRAM-SECOND",
+        "price": {
+          "amount": 205,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      },
+      "directBookingExpectRejection": "product"
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_NHF_DIRECT_BOOKING_IDF_DAY_PASS_AHEAD_1ADT_312",
+      "description": "Simulated provider, negative direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. The day pass (12.30 EUR) specified for a day 10 days ahead (departureDaysFromToday 10): it is sold at most 6 days ahead. The simulator refuses it (400 DIRECT_BOOKING_NOT_OFFERED, naming the limit). Passes on a 4xx refusal; a WARNING when the refusal does not say why; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "SEMI_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 63,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "departureDaysFromToday": 10,
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_DAY_PASS-SECOND",
+        "price": {
+          "amount": 1230,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      },
+      "directBookingExpectRejection": "product"
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_NHF_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312",
+      "description": "Simulated provider, negative direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. The single ticket for metro, train and RER from La Défense to Châtelet - Les Halles specified at 2.50 EUR, the price of the ticket t+ sold until 2025, not its price (2.55 EUR). The simulator refuses it (400 PRICE_NOT_APPLICABLE, naming the price that applies). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 59,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_IDF_METRO_TRAIN_RER-SECOND",
+        "price": {
+          "amount": 250,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      },
+      "directBookingExpectRejection": "price"
     }
   ],
   "offerSearchCriteriaList": [
@@ -50683,6 +51109,108 @@
         }
       ],
       "description": "Simulated trip for a direct booking (#1524, OSDM proposal #1621): regional 2258 from station 0000006 to station 0000009, on zeta's carrier. A regional ticket is sold without an offer asked first: fixed price, no quota, no yield."
+    },
+    {
+      "id": 59,
+      "tripType": "NON_TRIP",
+      "nonTrip": {
+        "by": "PLACES",
+        "places": [
+          "urn:x_idfm:zdc:71517",
+          "urn:x_idfm:zdc:474151"
+        ],
+        "validFrom": "%TRIP_DATE%T08:00:00+01:00",
+        "description": "La Défense (interchange 71517, every mode) to Châtelet - Les Halles (interchange 474151: the RER)"
+      },
+      "description": "Simulated Île-de-France network (#1539), stop places of IDFM's stop register (Référentiel des arrêts, Licence Ouverte v2.0): La Défense (interchange 71517, every mode) to Châtelet - Les Halles (interchange 474151: the RER)."
+    },
+    {
+      "id": 60,
+      "tripType": "NON_TRIP",
+      "nonTrip": {
+        "by": "PLACES",
+        "places": [
+          "urn:x_idfm:zdc:71517",
+          "urn:x_idfm:zdc:71264"
+        ],
+        "validFrom": "%TRIP_DATE%T08:00:00+01:00",
+        "description": "La Défense (interchange 71517, every mode) to Châtelet (interchange 71264: the metro)"
+      },
+      "description": "Simulated Île-de-France network (#1539), stop places of IDFM's stop register (Référentiel des arrêts, Licence Ouverte v2.0): La Défense (interchange 71517, every mode) to Châtelet (interchange 71264: the metro)."
+    },
+    {
+      "id": 61,
+      "tripType": "NON_TRIP",
+      "nonTrip": {
+        "by": "PLACES",
+        "places": [
+          "urn:x_idfm:zda:462395",
+          "urn:x_idfm:zda:473705"
+        ],
+        "validFrom": "%TRIP_DATE%T08:00:00+01:00",
+        "description": "La Défense, the tram's stop place (462395), to Porte de Versailles - Parc des Expositions, the tram's stop place (473705): the T2"
+      },
+      "description": "Simulated Île-de-France network (#1539), stop places of IDFM's stop register (Référentiel des arrêts, Licence Ouverte v2.0): La Défense, the tram's stop place (462395), to Porte de Versailles - Parc des Expositions, the tram's stop place (473705): the T2."
+    },
+    {
+      "id": 62,
+      "tripType": "NON_TRIP",
+      "nonTrip": {
+        "by": "PLACES",
+        "places": [
+          "urn:x_idfm:zdc:71517",
+          "urn:x_idfm:zdc:73699"
+        ],
+        "validFrom": "%TRIP_DATE%T08:00:00+01:00",
+        "description": "La Défense (interchange 71517) to Aéroport Charles de Gaulle 2 (interchange 73699, an airport station)"
+      },
+      "description": "Simulated Île-de-France network (#1539), stop places of IDFM's stop register (Référentiel des arrêts, Licence Ouverte v2.0): La Défense (interchange 71517) to Aéroport Charles de Gaulle 2 (interchange 73699, an airport station)."
+    },
+    {
+      "id": 63,
+      "tripType": "NON_TRIP",
+      "nonTrip": {
+        "by": "ZONES",
+        "zones": [
+          {
+            "id": "SIM-IDF-ZONE-1",
+            "carrier": "urn:x_osdm_simulator:authority:sim-idf"
+          },
+          {
+            "id": "SIM-IDF-ZONE-2",
+            "carrier": "urn:x_osdm_simulator:authority:sim-idf"
+          },
+          {
+            "id": "SIM-IDF-ZONE-3",
+            "carrier": "urn:x_osdm_simulator:authority:sim-idf"
+          },
+          {
+            "id": "SIM-IDF-ZONE-4",
+            "carrier": "urn:x_osdm_simulator:authority:sim-idf"
+          },
+          {
+            "id": "SIM-IDF-ZONE-5",
+            "carrier": "urn:x_osdm_simulator:authority:sim-idf"
+          }
+        ],
+        "validFrom": "%TRIP_DATE%T00:00:00+01:00",
+        "description": "The five fare zones of the simulated Île-de-France network, defined by its authority"
+      },
+      "description": "Simulated Île-de-France network (#1539): fare zones 1 to 5, for a day pass."
+    },
+    {
+      "id": 64,
+      "tripType": "NON_TRIP",
+      "nonTrip": {
+        "by": "PLACES",
+        "places": [
+          "urn:x_idfm:zda:470549",
+          "urn:x_idfm:zda:45102"
+        ],
+        "validFrom": "%TRIP_DATE%T08:00:00+01:00",
+        "description": "La Défense, the RER's and trains' stop place (470549), to Châtelet - Les Halles, the RER's stop place (45102)"
+      },
+      "description": "Simulated Île-de-France network (#1539), stop places of IDFM's stop register (Référentiel des arrêts, Licence Ouverte v2.0): La Défense, the RER's and trains' stop place (470549), to Châtelet - Les Halles, the RER's stop place (45102)."
     }
   ],
   "purchaserList": [

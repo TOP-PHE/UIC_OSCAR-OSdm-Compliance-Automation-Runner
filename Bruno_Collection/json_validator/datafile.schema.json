@@ -423,9 +423,9 @@
             }
           },
           "directBookingExpectRejection": {
-            "description": "Negative test (#1524). What the direct booking (directBooking) makes wrong on purpose: 'price' (a price that is not the product's) or 'catalogueVersion' (an outdated catalogue). POST /bookings must refuse it with a 4xx RFC-9457 Problem saying what applies (a WARNING when it does not); a booking made fails. The scenario ends there.",
+            "description": "Negative test (#1524). What the direct booking (directBooking) makes wrong on purpose: 'price' (a price that is not the product's), 'catalogueVersion' (an outdated catalogue) or 'product' (#1539: a product the provider does not sell for the places, zones or day named). POST /bookings must refuse it with a 4xx RFC-9457 Problem saying what applies, or why (a WARNING when it does not); a booking made fails. The scenario ends there.",
             "type": ["string", "null"],
-            "enum": ["price", "catalogueVersion", "", null]
+            "enum": ["price", "catalogueVersion", "product", "", null]
           },
           "lostCardExpectRejection": {
             "description": "Negative test (#1266). When on, the lost card (lostCard) is one the provider does not know: POST /bookings of the replacement must be refused with a 4xx RFC-9457 Problem, and the scenario ends there. Accepts boolean true/false or the strings 'on'/'off'.",

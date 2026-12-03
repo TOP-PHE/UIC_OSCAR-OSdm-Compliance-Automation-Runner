@@ -111,6 +111,7 @@ function checkProvider(key, raw) {
     checkOsdmDevelopment(raw.osdmDevelopment, bad),
     checkFares(raw.fares, bad),
     checkNonTrip(raw.nonTrip, bad),
+    checkNetwork(raw.network, bad),
     checkDirectBooking(raw, bad),
   ];
   return Object.assign(profile, ...parts);
@@ -157,12 +158,55 @@ function checkDirectBooking(raw, bad) {
   const value = raw.directBooking;
   if (value === undefined) return {};
   if (!value || typeof value !== 'object' || Array.isArray(value) || !isText(value.catalogueVersion, 1, 40)) throw bad('directBooking');
-  const codes = new Set([...(raw.products || []).map((p) => p?.code), ...(raw.nonTrip?.products || []).map((p) => p?.code)]);
+  const codes = new Set([...(raw.products || []), ...(raw.nonTrip?.products || []), ...(raw.network?.products || [])].map((p) => p?.code));
   const { products, fareDeliveryId } = value;
   if (!Array.isArray(products) || products.length === 0 || products.length > 20 || !products.every((c) => codes.has(c)) || new Set(products).size !== products.length) throw bad('directBooking');
   if (fareDeliveryId !== undefined && (!isText(fareDeliveryId, 1, 40) || !raw.fares)) throw bad('directBooking');
   const fares = fareDeliveryId === undefined ? {} : { fareDeliveryId };
   return { directBooking: { catalogueVersion: value.catalogueVersion, products: [...products], ...fares } };
+}
+
+// An urban network sold without a trip (network.js): its interchanges (IDFM
+// stop register ids as `urn:x_idfm:zdc:` / `zda:` URNs, each stop of one mode,
+// a fare zone, an airport), its fare zones, the ages that are free or reduced,
+// and its products, each sold between two stop places or in the zones, for
+// some modes, with or without an airport, at a fixed price. Absent: none.
+const NETWORK_MODES = new Set(['METRO', 'RAIL', 'TRAM', 'BUS']);
+const NETWORK_AIRPORTS = new Set(['EXCLUDED', 'REQUIRED']);
+const OFFSET = /^[+-]\d{2}:\d{2}$/;
+const networkPlaceOk = (p) => p && /^urn:x_idfm:zdc:\d{1,9}$/.test(p.id) && isText(p.name, 1, 80) && Number.isInteger(p.fareZone) && p.fareZone >= 1 && p.fareZone <= 5
+  && (p.airport === undefined || p.airport === true) && Array.isArray(p.stops) && p.stops.length > 0 && p.stops.length <= 20
+  && p.stops.every((s) => s && /^urn:x_idfm:zda:\d{1,9}$/.test(s.id) && isText(s.name, 1, 80) && NETWORK_MODES.has(s.mode));
+const centsOk = (v) => Number.isInteger(v) && v >= 0 && v <= 100000;
+const networkProductOk = (p) => p && OVERRULE_CODE.test(p.code) && isText(p.name, 1, 80) && NON_TRIP_TYPES.has(p.type) && FLEXIBILITY_KEYS.has(p.flexibility)
+  && NON_TRIP_BY.has(p.by) && centsOk(p.price) && (p.reducedPrice === undefined || centsOk(p.reducedPrice))
+  && Number.isInteger(p.validityMinutes) && p.validityMinutes >= 30 && p.validityMinutes <= 525600
+  && (p.by === 'ZONES' || (Array.isArray(p.modes) && p.modes.length > 0 && p.modes.every((m) => NETWORK_MODES.has(m))))
+  && (p.airports === undefined || NETWORK_AIRPORTS.has(p.airports)) && (p.daysAhead === undefined || (Number.isInteger(p.daysAhead) && p.daysAhead >= 0 && p.daysAhead <= 366));
+function checkNetwork(value, bad) {
+  if (value === undefined) return {};
+  const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const { places, zones, products, ages } = v;
+  const ok = isText(v.code, 1, 20) && isText(v.name, 1, 80) && isText(v.source, 1, 300) && isText(v.authority, 5, 120) && v.authority.startsWith('urn:')
+    && /^[A-Z]{3}$/.test(String(v.currency)) && OFFSET.test(String(v.utcOffset))
+    && Array.isArray(places) && places.length >= 2 && places.length <= 50 && places.every(networkPlaceOk)
+    && Array.isArray(zones) && zones.length > 0 && zones.length <= 5
+    && zones.every((z) => z && ZONE_ID.test(z.id) && isText(z.name, 1, 80) && Number.isInteger(z.fareZone) && Number.isInteger(z.zoneId) && z.zoneId >= 0 && z.zoneId <= 99999)
+    && ages && Number.isInteger(ages.freeUnder) && Number.isInteger(ages.reducedUnder) && ages.freeUnder >= 0 && ages.freeUnder <= ages.reducedUnder && ages.reducedUnder <= 30
+    && Array.isArray(products) && products.length > 0 && products.length <= 10 && products.every(networkProductOk);
+  if (!ok) throw bad('network');
+  const ids = places.flatMap((p) => [p.id, ...p.stops.map((s) => s.id)]);
+  if (new Set(ids).size !== ids.length || new Set(zones.map((z) => z.id)).size !== zones.length
+    || new Set(products.map((p) => p.code)).size !== products.length) throw bad('network');
+  return {
+    network: {
+      code: v.code, name: v.name, source: v.source, authority: v.authority, currency: v.currency, utcOffset: v.utcOffset,
+      places: places.map((p) => ({ id: p.id, name: p.name, fareZone: p.fareZone, ...(p.airport ? { airport: true } : {}), stops: p.stops.map((s) => ({ id: s.id, name: s.name, mode: s.mode })) })),
+      zones: zones.map((z) => ({ id: z.id, name: z.name, fareZone: z.fareZone, zoneId: z.zoneId })),
+      ages: { freeUnder: ages.freeUnder, reducedUnder: ages.reducedUnder },
+      products: products.map((p) => ({ ...p, ...(p.modes ? { modes: [...p.modes] } : {}) })),
+    },
+  };
 }
 
 // #781: the other currencies a provider sells in, each with its own price

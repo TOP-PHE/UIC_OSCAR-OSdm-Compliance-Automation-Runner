@@ -21,6 +21,7 @@
  */
 
 const { HttpError } = require('../http');
+const network = require('./network');
 
 const MAX_PLACES = 10;
 const MAX_RESULTS = 50;
@@ -32,9 +33,12 @@ const badPlaces = (detail) => new HttpError(400, 'VALIDATION_ERROR', 'The place 
 // No `modes`: OSDM 3.6's StopPlace has none.
 const stopPlaceOf = (place) => ({ objectType: 'StopPlace', id: place.id, name: place.name });
 
+// The provider's own stop places, then the interchanges of its urban network (network.js).
+const allPlacesOf = (provider) => [...provider.nonTrip.places, ...network.stopPlacesOf(provider)];
+
 /** GET /places: every stop place of the provider. */
 function placeCollection(provider) {
-  return { places: provider.nonTrip.places.map(stopPlaceOf) };
+  return { places: allPlacesOf(provider).map(stopPlaceOf) };
 }
 
 // The words of a name, without case or accents.
@@ -59,7 +63,7 @@ function findPlaces(body, provider) {
     return { places: [], problems: [{ code: 'NO_PLACE_FOUND', title: 'No place found', detail: `This provider knows stop places only (type ${String(type).slice(0, 30)} asked).` }] };
   }
   const asked = wordsOf(name || '');
-  const found = provider.nonTrip.places
+  const found = allPlacesOf(provider)
     .filter((place) => asked.every((word) => wordsOf(place.name).includes(word) || place.id.toLowerCase().endsWith(word)))
     .slice(0, count)
     .map(stopPlaceOf);
@@ -67,9 +71,9 @@ function findPlaces(body, provider) {
   return { places: found };
 }
 
-/** GET /places/{id}: one stop place, or undefined. */
+/** GET /places/{id}: one stop place (of the urban network too, one mode's included), or undefined. */
 function placeById(provider, id) {
-  const place = provider.nonTrip.places.find((p) => p.id === id);
+  const place = provider.nonTrip.places.find((p) => p.id === id) || network.stopPlaceById(provider, id);
   return place ? { places: [stopPlaceOf(place)] } : undefined;
 }
 
@@ -81,9 +85,9 @@ const zoneDefinitionOf = (zone, provider) => ({
   places: zone.places.map((stopPlaceRef) => ({ objectType: 'StopPlaceRef', stopPlaceRef })),
 });
 
-/** GET /zones: every zone of the provider. */
+/** GET /zones: every zone of the provider, then the fare zones of its urban network. */
 function zoneCollection(provider) {
-  return { zones: provider.nonTrip.zones.map((zone) => zoneDefinitionOf(zone, provider)) };
+  return { zones: [...provider.nonTrip.zones.map((zone) => zoneDefinitionOf(zone, provider)), ...network.zoneDefinitionsOf(provider)] };
 }
 
 const nameOf = (provider, stopPlaceRef) => provider.nonTrip.places.find((p) => p.id === stopPlaceRef)?.name || `Station ${stopPlaceRef.split(':').pop()}`;

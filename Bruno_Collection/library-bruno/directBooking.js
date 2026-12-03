@@ -37,7 +37,9 @@ http://www.apache.org/licenses/LICENSE-2.0
  *   (`__directBookingSpec`) and skips 01: no offer is asked. The run filter
  *   skips the other offer requests on the way to 02.
  * - 02 sends the specification (buildBookingRequest), then
- *   checkDirectBooking(): a probe's refusal is graded and the scenario ends;
+ *   checkDirectBooking(): a probe's refusal is graded and the scenario ends
+ *   (#1539: the probe `product` books a product the provider does not sell
+ *   for the places, zones or day named; the refusal must say why);
  *   otherwise the booking is held to the specification (FAIL: product or
  *   fares, passengers, price, where or when), and the booked offer stands
  *   for the offer of the later steps (offerOfBooking()), which compare their
@@ -54,7 +56,7 @@ const list = (v) => (Array.isArray(v) ? v.filter((x) => x != null) : []);
 const isText = (v, max = 120) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
 
 const PROPOSAL = 'OSDM proposal #1621';
-const PROBES = new Set(['price', 'catalogueVersion']);
+const PROBES = new Set(['price', 'catalogueVersion', 'product']);
 // A list of texts in one order, whatever the order given.
 const sortedTexts = (values) => [...values].sort((a, b) => String(a).localeCompare(String(b)));
 
@@ -135,7 +137,7 @@ function directBookingOf(value) {
   return { ...sold, catalogueVersion: v.catalogueVersion.trim(), ...(methods ? { usedPaymentMethods: methods } : {}) };
 }
 
-/** What a probe makes wrong on purpose: 'price', 'catalogueVersion', or null. */
+/** What a probe makes wrong on purpose: 'price', 'catalogueVersion', 'product' (#1539), or null. */
 const probeOf = (value) => (PROBES.has(value) ? value : null);
 
 /**
@@ -443,16 +445,22 @@ function offerOfBooking(booking, bookedOffer) {
 }
 
 const AMOUNT = /\d[.,]\d\d\b/;
+// #1539: a pointer at what was named, and words that give the reason a
+// product is not sold where or when it was named.
+const NAMED_POINTER = /\/(productId|nonTripSearchCriteria|tripSpecification|fareSpecifications)(\/|$)/;
+const PRODUCT_REASON = /\b(valid|only|ahead|airport|mode|zones?|day)\b/i;
 
 /**
  * Whether a refusal says what applies (WARNING when not): for a wrong price,
  * an amount or a pointer at the price; for an outdated catalogue, a pointer at
- * the version or the word "catalog".
+ * the version or the word "catalog"; for a product not sold there (#1539), a
+ * pointer at what was named or the reason in words (valid, only, ahead…).
  */
 function namesWhatApplies(probe, body) {
   const pointers = list(body?.pointers).map((p) => String(p?.requestPointer || p || ''));
   const text = `${body?.title || ''} ${body?.detail || ''}`;
   if (probe === 'price') return pointers.some((p) => p.endsWith('/price')) || AMOUNT.test(text);
+  if (probe === 'product') return pointers.some((p) => NAMED_POINTER.test(p)) || PRODUCT_REASON.test(body?.detail || '');
   return pointers.some((p) => p.endsWith('/catalogueVersion')) || /catalog|deliver/i.test(text);
 }
 
@@ -567,11 +575,13 @@ function record(checks) {
 const PROBE_TEXT = {
   price: { member: 'price', what: 'a price that is not the product\'s', applies: 'price of the product (an amount, or Problem.pointers at /offerSpecifications/0/price)' },
   catalogueVersion: { member: 'catalogue version', what: 'an outdated catalogue version', applies: 'current catalogue version (Problem.pointers at /offerSpecifications/0/catalogueVersion, or the word catalogue)' },
+  product: { member: 'product', what: 'a product the provider does not sell for the places, zones or day named', applies: 'reason the product is not sold there or then (in the detail, or Problem.pointers at what was named)' },
 };
 // #1528: the same, for a booking of fares.
 const FARE_PROBE_TEXT = {
   price: { member: 'fare price', what: 'a fare price that is not the fare\'s', applies: 'price of the fare (an amount, or Problem.pointers at a /price of the specification)' },
   catalogueVersion: { member: 'fare delivery', what: 'an outdated fare delivery', applies: 'current fare delivery (Problem.pointers at /offerSpecifications/0/catalogueVersion, or the word delivery)' },
+  product: { member: 'fares', what: 'fares the provider does not sell for the section or day named', applies: 'reason the fares are not sold there or then (in the detail, or Problem.pointers at the fares named)' },
 };
 const probeText = (probe, spec) => (Array.isArray(spec?.fareSpecifications) ? FARE_PROBE_TEXT : PROBE_TEXT)[probe];
 

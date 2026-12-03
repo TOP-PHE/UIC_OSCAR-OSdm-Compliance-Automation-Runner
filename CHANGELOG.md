@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The test automation API says where the ids are, and that the company is a target** (#1541, server 1.11.612). A first user outside our company could not target anything: their account listed no provider, and they sent names (`GAMMA`, their company's) in `providers`.
+- **The test automation API says where the ids are, and that the company is a target** (#1541, server 1.11.613). A first user outside our company could not target anything: their account listed no provider, and they sent names (`GAMMA`, their company's) in `providers`.
   - `POST /v1/api/test-requests` with a name in `providers` answers: ids, not names; `GET /v1/api/key` gives them, the company's under `company`; an account with no provider names the company's id. A provider the account is not given: `GET /v1/api/key` lists the ones it may test.
   - Guide § 1, § 5, § 10.2 and § 11.2:
     - `providers` in `GET /v1/api/key` holds only the providers ticked for the account, not every provider of the company: an empty list usually means none is ticked yet.
@@ -787,6 +787,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [server-1.11.612] / [collection-OTST_V2.0.280] — 2026-12-03
+
+Issue #1539. Simulator 0.81.0. A simulated urban network on the simulator, modelled on Île-de-France, booked directly on `zeta` (the OSDM proposal [UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621), #1524), and a third direct booking probe, `product`. Listed in `compatibility.json` (2026.653) without moving `current_release`: released with other PRs.
+
+Why Île-de-France: direct booking is for fixed-price products without quota, which is urban sale, and Île-de-France Mobilités is complex enough to cover many cases (modes, interchanges, an airport rule, fare zones, ages). It publishes no fares in NeTEx or GTFS on the national access point; its stop register does (Référentiel des arrêts, Licence Ouverte v2.0, read on 2026-12-03 through its open data API). The tariff is the one in force from 1 January 2026, under the simulator's own codes (`SIM_IDF_*`), never IDFM's product names. The reasoning (how a retailer builds the request, La Défense, six questions for OSDM) is in the maintainer's working document of 2026-12-03.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.81.0; the installed simulator then reports 0.81.0 on `/healthz`.
+- **At the start:** no migration, no setting.
+- **After it:** a company following the zeta reference reads it *not up to date* until it updates from it (Test Config), which adds the ten scenarios; its Test Framework and Test Data do not move (the scenarios ride trips without a train). No other reference moves.
+
+### Simulator 0.81.0
+- **The network** (`src/osdm/network.js`, profile key `network`, the same in every profile, checked at start by `checkNetwork()`): five interchanges of IDFM's register, `urn:x_idfm:zdc:<id>` (every mode stopping there) with their stop places per mode, `urn:x_idfm:zda:<id>`: La Défense (fare zone 3: RER and train, metro, tram, five bus stops), Châtelet (1, metro), Châtelet - Les Halles (1, RER), Porte de Versailles (1, metro, tram, bus), Aéroport Charles de Gaulle 2 (Terminal 2) (5, an airport station); zones `SIM-IDF-ZONE-1` to `-5` of its authority (`urn:x_osdm_simulator:authority:sim-idf`).
+- **Its products**, in EUR, fixed prices: the single ticket for metro, train and RER (2.55, 1.30 reduced, 120 minutes, not valid at an airport station), the one for bus and tram (2.05, 1.05 reduced, 90 minutes), the airport ticket (14.00, 7.00 reduced, to or from an airport station only), each between exactly two stop places of different interchanges, and the day pass of zones 1 to 5 (12.30, by zones, from the start of the day for 24 hours, today up to 6 days ahead). A child under 4 travels free (YOUNG_CHILD), one from 4 to 9 pays the reduced price (CHILD), an older passenger with a date of birth is ADULT: gamma's age-band types. In `GET /products` and sold directly on `zeta`.
+- **The stop places asked choose the product**: a stop place of one mode allows that mode's ticket; an interchange allows every mode stopping there. `POST /offers` without a trip, on every provider, offers what is sold there and then; each product that is not has its reason (`notOffered`), and nothing sold is `OFFER_NO_RESULTS` with those reasons. A direct booking of a product not sold is `DIRECT_BOOKING_NOT_OFFERED` with that reason. Refused (400, `VALIDATION_ERROR` naming what is wrong): the network's places or zones mixed with the provider's own, places and zones at once, other than two stop places of different interchanges, a stop place or zone it does not know, a zone of another carrier; another currency is `CURRENCY_NOT_SUPPORTED`.
+- `GET /places`, `/places/{id}`, `POST /places` and `GET /zones` name the network after the provider's own (a stop place of one mode is named "La Défense (tram)"); the first zone of `GET /zones` is still the provider's own.
+- Data file: trips 59 to 64 (without a trip: five between two stop places, one in the five zones) and ten `_312` scenarios of `zeta`'s own: `SIM_DIRECT_BOOKING_IDF_RER_`, `_METRO_`, `_TRAM_`, `_AIRPORT_`, `_DAY_PASS_` (1ADT), `_FAMILY_1ADT_2CHD_` (3.85 EUR for three), and the refusals `SIM_NHF_DIRECT_BOOKING_IDF_AIRPORT_` (the metro ticket to the airport), `_MODE_` (the bus and tram ticket between the RER's stop places), `_DAY_PASS_AHEAD_` (10 days ahead) and `_OLD_PRICE_` (2.50 EUR, the price before 1 January 2026).
+
+### Collection OTST_V2.0.280
+- **Probe `product`** (`directBookingExpectRejection`): the direct booking names a product the provider does not sell for the places, zones or day named. As the other probes, a 4xx RFC-9457 refusal passes and a booking made fails; the refusal says why when its `detail` gives a reason (valid, only, ahead, airport, mode, zone, day) or a pointer names what was specified (`productId`, `nonTripSearchCriteria`, `tripSpecification`, `fareSpecifications`), else a WARNING. Data file schema: the value `product`.
+
+### Server 1.11.612
+- The probe `product` is read by the server (`directBookingProbeOf()`), counted as an expected refusal in the coverage (`isRefusalTest()`), and offered under *Direct booking refused* in Test Config.
+- The `zeta` reference's run list holds the ten scenarios.
+- News: *Direct booking on an urban network, and a new negative test*.
+
+Replay (Bruno CLI 4.4.0, simulator 0.81.0): the ten new scenarios give 227, 227, 227, 227, 266, 357, 90, 90, 90 and 90 checks, none failed, no warning. The 243 scenarios *Checks by scenario* named give the same checks, failures and steps as the recording of #1528 (dates aside, a day later): the network adds products and zones to every provider's answers without moving a check. *Checks by scenario* and `simulator-checks.json` regenerated from the 253 (no hint lost, 30 added); the catalogue agrees. Mutation check: every new rule broken in turn fails a test: 12 of the simulator, 4 of the collection, 2 of the server.
 
 ---
 

@@ -52,6 +52,7 @@ const { fareOffersOf, fareClassesOf, asksOnlyFares, noFareOfferProblem, nearbySt
 const { nonTripFareOffersOf, nonTripFareProductsOf, withoutFareTags } = require('./nonTripFares');
 const { withOfferConditions } = require('./afterSales');
 const nonTrip = require('./nonTrip');
+const network = require('./network');
 const replacements = require('./replacements');
 
 const MAX_PASSENGERS = 19;
@@ -134,7 +135,9 @@ function productsOf(provider) {
     .concat(provider.nonTrip ? provider.nonTrip.products.flatMap((item) => Object.keys(TRAVEL_CLASSES).map((c) => nonTripProductOf(item, c, provider))) : [])
     // #1449: the fares sold without a trip, each with its tag.
     .concat(nonTripFareProductsOf(provider, { classes: Object.keys(TRAVEL_CLASSES), serviceClassOf }))
-    .concat(replacements.productsOf(provider, nonTripProductOf));
+    .concat(replacements.productsOf(provider, nonTripProductOf))
+    // The urban network sold without a trip (network.js), in one class.
+    .concat(provider.network ? provider.network.products.map((item) => nonTripProductOf(item, 'SECOND', provider)) : []);
 }
 const DEFAULT_FULFILLMENT_OPTIONS = [{ type: 'ETICKET', media: 'PDF_A4' }];
 const PRODUCT_CATEGORY = { productCategoryRef: 'urn:x_osdm_simulator:product-category:IC', name: 'InterCity', shortName: 'IC' };
@@ -936,6 +939,13 @@ function noNonTripFareProblem(criteria) {
  */
 function buildNonTripCollection(request, providerAsIs, nowMs) {
   if (!providerAsIs.nonTrip) throw bad('nonTripSearchCriteria: this provider sells offers for trips only');
+  // The urban network's stop places or zones: its own products and rules (network.js).
+  if (network.asksNetwork(request.nonTripSearchCriteria, providerAsIs)) {
+    return network.networkCollection(request, providerAsIs, nowMs, {
+      instant, isoAt, passengersOf, fulfillmentOptionsOf, idPrefix: providerAsIs.idPrefix, lifetimeMs: OFFER_LIFETIME_MS,
+      productOf: (item) => nonTripProductOf(item, 'SECOND', providerAsIs),
+    });
+  }
   const asked = nonTrip.nonTripAsked(request.nonTripSearchCriteria, providerAsIs);
   const faresAsked = asksFares(request.offerSearchCriteria);
   if (faresAsked && !providerAsIs.nonTrip.fares) throw faresNeedATrip();

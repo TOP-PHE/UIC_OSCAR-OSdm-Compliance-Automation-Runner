@@ -75,7 +75,7 @@ const ENUMS = {
   nutsCodeExpectRejection:           ['off', 'on'],
   nonTripFaresExpectRejection:       ['off', 'on'],
   // #1524: negative test, a direct booking with a wrong price or catalogue version.
-  directBookingExpectRejection:      [null, 'price', 'catalogueVersion'],
+  directBookingExpectRejection:      [null, 'price', 'catalogueVersion', 'product'],
   // #703: negative test, an offer request with no passenger must be refused.
   emptyPassengersExpectRejection:    ['off', 'on'],
   // #704: negative test, a departure in the past or beyond the sales horizon must be refused.
@@ -3409,7 +3409,7 @@ function buildDirectBookingFields(idx) {
   ${input('catalogueVersion', 'Direct booking: catalogue version', direct.catalogueVersion || '', 'the version of the provider\'s catalogue', 'The version of the catalogue the price comes from: the provider refuses an outdated one.')}
   ${input('paid', 'Direct booking: already paid with', paid, 'e.g. CARD; empty: paid at the confirmation', 'A sale made and paid elsewhere (#1528, Flow 1), such as at an automat: OSDM\'s PaymentType (CARD, CASH, VOUCHER…). POST /bookings then also sends usedPaymentMethods, and the booking must come back confirmed and issued.')}
   ${buildSelect(idx, 'directBookingExpectRejection', 'Direct booking refused', ENUMS.directBookingExpectRejection,
-    'Negative test (#1524). What the direct booking above makes wrong on purpose: the price (not the product\'s) or the catalogue version (outdated). POST /bookings must refuse it (4xx + RFC-9457 Problem) and say what applies (a warning when it does not); a booking made fails. The scenario ends there.')}`;
+    'Negative test (#1524). What the direct booking above makes wrong on purpose: the price (not the product\'s), the catalogue version (outdated) or the product (#1539: one the provider does not sell for the places, zones or day named, such as a metro ticket to an airport station). POST /bookings must refuse it (4xx + RFC-9457 Problem) and say what applies, or why (a warning when it does not); a booking made fails. The scenario ends there.')}`;
 }
 
 // #1524: a scenario's direct booking with one part set or emptied; null when

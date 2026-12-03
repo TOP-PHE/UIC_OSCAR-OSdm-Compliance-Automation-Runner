@@ -8,6 +8,14 @@
     "content": "A Company API account tests its company and the providers ticked for it in its row on API Accounts, not every provider of the company. Its GET /v1/api/key answer lists exactly those, with their ids: the company's under company, each provider's under providers. An empty providers list usually means no provider is ticked yet for the account.\n\nA test request names them by id, never by name. A request that sends a name, or an id the account is not given, is now refused with that explanation. A company that tests its own OSDM system has no provider: its account names the company's own id.\n\nThe Test Automation API Guide and the example clients (Node and Bruno) say the same. The example Bruno collection's environment no longer holds simulator values: fill in your own company or provider and scenarios.\n\nAction: if your account's providers list is empty, tick the providers it must test on API Accounts and set its OSDM credentials for each."
   },
   {
+    "id": "2026-12-03-direct-booking-urban-network",
+    "date": "December 3, 2026",
+    "tag": "New Feature",
+    "title": "Direct booking on an urban network, and a new negative test",
+    "summary": "The OSDM simulator now has an urban network modelled on Île-de-France, booked directly on zeta, and Direct booking refused can book a product the provider does not sell there or then.",
+    "content": "Direct booking (the OSDM proposal \"Direct Booking\", in no OSDM version yet) suits urban tickets: a fixed price, no quota, sold between two stops or in zones. The OSDM simulator now has such a network, modelled on Île-de-France: five stop places of Île-de-France Mobilités' stop register (open data, Licence Ouverte v2.0) and the tariff of 1 January 2026, under the simulator's own product codes. Which stops are named decides which ticket applies: the metro, train and RER ticket, the bus and tram ticket, the airport ticket, or the day pass of zones 1 to 5. Children under 4 travel free, children from 4 to 9 pay the reduced price.\n\nTen new scenarios run it on the zeta provider: six direct bookings (RER, metro, tram, airport, day pass, a family of three) and four refusals (a metro ticket to the airport, a bus ticket between train stops, a day pass more than 6 days ahead, last year's price).\n\nIn Test Config, Direct booking refused has a third choice, product: the scenario books a product the provider does not sell for the stops, zones or day named. The provider must refuse it and say why; a refusal that does not say why is a warning.\n\nA company following the zeta reference reads it as not up to date until it updates from it in Test Config, which adds the ten scenarios. No other action is required."
+  },
+  {
     "id": "2026-12-03-bruno-cli-4-4-0",
     "date": "December 3, 2026",
     "tag": "Changed",

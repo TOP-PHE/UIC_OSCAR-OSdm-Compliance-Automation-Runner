@@ -32,7 +32,8 @@
 
 const DIRECT_BOOKING_FORMS = Object.freeze(['TRIP', 'NON_TRIP', 'FARE', 'SOLD']);
 const DIRECT_BOOKING_TEXT = Object.freeze({ TRIP: 'for a trip', NON_TRIP: 'without a trip', FARE: 'of fares for a trip', SOLD: 'of a sale already paid (Flow 1)' });
-const PROBES = Object.freeze(['price', 'catalogueVersion']);
+// #1539: 'product', a product the provider does not sell for the places, zones or day named.
+const PROBES = Object.freeze(['price', 'catalogueVersion', 'product']);
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 

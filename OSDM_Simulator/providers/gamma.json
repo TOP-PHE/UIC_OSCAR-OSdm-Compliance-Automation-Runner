@@ -254,5 +254,48 @@
       "card": { "code": "SIM_LOST_CARD", "name": "Replacement of a lost reduction card", "validityMinutes": 525600, "cards": [{ "code": "SIM_CARD_25", "number": "SIM-CARD-0001" }] }
     }
   },
-  "directBooking": { "catalogueVersion": "SIM-CATALOGUE-2026-12", "products": ["SIM_SINGLE_RIDE", "SIM_DAY_PASS", "SIM_TEN_RIDES", "SIM_ALL_DAY"], "fareDeliveryId": "SIM-FARE-DELIVERY-2026-12" }
+  "directBooking": { "catalogueVersion": "SIM-CATALOGUE-2026-12", "products": ["SIM_SINGLE_RIDE", "SIM_DAY_PASS", "SIM_TEN_RIDES", "SIM_ALL_DAY", "SIM_IDF_METRO_TRAIN_RER", "SIM_IDF_BUS_TRAM", "SIM_IDF_AIRPORT", "SIM_IDF_DAY_PASS"], "fareDeliveryId": "SIM-FARE-DELIVERY-2026-12" },
+  "network": {
+    "code": "SIM-IDF",
+    "name": "Simulated Île-de-France network",
+    "source": "Île-de-France Mobilités, Référentiel des arrêts (zones de correspondance, zones d'arrêt, arrêts), Licence Ouverte v2.0 (Etalab), read on 2026-12-03",
+    "authority": "urn:x_osdm_simulator:authority:sim-idf",
+    "currency": "EUR",
+    "utcOffset": "+01:00",
+    "places": [
+      { "id": "urn:x_idfm:zdc:71517", "name": "La Défense", "fareZone": 3, "stops": [
+        { "id": "urn:x_idfm:zda:470549", "name": "La Défense", "mode": "RAIL" },
+        { "id": "urn:x_idfm:zda:470548", "name": "La Défense", "mode": "METRO" },
+        { "id": "urn:x_idfm:zda:462395", "name": "La Défense", "mode": "TRAM" },
+        { "id": "urn:x_idfm:zda:44930", "name": "La Défense (Terminal Jules Verne)", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:43536", "name": "La Défense (Calder - Miro)", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:473415", "name": "La Défense (voie Perronet Nord)", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:473416", "name": "La Défense (voie Perronet Sud)", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:488623", "name": "La Défense (voie Perronet Est)", "mode": "BUS" }] },
+      { "id": "urn:x_idfm:zdc:71264", "name": "Châtelet", "fareZone": 1, "stops": [
+        { "id": "urn:x_idfm:zda:42587", "name": "Châtelet", "mode": "METRO" }] },
+      { "id": "urn:x_idfm:zdc:474151", "name": "Châtelet - Les Halles", "fareZone": 1, "stops": [
+        { "id": "urn:x_idfm:zda:45102", "name": "Châtelet - Les Halles", "mode": "RAIL" }] },
+      { "id": "urn:x_idfm:zdc:71045", "name": "Porte de Versailles", "fareZone": 1, "stops": [
+        { "id": "urn:x_idfm:zda:49515", "name": "Porte de Versailles", "mode": "METRO" },
+        { "id": "urn:x_idfm:zda:473706", "name": "Porte de Versailles", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:473705", "name": "Porte de Versailles - Parc des Expositions", "mode": "TRAM" }] },
+      { "id": "urn:x_idfm:zdc:73699", "name": "Aéroport Charles de Gaulle 2 (Terminal 2)", "fareZone": 5, "airport": true, "stops": [
+        { "id": "urn:x_idfm:zda:473364", "name": "Aéroport Charles de Gaulle 2 (Terminal 2)", "mode": "RAIL" }] }
+    ],
+    "zones": [
+      { "id": "SIM-IDF-ZONE-1", "name": "Zone 1", "fareZone": 1, "zoneId": 201 },
+      { "id": "SIM-IDF-ZONE-2", "name": "Zone 2", "fareZone": 2, "zoneId": 202 },
+      { "id": "SIM-IDF-ZONE-3", "name": "Zone 3", "fareZone": 3, "zoneId": 203 },
+      { "id": "SIM-IDF-ZONE-4", "name": "Zone 4", "fareZone": 4, "zoneId": 204 },
+      { "id": "SIM-IDF-ZONE-5", "name": "Zone 5", "fareZone": 5, "zoneId": 205 }
+    ],
+    "ages": { "freeUnder": 4, "reducedUnder": 10 },
+    "products": [
+      { "code": "SIM_IDF_METRO_TRAIN_RER", "name": "Single ticket for metro, train and RER", "type": "ADMISSION_POINT2POINT", "flexibility": "NON_FLEXIBLE", "by": "PLACES", "modes": ["METRO", "RAIL"], "airports": "EXCLUDED", "price": 255, "reducedPrice": 130, "validityMinutes": 120 },
+      { "code": "SIM_IDF_BUS_TRAM", "name": "Single ticket for bus and tram", "type": "ADMISSION_POINT2POINT", "flexibility": "NON_FLEXIBLE", "by": "PLACES", "modes": ["BUS", "TRAM"], "price": 205, "reducedPrice": 105, "validityMinutes": 90 },
+      { "code": "SIM_IDF_AIRPORT", "name": "Airport ticket for metro, train and RER", "type": "ADMISSION_POINT2POINT", "flexibility": "NON_FLEXIBLE", "by": "PLACES", "modes": ["METRO", "RAIL"], "airports": "REQUIRED", "price": 1400, "reducedPrice": 700, "validityMinutes": 120 },
+      { "code": "SIM_IDF_DAY_PASS", "name": "Day pass, zones 1 to 5, without airport stations", "type": "ADMISSION_PASS", "flexibility": "SEMI_FLEXIBLE", "by": "ZONES", "price": 1230, "validityMinutes": 1440, "daysAhead": 6 }
+    ]
+  }
 }

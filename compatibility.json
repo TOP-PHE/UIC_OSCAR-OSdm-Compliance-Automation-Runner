@@ -4,15 +4,27 @@
   "current_release": "2026.652",
   "releases": [
     {
-      "release": "2026.653",
+      "release": "2026.654",
       "date": "2026-12-03",
-      "server": "1.11.612",
-      "collection": "OTST_V2.0.279",
+      "server": "1.11.613",
+      "collection": "OTST_V2.0.280",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Listed, not current: server 1.11.612 with collection OTST_V2.0.279 (#1541). current_release stays 2026.652; the release is made with other PRs.",
-        "Server 1.11.612 (#1541): the test automation API says where the ids are. A name in `providers` of POST /v1/api/test-requests is refused with: ids, not names; GET /v1/api/key gives them, the company's under `company`; an account with no provider names the company's id. A provider the account is not given: GET /v1/api/key lists the ones it may test. The guide says that `providers` in GET /v1/api/key holds only the providers ticked for the account, and that a company testing its own OSDM system is its own target. No route, setting or migration changes."
+        "Listed, not current: server 1.11.613 with collection OTST_V2.0.280 (#1541). current_release stays 2026.652; the release is made with other PRs.",
+        "Server 1.11.613 (#1541): the test automation API says where the ids are. A name in `providers` of POST /v1/api/test-requests is refused with: ids, not names; GET /v1/api/key gives them, the company's under `company`; an account with no provider names the company's id. A provider the account is not given: GET /v1/api/key lists the ones it may test. The guide says that `providers` in GET /v1/api/key holds only the providers ticked for the account, and that a company testing its own OSDM system is its own target. No route, setting or migration changes."
+      ]
+    },
+    {
+      "release": "2026.653",
+      "date": "2026-12-03",
+      "server": "1.11.612",
+      "collection": "OTST_V2.0.280",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.612 with collection OTST_V2.0.280 (#1539). current_release stays 2026.652; the release is made with other PRs.",
+        "Simulator 0.81.0, collection OTST_V2.0.280, server 1.11.612 (#1539): a simulated Île-de-France network on every simulator profile, booked directly on zeta (the OSDM proposal OSDM#1621). Five stop places of Île-de-France Mobilités' stop register (Licence Ouverte v2.0, read on 2026-12-03) and the tariff of 1 January 2026 under the simulator's own codes: the single ticket for metro, train and RER (2.55 EUR), the one for bus and tram (2.05 EUR), the airport ticket (14.00 EUR) and the day pass of zones 1 to 5 (12.30 EUR); free under 4, reduced from 4 to 9. The stop places asked choose the product; a product not sold there or then is refused with its reason. The collection's direct booking probe gains `product` (a product not sold for the places, zones or day named; its refusal must say why). Ten zeta scenarios (six sales, three refusals of a product, one outdated price). The zeta reference lists them; no other reference moves. No migration, no setting."
       ]
     },
     {

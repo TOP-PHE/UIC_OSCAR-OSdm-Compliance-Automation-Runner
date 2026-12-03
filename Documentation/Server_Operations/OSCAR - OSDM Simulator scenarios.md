@@ -139,7 +139,7 @@ does.
 | `SIM_REFUND_RETURN_1ADT_39` | As `SIM_REFUND_RETURN_1ADT_36`, in 3.9. | As on `alpha`, in PLN. | No failed check; the two merged-PDF warnings. |
 | `SIM_REFUND_INBOUND_1ADT_39` | As `SIM_REFUND_INBOUND_1ADT_36`, in 3.9. | As on `alpha`, in PLN. | No failed check; the two merged-PDF warnings. |
 
-## zeta — OSDM 3.12.0 in development: direct booking (#1524, #1528)
+## zeta — OSDM 3.12.0 in development: direct booking (#1524, #1528, #1539)
 
 A booking made without an offer asked first: the OSDM proposal
 [UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621)
@@ -174,6 +174,25 @@ and issues it in that one call and keeps the payment methods in
 `Booking.paymentMethods`; OSCAR then reads its fulfilments (06b) and the
 booking (07), and sends no confirmation.
 
+**An urban network (#1539).** Every profile also holds a simulated
+Île-de-France network (`network`, `src/osdm/network.js`): five stop places
+of Île-de-France Mobilités' stop register (Référentiel des arrêts, Licence
+Ouverte v2.0, read on 2026-12-03), named `urn:x_idfm:zdc:<id>` for an
+interchange (every mode) and `urn:x_idfm:zda:<id>` for one mode's stop
+place, in their fare zones (La Défense 3, Châtelet and Porte de Versailles
+1, the airport station 5), the zones `SIM-IDF-ZONE-1` to `-5` of its
+authority, and the tariff of 1 January 2026 under the simulator's own codes:
+the single ticket for metro, train and RER (2.55 EUR), the one for bus and
+tram (2.05 EUR), the airport ticket (14.00 EUR) and the day pass of zones 1
+to 5 (12.30 EUR, sold at most 6 days ahead); a child under 4 travels free,
+one from 4 to 9 pays the reduced price. The stop places asked choose the
+product: a stop place of one mode allows that mode's ticket only, and the
+single ticket for metro, train and RER is not valid at the airport. Every
+provider answers such a request with `POST /offers`; only `zeta` books it
+directly. A product not sold there or then is refused
+(`DIRECT_BOOKING_NOT_OFFERED`) with its reason, which the probe `product`
+(`directBookingExpectRejection`) asks for.
+
 | Scenario | What it tests | What the simulator answers | Expected |
 |---|---|---|---|
 | `SIM_DIRECT_BOOKING_ZONE_1ADT_312` | A metro ticket: one adult, the single ride (`ZETA-PRD-SIM_SINGLE_RIDE-SECOND`) in the first zone of `GET /zones` (`SIM-CITY`, trip 47), at 4.12 EUR, catalogue `SIM-CATALOGUE-2026-12`, booked without an offer asked first; passenger details updated, fulfilled. | The booking of that product, PREBOOKED, at that price, valid from the day asked; confirmed as any booking. | No failed check and no warning: the four direct booking checks at 02 (product, passenger, price, start of validity), then the usual sale. |
@@ -187,6 +206,16 @@ booking (07), and sends no confirmation.
 | `SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312` | The fare described from fare delivery `SIM-FARE-DELIVERY-2026-11`, which is not the current one. | `400 CATALOGUE_VERSION_OUTDATED`, naming the current fare delivery and pointing at `/offerSpecifications/0/catalogueVersion`. | No failed check and no warning: the refusal passes, and says what applies. Ends at 02. |
 | `SIM_DIRECT_BOOKING_SOLD_ZONE_1ADT_312` | A sale already paid (Flow 1): the single ride of `SIM_DIRECT_BOOKING_ZONE_1ADT_312`, paid by card at an automat, added with `usedPaymentMethods` (CARD). | The booking, CONFIRMED with its fulfilment issued in that one call, keeping `paymentMethods`. | No failed check and no warning: the four direct booking checks and the three of a sale already paid at 02, then 06b and 07; no confirmation is sent. |
 | `SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312` | Fares already paid (Flow 1): the fare of `SIM_DIRECT_BOOKING_FARE_1ADT_312`, paid in cash, added with `usedPaymentMethods` (CASH). | The booking, the fare CONFIRMED and its fare fulfilment issued in that one call, keeping `paymentMethods`. | No failed check and no warning: the direct booking checks of fares and the three of a sale already paid at 02, then 06b and 07; no confirmation is sent. |
+| `SIM_DIRECT_BOOKING_IDF_RER_1ADT_312` | The network's single ticket for metro, train and RER (`ZETA-PRD-SIM_IDF_METRO_TRAIN_RER-SECOND`): one adult from La Défense (interchange `urn:x_idfm:zdc:71517`) to Châtelet - Les Halles (the RER's, `urn:x_idfm:zdc:474151`, trip 59), at 2.55 EUR, booked without an offer asked first; passenger details updated, fulfilled. | The booking of that ticket, PREBOOKED, at that price, valid from the time asked for 120 minutes, between the two stop places; confirmed as any booking. | No failed check and no warning: the four direct booking checks at 02, then the usual sale. |
+| `SIM_DIRECT_BOOKING_IDF_METRO_1ADT_312` | The same ticket from La Défense to Châtelet, the metro's interchange (`urn:x_idfm:zdc:71264`, trip 60): one ticket for metro, train and RER, whatever the line. | The booking of that ticket at 2.55 EUR. | No failed check and no warning. |
+| `SIM_DIRECT_BOOKING_IDF_TRAM_1ADT_312` | The single ticket for bus and tram (`ZETA-PRD-SIM_IDF_BUS_TRAM-SECOND`): one adult on the tram T2 from La Défense's tram stop (`urn:x_idfm:zda:462395`) to Porte de Versailles - Parc des Expositions (`urn:x_idfm:zda:473705`, trip 61), at 2.05 EUR. | The booking of that ticket, valid 90 minutes. | No failed check and no warning. |
+| `SIM_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312` | The airport ticket (`ZETA-PRD-SIM_IDF_AIRPORT-SECOND`): one adult from La Défense to Aéroport Charles de Gaulle 2 (Terminal 2) (`urn:x_idfm:zdc:73699`, trip 62), at 14.00 EUR. | The booking of that ticket. | No failed check and no warning. |
+| `SIM_DIRECT_BOOKING_IDF_DAY_PASS_1ADT_312` | The day pass (`ZETA-PRD-SIM_IDF_DAY_PASS-SECOND`, SEMI_FLEXIBLE): one adult, the five fare zones of the network's authority (`SIM-IDF-ZONE-1` to `-5`, trip 63), two days ahead (`departureDaysFromToday` 2), at 12.30 EUR. | The booking of that pass, valid from the start of that day for 24 hours, in the five zones. | No failed check and no warning. |
+| `SIM_DIRECT_BOOKING_IDF_FAMILY_1ADT_2CHD_312` | A family on the ticket of `SIM_DIRECT_BOOKING_IDF_RER_1ADT_312`: an adult (35), a child of 8 and a child of 3 (passenger list 39), one specification for the three at 3.85 EUR (2.55 + 1.30 + 0.00): the retailer prices each passenger by age on the day. | The booking, one admission per passenger at 2.55, 1.30 and 0.00 EUR, naming ADULT, CHILD and YOUNG_CHILD. | No failed check and no warning. |
+| `SIM_NHF_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312` | The single ticket for metro, train and RER specified from La Défense to the airport station (trip 62), at 2.55 EUR: not valid there (probe `product`). | `400 DIRECT_BOOKING_NOT_OFFERED`: not valid at an airport station, the airport ticket is. | No failed check and no warning: the refusal passes, and says why. Ends at 02. |
+| `SIM_NHF_DIRECT_BOOKING_IDF_MODE_1ADT_312` | The single ticket for bus and tram specified between the RER's stop places of La Défense (`urn:x_idfm:zda:470549`) and Châtelet - Les Halles (`urn:x_idfm:zda:45102`, trip 64), at 2.05 EUR (probe `product`). | `400 DIRECT_BOOKING_NOT_OFFERED`: valid on bus and tram only, and those stop places are asked for train and RER. | No failed check and no warning: the refusal passes, and says why. Ends at 02. |
+| `SIM_NHF_DIRECT_BOOKING_IDF_DAY_PASS_AHEAD_1ADT_312` | The day pass specified 10 days ahead (`departureDaysFromToday` 10), at 12.30 EUR (probe `product`). | `400 DIRECT_BOOKING_NOT_OFFERED`: sold at most 6 days ahead. | No failed check and no warning: the refusal passes, and says why. Ends at 02. |
+| `SIM_NHF_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312` | The ticket of `SIM_DIRECT_BOOKING_IDF_RER_1ADT_312` at 2.50 EUR, its price before 1 January 2026 (probe `price`): a retailer whose catalogue was not updated. | `400 PRICE_NOT_APPLICABLE`, naming the price that applies (2.55 EUR) and pointing at `/offerSpecifications/0/price`. | No failed check and no warning: the refusal passes, and says what applies. Ends at 02. |
 
 ## gamma — OSDM 3.8.0
 

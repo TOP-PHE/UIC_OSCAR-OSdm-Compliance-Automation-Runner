@@ -223,6 +223,9 @@ test('products: gamma lists its named products in both classes and gives one by 
     'GAMMA-PRD-SIM_FARE_POINT2POINT-FIRST',
     // #1266: the replacement of a lost ticket and of a lost card.
     'GAMMA-PRD-SIM_LOST_TICKET-SECOND', 'GAMMA-PRD-SIM_LOST_CARD-SECOND',
+    // #1539: the urban network's products, in one class.
+    'GAMMA-PRD-SIM_IDF_METRO_TRAIN_RER-SECOND', 'GAMMA-PRD-SIM_IDF_BUS_TRAM-SECOND', 'GAMMA-PRD-SIM_IDF_AIRPORT-SECOND',
+    'GAMMA-PRD-SIM_IDF_DAY_PASS-SECOND',
   ]);
   for (const p of list.body.products) for (const field of ['id', 'code', 'owner', 'flexibility']) assert.ok(p[field], `${p.id} ${field}`);
   const one = await call(sim.base, token, 'GET', '/gamma/products/GAMMA-PRD-SIM_TRAIN_BOUND-FIRST');
