@@ -22,6 +22,52 @@ conformance tests through an API and reads their results. Issue #1342.
 
 ---
 
+## A first run, in order
+
+Two places take part. **OSCAR's pages**, where a Test Manager of your company
+makes the account. **The machine that calls the API**: your PC to try it, then
+the CI. Do the steps in this order. Each names the section that details it.
+
+1. **On the machine: make a key pair** (§ 3). You get two files. The `.key`
+   stays there. You show the `.pub` and copy all of it, with its
+   `BEGIN PUBLIC KEY` and `END PUBLIC KEY` lines.
+2. **In OSCAR, menu API Accounts: make the account** (§ 1).
+   - Tick the providers it may test. It may test those and your company itself,
+     nothing else: a provider not ticked is not even listed to it.
+   - A company that tests its own OSDM system has no provider to tick.
+3. **Same page, card *Signing in to the API*: give the public key.**
+   - Paste the `.pub` text in the account's *Public key (PEM)*, then *Add this
+     public key*.
+   - The card then shows the key: ES256, its fingerprint, *active*.
+   - Note the two values written under the account's name: the **client_id**
+     and the **token endpoint**. The machine needs both.
+4. **The account's OSDM credentials** (§ 1, step 2).
+   - In the account's row, *OSDM credentials* shows each place it may test as
+     ⚠️ *not set*. *Set its OSDM credentials* opens API Config for the account,
+     one section per place.
+   - Fill the section of every provider you will test: the credentials the
+     account's runs use toward that provider. They may be the same as yours.
+   - The section opens on *Bearer Token (pre-obtained)*: choose OAuth2 instead,
+     since a pre-obtained token expires.
+   - Save, then *Test the account's credentials*.
+5. **On the machine: sign in and list what the account may test.**
+   - The Node client: `--whoami` (§ 10.2).
+   - The Bruno collection: send *1 Get a token*, then *2 Find the provider*.
+   - Both answer with the company and the providers ticked in step 2, each with
+     its **id**. That is `GET /v1/api/key`.
+   - No provider listed means none is ticked (step 2), unless your company
+     tests its own OSDM system.
+6. **A first test.** One shared scenario of one provider:
+   - Node: `--provider <name> --scenarios <code>`.
+   - Bruno: `provider` and `scenarios` in the environment, then the Runner's
+     *Run Collection*.
+
+   The test request (`POST /v1/api/test-requests`) answers *202 Accepted* and
+   the verdict follows. The API names providers by their **id**. The two
+   example clients take a name and find its id themselves.
+
+A step that stops: § 11 has the messages met, step by step.
+
 ## 1. For the Test Manager: set up an account
 
 1. **Make the account.** Menu **API Accounts** → *Make an account*. Give it a
@@ -530,3 +576,17 @@ lists every value). In JSON, the values are spelled as OSCAR spells them:
 - A failed check is listed once, among the failures. The run's log also echoes
   it as a warning (`[WARNING] ❌ …`); since 1.11.564 the API leaves that echo out
   of `warnings`.
+
+### 11.6 The example Bruno collection
+
+Met the first time it was set up in the Bruno app (December 2026).
+The collection's README gives its set-up step by step.
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| `Cannot find module 'crypto'` (or `'fs'`) | The collection is in Safe Mode, Bruno's default | The sandbox icon at the top right of the collection (a shield in Safe Mode): choose *Developer Mode* |
+| `No private key: set private_key_file …`, although the key file is there | The environment's changes are not saved: its tab shows a dot | In the environment's tab, *Save* (or Ctrl+S): the dot goes away |
+| `client_id` is not among the environment's variables | Bruno shows secret variables in a tab of their own | The environment's *Secrets* tab holds `client_id` and `private_key`. Do not add a second `client_id` under *Variables* |
+| The environment OSCAR is not in the list at the top right | Another folder was opened | Open the `bruno` folder itself, the one holding `opencollection.yml` |
+| `git status` shows `environments/OSCAR.yml` changed | The collection was opened inside the repository: Bruno writes the values typed into that file | Open a copy outside the repository (the README says how to get one) |
+| *4 Wait for the verdict* sent alone answers `queued` or `running` | A request sent alone does not loop | Send it again, or run the whole collection in the Runner |

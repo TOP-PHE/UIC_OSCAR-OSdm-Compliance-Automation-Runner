@@ -36,12 +36,42 @@ tests the company itself, and `provider` is the company's name. `GAMMA` and
 the other simulators belong to OSCAR's own company: another company's account
 does not see them.
 
+## Get the collection
+
+Copy this folder **outside the repository**. Bruno writes the values you type
+into `environments/OSCAR.yml`: inside the repository, they would change its
+files. GitHub does not download one folder. Either:
+
+- **With the repository on your machine**, from the latest `main`, in
+  PowerShell:
+
+  ```powershell
+  git -C <the repository's folder> fetch origin; git -C <the repository's folder> archive --format=zip -o "$env:TEMP\oscar-bruno.zip" origin/main OSCAR_API_TestTool/bruno; Expand-Archive -Force "$env:TEMP\oscar-bruno.zip" C:\oscar-bruno
+  ```
+
+  The collection is then `C:\oscar-bruno\OSCAR_API_TestTool\bruno`.
+- **Without it**, on the repository's GitHub page: *Code* → *Download ZIP*.
+  Unzip it, then copy `OSCAR_API_TestTool/bruno` where you keep your
+  collections.
+
+The same command again gives a newer version. `-Force` replaces the
+environment file too, so the values not secret are typed again.
+
 ## Open it in Bruno
 
-1. *Open Collection* → this `bruno` folder.
-2. Turn the collection's JavaScript sandbox to **Developer Mode**: the scripts
-   use Node's `crypto` (to sign) and `fs` (to read the key file).
-3. Choose the environment **OSCAR** and fill it in:
+1. *Open Collection* → the `bruno` folder itself, the one holding
+   `opencollection.yml`.
+2. Turn the collection's JavaScript sandbox to **Developer Mode**. The scripts
+   use Node's `crypto` (to sign) and `fs` (to read the key file), which Safe
+   Mode, Bruno's default, does not give. Click the sandbox icon at the top right
+   of the collection (a shield in Safe Mode), then choose *Developer Mode*.
+3. In the environment list at the top right, choose **OSCAR**, then
+   *Configure*. The environment has two tabs:
+   - *Variables*: everything but the two secrets;
+   - *Secrets*: `client_id` and `private_key`.
+
+   Fill them in, then **Save** (Ctrl+S). The environment's tab shows a dot
+   while something is not saved, and the requests use only what is saved:
 
 | Variable | Value |
 |---|---|
@@ -55,9 +85,17 @@ does not see them.
 | `reference` | your own id for this campaign, given back as it is |
 | `wait_minutes` | how long to wait for the verdict (60) |
 
-4. Run the **whole collection** (*Run* in Bruno's runner): request 4 asks
-   again by itself until the runs are finished. A request sent alone does not
-   loop.
+4. **A first try:** send *1 Get a token*, then *2 Find the provider*.
+   - Request 1 answers 200 and its test *OSCAR gives a token* passes.
+   - Request 2's answer is `GET /v1/api/key`: the account, its company and
+     the providers ticked for it, each with its id.
+   - Request 2's test checks that `provider` is one of them. Left empty, it
+     fails with the names you may use.
+5. Run the **whole collection** (*Run Collection* in Bruno's runner).
+   - Request 3 answers *202 Accepted* with the test request's id.
+   - Request 4 asks again by itself until the runs are finished. A request
+     sent alone does not loop.
+   - Request 5 gives the verdict.
 
 The token and the ids are runtime variables: Bruno never writes them to the
 environment file. Secret variables (`client_id`, `private_key`) stay in
@@ -84,8 +122,10 @@ makes the CI step fail. The collection was run this way with the Bruno CLI
 
 | The run says | Look at |
 |---|---|
-| `No private key: set private_key_file …` | `private_key_file` or `private_key` in the environment |
-| `Cannot find module 'crypto'` or `'fs'` | The collection is in Safe Mode: switch it to Developer Mode |
+| `No private key: set private_key_file …` | `private_key_file` or `private_key` in the environment. Set and still refused: the environment is not saved (a dot on its tab): *Save* |
+| `Cannot find module 'crypto'` or `'fs'` | The collection is in Safe Mode: the sandbox icon at the top right of the collection, then *Developer Mode* |
+| `client_id` is not among the variables | It is in the environment's *Secrets* tab. Do not add a second one under *Variables* |
+| The environment OSCAR is not in the list | Open the `bruno` folder itself, the one holding `opencollection.yml` |
 | `OSCAR refused the token request (HTTP 401). invalid_client` | The client id, the public key on the account's card, `oscar_url`, your machine's clock (guide § 11.1) |
 | `Name the company or provider to test …` | `provider`: one of the names the message lists |
 | `"X" is not a company or provider this account may test` | One of the names the message lists. A provider not among them is ticked for the account on *API Accounts*; a simulator (`GAMMA`…) is never another company's |
