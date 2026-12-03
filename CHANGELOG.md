@@ -778,7 +778,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [server-1.11.608] / [collection-OTST_V2.0.278] — 2026-12-02
 
-Issue #1528. Simulator 0.80.0. The direct booking of the OSDM proposal [UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621) (#1524) for fares and for a sale already paid, on the simulator's `zeta`. Listed as release 2026.649; `current_release` is not moved (the release is made with other PRs).
+Issue #1528. Simulator 0.80.0. The direct booking of the OSDM proposal [UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621) (#1524) for fares and for a sale already paid, on the simulator's `zeta`. Release 2026.649 (`current_release`).
+
+**Release 2026.649 (`current_release`)**, with everything merged since 2026.648: this section (1.11.608, collection OTST_V2.0.278, simulator 0.80.0). No change without version since 2026.648.
+
+**What to do with this release.**
+- **Before approving the promotion:** nothing left. *Simulator · update the installed simulator* (started by the merge of #1529) was approved on 2026-12-02, and the installed simulator reports 0.80.0. A batch of the five direct bookings of 2026.648 then passed on it on uic-zeta (911 checks, none failed, the replay's counts).
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The image it builds holds the Bruno CLI's new dependencies (`cross-spawn` 7.1.2, `ws` 8.23.1; Bruno stays 4.3.0).
+- **At the start:** no migration, no setting.
+- **After it:** a company following the zeta reference reads it *not up to date* until it updates from it (Test Config), which adds the six scenarios of #1528 and declares *Direct booking* FARE and SOLD; its Test Data does not move (the fares ride trip 58). No other reference moves.
+- **On oscartest (k3s), when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*; nothing in this release changes it.
 
 Decided (maintainer, 2026-12-02): fares and Flow 1; four fare scenarios (the sale and its issue, the refund, a wrong fare price, an outdated fare delivery) and two of a sale already paid (a product in a zone, fares). The fare form is **OSCAR's reading of the proposal**, put to its authors in the comment the maintainer posts on OSDM#1621: the proposal names a product only.
 
