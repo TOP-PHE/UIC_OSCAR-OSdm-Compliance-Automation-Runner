@@ -812,6 +812,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.614] / [collection-OTST_V2.0.280] — 2026-12-04
+
+**Release 2026.655 (`current_release`)**, with everything merged since 2026.652:
+- 1.11.612 (2026.653, #1539) with collection OTST_V2.0.280 and simulator 0.81.0: a simulated Île-de-France network on every simulator profile, booked directly on `zeta`, and the direct booking probe `product` (the section below).
+- 1.11.613 (2026.654, #1541): the test automation API says where the ids are, and that the company is a target (under *[Unreleased]*, *Added*).
+- 1.11.614 (#1545): a name that does not resolve is refused as such, after three tries, and a run refused before its start has a banner of its own, *This run was not started — nothing was tested*; the k3s guide checks the pods' resolvers (under *[Unreleased]*, *Fixed*).
+- Without version: a first run of the test automation API, in order, and the Bruno collection's set-up (#1543, under *[Unreleased]*, *Added*).
+
+**What to do with this release.**
+- **Before approving the promotion:** nothing left. *Simulator · update the installed simulator* (started by the merge of #1540) was approved, and the installed simulator reports 0.81.0.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself.
+- **At the start:** no migration, no setting.
+- **After it:** a company following the zeta reference reads it *not up to date* until it updates from it (Test Config), which adds the ten scenarios of #1539; its Test Framework and Test Data do not move. No other reference moves. Run on the simulator, the ten give 227 checks each (RER, metro, tram, airport), 266 (day pass), 357 (the family) and 90 each (the four refusals), none failed, no warning.
+- **On oscartest (k3s), when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*. Its pods' resolvers were mended during #1545; on another machine set up with `9.9.9.9`, section 9, *The pods' resolvers*, says how to check and mend them.
+
+---
+
 ## [server-1.11.612] / [collection-OTST_V2.0.280] — 2026-12-03
 
 Issue #1539. Simulator 0.81.0. A simulated urban network on the simulator, modelled on Île-de-France, booked directly on `zeta` (the OSDM proposal [UnionInternationalCheminsdeFer/OSDM#1621](https://github.com/UnionInternationalCheminsdeFer/OSDM/issues/1621), #1524), and a third direct booking probe, `product`. Listed in `compatibility.json` (2026.653) without moving `current_release`: released with other PRs.
