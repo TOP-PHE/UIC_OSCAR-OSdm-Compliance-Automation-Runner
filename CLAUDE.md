@@ -5432,6 +5432,25 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     lookups from OSCAR's pod (`node -e` with `dns.lookup`), CoreDNS's
     `coredns_dns_responses_total` by `rcode` through promtool, and a raw
     DNS query to each upstream from the machine.
+  - **On one machine k3s elects no leader** (#1548). On etcd (#1271) k3s
+    keeps leader election on, as for several servers (on SQLite it turns it
+    off itself: `NoLeaderElect = !etcdConfig.LeaderElect`), and a controller
+    that cannot renew its lease ends the whole process. On the test machine a
+    disk stall of minutes made k3s exit (`leaderelection lost` after `apply
+    request took too long`), and its restart left Traefik's container
+    "Unknown": pod `Pending`, no web until the pod was deleted.
+    `k3s/config.yaml` passes `leader-elect=false` to the controller manager,
+    the scheduler and the cloud controller manager. k3s's own controllers
+    (wrangler, leases `k3s` and `k3s-etcd`) have no switch: the drop-in
+    `k3s/leader-election.conf` sets `CATTLE_ELECTION_LEASE_DURATION` 10m and
+    `CATTLE_ELECTION_RENEW_DEADLINE` 9m (wrangler names the holder by the host
+    name, so a restart takes the lease back at once). Guide section 9 *No
+    leader election on one machine*, two rows of section 11; the k3s CI job
+    finds no lease of the three and `k3s` at 600 s. **For one machine only**:
+    the three lines go before a second server joins. A stall is read in
+    `journalctl -u k3s`: `systemd[1]` lines give the exit, and a start where
+    etcd takes minutes between `restore consistentIndex` and `recovered v2
+    store from snapshot` is the disk.
   - **The nodes' own addresses are closed to the run pods by
     `apply-runs.sh`, not by `runs/` alone** (#1502). A node's public address
     is a "public address" for the policy, and NetworkPolicy cannot select
