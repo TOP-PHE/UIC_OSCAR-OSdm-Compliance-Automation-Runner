@@ -4,6 +4,18 @@
   "current_release": "2026.652",
   "releases": [
     {
+      "release": "2026.655",
+      "date": "2026-12-04",
+      "server": "1.11.614",
+      "collection": "OTST_V2.0.280",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.614 with collection OTST_V2.0.280 (#1545). current_release stays 2026.652; the release is made with other PRs.",
+        "Server 1.11.614 (#1545): a name that does not resolve is refused as such. Before a run, OSCAR looks up its OSDM endpoint (and the token URL, an AI service, the simulator's address, before each call); a failed lookup read \"resolves to a private, loopback or link-local address\" and refused at once. It is tried twice more (0.5 s, then 1.5 s), then refused with \"could not be resolved (<code>, 3 tries)\"; still never let through. The run page gives a run refused before its start a banner of its own (\"This run was not started — nothing was tested\"), where it read as an OAuth2 failure. The k3s guide gives the machine and the pods 1.1.1.1 and 8.8.8.8, checks each resolver first, and says how to mend a machine set up with 9.9.9.9, which refused every query from the k3s test machine. No route, setting or migration changes."
+      ]
+    },
+    {
       "release": "2026.654",
       "date": "2026-12-03",
       "server": "1.11.613",

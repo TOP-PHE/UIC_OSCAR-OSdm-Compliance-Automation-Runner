@@ -480,6 +480,10 @@ they describe is real, and these controls cover it:
 
   The check runs when the field is saved, and again with a DNS lookup
   just before each call (`usableUrlRefusal()`).
+  A name that does not resolve is refused too, with its own sentence and
+  the lookup's error code. A failed lookup is tried twice more first
+  (from 1.11.614, #1545): on a cluster one of CoreDNS's resolvers refused
+  the machine, and one run in two was refused.
 - **No redirect is followed** (`redirect: 'manual'`): a public address
   cannot bounce the call to an internal one.
 - **No credentials or query in the AI address**: name, password, query
