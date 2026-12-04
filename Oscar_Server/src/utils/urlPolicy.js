@@ -90,23 +90,40 @@ function structuralReason(raw) {
   return null;
 }
 
-// Does the host resolve only to public addresses? A literal IP is judged
-// directly. A name that will not resolve is treated as blocked: a usable
-// target has to resolve, and failing open here would defeat the point.
-async function resolvesPublic(host) {
-  if (net.isIP(host)) return ipIsPublic(host);
-  let addrs;
-  try { addrs = await lookupWithin(host, DNS_LOOKUP_TIMEOUT_MS); } catch (err) {
-    if (err?.code === 'DNS_TIMEOUT') throw err;
-    return false;
+// What a lookup of the host gives: `{ addrs }`, `{ timedOut: true }`, or
+// `{ failed: <the lookup's error code> }`. A name that will not resolve is
+// blocked by the caller: a usable target has to resolve, and failing open here
+// would defeat the point. But it is said as what it is, not as a private
+// address (#1545).
+//
+// A failed lookup is tried again (DNS_RETRY_DELAYS_MS): a resolver may refuse
+// one query and answer the next. On a cluster, CoreDNS sends each query to one
+// of its upstreams at random, and one that refused every query made one run in
+// two of a batch fail. A time-out is not tried again: it has already waited.
+async function lookupOf(host) {
+  let failed;
+  for (const pause of [0, ...DNS_RETRY_DELAYS_MS]) {
+    if (pause) await new Promise(resolve => setTimeout(resolve, pause));
+    try {
+      const addrs = await lookupWithin(host, DNS_LOOKUP_TIMEOUT_MS);
+      if (addrs.length > 0) return { addrs };
+      failed = 'no address';
+    } catch (err) {
+      if (err?.code === 'DNS_TIMEOUT') return { timedOut: true };
+      failed = codeOf(err);
+    }
   }
-  return addrs.length > 0 && addrs.every(a => ipIsPublic(a.address));
+  return { failed };
 }
+
+// The lookup's error code (ENOTFOUND, EAI_AGAIN…) as a word, never its message.
+const codeOf = err => (/^[A-Z][A-Z0-9_]{1,30}$/.test(String(err?.code || '')) ? err.code : 'lookup failed');
 
 // A lookup has no time limit of its own: with a resolver that does not
 // answer, a run waits without a word before it has even started. Give up
 // after a few seconds instead, and say so.
 const DNS_LOOKUP_TIMEOUT_MS = 10000;
+const DNS_RETRY_DELAYS_MS = Object.freeze([500, 1500]);
 function lookupWithin(host, ms) {
   let timer;
   const late = new Promise((_resolve, reject) => {
@@ -129,11 +146,16 @@ async function usableUrlRefusal(raw, label) {
   if (reason) return `This ${what(label)} ${reason}. It must be an https address on a public host.`;
   if (allowPrivate()) return null;
   const host = hostOf(new URL(raw.trim()));
-  let isPublic;
-  try { isPublic = await resolvesPublic(host); } catch {
+  // A literal IP passed the structural check, which refuses a private one.
+  if (net.isIP(host)) return null;
+  const found = await lookupOf(host);
+  if (found.timedOut) {
     return `The name of this ${what(label)} (${host}) could not be resolved within ${DNS_LOOKUP_TIMEOUT_MS / 1000} s: the server's DNS is not answering. Try again later.`;
   }
-  if (!isPublic) {
+  if (found.failed) {
+    return `The name of this ${what(label)} (${host}) could not be resolved (${found.failed}, ${DNS_RETRY_DELAYS_MS.length + 1} tries): check the address, or the server's DNS. Try again later.`;
+  }
+  if (!found.addrs.every(a => ipIsPublic(a.address))) {
     return `This ${what(label)} resolves to a private, loopback or link-local address. It must be an https address on a public host.`;
   }
   return null;
@@ -144,4 +166,4 @@ const PRIVATE_TARGETS_WARNING = "ALLOW_PRIVATE_TARGETS is on: OSCAR's outbound c
   + "the simulator's administration) are not kept to public https addresses. It is meant for a development PC or for providers "
   + 'on a private network: remove it from the server\'s environment otherwise.';
 
-module.exports = { storedUrlRefusal, usableUrlRefusal, ipIsPublic, allowPrivate, DNS_LOOKUP_TIMEOUT_MS, PRIVATE_TARGETS_WARNING };
+module.exports = { storedUrlRefusal, usableUrlRefusal, ipIsPublic, allowPrivate, DNS_LOOKUP_TIMEOUT_MS, DNS_RETRY_DELAYS_MS, PRIVATE_TARGETS_WARNING };

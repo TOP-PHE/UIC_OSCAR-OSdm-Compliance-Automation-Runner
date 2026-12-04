@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-04-name-lookup-refusal",
+    "date": "December 4, 2026",
+    "tag": "Bug Fix",
+    "title": "A run refused because a name did not resolve now says so",
+    "summary": "Before a run, OSCAR looks up the provider's address. A lookup that failed was shown as a \"private address\", and refused the run at once.",
+    "content": "Before each run, OSCAR checks that the provider's endpoint is a public address, by looking up its name. When that lookup failed, the run was refused with \"resolves to a private, loopback or link-local address\", although the address was public: the name had simply not been found at that moment. It happened on a cluster where one of the name servers refused the machine.\n\nOSCAR now tries a failed lookup twice more before refusing the run, and the refusal says what happened: the name could not be resolved, with the error code. A run refused before it started also has a banner of its own on its page, where it could read as an OAuth2 failure.\n\nAction: none. If you see \"could not be resolved\" for an endpoint that works elsewhere, tell your OSCAR administrator: the server's name lookups need looking at."
+  },
+  {
     "id": "2026-12-03-api-account-targets",
     "date": "December 3, 2026",
     "tag": "Improvement",

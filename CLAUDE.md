@@ -5414,6 +5414,24 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     the CI job starts k3s without the key and converts it with the guide's
     own line (section 9, *k3s on etcd*), a test pinning both. A machine is
     converted only with no run going.
+  - **Each of the pods' resolvers must answer the machine** (#1545, 1.11.614).
+    CoreDNS sends each query to one of its upstreams at random and logs
+    nothing of what they answer: on the k3s test machine `9.9.9.9` (the
+    guide's second resolver until then) refused every query, and a lookup of
+    a provider's name failed about one time in four from OSCAR's pod, never
+    from the machine (systemd-resolved keeps to a server that answers). Runs
+    were refused "resolves to a private … address" (`urlPolicy.js` read any
+    failed lookup so) or ended exit 1 with every check passed (Bruno counts a
+    request in error). Now the guide gives `1.1.1.1 8.8.8.8` after a check of
+    each (section 3), section 9 *The pods' resolvers* mends a machine set up
+    before; `usableUrlRefusal()` says *could not be resolved (<code>, 3
+    tries)* after two more tries (`DNS_RETRY_DELAYS_MS`; a time-out is not
+    tried again); the run page has a banner for any *This run was not
+    started* message (it read as an OAuth2 failure). **A failed lookup is
+    still a refusal**: never let it through. To measure such a failure:
+    lookups from OSCAR's pod (`node -e` with `dns.lookup`), CoreDNS's
+    `coredns_dns_responses_total` by `rcode` through promtool, and a raw
+    DNS query to each upstream from the machine.
   - **The nodes' own addresses are closed to the run pods by
     `apply-runs.sh`, not by `runs/` alone** (#1502). A node's public address
     is a "public address" for the policy, and NetworkPolicy cannot select

@@ -446,6 +446,16 @@ describe('executeRun — spawn happy paths', () => {
     expect(page).toContain('banner.innerHTML = restartedBannerHtml(run.error_message);');
   });
 
+  // #1545: a run refused before it started (endpoint, data file, OSDM version)
+  // read as "OAuth2 authentication failed" on an OAuth2 company.
+  test('the run page has a banner of its own for a run that was not started (not the OAuth2 one)', () => {
+    const page = pageSource(path.join(__dirname, '../../public/run-detail.html'), 'utf8');
+    expect(page).toContain("const isNotStarted    = String(run.error_message || '').startsWith('This run was not started');");
+    expect(page).toMatch(/isOAuthError\s+= [^;]*!isNotStarted/);
+    expect(page).toMatch(/showBanner\s+= [^;]*isNotStarted/);
+    expect(page).toContain('This run was not started — nothing was tested');
+  });
+
   test('the run page has a banner of its own for RUN_PROCESS_ERROR (not the OAuth2 one)', () => {
     const page = pageSource(path.join(__dirname, '../../public/run-detail.html'), 'utf8');
     expect(page).toContain("const isProcessError  = run.error_message === 'RUN_PROCESS_ERROR';");
@@ -693,6 +703,28 @@ describe('executeRun — S5 api_base policy', () => {
     expect(getRunRow(runId).status).toBe('FAILED');
     expect(spawn).not.toHaveBeenCalled();
     expect(resolveAccessToken).not.toHaveBeenCalled();   // refused before the token step
+  });
+
+  // #1545: a name that does not resolve is refused as such, tried three times,
+  // and not sent to the Test Manager as a wrong endpoint.
+  test('an api_base whose name does not resolve is refused with the lookup\x27s code, after three tries', async () => {
+    const lookup = jest.spyOn(require('node:dns').promises, 'lookup')
+      .mockRejectedValue(Object.assign(new Error('getaddrinfo EAI_AGAIN'), { code: 'EAI_AGAIN' }));
+    try {
+      const { companyId, userId } = seedCompanyUser();
+      run('UPDATE companies SET api_base = ? WHERE id = ?', ['https://osdm.provider.example/v38', companyId]);
+      const runId = seedRun(companyId, userId);
+
+      const out = await executeRun({ runId, companyId, userId });
+
+      expect(out.error).toBe('This run was not started. The name of this OSDM endpoint (API Config) (osdm.provider.example) could not be resolved (EAI_AGAIN, 3 tries): check the address, or the server\x27s DNS. Try again later.');
+      expect(lookup).toHaveBeenCalledTimes(3);
+      expect(getRunRow(runId).status).toBe('FAILED');
+      expect(spawn).not.toHaveBeenCalled();
+      expect(resolveAccessToken).not.toHaveBeenCalled();
+    } finally {
+      lookup.mockRestore();
+    }
   });
 
   test('a public api_base (literal IP, no DNS) still runs', async () => {

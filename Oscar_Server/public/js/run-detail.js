@@ -154,8 +154,11 @@ function updateStatus(run) {
   const isProcessError  = run.error_message === 'RUN_PROCESS_ERROR';
   const isNotFinished   = run.error_message === OscarRunExit.NOT_FINISHED;
   const isRestarted     = OscarRunExit.isRestarted(run.error_message);
-  const isOAuthError    = !isFormatError && !isAuthError && !isNoChecks && !isProcessError && !isNotFinished && !isRestarted && run.error_message && run.auth_mode_used === 'oauth2';
-  const showBanner      = isFormatError || isAuthError || isNoChecks || isProcessError || isNotFinished || isRestarted || isOAuthError;
+  // #1545: a run OSCAR refused before it started (its endpoint, its data file,
+  // its OSDM version…) read as an OAuth2 failure; the message says what to do.
+  const isNotStarted    = String(run.error_message || '').startsWith('This run was not started');
+  const isOAuthError    = !isFormatError && !isAuthError && !isNoChecks && !isProcessError && !isNotFinished && !isRestarted && !isNotStarted && run.error_message && run.auth_mode_used === 'oauth2';
+  const showBanner      = isFormatError || isAuthError || isNoChecks || isProcessError || isNotFinished || isRestarted || isNotStarted || isOAuthError;
 
   if (showBanner && !existingBanner) {
     const banner = document.createElement('div');
@@ -207,6 +210,13 @@ function updateStatus(run) {
       banner.innerHTML = notFinishedBannerHtml(run.exit_code);
     } else if (isRestarted) {
       banner.innerHTML = restartedBannerHtml(run.error_message);
+    } else if (isNotStarted) {
+      banner.innerHTML = `
+        <div class="auth-icon">⚠️</div>
+        <div class="auth-body">
+          <div class="auth-title">This run was not started — nothing was tested</div>
+          <div class="auth-msg">${esc(run.error_message)}</div>
+        </div>`;
     } else {
       banner.innerHTML = `
         <div class="auth-icon">⚠️</div>

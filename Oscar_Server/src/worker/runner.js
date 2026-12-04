@@ -779,7 +779,7 @@ async function refusedApiBase(apiBase) {
   }
   const refusal = await usableUrlRefusal(apiBase, 'OSDM endpoint (API Config)');
   if (!refusal) return null;
-  if (refusal.includes('could not be resolved within')) return `This run was not started. ${refusal}`;
+  if (refusal.includes('could not be resolved')) return `This run was not started. ${refusal}`;
   return `This run was not started. ${refusal} Ask your Test Manager to set a public https endpoint in API Config.`;
 }
 

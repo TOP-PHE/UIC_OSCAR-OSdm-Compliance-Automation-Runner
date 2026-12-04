@@ -180,18 +180,51 @@ time getent hosts auth.docker.io
 ```
 
 If `real` is over a second, or no address comes back, give the machine and
-k3s's pods public resolvers before going on:
+k3s's pods public resolvers before going on. First check that each of them
+answers this machine. CoreDNS sends each of the pods' queries to one of its
+resolvers at random, so one that refuses makes that share of the runs' name
+lookups fail, and nothing logs it: in December 2026 `9.9.9.9` refused every
+query from the test machine, and one run in two of a batch failed (#1545).
+This asks each resolver three names, three times:
+
+```bash
+python3 - 1.1.1.1 8.8.8.8 <<'PY'
+import random, socket, struct, sys
+
+def answers(server, name):
+    query = struct.pack(">HHHHHH", random.randint(0, 65535), 0x0100, 1, 0, 0, 0)
+    query += b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\x00\x00\x01\x00\x01"
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    try:
+        s.sendto(query, (server, 53))
+        reply = s.recv(4096)
+        return (reply[3] & 15) == 0 and struct.unpack(">H", reply[6:8])[0] > 0
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+for server in sys.argv[1:]:
+    ok = all(answers(server, n) for n in ("auth.docker.io", "github.com", "ghcr.io") for _ in range(3))
+    print(server, "answers" if ok else "REFUSES OR DOES NOT ANSWER: give another")
+PY
+```
+
+Each line ends with `answers`. A resolver that does not: replace it, in this
+check and in both files below, by another public one (`1.0.0.1`, `8.8.4.4`).
+Then:
 
 ```bash
 sudo mkdir -p /etc/systemd/resolved.conf.d /etc/rancher/k3s
 sudo tee /etc/systemd/resolved.conf.d/public-dns.conf > /dev/null <<'EOF'
 [Resolve]
-DNS=1.1.1.1 9.9.9.9
+DNS=1.1.1.1 8.8.8.8
 EOF
 sudo systemctl restart systemd-resolved
 sudo tee /etc/rancher/k3s/resolv.conf > /dev/null <<'EOF'
 nameserver 1.1.1.1
-nameserver 9.9.9.9
+nameserver 8.8.8.8
 EOF
 time getent hosts auth.docker.io
 ```
@@ -316,8 +349,8 @@ sudo sh -c 'cat /var/lib/rancher/k3s/agent/containerd/io.containerd.grpc.v1.cri/
 ```
 
 Only `nameserver 10.43.0.10` (CoreDNS, which the pods ask), `nameserver
-1.1.1.1` and `nameserver 9.9.9.9` (CoreDNS's own) may appear, each with a
-count. Any other address is one of the host's resolvers: the `resolv-conf`
+1.1.1.1` and `nameserver 8.8.8.8` (CoreDNS's own, or the ones you chose)
+may appear, each with a count. Any other address is one of the host's resolvers: the `resolv-conf`
 line is missing from `/etc/rancher/k3s/config.yaml` (section 11).
 
 `kubectl` is k3s itself, which reads `/etc/rancher/k3s/k3s.yaml`. If another
@@ -1428,6 +1461,56 @@ for ns in $(sudo kubectl get namespaces -o name); do sudo kubectl -n "${ns#names
 The `find` closes the certificates now; the drop-in does it after each
 start of k3s from then on. Nothing restarts.
 
+### The pods' resolvers (a machine installed before #1545)
+
+A machine set up with section 3's earlier pair, `1.1.1.1 9.9.9.9`, still
+has it. When one of the pods' resolvers refuses this machine, CoreDNS, which
+sends each query to one of them at random, fails a share of the runs' name
+lookups and logs nothing. The same scenarios pass on another server, and here:
+- a run is refused before it starts: *could not be resolved (ENOTFOUND, 3
+  tries)*; before 1.11.614 it read *resolves to a private, loopback or
+  link-local address*, which it is not;
+- or a run ends FAILED with every check passed, its first requests in error
+  (`getaddrinfo EAI_AGAIN`, `ENOTFOUND`): Bruno ends with 1 when a request
+  cannot be sent.
+
+What the pods are given, then 30 lookups of a provider's name from OSCAR's
+pod:
+
+```bash
+PROVIDER_HOST=osdm.provider.example   # ← yours: a provider's host name, from API Config
+grep nameserver /etc/rancher/k3s/resolv.conf
+sudo kubectl -n oscar exec deploy/oscar -c oscar -- node -e 'const dns=require("node:dns").promises;(async()=>{const h=process.argv[1],c={};for(let i=0;i<30;i++){let k;try{k=(await dns.lookup(h,{all:true})).map(a=>a.address).join("+")}catch(e){k=e.code}c[k]=(c[k]||0)+1;await new Promise(r=>setTimeout(r,300))}console.log(h,JSON.stringify(c))})()' "$PROVIDER_HOST"
+```
+
+One count, of the provider's address: nothing to do. A count of `ENOTFOUND`
+or `EAI_AGAIN` beside it: run section 3's check of each resolver with the
+ones `grep` printed. Give the pods and the machine resolvers that answer, with
+no run going (OSCAR's queue empty):
+
+```bash
+sudo tee /etc/systemd/resolved.conf.d/public-dns.conf > /dev/null <<'EOF'
+[Resolve]
+DNS=1.1.1.1 8.8.8.8
+EOF
+sudo systemctl restart systemd-resolved
+sudo tee /etc/rancher/k3s/resolv.conf > /dev/null <<'EOF'
+nameserver 1.1.1.1
+nameserver 8.8.8.8
+EOF
+if ! sudo grep -q '^resolv-conf:' /etc/rancher/k3s/config.yaml; then echo 'resolv-conf: /etc/rancher/k3s/resolv.conf' | sudo tee -a /etc/rancher/k3s/config.yaml; sudo systemctl restart k3s; until sudo kubectl get nodes > /dev/null 2>&1; do sleep 3; done; fi
+sudo kubectl -n kube-system rollout restart deployment/coredns
+sudo kubectl -n kube-system rollout status deployment/coredns --timeout=120s
+```
+
+- The `if` line prints `resolv-conf: /etc/rancher/k3s/resolv.conf` only on a
+  machine whose k3s did not read that file yet: k3s reads it at its start, so
+  it is restarted there, once. Elsewhere it prints nothing and k3s goes on.
+- CoreDNS keeps the resolvers it started with: the last two lines start it
+  again, in a few seconds.
+
+Then the 30 lookups again: one count, of the provider's address.
+
 ### The rest
 
 | What | When | How |
@@ -1459,7 +1542,8 @@ if you need it.
 | During a batch, every run stops for a minute or two, some fail (`RUN_PROCESS_ERROR`, `TOKEN_AUTH_ERROR`), and `sudo journalctl -u k3s` shows `Slow SQL` lines, then `level=fatal msg="Transaction commit failed"` | k3s stopped: the machine still keeps its state in kine over SQLite (#1271). Convert it to etcd: section 9, *k3s on etcd*. |
 | k3s's journal shows many `slow fdatasync` or `apply request took too long` during a batch | etcd waits for the disk. Check it as section 3 does, with no batch running; OSCAR's own database shares that disk. A disk over 10 ms at the 99th percentile is too slow for etcd: choose a faster one. |
 | Step 2 or 3 stops: *Could not resolve host: github.com*, or k3s's install says *Download failed* | The machine reached GitHub badly: its name lookup (`getent hosts github.com`) or GitHub itself ([githubstatus.com](https://www.githubstatus.com)). Run the same command again; if names keep failing, give the machine and the pods public resolvers (section 3, first step): k3s's pods find the providers through those resolvers too. |
-| After k3s's install, pods stay in `ImagePullBackOff` (`svclb-traefik`, `helper-pod-create-pvc-…`), Traefik and its volume `Pending`, and port 443 does not answer from your PC | k3s could not download those images. `sudo kubectl -n kube-system get events \| grep -i pull` says why. *lookup … Try again* or *i/o timeout*: the machine's resolvers are slow or down (`time getent hosts auth.docker.io` takes seconds); give the machine and the pods public resolvers (section 3, first step: both files). k3s is already installed, so name the pods' file in its settings yourself: add the line `resolv-conf: /etc/rancher/k3s/resolv.conf` to `/etc/rancher/k3s/config.yaml` if it is not there (`sudo grep resolv-conf /etc/rancher/k3s/config.yaml`), then `sudo systemctl restart k3s` and `sudo kubectl -n kube-system rollout restart deployment/coredns`: CoreDNS, which every pod asks, keeps the resolvers it started with. A minute later, section 3's last check lists no other address than `10.43.0.10`, `1.1.1.1` and `9.9.9.9`. *429 Too Many Requests*: Docker Hub's limit for this address; wait an hour. A pod waiting for its image tries again within 5 minutes. |
+| After k3s's install, pods stay in `ImagePullBackOff` (`svclb-traefik`, `helper-pod-create-pvc-…`), Traefik and its volume `Pending`, and port 443 does not answer from your PC | k3s could not download those images. `sudo kubectl -n kube-system get events \| grep -i pull` says why. *lookup … Try again* or *i/o timeout*: the machine's resolvers are slow or down (`time getent hosts auth.docker.io` takes seconds); give the machine and the pods public resolvers (section 3, first step: both files). k3s is already installed, so name the pods' file in its settings yourself: add the line `resolv-conf: /etc/rancher/k3s/resolv.conf` to `/etc/rancher/k3s/config.yaml` if it is not there (`sudo grep resolv-conf /etc/rancher/k3s/config.yaml`), then `sudo systemctl restart k3s` and `sudo kubectl -n kube-system rollout restart deployment/coredns`: CoreDNS, which every pod asks, keeps the resolvers it started with. A minute later, section 3's last check lists no other address than `10.43.0.10`, `1.1.1.1` and `8.8.8.8` (or the ones you chose). *429 Too Many Requests*: Docker Hub's limit for this address; wait an hour. A pod waiting for its image tries again within 5 minutes. |
+| Some runs fail here and pass on another server with the same scenarios: refused before they start, *could not be resolved (ENOTFOUND, 3 tries)* (before 1.11.614: *resolves to a private, loopback or link-local address*), or FAILED with every check passed and `getaddrinfo EAI_AGAIN` / `ENOTFOUND` in their first requests | One of the pods' resolvers refuses this machine. CoreDNS sends each query to one of them at random and logs nothing (#1545). Section 9, *The pods' resolvers*: 30 lookups of the provider's name from OSCAR's pod, then resolvers that answer. |
 | The browser warns about Traefik's own certificate (`curl`: *SSL certificate problem: self-signed certificate*) | Let's Encrypt did not give one yet. `sudo kubectl -n kube-system logs deploy/traefik \| grep -i acme \| tail -n 5` says why. *invalidContact … forbidden domain "example.org"* (or the e-mail is still `CHANGE-ME`): the e-mail of section 3 was not changed. Put yours in with `LE_EMAIL=` your address, then `sudo sed -i "s/^\( *email:\).*/\1 $LE_EMAIL/" /var/lib/rancher/k3s/server/manifests/traefik-config.yaml`; `grep -n 'email:'` on that file shows it, and k3s restarts Traefik within a minute. *tls: unrecognized name* right after Traefik restarted: Let's Encrypt's check reached the Traefik that was stopping. Make Traefik ask again without restarting it: `sudo kubectl -n oscar rollout restart deployment/oscar` (a minute without OSCAR), then `curl` again. Otherwise, check that the name points at the machine and port 443 is open (section 1). Let's Encrypt refuses a name after five failed checks in an hour. |
 | Everyone is locked out of signing in after a few failed attempts | OSCAR sees one address for everyone. `sudo kubectl -n kube-system get service traefik -o jsonpath='{.spec.externalTrafficPolicy}'` must say `Local`: `traefik-config.yaml` was not in place, or was changed. |
 | A file over 50 MB is refused with 413 | On purpose, as on the VPS (`overlays/k3s/middleware.yaml`). |

@@ -17,7 +17,7 @@
 
 jest.mock('node:dns', () => ({ promises: { lookup: jest.fn() } }));
 const dns = require('node:dns').promises;
-const { storedUrlRefusal, usableUrlRefusal, ipIsPublic, DNS_LOOKUP_TIMEOUT_MS } = require('../../src/utils/urlPolicy');
+const { storedUrlRefusal, usableUrlRefusal, ipIsPublic, DNS_LOOKUP_TIMEOUT_MS, DNS_RETRY_DELAYS_MS } = require('../../src/utils/urlPolicy');
 
 const PRIOR = process.env.ALLOW_PRIVATE_TARGETS;
 beforeEach(() => { process.env.ALLOW_PRIVATE_TARGETS = ''; dns.lookup.mockReset(); });
@@ -99,10 +99,6 @@ describe('usableUrlRefusal — structural + DNS', () => {
     expect(await usableUrlRefusal('https://split.vendor.com', 'endpoint')).toContain('resolves to a private');
   });
 
-  test('a name that will not resolve is refused, not allowed', async () => {
-    dns.lookup.mockRejectedValueOnce(new Error('ENOTFOUND'));
-    expect(await usableUrlRefusal('https://nope.vendor.com', 'endpoint')).toContain('resolves to a private');
-  });
 
   test('the structural check still applies before any DNS', async () => {
     expect(await usableUrlRefusal('http://api.vendor.com', 'endpoint')).toContain('must use https');
@@ -134,8 +130,65 @@ describe('a DNS lookup that never answers', () => {
     await expect(pending).resolves.toBe(`The name of this OSDM endpoint (osdm.example.org) could not be resolved within ${DNS_LOOKUP_TIMEOUT_MS / 1000} s: the server's DNS is not answering. Try again later.`);
   });
 
-  test('a lookup that fails at once is still "not public", not a timeout', async () => {
-    dns.lookup.mockRejectedValue(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }));
-    expect(await usableUrlRefusal('https://nowhere.example.org', 'OSDM endpoint')).toMatch(/resolves to a private, loopback or link-local address/);
+  test('a time-out is not tried again: it has already waited', async () => {
+    jest.useFakeTimers();
+    dns.lookup.mockReturnValue(new Promise(() => {}));
+    const pending = usableUrlRefusal('https://osdm.example.org/api', 'OSDM endpoint');
+    await jest.advanceTimersByTimeAsync(DNS_LOOKUP_TIMEOUT_MS + 5000);
+    await expect(pending).resolves.toContain('is not answering');
+    expect(dns.lookup).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #1545: on a cluster CoreDNS sends each query to one of its upstreams at
+// random, and one upstream refused every query: one run in two was refused,
+// told that its endpoint "resolves to a private, loopback or link-local
+// address". A failed lookup is now tried again, and said as what it is.
+describe('a lookup that fails', () => {
+  afterEach(() => jest.useRealTimers());
+  const failure = code => Object.assign(new Error('getaddrinfo ' + code + ' osdm.example.org'), { code });
+  const PAUSES = DNS_RETRY_DELAYS_MS.reduce((a, b) => a + b, 0);
+
+  async function refusalOf(raw, label) {
+    jest.useFakeTimers();
+    const pending = usableUrlRefusal(raw, label);
+    await jest.advanceTimersByTimeAsync(PAUSES + 1);
+    return pending;
+  }
+
+  test('is tried again, and a later answer lets the address through', async () => {
+    dns.lookup.mockRejectedValueOnce(failure('ENOTFOUND'))
+      .mockRejectedValueOnce(failure('EAI_AGAIN'))
+      .mockResolvedValueOnce([{ address: '82.117.140.73', family: 4 }]);
+    expect(await refusalOf('https://osdm.example.org/v38', 'OSDM endpoint')).toBeNull();
+    expect(dns.lookup).toHaveBeenCalledTimes(3);
+  });
+
+  test('that never resolves is refused with its own sentence, naming the last code', async () => {
+    dns.lookup.mockRejectedValueOnce(failure('EAI_AGAIN'))
+      .mockRejectedValueOnce(failure('EAI_AGAIN'))
+      .mockRejectedValueOnce(failure('ENOTFOUND'));
+    const msg = await refusalOf('https://nowhere.example.org', 'OSDM endpoint');
+    expect(msg).toBe('The name of this OSDM endpoint (nowhere.example.org) could not be resolved (ENOTFOUND, 3 tries): check the address, or the server\x27s DNS. Try again later.');
+    expect(msg).not.toContain('private');
+    expect(dns.lookup).toHaveBeenCalledTimes(DNS_RETRY_DELAYS_MS.length + 1);
+  });
+
+  test('an answer with no address is a failure, not an address', async () => {
+    dns.lookup.mockResolvedValue([]);
+    expect(await refusalOf('https://empty.example.org', 'endpoint')).toContain('could not be resolved (no address, 3 tries)');
+  });
+
+  test('names the code only when it is a code, never the error text', async () => {
+    dns.lookup.mockRejectedValue(Object.assign(new Error('<b>secret detail</b>'), { code: 'not a <code>' }));
+    const msg = await refusalOf('https://odd.example.org', 'endpoint');
+    expect(msg).toContain('(lookup failed, 3 tries)');
+    expect(msg).not.toMatch(/secret|<b>|<code>/);
+  });
+
+  test('a private address found on a later try is still refused', async () => {
+    dns.lookup.mockRejectedValueOnce(failure('EAI_AGAIN'))
+      .mockResolvedValueOnce([{ address: '10.0.0.5', family: 4 }]);
+    expect(await refusalOf('https://sneaky.example.org', 'endpoint')).toContain('resolves to a private');
   });
 });
