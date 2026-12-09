@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.655",
+  "current_release": "2026.657",
   "releases": [
     {
       "release": "2026.657",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Listed, not current: server 1.11.615 with collection OTST_V2.0.282 (#1556, part 2). current_release stays 2026.655; the release is made with other PRs.",
+        "Release 2026.657 (current_release): everything merged since 2026.655. Simulator 0.82.0 with collection OTST_V2.0.281 (2026.656, #1556 part 1): a seventh simulated provider, eta, on OSDM 3.11.0 (DKK and EUR), and the 221 _311 scenarios of the simulator data file. Server 1.11.615 with collection OTST_V2.0.282, this entry (#1556 part 2): the reference configuration simulator-eta and its set-up checklist. No migration, no setting. Needs the installed simulator on 0.82.0 and eta's accounts made in Admin → OSDM Simulator.",
         "Server 1.11.615: the reference configuration simulator-eta (OSDM 3.11.0, DKK and EUR), the seventh, between simulator-epsilon and simulator-zeta in Test Config's list. Collection OTST_V2.0.282: Bruno_Collection/data_base/reference/simulator-eta.json, generated from eta's set-up checklist (OSCAR_Checklist_Simulator-eta_V01.07.docx, new), its profile and the simulator data file: the Test Framework, 45 Test Data entries and a run list of 168 _311 scenarios. No other reference moves. Needs the simulator 0.82.0 of 2026.656 for a run. No migration, no setting."
       ]
     },

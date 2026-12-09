@@ -814,12 +814,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [server-1.11.615] / [collection-OTST_V2.0.282] — 2026-12-09
 
-Issue #1556, part 2. The reference configuration `simulator-eta` and the set-up checklist of the simulated provider `eta` (OSDM 3.11.0), added by part 1. Listed in `compatibility.json` (2026.657) without moving `current_release`: released with other PRs.
+Issue #1556, part 2. The reference configuration `simulator-eta` and the set-up checklist of the simulated provider `eta` (OSDM 3.11.0), added by part 1.
+
+**Release 2026.657 (`current_release`)**, with everything merged since 2026.655:
+- Simulator 0.82.0 with collection OTST_V2.0.281 (2026.656, #1556 part 1, PR #1557): a seventh simulated provider, `eta`, on OSDM 3.11.0, in DKK and EUR, and the 221 `_311` scenarios of the simulator data file (the section *[collection-OTST_V2.0.281]* below).
+- 1.11.615 with collection OTST_V2.0.282 (#1556 part 2, PR #1558), this section: the reference configuration `simulator-eta` and its set-up checklist.
+- No change without version since 2026.655.
 
 **What to do with this release.**
-- **Before approving the promotion:** the simulator 0.82.0 of 2026.656 is installed (`/healthz`), and `eta` has its accounts (*Admin → OSDM Simulator*).
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge of #1557) is approved, and the installed simulator reports 0.82.0 on `/healthz`. `eta` then has no account there: an administrator makes them in *Admin → OSDM Simulator*, section *ETA*.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself.
 - **At the start:** no migration, no setting. No reference other than `simulator-eta` moves.
 - **After it:** a company that tests `eta` takes `simulator-eta` in Test Config's *🔗 Reference configuration*, then *Update from the reference*.
+- **On oscartest (k3s), when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*.
 
 ### Server 1.11.615
 - **`simulator-eta`** is the seventh reference (`PROVIDERS` in `referenceConfiguration.js`), between `simulator-epsilon` and `simulator-zeta`: OSDM 3.11.0. The tests that go through every reference include it (`checklist-files`, `framework-coverage`, `coverage-matrix`, `company-reference`).
