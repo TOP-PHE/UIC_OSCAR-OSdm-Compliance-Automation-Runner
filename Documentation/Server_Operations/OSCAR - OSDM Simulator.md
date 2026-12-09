@@ -10,7 +10,7 @@ This page is about installing it and pointing a company at it.
 
 ## 1. What you get
 
-One server that plays six providers, told apart by the first part of the path:
+One server that plays seven providers, told apart by the first part of the path:
 
 | Provider | Endpoint to give OSCAR | Currency | OSDM version | Token lifetime |
 |---|---|---|---|---|
@@ -19,10 +19,11 @@ One server that plays six providers, told apart by the first part of the path:
 | `gamma` | `https://<simulator-host>/gamma` | CZK | 3.8.0 | 15 minutes |
 | `delta` | `https://<simulator-host>/delta` | PLN | 3.9.0 | 30 minutes |
 | `epsilon` | `https://<simulator-host>/epsilon` | SEK | 3.10.0 | 10 minutes |
+| `eta` | `https://<simulator-host>/eta` | DKK | 3.11.0 | 20 minutes |
 | `zeta` | `https://<simulator-host>/zeta` | NOK | 3.12.0 (in development) | 5 minutes |
 
 Each provider answers in the shapes of its own version (#833): `alpha` gives
-OSDM 3.6 answers, `beta` 3.7, `gamma` 3.8, `delta` 3.9 (#858; 3.9 changed no answer schema, so `delta` answers as `gamma` does), `epsilon` 3.10 (#920; released on 21/10/2026, it adds optional members only, so `epsilon` answers as `gamma` does, and serves `POST /trips-collections`), `zeta` 3.12, the version in development (#925: the OSDM `master` branch at the commit pinned in `osdm-dev.json`, given by `/healthz` under `development`; 3.11 and 3.12 add optional members and deprecations only, so far). `zeta` follows `master`: each OSDM change merged there that touches the simulator comes in a PR of its own; a weekly watch reports them. Below 3.8, for example, a
+OSDM 3.6 answers, `beta` 3.7, `gamma` 3.8, `delta` 3.9 (#858; 3.9 changed no answer schema, so `delta` answers as `gamma` does), `epsilon` 3.10 (#920; released on 21/10/2026, it adds optional members only, so `epsilon` answers as `gamma` does, and serves `POST /trips-collections`), `eta` 3.11 (#1556; released on 21/10/2026 with 3.10's answers plus optional members and deprecations, so `eta` answers as `epsilon` does but for a fare fulfilment's `billingReferences`), `zeta` 3.12, the version in development (#925: the OSDM `master` branch at the commit pinned in `osdm-dev.json`, given by `/healthz` under `development`; 3.11 and 3.12 add optional members and deprecations only, so far). `zeta` follows `master`: each OSDM change merged there that touches the simulator comes in a PR of its own; a weekly watch reports them. Below 3.8, for example, a
 fulfilment holds its documents instead of naming them, and below 3.7 an
 offer has no `inboundTripCoverage`. The simulator's tests check every answer
 against the OSDM response schema of the provider's version. Since #824 the providers offer the same functions (exchange,

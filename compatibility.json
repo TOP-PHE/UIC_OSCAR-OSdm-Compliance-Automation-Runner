@@ -4,6 +4,18 @@
   "current_release": "2026.655",
   "releases": [
     {
+      "release": "2026.656",
+      "date": "2026-12-09",
+      "server": "1.11.614",
+      "collection": "OTST_V2.0.281",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.614 (unchanged) with collection OTST_V2.0.281 and simulator 0.82.0 (#1556). current_release stays 2026.655; the release is made with other PRs.",
+        "Simulator 0.82.0: a seventh simulated provider, eta, on OSDM 3.11.0 (released on 21/10/2026), in DKK and EUR, with 20-minute tokens and every function of the others. Collection OTST_V2.0.281: the simulator data file holds the 221 `_311` copies of the `_38` scenarios and 27 trip copies (311xx) naming eta's carrier; nothing else in the file moves, and no reference moves. The reference simulator-eta, its checklist and the checks of what 3.11 adds come in the next PRs of #1556. On the installed simulator, eta has no account until an administrator makes one in Admin → OSDM Simulator. No migration, no setting."
+      ]
+    },
+    {
       "release": "2026.655",
       "date": "2026-12-04",
       "server": "1.11.614",

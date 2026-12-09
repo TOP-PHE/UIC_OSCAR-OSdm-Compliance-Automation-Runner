@@ -91,7 +91,7 @@ test('a tester can neither link nor update; nothing followed is a 409; an unknow
   expect((await apply(TESTER)).status).toBe(403);
   expect((await apply()).status).toBe(409);
   expect((await link('../../etc/passwd')).status).toBe(400);
-  expect((await link('simulator-eta')).status).toBe(400);
+  expect((await link('simulator-agnostos')).status).toBe(400);
 });
 
 test('linking says the configuration is not up to date yet', async () => {
@@ -142,7 +142,7 @@ test('a reference that moved on reads as not up to date; another reference forge
 
 describe('the store', () => {
   test('reads no name but the six, and falls back to the repository copy', () => {
-    expect(store.loadReference('simulator-eta')).toBeNull();
+    expect(store.loadReference('simulator-agnostos')).toBeNull();
     expect(store.loadReference('../reference/simulator-beta')).toBeNull();
     const saved = process.env.COLLECTION_PATH;
     process.env.COLLECTION_PATH = path.join(DIR, 'no-such-collection');

@@ -134,7 +134,7 @@ test('no token, a made-up token or a token past its lifetime is refused', async 
 
 test('an unknown provider is a 404, with or without a token', async () => {
   const token = await tokenFor(sim.base, 'alpha', alphaOne);
-  for (const url of ['/eta/versions', '/eta/oauth/token', '/', '/alpha-/versions']) {
+  for (const url of ['/agnostos/versions', '/agnostos/oauth/token', '/', '/alpha-/versions']) {
     assert.equal((await call(sim.base, token, 'GET', url)).status, 404, url);
   }
 });
@@ -253,7 +253,7 @@ test('product tags: every product of GET /products names its search tag (#1436)'
 
 test('product tags: every provider lists what it sells in four groups, plain its admissions with a trip (#1436, #1449)', async () => {
   const all = Object.entries(SECRETS).filter(([key]) => key !== 'plain').map(([key, clients]) => [key, clients[0]]);
-  assert.equal(all.length, 6);
+  assert.equal(all.length, 7);
   for (const [key, client] of all) {
     const token = await tokenFor(sim.base, key, client);
     const res = await call(sim.base, token, 'GET', `/${key}/product-tags`);

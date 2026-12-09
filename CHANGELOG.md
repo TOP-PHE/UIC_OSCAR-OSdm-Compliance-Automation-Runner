@@ -812,6 +812,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [collection-OTST_V2.0.281] — 2026-12-09
+
+Issue #1556, part 1. Simulator 0.82.0. A seventh simulated provider, `eta`, answers in OSDM 3.11.0, the version OSDM released on 21/10/2026 (#925), which no provider answered until now: `epsilon` is on 3.10 and `zeta` on 3.12 in development. Listed in `compatibility.json` (2026.656) without moving `current_release`: released with other PRs. Server unchanged (1.11.614): its only change is a test.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.82.0; the installed simulator then reports 0.82.0 on `/healthz`.
+- **After it:** `eta` has no account on the installed simulator: its accounts were imported from `clients.json` before it existed. An administrator makes them in *Admin → OSDM Simulator*, section *ETA*.
+- **At the start:** no migration, no setting. No reference moves: `simulator-eta` and its checklist come in the next PR of #1556.
+
+### Simulator 0.82.0
+- **`eta`** (`providers/eta.json`): *Eta Rail*, carrier `urn:x_osdm_simulator:carrier:eta`, identifiers `ETA-…`, DKK and EUR when asked, tokens of 20 minutes, every function of the other providers with the same values (`config.test.js`). It answers as `epsilon` does (3.11 adds optional members and deprecations to 3.10), with `POST /trips-collections` (3.10 and later) and, for a fare fulfilment, `billingReferences` (3.11 and later, as `zeta`). Every answer of its tests is checked against the OSDM 3.11 response schemas (`tests/eta.test.js`).
+- **The unknown provider of the tests is `agnostos`** (the Greek "unknown god"), not `eta` (`app.test.js`, `config.test.js`, and the unknown reference `simulator-agnostos` of `company-reference.test.js`): a Greek letter is the name of the next provider.
+- A provider added after the data folder was made is listed with no account, and takes one from the administration API (a test).
+- The replay tool knows `_311` scenarios (`replay-lib.js`); `clients.example.json` names `eta`; the tests that go through every provider include it.
+
+### Collection OTST_V2.0.281
+- The simulator data file holds the 221 `_311` copies of the `_38` scenarios and the 27 trip copies `311xx` naming `eta`'s carrier (`version-copies.js`, `VERSIONS['3.11.0']`), nothing to leave out (`NOT_POSSIBLE` empty: the one change of shape in 3.11, `BookedOffer.exchangedBookedOfferRefs`, is in no answer of the simulator). Nothing else in the file moves (checked on the parsed file), so no reference's version moves.
+
+Docs: *OSCAR - OSDM Simulator* (§ 1), *OSDM Simulator scenarios*, *What is tested* (a column `eta`), the simulator's README, CLAUDE.md.
+
+---
+
 ## [server-1.11.614] / [collection-OTST_V2.0.280] — 2026-12-04
 
 **Release 2026.655 (`current_release`)**, with everything merged since 2026.652:

@@ -255,7 +255,7 @@ test('a fare offer is booked and confirmed, on every provider, in its version\'s
   t.after(() => sim.close());
   const section = { startPlace: station('0000001'), endPlace: station('0000002') };
   const asked = { requestedSections: [section], offerSearchCriteria: { requestedOfferParts: ['FARE_ADMISSION'] } };
-  for (const provider of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']) {
+  for (const provider of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta']) {
     const token = await tokenFor(sim.base, provider, SECRETS[provider][0]);
     const offers = (await call(sim.base, token, 'POST', `/${provider}/offers`, offerRequest(asked))).body;
     const offer = fareOffers(offers)[0];
@@ -278,7 +278,7 @@ test('a fare offer is booked and confirmed, on every provider, in its version\'s
     assert.equal(confirmed.body.fulfillments.length, 1, provider);
     // #1209: the fare is named in bookingParts, as providers do; from 3.11
     // billingReferences names it by its accounting reference too.
-    const billed = provider === 'zeta';
+    const billed = provider === 'eta' || provider === 'zeta';
     assert.deepEqual(Object.keys(fulfillment).sort(), [...(billed ? ['billingReferences'] : []), 'bookingParts', 'bookingRef', 'createdOn', 'id', 'status'], provider);
     assert.deepEqual(fulfillment.bookingParts, [{ id: offer.fares[0].id }], provider);
     if (billed) assert.deepEqual(fulfillment.billingReferences, [{ accountingRef: offer.fares[0].accountingRef, price: offer.fares[0].prices[0] }], provider);
@@ -335,7 +335,7 @@ test('a fare is refunded by its own after-sales conditions, then REFUNDED with i
   const { SECRETS, startSimulator, tokenFor, call } = require('./helpers');
   const sim = await startSimulator();
   t.after(() => sim.close());
-  for (const provider of ['alpha', 'beta', 'gamma', 'delta', 'epsilon']) {
+  for (const provider of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta']) {
     const token = await tokenFor(sim.base, provider, SECRETS[provider][0]);
     // The semi-flexible fare: a quarter of its price kept.
     const { fare, booking, fulfillment } = await fareSale(sim, token, provider, { cluster: 1 });
@@ -438,7 +438,7 @@ test('FARE_RESERVATION below OSDM 3.8 gives no fare reservation: 3.6 and 3.7 hav
     const answer = build(fareRequest({ parts: ['FARE_ADMISSION', 'FARE_RESERVATION'], passengers: [ADULT, BICYCLE] }), key);
     assert.ok(fareOffers(answer).every((o) => !o.reservationOfferParts), key);
   }
-  for (const key of ['delta', 'epsilon']) {
+  for (const key of ['delta', 'epsilon', 'eta']) {
     const answer = build(fareRequest({ parts: ['FARE_ADMISSION', 'FARE_RESERVATION'], passengers: [ADULT, BICYCLE] }), key);
     assert.ok(fareOffers(answer).every((o) => o.reservationOfferParts?.[0]?.distributionMode === 'FARE_MODE'), key);
   }
@@ -459,7 +459,7 @@ test('a bicycle place is booked when selected, confirmed with the fares in one f
     offerSearchCriteria: { requestedOfferParts: ['FARE_ADMISSION', 'FARE_RESERVATION'] },
     anonymousPassengerSpecifications: [ADULT, BICYCLE],
   });
-  for (const provider of ['gamma', 'delta', 'epsilon']) {
+  for (const provider of ['gamma', 'delta', 'epsilon', 'eta']) {
     const token = await tokenFor(sim.base, provider, SECRETS[provider][0]);
     const offer = fareOffers((await call(sim.base, token, 'POST', `/${provider}/offers`, asked)).body)[0];
     const [place] = offer.reservationOfferParts;
