@@ -199,6 +199,7 @@ on purpose), is in that provider's pre-filled set-up checklist (#819):
 [gamma](Simulator%20checklists/OSCAR_Checklist_Simulator-gamma_V01.07.docx),
 [delta](Simulator%20checklists/OSCAR_Checklist_Simulator-delta_V01.07.docx),
 [epsilon](Simulator%20checklists/OSCAR_Checklist_Simulator-epsilon_V01.07.docx),
+[eta](Simulator%20checklists/OSCAR_Checklist_Simulator-eta_V01.07.docx),
 [zeta](Simulator%20checklists/OSCAR_Checklist_Simulator-zeta_V01.07.docx).
 Each name carries the template version (`V01.06`), so these links change with
 it (a test fails on a link to a file that is not there). They are generated with the provider checklists' generator (kept in the
