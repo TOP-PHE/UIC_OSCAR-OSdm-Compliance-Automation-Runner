@@ -4787,7 +4787,11 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     `preferredFulfillmentMedia`, which OSCAR does not send; 3.12 = 3.11 so
     far). `zeta` (NOK + EUR, 5-minute tokens) carries `osdmDevelopment`, which
     epsilon dropped; `_312` copies, checklist (template V1.05: A1.2 offers 3.11
-    and 3.12) and reference `simulator-zeta`. Unknown-provider tests use `eta`.
+    and 3.12) and reference `simulator-zeta`. **`eta` answers in the released
+    3.11** (#1556, simulator 0.82.0: DKK + EUR, 20-minute tokens, `_311`
+    copies, trips `311xx`; reference and checklist in a second PR, then the
+    checks of what 3.11 adds). Unknown-provider tests use `agnostos` (the
+    Greek "unknown god"), never a Greek letter: the next provider takes it.
     A weekly scheduled task (Monday 8:35 Paris) reports OSDM's new commits,
     tags and issues (milestones 3.10–4.0) in French; it never acts on its own. **Since #824 (0.34.0) the three have the same
     functions**: alpha and beta hold every optional key of gamma's profile

@@ -20,7 +20,7 @@ const { SECRETS, PROVIDERS_DIR, loadAllProviders, startSimulator, tokenFor, call
 
 const providers = loadAllProviders();
 const zeta = providers.get('zeta');
-const REAL = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'];
+const REAL = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta'];
 const CATALOGUE = 'SIM-CATALOGUE-2026-12';
 const FARE_DELIVERY = 'SIM-FARE-DELIVERY-2026-12';
 const SINGLE_RIDE = 'ZETA-PRD-SIM_SINGLE_RIDE-SECOND';

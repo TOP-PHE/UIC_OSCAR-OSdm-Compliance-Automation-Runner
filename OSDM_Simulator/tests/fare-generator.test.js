@@ -196,7 +196,7 @@ test('every new case is an OSDM answer in every provider\'s version', () => {
     request({ from: '0000001', via: '0000003' }),
   ];
   let checked = 0;
-  for (const key of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']) {
+  for (const key of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta']) {
     const provider = providers.get(key);
     for (const req of cases) {
       const response = shapeAnswer(buildOfferCollection(req, provider, NOW).response, provider.osdmVersion);
@@ -205,7 +205,7 @@ test('every new case is an OSDM answer in every provider\'s version', () => {
       checked += 1;
     }
   }
-  assert.equal(checked, 6 * cases.length);
+  assert.equal(checked, 7 * cases.length);
 });
 
 // #1045: the variants of what a fare says, each changing one thing.
@@ -288,7 +288,7 @@ test('the nearby-stop trip is a search\'s only, from its station only, and an OS
   const gamma = providers.get('gamma');
   assert.equal(buildOfferCollection(nearbySearch('0000001'), gamma, NOW).response.trips.length, 1);
   assert.equal(buildOfferCollection(request({ from: '0000066' }), gamma, NOW).response.trips.length, 1);
-  for (const key of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']) {
+  for (const key of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta']) {
     const provider = providers.get(key);
     const response = shapeAnswer(buildOfferCollection(nearbySearch(), provider, NOW).response, provider.osdmVersion);
     assert.equal(response.trips.length, 2, key);
@@ -298,7 +298,7 @@ test('the nearby-stop trip is a search\'s only, from its station only, and an OS
 
 test('every detail variant is an OSDM answer in every provider\'s version', () => {
   let checked = 0;
-  for (const key of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']) {
+  for (const key of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta']) {
     const provider = providers.get(key);
     for (const from of ['0000060', '0000061', '0000062', '0000063', '0000064', '0000065']) {
       const response = shapeAnswer(buildOfferCollection(request({ from, classes: from === '0000063' ? ['FIRST'] : null }), provider, NOW).response, provider.osdmVersion);
@@ -307,7 +307,7 @@ test('every detail variant is an OSDM answer in every provider\'s version', () =
       checked += 1;
     }
   }
-  assert.equal(checked, 36);
+  assert.equal(checked, 42);
 });
 
 // #1045: a fare names its accounting: the provider's carrier, and an id made

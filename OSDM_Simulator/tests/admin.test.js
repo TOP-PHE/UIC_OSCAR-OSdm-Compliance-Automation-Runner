@@ -299,6 +299,25 @@ test('an added account works at once; its secret is answered once and stored as 
   }
 });
 
+test('a provider added after the data folder was made has no account until one is added, then it works (#1556)', async () => {
+  // The installed simulator's accounts were imported before eta existed.
+  const { eta, ...before } = REAL_SECRETS;
+  assert.ok(eta, 'eta is a shipped provider');
+  const sim = await startWithData({ clientsFile: writeClientsFile(before) });
+  try {
+    const listed = (await request(sim.base, 'GET', '/admin/api/accounts')).body.providers.find((p) => p.provider === 'eta');
+    assert.deepEqual({ ...listed, accounts: listed.accounts.length }, { provider: 'eta', name: 'Eta Rail', osdmVersion: '3.11.0', accounts: 0 });
+    const added = await request(sim.base, 'POST', '/admin/api/accounts/eta', { body: { kind: 'tstmgr' } });
+    assert.equal(added.status, 201);
+    assert.equal(added.body.clientId, 'eta.tstmgr01');
+    const { status, token } = await tokenWith(sim.base, 'eta', added.body.clientId, added.body.clientSecret);
+    assert.equal(status, 200);
+    assert.deepEqual((await versions(sim.base, 'eta', token)).body, [{ version: '3.11.0' }]);
+  } finally {
+    await sim.close();
+  }
+});
+
 test('an account that cannot be made is refused, and nothing is written', async () => {
   const sim = await startWithData();
   try {

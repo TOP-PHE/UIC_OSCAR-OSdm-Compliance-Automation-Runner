@@ -63,39 +63,39 @@ The simulator is a stub OSDM provider. It builds a trip from the request
 (no timetable: the same request gives the same trip and prices) and answers
 in the shapes of each provider's own OSDM version (#833: before, every
 provider answered in 3.8 shapes). Since #824 the providers offer the
-same functions (`delta`, OSDM 3.9, since #858; `epsilon`, OSDM 3.10, since #920; `zeta`, OSDM 3.12 in development, since #925); they differ by their OSDM version, their currency, their
+same functions (`delta`, OSDM 3.9, since #858; `epsilon`, OSDM 3.10, since #920; `eta`, OSDM 3.11, since #1556; `zeta`, OSDM 3.12 in development, since #925); they differ by their OSDM version, their currency, their
 identifiers and their token lifetime:
 
-| | `alpha` | `beta` | `gamma` | `delta` | `epsilon` | `zeta` |
-|---|---|---|---|---|---|---|
-| OSDM version reported | 3.6.0 | 3.7.0 | 3.8.0 | 3.9.0 | 3.10.0 | 3.12.0 (in development) |
-| Currency | EUR, and CHF when asked | CHF, and EUR when asked | CZK, and EUR when asked | PLN, and EUR when asked | SEK, and EUR when asked | NOK, and EUR when asked |
-| Identifiers | `ALPHA-…` | `BETA-…` | `GAMMA-…` | `DELTA-…` | `EPSILON-…` | `ZETA-…` |
-| Token lifetime | one hour | two minutes (a long run renews its token) | 15 minutes | 30 minutes | 10 minutes | 5 minutes |
-| Offers, booking, passengers, purchaser, confirmation, refund | yes | yes | yes | yes | yes | yes |
-| Return in two offers (`outwardOfferIds`) | yes | yes | yes | yes | yes | yes |
-| Return in one offer (`outboundTripIds`) | — (not in OSDM 3.6) | yes | yes | yes | yes | yes |
-| Overrule codes on a refund: four codes, any other refused | yes | yes | yes | yes | yes | yes |
-| Named products, group products, reduction cards | yes | yes | yes | yes | yes | yes |
-| Two-leg trips with a second-class-only train, upgrade parts | yes | yes | yes | yes | yes | yes |
-| Mandatory and optional seat reservations, place preferences, place map | yes | yes | yes | yes | yes | yes |
-| `POST /trips-collection` and offers by trip id | yes | yes | yes | yes | yes, and `POST /trips-collections` (3.10 and later) | yes, and `POST /trips-collections` (3.10 and later) |
-| Fulfilment documents, `GET /fulfillments/{id}`, refund receipt | yes | yes | yes | yes | yes | yes |
-| `Idempotency-Key` | yes | yes | yes | yes | yes | yes |
-| Exchange | yes | yes | yes | yes | yes | yes |
-| Expiry after 60 s for trips from station 0000099 | yes | yes | yes | yes | yes | yes |
-| Response variants, deliberately wrong answers | yes | yes | yes | yes | yes | yes |
-| Requested information and passenger data checks, sales horizon, age tariffs | yes | yes | yes | yes | yes | yes |
-| Offer request options (#227) that it ignores, refuses or answers without offers: for a trip from 0000078; without a trip (#1437) from 0000046 (Optionville) or in zone `SIM-OPTIONS` | yes | yes | yes | yes | yes | yes |
-| Fare offers for a requested section (`FARE_ADMISSION`, five clusters, a free child), alone when only fare parts are asked (#1046), built from DB's fare templates (#1048: border points, first class, cards, family, group, bicycle fare, several routes), the form of a real provider's answer (#1045: coverage on the route and the offer only), a search answered with one more trip by tram from a stop by the station asked, then a walk and a train (#1045), seven wrong variants (one priced without a section, #905) and five that warn only (#1045: a card not held, ages outside, another class, dates offset, an unknown covered leg); booking and fulfilment of a fare, two wrong fare fulfilments (#906); the refund of a fare, COMBINING fares, two wrong fare refunds (#907) | yes | yes | yes | yes | yes | yes |
-| Fare reservations: a bicycle place in fare mode, two wrong answers (#255; OSDM 3.8 and later, so not on alpha and beta) | — | — | yes | yes | yes | yes |
-| Sales without a trip (#1258): between stop places (`POST /places`), in zones (`GET /zones`) or in regions named by NUTS codes (#1266, an unknown code refused); a single ride, a day pass in zones and a ten-ride card, asked by product tag or code, refunded or exchanged, and the replacement of a lost ticket or card (#1266); fares sold without a trip, in a zone, a NUTS region and between stop places (#1449; a provider whose profile lists none refuses them, #1444); four wrong answers | yes | yes | yes | yes | yes | yes |
-| Direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet): `POST /bookings` with `offerSpecifications`, no offer asked, for the products its catalogue sells so (a single ride, a day pass, a ten-ride card, the All-day ticket on a trip), fares of its offline fare delivery for a trip (#1528), a sale already paid elsewhere booked, confirmed and issued in one call (#1528, Flow 1), refused with what applies (the price, the catalogue version or fare delivery) | — (not in its version: refused) | — | — | — | — | yes (OSDM in development) |
-| `GET /product-tags` (#1436): the tags of what it sells in three groups, without a trip, replacement, with a trip; `GET /products` names each product's tag. OSDM 3.6.0's `ProductTagsResponse` requires two members it does not declare: `alpha` answers as 3.7 does | yes | yes | yes | yes | yes | yes |
-| An urban network modelled on Île-de-France (#1539): five stop places of IDFM's register, the 2026 tariff under the simulator's own codes (metro, train and RER; bus and tram; airport; a day pass of five zones), free under 4, reduced from 4 to 9; the stop places asked choose the ticket, and a ticket not sold there or then says why | yes | yes | yes | yes | yes | yes, and booked directly |
+| | `alpha` | `beta` | `gamma` | `delta` | `epsilon` | `eta` | `zeta` |
+|---|---|---|---|---|---|---|---|
+| OSDM version reported | 3.6.0 | 3.7.0 | 3.8.0 | 3.9.0 | 3.10.0 | 3.11.0 | 3.12.0 (in development) |
+| Currency | EUR, and CHF when asked | CHF, and EUR when asked | CZK, and EUR when asked | PLN, and EUR when asked | SEK, and EUR when asked | DKK, and EUR when asked | NOK, and EUR when asked |
+| Identifiers | `ALPHA-…` | `BETA-…` | `GAMMA-…` | `DELTA-…` | `EPSILON-…` | `ETA-…` | `ZETA-…` |
+| Token lifetime | one hour | two minutes (a long run renews its token) | 15 minutes | 30 minutes | 10 minutes | 20 minutes | 5 minutes |
+| Offers, booking, passengers, purchaser, confirmation, refund | yes | yes | yes | yes | yes | yes | yes |
+| Return in two offers (`outwardOfferIds`) | yes | yes | yes | yes | yes | yes | yes |
+| Return in one offer (`outboundTripIds`) | — (not in OSDM 3.6) | yes | yes | yes | yes | yes | yes |
+| Overrule codes on a refund: four codes, any other refused | yes | yes | yes | yes | yes | yes | yes |
+| Named products, group products, reduction cards | yes | yes | yes | yes | yes | yes | yes |
+| Two-leg trips with a second-class-only train, upgrade parts | yes | yes | yes | yes | yes | yes | yes |
+| Mandatory and optional seat reservations, place preferences, place map | yes | yes | yes | yes | yes | yes | yes |
+| `POST /trips-collection` and offers by trip id | yes | yes | yes | yes | yes, and `POST /trips-collections` (3.10 and later) | yes, and `POST /trips-collections` (3.10 and later) | yes, and `POST /trips-collections` (3.10 and later) |
+| Fulfilment documents, `GET /fulfillments/{id}`, refund receipt | yes | yes | yes | yes | yes | yes | yes |
+| `Idempotency-Key` | yes | yes | yes | yes | yes | yes | yes |
+| Exchange | yes | yes | yes | yes | yes | yes | yes |
+| Expiry after 60 s for trips from station 0000099 | yes | yes | yes | yes | yes | yes | yes |
+| Response variants, deliberately wrong answers | yes | yes | yes | yes | yes | yes | yes |
+| Requested information and passenger data checks, sales horizon, age tariffs | yes | yes | yes | yes | yes | yes | yes |
+| Offer request options (#227) that it ignores, refuses or answers without offers: for a trip from 0000078; without a trip (#1437) from 0000046 (Optionville) or in zone `SIM-OPTIONS` | yes | yes | yes | yes | yes | yes | yes |
+| Fare offers for a requested section (`FARE_ADMISSION`, five clusters, a free child), alone when only fare parts are asked (#1046), built from DB's fare templates (#1048: border points, first class, cards, family, group, bicycle fare, several routes), the form of a real provider's answer (#1045: coverage on the route and the offer only), a search answered with one more trip by tram from a stop by the station asked, then a walk and a train (#1045), seven wrong variants (one priced without a section, #905) and five that warn only (#1045: a card not held, ages outside, another class, dates offset, an unknown covered leg); booking and fulfilment of a fare, two wrong fare fulfilments (#906); the refund of a fare, COMBINING fares, two wrong fare refunds (#907) | yes | yes | yes | yes | yes | yes | yes |
+| Fare reservations: a bicycle place in fare mode, two wrong answers (#255; OSDM 3.8 and later, so not on alpha and beta) | — | — | yes | yes | yes | yes | yes |
+| Sales without a trip (#1258): between stop places (`POST /places`), in zones (`GET /zones`) or in regions named by NUTS codes (#1266, an unknown code refused); a single ride, a day pass in zones and a ten-ride card, asked by product tag or code, refunded or exchanged, and the replacement of a lost ticket or card (#1266); fares sold without a trip, in a zone, a NUTS region and between stop places (#1449; a provider whose profile lists none refuses them, #1444); four wrong answers | yes | yes | yes | yes | yes | yes | yes |
+| Direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet): `POST /bookings` with `offerSpecifications`, no offer asked, for the products its catalogue sells so (a single ride, a day pass, a ten-ride card, the All-day ticket on a trip), fares of its offline fare delivery for a trip (#1528), a sale already paid elsewhere booked, confirmed and issued in one call (#1528, Flow 1), refused with what applies (the price, the catalogue version or fare delivery) | — (not in its version: refused) | — | — | — | — | — | yes (OSDM in development) |
+| `GET /product-tags` (#1436): the tags of what it sells in three groups, without a trip, replacement, with a trip; `GET /products` names each product's tag. OSDM 3.6.0's `ProductTagsResponse` requires two members it does not declare: `alpha` answers as 3.7 does | yes | yes | yes | yes | yes | yes | yes |
+| An urban network modelled on Île-de-France (#1539): five stop places of IDFM's register, the 2026 tariff under the simulator's own codes (metro, train and RER; bus and tram; airport; a day pass of five zones), free under 4, reduced from 4 to 9; the stop places asked choose the ticket, and a ticket not sold there or then says why | yes | yes | yes | yes | yes | yes | yes, and booked directly |
 
 Every new function goes to every provider: a test of the simulator
-(`config.test.js`) fails when `alpha`, `beta`, `delta`, `epsilon` or `zeta` lacks a setting `gamma` has.
+(`config.test.js`) fails when `alpha`, `beta`, `delta`, `epsilon`, `eta` or `zeta` lacks a setting `gamma` has.
 Every reference scenario of the catalogue can therefore be copied for, and
 run on, each of them; the one exception is a return in one offer on `alpha`,
 which OSDM 3.6 does not have. The "not implemented by this provider" path (a
@@ -198,9 +198,9 @@ Each scenario, with what it tests, what the simulator answers and what a run
 must show, is in
 [OSCAR - OSDM Simulator scenarios](../Server_Operations/OSCAR%20-%20OSDM%20Simulator%20scenarios.md).
 **Every scenario written for `gamma` (`_38`) also runs on `alpha` (`_36`),
-`beta` (`_37`), `delta` (`_39`), `epsilon` (`_310`, OSDM 3.10, #920) and `zeta` (`_312`, OSDM 3.12 in development, #925)** (#914), but those a version cannot
+`beta` (`_37`), `delta` (`_39`), `epsilon` (`_310`, OSDM 3.10, #920), `eta` (`_311`, OSDM 3.11, #1556) and `zeta` (`_312`, OSDM 3.12 in development, #925)** (#914), but those a version cannot
 express (a return in one offer on 3.6): each OSDM version is tested on all
-the simulator does. The groups below are gamma's; the other five providers
+the simulator does. The groups below are gamma's; the other six providers
 have the same, as copies. In short:
 
 | Group | Scenarios | Provider |
