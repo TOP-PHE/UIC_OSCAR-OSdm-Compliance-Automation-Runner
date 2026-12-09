@@ -112,7 +112,7 @@ describe('the coverage by flow and element', () => {
   });
 
   test('every simulator reference: no row of its run list reads "not declared"', () => {
-    for (const p of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']) {
+    for (const p of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta']) {
       const ref = require(path.join(DATA, 'reference', `simulator-${p}.json`));
       const sub = { ...simulator, scenarios: simulator.scenarios.filter((s) => ref.scenariosToRun.includes(s.code)) };
       const r = M.coverageMatrixOf({ framework: ref.framework, datafile: sub });

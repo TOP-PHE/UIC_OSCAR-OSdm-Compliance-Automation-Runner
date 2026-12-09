@@ -812,6 +812,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.615] / [collection-OTST_V2.0.282] — 2026-12-09
+
+Issue #1556, part 2. The reference configuration `simulator-eta` and the set-up checklist of the simulated provider `eta` (OSDM 3.11.0), added by part 1. Listed in `compatibility.json` (2026.657) without moving `current_release`: released with other PRs.
+
+**What to do with this release.**
+- **Before approving the promotion:** the simulator 0.82.0 of 2026.656 is installed (`/healthz`), and `eta` has its accounts (*Admin → OSDM Simulator*).
+- **At the start:** no migration, no setting. No reference other than `simulator-eta` moves.
+- **After it:** a company that tests `eta` takes `simulator-eta` in Test Config's *🔗 Reference configuration*, then *Update from the reference*.
+
+### Server 1.11.615
+- **`simulator-eta`** is the seventh reference (`PROVIDERS` in `referenceConfiguration.js`), between `simulator-epsilon` and `simulator-zeta`: OSDM 3.11.0. The tests that go through every reference include it (`checklist-files`, `framework-coverage`, `coverage-matrix`, `company-reference`).
+- News: *A simulated provider on OSDM 3.11*.
+
+### Collection OTST_V2.0.282
+- `data_base/reference/simulator-eta.json`, made by `generate-reference-configurations.js` from `eta`'s checklist, its profile and the simulator data file: the Test Framework (DKK by default, EUR; OSDM 3.11.0; otherwise `simulator-epsilon`'s), 45 Test Data entries (`epsilon`'s, the journeys naming the `311xx` trips) and the run list, the 168 `_311` scenarios matching `epsilon`'s 168 `_310`. The other six references are generated again unchanged.
+
+Docs:
+- **`OSCAR_Checklist_Simulator-eta_V01.07.docx`** (new), made by the private generator, as the others are. Its 328 answers are `epsilon`'s, except for its identity: the version, the currencies, the carrier and the provider's name.
+- The six other simulator checklists are made again from the same generator: their introduction says *seven* simulated providers and names `eta`; their answers did not move (compared tag by tag), so no reference moved.
+- *OSCAR - OSDM Simulator*, § 5, links it.
+- *Tester User Guide*, § 9.1 and 9.2: `eta` and `simulator-eta`, and a tester's client id and secret come from an administrator (*Admin → OSDM Simulator*), no longer from `clients.json`.
+- CLAUDE.md.
+
+---
+
 ## [collection-OTST_V2.0.281] — 2026-12-09
 
 Issue #1556, part 1. Simulator 0.82.0. A seventh simulated provider, `eta`, answers in OSDM 3.11.0, the version OSDM released on 21/10/2026 (#925), which no provider answered until now: `epsilon` is on 3.10 and `zeta` on 3.12 in development. Listed in `compatibility.json` (2026.656) without moving `current_release`: released with other PRs. Server unchanged (1.11.614): its only change is a test.
