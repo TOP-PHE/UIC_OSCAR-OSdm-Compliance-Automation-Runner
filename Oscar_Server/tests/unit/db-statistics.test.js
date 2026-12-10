@@ -260,25 +260,79 @@ describe('the server\'s connection waits for another writer (#1238)', () => {
     expect(m.db.prepare('PRAGMA busy_timeout').get().timeout).toBe(5000);
   });
 
+  // Another connection, on a thread of its own, takes the write lock, says so,
+  // and gives it back HOLD_MS after the write here has started. It learns of
+  // the start from memory shared with this thread: the write is a synchronous
+  // call, so this thread can send no message while it waits. How long the
+  // write waits thus never depends on how long the 'locked' message took.
+  // Before, the holder committed 300 ms after it *posted* that message while
+  // the clock here started when it was *received*: on a busy machine the
+  // message took 117 ms, and the write was seen to wait 183 ms of the 200 asked.
+  const HOLD_MS = 250;
+  // How long the holder waits for the write to start before it gives the lock
+  // back unasked: it ends by itself, well inside this file's test timeout.
+  const PATIENCE_MS = 30000;
+
   test('a write while another connection holds the write lock waits, then goes in', async () => {
     const m = boot('locked');
     m.db.exec('CREATE TABLE waits (x INTEGER)');
+    // writeStarts: 1 once the write here is about to be made (set here).
+    // lockGiven: set by the holder just before it commits, 1 when the write
+    // had started, 2 when its patience ran out first.
+    const writeStarts = new Int32Array(new SharedArrayBuffer(4));
+    const lockGiven = new Int32Array(new SharedArrayBuffer(4));
     const holder = new Worker(`
       const { parentPort, workerData } = require('node:worker_threads');
       const { DatabaseSync } = require('node:sqlite');
-      const other = new DatabaseSync(workerData);
-      other.exec('BEGIN IMMEDIATE');
-      parentPort.postMessage('locked');
-      setTimeout(() => { other.exec('COMMIT'); other.close(); parentPort.postMessage('released'); }, 300);
-    `, { eval: true, workerData: path.join(tempDir, 'locked.db') });
+      const { file, writeStarts, lockGiven, holdMs, patienceMs } = workerData;
+      const other = new DatabaseSync(file);
+      try {
+        other.exec('BEGIN IMMEDIATE');
+        parentPort.postMessage('locked');
+        // Asleep until the other thread says its write starts, or patience runs out.
+        Atomics.wait(writeStarts, 0, 0, patienceMs);
+        const asked = Atomics.load(writeStarts, 0) === 1;
+        // Then the lock is held for holdMs, counted here from that moment.
+        const until = performance.now() + holdMs;
+        for (let left = asked ? holdMs : 0; left > 0; left = until - performance.now()) Atomics.wait(lockGiven, 0, 0, left);
+        // Said before the COMMIT: no write goes in before the lock is given back.
+        Atomics.store(lockGiven, 0, asked ? 1 : 2);
+        other.exec('COMMIT');
+      } finally {
+        // An open connection is an open file, which Windows cannot remove.
+        other.close();
+      }
+    `, {
+      eval: true,
+      workerData: { file: path.join(tempDir, 'locked.db'), writeStarts, lockGiven, holdMs: HOLD_MS, patienceMs: PATIENCE_MS },
+    });
+    // How the holder ended: null, or the error it threw.
+    const ended = new Promise((resolve) => {
+      holder.once('error', resolve);
+      holder.once('exit', () => resolve(null));
+    });
+    const writeStartsNow = () => {
+      Atomics.store(writeStarts, 0, 1);
+      Atomics.notify(writeStarts, 0);
+    };
     try {
-      await new Promise((resolve) => holder.once('message', resolve));
-      const started = Date.now();
+      const said = await Promise.race([new Promise((resolve) => holder.once('message', resolve)), ended]);
+      expect(said).toBe('locked');
+      const started = performance.now();
+      writeStartsNow();
       m.run('INSERT INTO waits (x) VALUES (1)');
-      expect(Date.now() - started).toBeGreaterThanOrEqual(200);
+      const waited = performance.now() - started;
+      // The lock was given back because the write had started, and before the
+      // write went in; the write waited for it all along.
+      expect(Atomics.load(lockGiven, 0)).toBe(1);
+      expect(waited).toBeGreaterThanOrEqual(200);
       expect(m.get('SELECT count(*) AS n FROM waits').n).toBe(1);
+      expect(await ended).toBeNull();
     } finally {
-      await holder.terminate();
+      // Whatever failed above, the holder is not left waiting: it gives the
+      // lock back, closes its connection and ends by itself.
+      writeStartsNow();
+      await ended;
     }
   });
 });

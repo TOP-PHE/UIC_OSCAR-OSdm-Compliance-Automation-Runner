@@ -3350,6 +3350,22 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     (`app.router.stack` → `layer.route.path` / `layer.match('/')`) — a
     deliberate, documented coupling to an Express internal, because it is
     the only place the difference is observable.
+  - **A wait measured across two threads starts from one event, never from
+    the two ends of a message** (`db-statistics.test.js`, the busy timeout's
+    test; seen on #1562's check, 2026-12-10). A worker held SQLite's write
+    lock 300 ms from when it *posted* `'locked'`; the main thread's clock
+    started when it *received* it and asked for 200 ms. A message 117 ms late
+    on a runner failed the required check (183 ms). Now the two share memory
+    (`SharedArrayBuffer` in `workerData`): the main thread sets a flag just
+    before its synchronous write (it can send no message while it waits), the
+    worker sleeps on it with `Atomics.wait()` (a bound of 30 s, then it gives
+    the lock back unasked), holds the lock a fixed time from there, closes its
+    connection in a `finally` and ends by itself; the test awaits its `exit`,
+    never `terminate()`. A message posted just before a blocking
+    `Atomics.wait()` does reach the other thread. **CPU load did not
+    reproduce it** (the old test passed 30 times under 24 busy processes): a
+    busy loop of 150 ms on the main thread as the message arrives did, every
+    time, and is the check that the new test no longer depends on it.
 - **Sonar code-smell backlog: five behaviour-neutral PRs, tracked in #523**
   (started 2026-10-05; 1,333 smells on `main`, 0 bugs, gate green). PR 1,
   server code, is #524 (v1.11.199, merged). PR 2, the "possible defect"
