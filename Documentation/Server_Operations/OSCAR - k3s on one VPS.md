@@ -286,6 +286,7 @@ sysctl fs.inotify.max_user_instances
 sudo cp OSCAR_Deploy/kubernetes/k3s/config.yaml /etc/rancher/k3s/config.yaml
 if [ -f /etc/rancher/k3s/resolv.conf ]; then echo 'resolv-conf: /etc/rancher/k3s/resolv.conf' | sudo tee -a /etc/rancher/k3s/config.yaml; fi
 sudo install -D -m 0644 OSCAR_Deploy/kubernetes/k3s/cert-permissions.conf /etc/systemd/system/k3s.service.d/oscar-cert-permissions.conf
+sudo install -D -m 0644 OSCAR_Deploy/kubernetes/k3s/leader-election.conf /etc/systemd/system/k3s.service.d/oscar-leader-election.conf
 curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.36.6+k3s1 sh -
 ```
 
@@ -297,7 +298,7 @@ then run `sudo sysctl --system > /dev/null` again. The `if` line prints
 `resolv-conf: /etc/rancher/k3s/resolv.conf` when you wrote the pods'
 resolvers above, and nothing otherwise.
 
-What the four files do:
+What the five files do:
 - [`k3s/sysctl-oscar.conf`](../../OSCAR_Deploy/kubernetes/k3s/sysctl-oscar.conf):
   the machine's inotify instances go from Ubuntu's 128 to 8192, the usual
   value on Kubernetes nodes. k3s and each container hold some, and the kubelet
@@ -312,13 +313,27 @@ What the four files do:
     default, kine over SQLite. Under a batch, kine's clean-up of old versions
     did not finish in time, and k3s stopped: the runs going froze for two
     minutes and new ones failed (#1271). A machine installed before is
-    converted in section 9, *k3s on etcd*.
+    converted in section 9, *k3s on etcd*;
+  - no leader election for the controller manager, the scheduler and the
+    cloud controller manager (`leader-elect=false`): on one machine there is
+    no other candidate, and a controller that cannot renew its lease in time,
+    because etcd waits for a disk that has stalled, stops the whole of k3s
+    (#1548). A machine installed before gets it in section 9, *No leader
+    election on one machine*. For one machine only: a cluster of several
+    servers needs the election, so these three lines go before a second
+    server joins.
 
   This file must be in place before the first start.
 - [`k3s/cert-permissions.conf`](../../OSCAR_Deploy/kubernetes/k3s/cert-permissions.conf):
   after each start of k3s, its certificates are readable by root only (the
   CIS benchmark of k3s, 1.1.20; section 9, *The CIS benchmark*). k3s renews
   them when it starts, so a renewed one is closed too.
+- [`k3s/leader-election.conf`](../../OSCAR_Deploy/kubernetes/k3s/leader-election.conf):
+  k3s's own controllers cannot turn their election off; they get a lease of
+  10 minutes instead of 45 seconds (`CATTLE_ELECTION_LEASE_DURATION`). The
+  lease names the machine, so a k3s that restarts takes it back at once.
+  With `config.yaml`'s line, a disk that stalls slows k3s instead of stopping
+  it.
 - [`k3s/traefik-config.yaml`](../../OSCAR_Deploy/kubernetes/k3s/traefik-config.yaml):
   - `http` is sent to `https`;
   - Let's Encrypt certificates, by the TLS challenge on port 443, kept on the
@@ -1365,8 +1380,8 @@ What you should see:
   `control-plane` alone for a moment: k3s adds the etcd role a little after
   its start.
 - **`etcd-snapshot ls`:** a list, maybe empty (k3s makes the first snapshot
-  at the next 00:00 or 12:00), and no error. It answers on etcd only. Four
-  lines `WARN[0000] Unknown flag --… found in config.yaml, skipping` come
+  at the next 00:00 or 12:00), and no error. It answers on etcd only. Lines
+  `WARN[0000] Unknown flag --… found in config.yaml, skipping` come
   first, one for each server setting of `config.yaml`: they are expected,
   this command reads that file and leaves out what is not its own.
 - **`/health`:** `HTTP 200`. A line `no available server` above it is `curl`
@@ -1511,6 +1526,67 @@ sudo kubectl -n kube-system rollout status deployment/coredns --timeout=120s
 
 Then the 30 lookups again: one count, of the provider's address.
 
+### No leader election on one machine (a machine installed before #1548)
+
+On etcd, k3s keeps electing a leader among its servers, as for a cluster of
+several. Each of its controllers renews a lease every few seconds, and one
+that cannot stops the whole of k3s. What the test machine showed on
+2026-12-04, when its disk stalled for minutes:
+- k3s's journal: `apply request took too long` (5 s for a read), then
+  `leaderelection lost`, then `Main process exited, code=exited,
+  status=1/FAILURE`. systemd started k3s again: `systemctl show k3s -p
+  NRestarts` counts such restarts, not those made by hand;
+- at that start, etcd took four minutes between `restore consistentIndex`
+  and `recovered v2 store from snapshot`, the reading of a few megabytes;
+- once k3s was back, Traefik's container was left in the state "Unknown":
+  OSCAR's pages and Grafana timed out for three hours, until its pod was
+  deleted (section 11, the row *OSCAR's pages and Grafana time out after k3s
+  restarted*).
+
+With one machine the election protects nothing. Section 3's files turn it off
+for the controller manager, the scheduler and the cloud controller manager
+(`config.yaml`), and give k3s's own controllers, which cannot turn it off, a
+lease of 10 minutes (`leader-election.conf`): a disk that stalls then slows
+k3s instead of stopping it. A machine installed before gets them here, with
+no run going. k3s restarts (a minute); OSCAR's pods keep running.
+
+```bash
+HOST=oscar-test.example.org     # ← yours: this machine's DNS name
+cd /opt/oscar
+GOING=$(sudo kubectl -n oscar exec deploy/oscar -c oscar -- node --no-warnings -e 'const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync("/app/data/oscar.db", { readOnly: true }); process.stdout.write(String(db.prepare("SELECT COUNT(*) AS n FROM runs WHERE status IN (?, ?)").get("QUEUED", "RUNNING").n));')
+if [ "$GOING" != "0" ]; then echo "STOP: '$GOING' runs are still queued or running. Nothing was changed."
+elif sudo grep -qE '^kube-(controller-manager|scheduler|cloud-controller-manager)-arg:' /etc/rancher/k3s/config.yaml; then echo "STOP: /etc/rancher/k3s/config.yaml already sets arguments of these components: add the line '  - leader-elect=false' under each by hand. Nothing was changed."
+else
+  printf '\nkube-controller-manager-arg:\n  - leader-elect=false\nkube-scheduler-arg:\n  - leader-elect=false\nkube-cloud-controller-manager-arg:\n  - leader-elect=false\n' | sudo tee -a /etc/rancher/k3s/config.yaml > /dev/null
+  sudo install -D -m 0644 OSCAR_Deploy/kubernetes/k3s/leader-election.conf /etc/systemd/system/k3s.service.d/oscar-leader-election.conf
+  sudo systemctl daemon-reload
+  sudo systemctl restart k3s
+  for _ in $(seq 1 90); do sudo kubectl get --raw /readyz > /dev/null 2>&1 && break; sleep 2; done
+  sudo kubectl wait node --all --for=condition=Ready --timeout=180s
+  sudo kubectl -n kube-system delete lease kube-controller-manager kube-scheduler k3s-cloud-controller-manager --ignore-not-found
+  sleep 30
+  sudo kubectl -n kube-system get lease -o custom-columns=LEASE:.metadata.name,SECONDS:.spec.leaseDurationSeconds,HOLDER:.spec.holderIdentity | grep -v '^apiserver-'
+  sudo kubectl get pods -A | grep -vE 'Running|Completed'
+  sudo kubectl -n kube-system rollout status deployment/traefik --timeout=300s
+  sudo kubectl -n oscar rollout status deployment/oscar --timeout=600s
+  curl -sS --retry 5 --retry-delay 3 -w '\nHTTP %{http_code}\n' "https://$HOST/health"
+fi
+```
+
+What you should see:
+- **`delete lease`:** three lines `deleted`, the leases the three components
+  held before. Nothing uses them any more.
+- **`get lease`:** `k3s` and `k3s-etcd`, `600` seconds each, held by the
+  machine's name; neither `kube-controller-manager`, `kube-scheduler` nor
+  `k3s-cloud-controller-manager`. One of those three back: k3s did not read
+  its line (`sudo grep -n -A1 'arg:' /etc/rancher/k3s/config.yaml`). `45`
+  seconds: k3s did not read the drop-in (`systemctl cat k3s` must show
+  `oscar-leader-election.conf`).
+- **`get pods -A`:** its header line only. A pod `Pending` or `Unknown`,
+  Traefik's above all: section 11, the row *OSCAR's pages and Grafana time
+  out after k3s restarted*.
+- **`/health`:** `HTTP 200`.
+
 ### The rest
 
 | What | When | How |
@@ -1541,6 +1617,8 @@ if you need it.
 |---|---|
 | During a batch, every run stops for a minute or two, some fail (`RUN_PROCESS_ERROR`, `TOKEN_AUTH_ERROR`), and `sudo journalctl -u k3s` shows `Slow SQL` lines, then `level=fatal msg="Transaction commit failed"` | k3s stopped: the machine still keeps its state in kine over SQLite (#1271). Convert it to etcd: section 9, *k3s on etcd*. |
 | k3s's journal shows many `slow fdatasync` or `apply request took too long` during a batch | etcd waits for the disk. Check it as section 3 does, with no batch running; OSCAR's own database shares that disk. A disk over 10 ms at the 99th percentile is too slow for etcd: choose a faster one. |
+| k3s restarted by itself (`systemctl show k3s -p NRestarts` above 0), and its journal shows `leaderelection lost` after `apply request took too long` | etcd waited for a disk that stalled, and a controller could not renew its lease in time: k3s stops then, by design (#1548). Read the journal around that time: `sudo journalctl -u k3s --since '<date> <time>' --until '<date> <time>' \| grep -E 'leaderelection lost\|took too long\|Main process exited'`. On one machine the election protects nothing: section 9, *No leader election on one machine*. A start where etcd takes minutes between `restore consistentIndex` and `recovered v2 store from snapshot` is the disk too: check it as section 3 does. Then look at the pods (next row). |
+| OSCAR's pages and Grafana time out after k3s restarted (by itself or by hand), also from the machine (`curl -sk --resolve $HOST:443:127.0.0.1 https://$HOST/health` answers `000`), and `sudo kubectl -n kube-system get pods` shows `traefik-…` `Pending` | Traefik's container was left in the state "Unknown": `sudo kubectl -n kube-system get events \| grep -i unknown` shows *Container is in "unknown" state, try killing it before restart*, again and again, and Kubernetes makes no new one. With `externalTrafficPolicy: Local`, ports 80 and 443 then lead nowhere (#1548). Delete the pod: `sudo kubectl -n kube-system delete $(sudo kubectl -n kube-system get pods -o name \| grep '^pod/traefik-')`, then `sudo kubectl -n kube-system rollout status deployment/traefik`. The new pod takes the same volume, so the same certificates; `/health` answers within a minute. After any k3s restart, `sudo kubectl get pods -A \| grep -vE 'Running\|Completed'` lists the pods left so: delete each the same way. |
 | Step 2 or 3 stops: *Could not resolve host: github.com*, or k3s's install says *Download failed* | The machine reached GitHub badly: its name lookup (`getent hosts github.com`) or GitHub itself ([githubstatus.com](https://www.githubstatus.com)). Run the same command again; if names keep failing, give the machine and the pods public resolvers (section 3, first step): k3s's pods find the providers through those resolvers too. |
 | After k3s's install, pods stay in `ImagePullBackOff` (`svclb-traefik`, `helper-pod-create-pvc-…`), Traefik and its volume `Pending`, and port 443 does not answer from your PC | k3s could not download those images. `sudo kubectl -n kube-system get events \| grep -i pull` says why. *lookup … Try again* or *i/o timeout*: the machine's resolvers are slow or down (`time getent hosts auth.docker.io` takes seconds); give the machine and the pods public resolvers (section 3, first step: both files). k3s is already installed, so name the pods' file in its settings yourself: add the line `resolv-conf: /etc/rancher/k3s/resolv.conf` to `/etc/rancher/k3s/config.yaml` if it is not there (`sudo grep resolv-conf /etc/rancher/k3s/config.yaml`), then `sudo systemctl restart k3s` and `sudo kubectl -n kube-system rollout restart deployment/coredns`: CoreDNS, which every pod asks, keeps the resolvers it started with. A minute later, section 3's last check lists no other address than `10.43.0.10`, `1.1.1.1` and `8.8.8.8` (or the ones you chose). *429 Too Many Requests*: Docker Hub's limit for this address; wait an hour. A pod waiting for its image tries again within 5 minutes. |
 | Some runs fail here and pass on another server with the same scenarios: refused before they start, *could not be resolved (ENOTFOUND, 3 tries)* (before 1.11.614: *resolves to a private, loopback or link-local address*), or FAILED with every check passed and `getaddrinfo EAI_AGAIN` / `ENOTFOUND` in their first requests | One of the pods' resolvers refuses this machine. CoreDNS sends each query to one of them at random and logs nothing (#1545). Section 9, *The pods' resolvers*: 30 lookups of the provider's name from OSCAR's pod, then resolvers that answer. |

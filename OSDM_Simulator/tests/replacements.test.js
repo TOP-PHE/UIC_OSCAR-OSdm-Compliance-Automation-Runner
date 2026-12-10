@@ -19,7 +19,7 @@ const { SECRETS, loadAllProviders, startSimulator, tokenFor, call, bookingReques
 
 const providers = loadAllProviders();
 const gamma = providers.get('gamma');
-const REAL = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'];
+const REAL = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta'];
 const NOW = Date.parse('2026-11-02T09:00:00Z');
 const CITY = { id: 'SIM-CITY', carrier: gamma.carrier.ref };
 const PAX = [{ externalRef: '00001', type: 'PERSON', dateOfBirth: '1990-01-15' }];
