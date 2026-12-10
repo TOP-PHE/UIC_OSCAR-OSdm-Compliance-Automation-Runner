@@ -51,6 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The OSDM Simulator guide gives a company its accounts from Admin → OSDM Simulator, and says the link code is not an access code** (#1554). Documentation only, no version.
+  - A Test Manager setting up `epsilon` and `zeta` took the Providers page's *Your company's link code* for an access code to hand the administrator, who found nothing to approve. Section 5 now says that nothing is approved: the provider's address and an account of the simulator are the access, and the link code shares runs with a company that operates a provider (#1491).
+  - Sections 5 and 6 sent the reader to `clients.json` for a client id and secret. Since #930 an administrator makes the account in *Admin → OSDM Simulator* (*New account*, `tstmgrNN` or `tstNN`); the secret is shown once, and *New secret* replaces a lost one. `clients.json` holds only the accounts of the first start, until a secret is changed.
+  - Section 6: a provider listed *not set* gets its endpoint from its *Endpoint* button and its testers from *Testers*; *Test my credentials* after the save; the reference configuration (`simulator-<provider>`) first, the data file upload as the other way.
+
 - **The test automation API says where the ids are, and that the company is a target** (#1541, server 1.11.613). A first user outside our company could not target anything: their account listed no provider, and they sent names (`GAMMA`, their company's) in `providers`.
   - `POST /v1/api/test-requests` with a name in `providers` answers: ids, not names; `GET /v1/api/key` gives them, the company's under `company`; an account with no provider names the company's id. A provider the account is not given: `GET /v1/api/key` lists the ones it may test.
   - Guide § 1, § 5, § 10.2 and § 11.2:
