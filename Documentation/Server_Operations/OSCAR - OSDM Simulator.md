@@ -10,7 +10,7 @@ This page is about installing it and pointing a company at it.
 
 ## 1. What you get
 
-One server that plays six providers, told apart by the first part of the path:
+One server that plays seven providers, told apart by the first part of the path:
 
 | Provider | Endpoint to give OSCAR | Currency | OSDM version | Token lifetime |
 |---|---|---|---|---|
@@ -19,10 +19,11 @@ One server that plays six providers, told apart by the first part of the path:
 | `gamma` | `https://<simulator-host>/gamma` | CZK | 3.8.0 | 15 minutes |
 | `delta` | `https://<simulator-host>/delta` | PLN | 3.9.0 | 30 minutes |
 | `epsilon` | `https://<simulator-host>/epsilon` | SEK | 3.10.0 | 10 minutes |
+| `eta` | `https://<simulator-host>/eta` | DKK | 3.11.0 | 20 minutes |
 | `zeta` | `https://<simulator-host>/zeta` | NOK | 3.12.0 (in development) | 5 minutes |
 
 Each provider answers in the shapes of its own version (#833): `alpha` gives
-OSDM 3.6 answers, `beta` 3.7, `gamma` 3.8, `delta` 3.9 (#858; 3.9 changed no answer schema, so `delta` answers as `gamma` does), `epsilon` 3.10 (#920; released on 21/10/2026, it adds optional members only, so `epsilon` answers as `gamma` does, and serves `POST /trips-collections`), `zeta` 3.12, the version in development (#925: the OSDM `master` branch at the commit pinned in `osdm-dev.json`, given by `/healthz` under `development`; 3.11 and 3.12 add optional members and deprecations only, so far). `zeta` follows `master`: each OSDM change merged there that touches the simulator comes in a PR of its own; a weekly watch reports them. Below 3.8, for example, a
+OSDM 3.6 answers, `beta` 3.7, `gamma` 3.8, `delta` 3.9 (#858; 3.9 changed no answer schema, so `delta` answers as `gamma` does), `epsilon` 3.10 (#920; released on 21/10/2026, it adds optional members only, so `epsilon` answers as `gamma` does, and serves `POST /trips-collections`), `eta` 3.11 (#1556; released on 21/10/2026 with 3.10's answers plus optional members and deprecations, so `eta` answers as `epsilon` does but for a fare fulfilment's `billingReferences`), `zeta` 3.12, the version in development (#925: the OSDM `master` branch at the commit pinned in `osdm-dev.json`, given by `/healthz` under `development`; 3.11 and 3.12 add optional members and deprecations only, so far). `zeta` follows `master`: each OSDM change merged there that touches the simulator comes in a PR of its own; a weekly watch reports them. Below 3.8, for example, a
 fulfilment holds its documents instead of naming them, and below 3.7 an
 offer has no `inboundTripCoverage`. The simulator's tests check every answer
 against the OSDM response schema of the provider's version. Since #824 the providers offer the same functions (exchange,
@@ -198,6 +199,7 @@ on purpose), is in that provider's pre-filled set-up checklist (#819):
 [gamma](Simulator%20checklists/OSCAR_Checklist_Simulator-gamma_V01.07.docx),
 [delta](Simulator%20checklists/OSCAR_Checklist_Simulator-delta_V01.07.docx),
 [epsilon](Simulator%20checklists/OSCAR_Checklist_Simulator-epsilon_V01.07.docx),
+[eta](Simulator%20checklists/OSCAR_Checklist_Simulator-eta_V01.07.docx),
 [zeta](Simulator%20checklists/OSCAR_Checklist_Simulator-zeta_V01.07.docx).
 Each name carries the template version (`V01.06`), so these links change with
 it (a test fails on a link to a file that is not there). They are generated with the provider checklists' generator (kept in the
@@ -240,9 +242,17 @@ file; it never replaces existing ones.
    - Auth Profile: *Standard OAuth2 — credentials in Basic auth header*
      (*credentials in body* works as well);
    - Token URL: `https://<simulator-host>/alpha/oauth/token`
-   - Client ID and Client Secret: one entry of `alpha` in `clients.json`,
-     a `tstmgr` one for a Test Manager and a `tst` one for a tester, and not
-     one somebody else already uses. Scope is left empty.
+   - Client ID and Client Secret: an account of `alpha`, which an OSCAR
+     administrator makes in *Admin → OSDM Simulator*. In the `alpha`
+     section, on the *New account* line, leave the client id empty (the next
+     number is taken), choose *Test Manager (tstmgrNN)* for a Test Manager or
+     *tester (tstNN)* for a tester, and press *Add*. The secret is shown
+     once, at the top of the page: copy it then, and hand it over with the
+     client id by a safe channel. A secret that was lost is never shown
+     again: *New secret* gives another one, and the old one stops working at
+     once. Scope is left empty.
+   - Then press *Test my credentials*: it asks the token and calls
+     `GET /versions` with what is saved.
 3. **Test data** (Test Manager, Test Config → *Upload datafile*): upload
    [`Bruno_Collection/data_base/simulator_datafile.json`](../../Bruno_Collection/data_base/simulator_datafile.json).
    Its scenarios are shared with the company's testers. Each ends in the
@@ -278,9 +288,20 @@ The data file works unchanged on every provider. A scenario of another
 version also runs, with a warning from the version check: the scenario asks for
 one version and the provider reports another.
 
-One client can be given to several testers, but they then share their
-bookings on the simulator. Give each tester a client of their own if their
+One account can be given to several testers, but they then share their
+bookings on the simulator. Give each tester an account of their own if their
 runs must not see each other's.
+
+**Nothing else is approved.** Access to a simulated provider is its address
+plus an account of the simulator: no access request waits for anyone, in
+OSCAR or on the simulator's host. *Your company's link code*, on the Test
+Manager's Providers page, has nothing to do with the simulator: it lets a
+company that tests your own OSDM system share its runs with you (#1491).
+
+`clients.json` (section 3) holds only the secrets of the accounts made at the
+simulator's first start, and only as long as nobody gave them a new secret
+from OSCAR. Use it only while OSCAR is not yet connected to the simulator
+(section 7, *Accounts while it runs*).
 
 ## 6. Several providers for one distributor (#540)
 
@@ -291,18 +312,23 @@ provider of the company, not a second set of credentials on the same one.
 A Test Manager sets it up like this:
 
 1. Menu **Providers** → *Add a provider*: a name (for example `Beta`) and the
-   endpoint `https://<simulator-host>/beta`. Tick the testers who may use it.
+   endpoint `https://<simulator-host>/beta`. A provider made without its
+   endpoint reads *not set* in the list: its *Endpoint* button sets it. Its
+   *Testers* button ticks the testers who may use it.
 2. **API Config** now has a section for `Beta`, next to the company's and the
    other providers', and its table at the top shows what is still missing.
    Open the `Beta` section, enter the token URL
-   `https://<simulator-host>/beta/oauth/token` and a client of `beta` from
-   `clients.json`, and press *Save configuration for Beta*. Each section is
-   saved on its own, and each user enters their own credentials.
+   `https://<simulator-host>/beta/oauth/token` and an account of `beta`
+   (section 5, step 2: the administrator makes it in the `beta` section of
+   *Admin → OSDM Simulator*), and press *Save configuration for Beta*, then
+   *Test my credentials*. Each section is saved on its own, and each user
+   enters their own account.
 3. In the menu bar, set **Working on** to `Beta`. Test Config, New Run, the
    Dashboard and the reports of that browser tab now work on `Beta`.
-4. **Test Config** → *Upload datafile*, the same file as in section 5: a
-   provider has its own data file and Test Framework. Declare its return
-   models as in section 5, step 4.
+4. **Test Config** → *Reference configuration* → `simulator-beta`, then
+   *Update from the reference* (section 5): a provider has its own data file
+   and Test Framework. Or *Upload datafile*, the same file as in section 5,
+   and declare its return models as in section 5, step 4.
 5. Run a scenario. Set **Working on** back to the company, or to another
    provider, to run there.
 

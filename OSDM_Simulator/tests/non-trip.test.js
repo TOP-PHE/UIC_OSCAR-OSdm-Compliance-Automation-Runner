@@ -23,7 +23,7 @@ const { SECRETS, loadAllProviders, startSimulator, tokenFor, call, bookingReques
 const providers = loadAllProviders();
 const gamma = providers.get('gamma');
 const plain = providers.get('plain');
-const REAL = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'];
+const REAL = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta'];
 const NOW = Date.parse('2026-11-02T09:00:00Z');
 const CENTRAL = 'urn:uic:stn:0000040';
 const AIRPORT = 'urn:uic:stn:0000041';

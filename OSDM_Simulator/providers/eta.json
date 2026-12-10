@@ -1,0 +1,301 @@
+{
+  "name": "Eta Rail",
+  "carrier": {
+    "ref": "urn:x_osdm_simulator:carrier:eta",
+    "name": "Eta Rail (simulated)"
+  },
+  "currency": "DKK",
+  "priceFactor": 7.46,
+  "otherCurrencies": {
+    "EUR": { "priceFactor": 1 }
+  },
+  "osdmVersion": "3.11.0",
+  "idPrefix": "ETA",
+  "utcOffset": "+01:00",
+  "tokenLifetimeSeconds": 1200,
+  "tripsCollection": true,
+  "idempotency": true,
+  "exchange": true,
+  "personChecks": {
+    "requestedInformationFrom": "urn:uic:stn:0000097"
+  },
+  "variants": {
+    "wrongOffersFrom": "urn:uic:stn:0000098",
+    "ignoresOfferOptionsFrom": "urn:uic:stn:0000090"
+  },
+  "ticketing": {
+    "perPassengerFrom": "urn:uic:stn:0000096",
+    "perLegFrom": "urn:uic:stn:0000095"
+  },
+  "requestOptions": {
+    "from": "urn:uic:stn:0000078",
+    "members": {
+      "offerSearchCriteria.flexibilities": "ignore-silent",
+      "passenger.residency": "ignore-said",
+      "passenger.prmNeeds": "not-implemented",
+      "embed": "error",
+      "passenger.transportable": "no-offer-said",
+      "tripResponseParameters": "no-offer-silent",
+      "promotionCodes": "refuse-unknown"
+    },
+    "promotionCodes": ["SIM-PROMO-10"],
+    "nonTripFrom": "urn:uic:stn:0000046",
+    "nonTripZone": "SIM-OPTIONS"
+  },
+  "ageTariffs": {
+    "from": "urn:uic:stn:0000093",
+    "bands": [
+      {
+        "type": "YOUNG_CHILD",
+        "maxAge": 5,
+        "percent": 0
+      },
+      {
+        "type": "CHILD",
+        "maxAge": 14,
+        "percent": 50
+      },
+      {
+        "type": "YOUTH",
+        "maxAge": 25,
+        "percent": 75
+      }
+    ]
+  },
+  "placePreferences": {
+    "from": "urn:uic:stn:0000092",
+    "groups": [
+      {
+        "preferenceGroup": "SEAT_POSITION",
+        "preferences": [
+          "WINDOW",
+          "AISLE"
+        ]
+      },
+      {
+        "preferenceGroup": "COACH_AREA",
+        "preferences": [
+          "TABLE",
+          "POWER"
+        ]
+      }
+    ],
+    "soldOut": [
+      "TABLE"
+    ]
+  },
+  "placeMap": {
+    "from": "urn:uic:stn:0000091",
+    "fee": 10
+  },
+  "salesHorizon": {
+    "from": "urn:uic:stn:0000094",
+    "days": 90
+  },
+  "shortDeadlines": {
+    "stopPlaceRef": "urn:uic:stn:0000099",
+    "seconds": 60
+  },
+  "documents": [
+    "PDF_A4",
+    "RETAILER_APP"
+  ],
+  "refundReceiptDelaySeconds": 30,
+  "reservations": {
+    "SC": "MANDATORY",
+    "EC": "OPTIONAL"
+  },
+  "secondClassOnlyCategories": [
+    "R",
+    "Os"
+  ],
+  "overruleCodes": [
+    "CONNECTION_BROKEN",
+    "PAYMENT_FAILURE",
+    "SALES_STAFF_ERROR",
+    "TECHNICAL_FAILURE"
+  ],
+  "reductionCards": [
+    {
+      "code": "SIM_CARD_25",
+      "name": "Simulator card 25",
+      "percent": 25
+    },
+    {
+      "code": "SIM_CARD_50",
+      "name": "Simulator card 50",
+      "percent": 50
+    },
+    {
+      "code": "SIM_STUDENT",
+      "name": "Simulator student card",
+      "percent": 30
+    }
+  ],
+  "products": [
+    {
+      "code": "SIM_FLEXI_BASIC",
+      "name": "Flexi basic",
+      "flexibility": "FULL_FLEXIBLE",
+      "factor": 1.6,
+      "isTrainBound": false
+    },
+    {
+      "code": "SIM_ALL_DAY",
+      "name": "All-day ticket",
+      "flexibility": "FULL_FLEXIBLE",
+      "factor": 1.8,
+      "isTrainBound": false
+    },
+    {
+      "code": "SIM_FLEXI_SAVER",
+      "name": "Flexi saver",
+      "flexibility": "SEMI_FLEXIBLE",
+      "factor": 1.3,
+      "isTrainBound": false
+    },
+    {
+      "code": "SIM_TRAIN_BOUND",
+      "name": "Train-bound saver",
+      "flexibility": "NON_FLEXIBLE",
+      "factor": 1.0,
+      "isTrainBound": true
+    },
+    {
+      "code": "SIM_WEEKEND_GROUP",
+      "name": "Weekend group ticket",
+      "flexibility": "NON_FLEXIBLE",
+      "factor": 1.0,
+      "isTrainBound": false,
+      "group": {
+        "minPassengers": 2,
+        "maxPassengers": 5,
+        "maxOver15": 2,
+        "weekendOnly": true,
+        "secondClassOnly": false,
+        "oneFulfillment": true,
+        "pricedPassengers": 2
+      }
+    },
+    {
+      "code": "SIM_GROUP",
+      "name": "Group ticket",
+      "flexibility": "SEMI_FLEXIBLE",
+      "factor": 1.3,
+      "isTrainBound": false,
+      "group": {
+        "minPassengers": 2,
+        "maxPassengers": 19,
+        "weekendOnly": false,
+        "secondClassOnly": true,
+        "oneFulfillment": false,
+        "followerPercent": 60
+      }
+    }
+  ],
+  "fares": {
+    "clusters": ["FULL_FLEX", "SEMI_FLEX", "NON_FLEX"],
+    "freeUnderAge": 6,
+    "variants": {
+      "passengerWithoutFare": "urn:uic:stn:0000080",
+      "unknownCluster": "urn:uic:stn:0000081",
+      "widerClusters": "urn:uic:stn:0000082",
+      "sectionGap": "urn:uic:stn:0000083",
+      "overlappingFares": "urn:uic:stn:0000084",
+      "unrequestedFares": "urn:uic:stn:0000085",
+      "faresWithoutSection": "urn:uic:stn:0000086",
+      "combiningFares": "urn:uic:stn:0000087",
+      "bicycleReservationProductMode": "urn:uic:stn:0000088",
+      "alternativeRoutes": "urn:uic:stn:0000089",
+      "realAnswerForm": "urn:uic:stn:0000060",
+      "cardNotHeld": "urn:uic:stn:0000061",
+      "agesOutside": "urn:uic:stn:0000062",
+      "otherClass": "urn:uic:stn:0000063",
+      "datesOffset": "urn:uic:stn:0000064",
+      "coveredLegUnknown": "urn:uic:stn:0000065",
+      "nearbyStopTrip": "urn:uic:stn:0000066"
+    },
+    "borderPoints": {
+      "urn:uic:stn:0000004": "804",
+      "urn:uic:stn:0000070": "870",
+      "urn:uic:stn:0000089": "889"
+    }
+  },
+  "nonTrip": {
+    "places": [
+      { "id": "urn:uic:stn:0000040", "name": "Simtown Central" },
+      { "id": "urn:uic:stn:0000041", "name": "Simtown Airport" },
+      { "id": "urn:uic:stn:0000042", "name": "Simtown North" },
+      { "id": "urn:uic:stn:0000043", "name": "Simtown East" },
+      { "id": "urn:uic:stn:0000044", "name": "Simtown West" },
+      { "id": "urn:uic:stn:0000045", "name": "Simtown South" },
+      { "id": "urn:uic:stn:0000046", "name": "Optionville" }
+    ],
+    "zones": [
+      { "id": "SIM-CITY", "name": "Simtown city", "zoneId": 100, "nutsCodes": ["XS111"], "places": ["urn:uic:stn:0000040", "urn:uic:stn:0000041"] },
+      { "id": "SIM-NORTH", "name": "Simtown north", "zoneId": 101, "nutsCodes": ["XS112"], "places": ["urn:uic:stn:0000042"] },
+      { "id": "SIM-SOUTH", "name": "Simtown south", "zoneId": 102, "places": ["urn:uic:stn:0000045"] },
+      { "id": "SIM-OPTIONS", "name": "Optionville", "zoneId": 103, "places": ["urn:uic:stn:0000046"] }
+    ],
+    "products": [
+      { "code": "SIM_SINGLE_RIDE", "name": "Single ride", "type": "ADMISSION_POINT2POINT", "flexibility": "NON_FLEXIBLE", "factor": 0.25, "validityMinutes": 120, "by": ["PLACES", "ZONES"] },
+      { "code": "SIM_DAY_PASS", "name": "Day pass", "type": "ADMISSION_PASS", "flexibility": "SEMI_FLEXIBLE", "factor": 0.6, "validityMinutes": 1440, "by": ["ZONES"] },
+      { "code": "SIM_TEN_RIDES", "name": "Ten-ride card", "type": "ADMISSION_MULTI_RIDE", "flexibility": "FULL_FLEXIBLE", "factor": 2, "validityMinutes": 43200, "by": ["PLACES", "ZONES"] }
+    ],
+    "fares": [
+      { "code": "SIM_FARE_ZONE", "name": "Zone fare", "tag": "FARE_ZONE", "flexibility": "NON_FLEXIBLE", "factor": 0.3, "validityMinutes": 180, "by": ["ZONES"] },
+      { "code": "SIM_FARE_POINT2POINT", "name": "Fare between stop places", "tag": "FARE_POINT2POINT", "flexibility": "NON_FLEXIBLE", "factor": 0.2, "validityMinutes": 120, "by": ["PLACES"] }
+    ],
+    "withoutValidityFrom": "urn:uic:stn:0000042",
+    "variants": { "tripCoverage": "urn:uic:stn:0000043", "otherPlaces": "urn:uic:stn:0000044", "otherCarrier": "urn:uic:stn:0000045" },
+    "replacements": {
+      "fee": 500,
+      "ticket": { "code": "SIM_LOST_TICKET", "name": "Replacement of a lost ten-ride card", "type": "ADMISSION_MULTI_RIDE", "validityMinutes": 43200, "holders": [{ "lastName": "Example", "dateOfBirth": "1990-01-15" }] },
+      "card": { "code": "SIM_LOST_CARD", "name": "Replacement of a lost reduction card", "validityMinutes": 525600, "cards": [{ "code": "SIM_CARD_25", "number": "SIM-CARD-0001" }] }
+    }
+  },
+  "directBooking": { "catalogueVersion": "SIM-CATALOGUE-2026-12", "products": ["SIM_SINGLE_RIDE", "SIM_DAY_PASS", "SIM_TEN_RIDES", "SIM_ALL_DAY", "SIM_IDF_METRO_TRAIN_RER", "SIM_IDF_BUS_TRAM", "SIM_IDF_AIRPORT", "SIM_IDF_DAY_PASS"], "fareDeliveryId": "SIM-FARE-DELIVERY-2026-12" },
+  "network": {
+    "code": "SIM-IDF",
+    "name": "Simulated Île-de-France network",
+    "source": "Île-de-France Mobilités, Référentiel des arrêts (zones de correspondance, zones d'arrêt, arrêts), Licence Ouverte v2.0 (Etalab), read on 2026-12-03",
+    "authority": "urn:x_osdm_simulator:authority:sim-idf",
+    "currency": "EUR",
+    "utcOffset": "+01:00",
+    "places": [
+      { "id": "urn:x_idfm:zdc:71517", "name": "La Défense", "fareZone": 3, "stops": [
+        { "id": "urn:x_idfm:zda:470549", "name": "La Défense", "mode": "RAIL" },
+        { "id": "urn:x_idfm:zda:470548", "name": "La Défense", "mode": "METRO" },
+        { "id": "urn:x_idfm:zda:462395", "name": "La Défense", "mode": "TRAM" },
+        { "id": "urn:x_idfm:zda:44930", "name": "La Défense (Terminal Jules Verne)", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:43536", "name": "La Défense (Calder - Miro)", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:473415", "name": "La Défense (voie Perronet Nord)", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:473416", "name": "La Défense (voie Perronet Sud)", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:488623", "name": "La Défense (voie Perronet Est)", "mode": "BUS" }] },
+      { "id": "urn:x_idfm:zdc:71264", "name": "Châtelet", "fareZone": 1, "stops": [
+        { "id": "urn:x_idfm:zda:42587", "name": "Châtelet", "mode": "METRO" }] },
+      { "id": "urn:x_idfm:zdc:474151", "name": "Châtelet - Les Halles", "fareZone": 1, "stops": [
+        { "id": "urn:x_idfm:zda:45102", "name": "Châtelet - Les Halles", "mode": "RAIL" }] },
+      { "id": "urn:x_idfm:zdc:71045", "name": "Porte de Versailles", "fareZone": 1, "stops": [
+        { "id": "urn:x_idfm:zda:49515", "name": "Porte de Versailles", "mode": "METRO" },
+        { "id": "urn:x_idfm:zda:473706", "name": "Porte de Versailles", "mode": "BUS" },
+        { "id": "urn:x_idfm:zda:473705", "name": "Porte de Versailles - Parc des Expositions", "mode": "TRAM" }] },
+      { "id": "urn:x_idfm:zdc:73699", "name": "Aéroport Charles de Gaulle 2 (Terminal 2)", "fareZone": 5, "airport": true, "stops": [
+        { "id": "urn:x_idfm:zda:473364", "name": "Aéroport Charles de Gaulle 2 (Terminal 2)", "mode": "RAIL" }] }
+    ],
+    "zones": [
+      { "id": "SIM-IDF-ZONE-1", "name": "Zone 1", "fareZone": 1, "zoneId": 201 },
+      { "id": "SIM-IDF-ZONE-2", "name": "Zone 2", "fareZone": 2, "zoneId": 202 },
+      { "id": "SIM-IDF-ZONE-3", "name": "Zone 3", "fareZone": 3, "zoneId": 203 },
+      { "id": "SIM-IDF-ZONE-4", "name": "Zone 4", "fareZone": 4, "zoneId": 204 },
+      { "id": "SIM-IDF-ZONE-5", "name": "Zone 5", "fareZone": 5, "zoneId": 205 }
+    ],
+    "ages": { "freeUnder": 4, "reducedUnder": 10 },
+    "products": [
+      { "code": "SIM_IDF_METRO_TRAIN_RER", "name": "Single ticket for metro, train and RER", "type": "ADMISSION_POINT2POINT", "flexibility": "NON_FLEXIBLE", "by": "PLACES", "modes": ["METRO", "RAIL"], "airports": "EXCLUDED", "price": 255, "reducedPrice": 130, "validityMinutes": 120 },
+      { "code": "SIM_IDF_BUS_TRAM", "name": "Single ticket for bus and tram", "type": "ADMISSION_POINT2POINT", "flexibility": "NON_FLEXIBLE", "by": "PLACES", "modes": ["BUS", "TRAM"], "price": 205, "reducedPrice": 105, "validityMinutes": 90 },
+      { "code": "SIM_IDF_AIRPORT", "name": "Airport ticket for metro, train and RER", "type": "ADMISSION_POINT2POINT", "flexibility": "NON_FLEXIBLE", "by": "PLACES", "modes": ["METRO", "RAIL"], "airports": "REQUIRED", "price": 1400, "reducedPrice": 700, "validityMinutes": 120 },
+      { "code": "SIM_IDF_DAY_PASS", "name": "Day pass, zones 1 to 5, without airport stations", "type": "ADMISSION_PASS", "flexibility": "SEMI_FLEXIBLE", "by": "ZONES", "price": 1230, "validityMinutes": 1440, "daysAhead": 6 }
+    ]
+  }
+}

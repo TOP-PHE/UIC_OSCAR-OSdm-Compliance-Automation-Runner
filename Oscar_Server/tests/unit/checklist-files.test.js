@@ -25,7 +25,7 @@ const { fareDeclarationsProblem, referenceFares } = require('../../src/utils/far
 const ROOT = path.join(__dirname, '..', '..', '..');
 const GUIDES = path.join(ROOT, 'Documentation', 'User_Guides');
 const SIM = path.join(ROOT, 'Documentation', 'Server_Operations', 'Simulator checklists');
-const PROVIDERS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'];
+const PROVIDERS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta'];
 const answersOf = (file) => answersOfDocx(fs.readFileSync(file)).answers;
 
 describe('#938 checklistFile()', () => {

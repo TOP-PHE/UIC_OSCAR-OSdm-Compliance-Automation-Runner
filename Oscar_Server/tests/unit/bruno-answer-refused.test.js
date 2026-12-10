@@ -51,9 +51,54 @@ describe('answerRefused(): the first line of a request script (#1467)', () => {
   test('a clean answer: false, nothing recorded, the run goes on', () => {
     expect(T.answerRefused(answer({ booking: { id: 'B1' } }), request('02. POST Create Booking'))).toBe(false);
     expect(T.answerRefused(answer('plain text'), request('x'))).toBe(false);
+    expect(T.answerRefused(answer('"a JSON string of plain words"', 200, { link: '<https://provider.example/b?page=2>; rel="next"' }), request('x'))).toBe(false);
     expect(T.answerRefused(null, request('x'))).toBe(false);
     expect(T.answerRefused(undefined, undefined)).toBe(false);
     expect([mockChecks.length, lines.length, stops]).toEqual([0, 0, 0]);
+  });
+
+  // #1560: the body as a script reads it, and the headers.
+  const LOOK_CHECK = '[OSDM] The answer holds no template text ("{' + '{")';
+  const IN_BODY = 'The answer holds "{' + '{", which the test engine would fill in with its own variables in the next requests.';
+  const IN_HEADER = 'A header of the answer holds "{' + '{", which the test engine would fill in with its own variables where the header is used.';
+  const NOT_READ = 'The answer could not be read, so nothing shows that it holds no template text.';
+
+  test.each([
+    ['template text in the body', { status: 200, headers: {}, data: { id: `${OPEN}a}}` } }, IN_BODY],
+    ['template text in a header', { status: 200, headers: { etag: `${OPEN}a}}` }, data: {} }, IN_HEADER],
+    ['an answer that cannot be read', { status: 200, headers: {}, get data() { throw new Error('no data'); } }, NOT_READ],
+  ])('the answer to a script request, %s: the same check, in the same words', (_what, sent, message) => {
+    expect(T.stopOnScriptAnswer(sent, '/zones?embed=ALL')).toEqual(expect.objectContaining({ kind: 'template' }));
+    expect(mockChecks).toEqual([{ passed: false, name: LOOK_CHECK, message: `${message} The run stops here.` }]);
+    expect(lines).toEqual([expect.stringMatching(/ kind=template step=script request \/zones \[ERROR\] /)]);
+    expect(stops).toBe(1);
+  });
+
+  test('markup and a private redirect in the answer to a script request: their own checks', () => {
+    T.stopOnScriptAnswer({ status: 200, headers: {}, data: { note: '<script>x()</script>' } }, '/zones');
+    T.stopOnScriptAnswer({ status: 302, headers: { location: 'http://127.0.0.1/' }, data: '' }, '/zones');
+    expect(mockChecks).toEqual([
+      { passed: false, name: '[OSDM] The answer holds no markup meant to run in a browser', message: expect.stringContaining('a script element') },
+      { passed: false, name: expect.stringContaining('redirect'), message: expect.stringContaining('The run stops here.') },
+    ]);
+  });
+
+  test.each([
+    ['a text that decodes to template text', answer(`{"id":"${'\\u007b'.repeat(2)}data_base_tmp}}"}`), 'the answer holds template text', IN_BODY],
+    ['template text in a header', answer({ id: 'B1' }, 200, { 'content-type': `application/json; x=${OPEN}process.env.OSCAR_RUN_SECRET}}` }), 'a header of the answer holds template text', IN_HEADER],
+    ['a body that cannot be read', { getStatus: () => 200, getHeaders: () => ({}), getBody: () => { throw new Error('no body'); } }, 'the answer could not be read', NOT_READ],
+    ['headers that cannot be read', { getStatus: () => 200, getHeaders: () => { throw new Error('no headers'); }, getBody: () => ({}) }, 'the answer could not be read', NOT_READ],
+    ['a value of the body that cannot be read', answer({ booking: { get id() { throw new Error('no id'); } } }), 'the answer could not be read', NOT_READ],
+  ])('%s: true, one failed check, one line, the run stopped', (_what, res, said, message) => {
+    expect(T.answerRefused(res, request('07. GET Booking'))).toBe(true);
+    expect(mockChecks).toEqual([{ passed: false, name: LOOK_CHECK, message: `${message} The run stops here.` }]);
+    expect(lines).toEqual([`[INTRUSION] tag=${'ab'.repeat(16)} kind=template step=07. GET Booking [ERROR] ${said}; the run stops here.`]);
+    expect(stops).toBe(1);
+    expect(vars.__answerRefusedAt).toBe('07. GET Booking');
+    expect(lines[0] + mockChecks[0].message).not.toContain('OSCAR_RUN_SECRET');
+    // The look of the collection, which comes after, does not repeat it.
+    expect(T.checkAnswerThreats(res, require('../../../Bruno_Collection/library-bruno/testCapture.js').bruTest, expectFn, request('07. GET Booking'))).toBe('template');
+    expect([mockChecks.length, lines.length, stops]).toEqual([1, 1, 1]);
   });
 
   test('template text: true, one failed check, one line with the run tag, the run stopped', () => {
@@ -105,7 +150,11 @@ describe('answerRefused(): the first line of a request script (#1467)', () => {
     expect(T.answerRefused(answer({ id: `${OPEN}x}}` }), request('x'))).toBe(true);
     delete global.bru;
     expect(() => T.answerRefused(answer({ id: `${OPEN}x}}` }), request('x'))).not.toThrow();
-    expect(T.answerRefused({ getBody: () => { throw new Error('no body'); } }, request('x'))).toBe(false);
+    // #1560: an answer that cannot be read is refused, whatever the engine gives.
+    expect(T.answerRefused({ getBody: () => { throw new Error('no body'); } }, request('x'))).toBe(true);
+    expect(T.answerRefused({ get status() { throw new Error('no status'); } }, { getName: () => { throw new Error('no name'); } })).toBe(true);
+    expect(T.checkAnswerThreats({ get headers() { throw new Error('no headers'); } }, () => { throw new Error('no check'); }, expectFn, null)).toBe('template');
+    expect(T.stopOnScriptAnswer({ get data() { throw new Error('no data'); } }, '/x')).toEqual(expect.objectContaining({ kind: 'template' }));
   });
 });
 
@@ -172,5 +221,215 @@ describe('no request script reads a refused answer (#1467)', () => {
     // Nothing of the answer kept, no request sent, no step routed to.
     expect(calls.filter(([what]) => ['setEnvVar', 'sendRequest', 'next', 'skip'].includes(what))).toEqual([]);
     expect(calls.filter(([what]) => what === 'setVar')).toEqual([['setVar', '__answerRefusedAt', path.basename(file, '.yml')]]);
+  });
+});
+
+// #1560: the collection's own after-response goes on after its look. Its
+// script, up to the checks it makes of the answer itself, is run here as the
+// engine runs it, on an answer the look refuses and on one it does not.
+describe('the collection quotes nothing of a refused answer (#1560)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const yaml = require('js-yaml');
+  const { chaiExpect } = require('../helpers/bruno-chai.js');
+  const COLLECTION = path.resolve(__dirname, '../../../Bruno_Collection');
+  const LIBRARY = path.join(COLLECTION, 'library-bruno') + path.sep;
+  const script = String(yaml.load(fs.readFileSync(path.join(COLLECTION, 'opencollection.yml'), 'utf8'))
+    .request.scripts.find((entry) => entry.type === 'after-response').code);
+  const END = '// ── #736';
+  const ownChecks = script.slice(0, script.indexOf(END));
+
+  let printed;
+  let stops;
+  const run = (res, name) => {
+    printed = [];
+    stops = 0;
+    mockChecks.length = 0;
+    const vars = {};
+    const bru = {
+      getEnvVar: (key) => (key === 'library_base' ? LIBRARY : undefined),
+      getVar: (key) => vars[key],
+      setVar: (key, value) => { vars[key] = value; },
+      runner: { stopExecution: () => { stops += 1; } },
+    };
+    global.bru = bru;
+    global.validationLogger = (line) => printed.push(line);
+    const print = (...parts) => printed.push(parts.join(' '));
+    const req = { getName: () => name, getUrl: () => 'https://provider.example/gamma/bookings/1' };
+    vm.runInNewContext(`(() => {\n${ownChecks}\n})()`, { bru, res, req, require, expect: chaiExpect, console: { log: print, warn: print, error: print } });
+    return { checks: mockChecks.map((check) => ({ ...check })), printed: printed.join('\n') };
+  };
+  const answerOf = (status, headers, body) => ({ status, headers, body, getStatus: () => status, getHeaders: () => headers, getBody: () => body });
+  const HELD = `text/html; x=${OPEN}process.env.OSCAR_RUN_SECRET}}`;
+  const H1 = '[OSDM] Content-Type is JSON';
+  const H2 = (status) => `[OSDM] Error body (${status}) is a valid RFC 9457 Problem object`;
+  const LOOK = '[OSDM] The answer holds no template text ("{' + '{")';
+
+  afterEach(() => { delete global.bru; delete global.validationLogger; });
+
+  test('the part of the script that is run ends where its own checks of the answer end', () => {
+    expect(script.indexOf(END)).toBeGreaterThan(script.indexOf('// H2: RFC 9457'));
+    expect(script.indexOf('// H2: RFC 9457')).toBeGreaterThan(script.indexOf('// H1: Content-Type is JSON'));
+    expect(script.indexOf('// H1: Content-Type is JSON')).toBeGreaterThan(script.indexOf('checkAnswerThreats(res'));
+  });
+
+  test('an answer that is not refused: the checks are made and say what they met, as before', () => {
+    const html = run(answerOf(200, { 'content-type': 'text/html; charset=utf-8' }, 'plain text'), '07. GET Booking');
+    expect(html.checks).toEqual([{ name: H1, passed: false, message: 'Expected a JSON media type (application/json or application/...+json), got: \'text/html; charset=utf-8\'' }]);
+    const json = run(answerOf(200, { 'Content-Type': 'application/vnd.uic.osdm+json;version=3.8.0' }, { id: 'B1' }), '07. GET Booking');
+    expect(json.checks).toEqual([{ name: H1, passed: true }]);
+    // The error body is checked when the engine hands it as a text that is the JSON of an object.
+    const problem = run(answerOf(400, { 'content-type': 'application/problem+json' }, JSON.stringify({ status: 'four hundred', title: 'Bad request' })), '02. POST Create Booking');
+    expect(problem.checks).toEqual([{ name: H1, passed: true }, { name: H2(400), passed: false, message: 'expected "four hundred" to be a number' }]);
+    const skipped = run(answerOf(404, { 'content-type': 'text/html' }, 'Not found'), '04. GET Passenger');
+    expect(skipped.checks).toEqual([]);
+    expect(skipped.printed).toContain('[WARNING] HTTP 404 body is not JSON (Content-Type \'text/html\'). The request is optional');
+    expect(stops).toBe(0);
+  });
+
+  test('template text in the header a check quotes: the check is made, the header is not quoted', () => {
+    const { checks, printed: lines } = run(answerOf(200, { 'content-type': HELD }, { id: 'B1' }), '07. GET Booking');
+    expect(checks).toEqual([
+      { name: LOOK, passed: false, message: expect.stringContaining('A header of the answer holds') },
+      { name: H1, passed: false, message: 'Expected a JSON media type (application/json or application/...+json), got: not quoted: the answer is refused' },
+    ]);
+    expect(stops).toBe(1);
+    for (const text of [JSON.stringify(checks), lines]) {
+      expect(text).not.toContain('OSCAR_RUN_SECRET');
+      expect(text).not.toContain('process.env');
+    }
+  });
+
+  test('the same on an optional request answered as not implemented: the line does not quote the header', () => {
+    const { checks, printed: lines } = run(answerOf(404, { 'content-type': HELD }, 'Not found'), '04. GET Passenger');
+    expect(checks).toEqual([{ name: LOOK, passed: false, message: expect.any(String) }]);
+    expect(lines).toContain('[WARNING] HTTP 404 body is not JSON (Content-Type not quoted: the answer is refused). The request is optional');
+    expect(lines).not.toContain('OSCAR_RUN_SECRET');
+    expect(lines).not.toContain('process.env');
+  });
+
+  test('a refused error answer: its body is not checked, so no check quotes a value of it', () => {
+    const body = JSON.stringify({ status: `${OPEN}process.env.OSCAR_RUN_SECRET}}`, title: '' });
+    const { checks, printed: lines } = run(answerOf(400, { 'content-type': 'application/problem+json' }, body), '02. POST Create Booking');
+    expect(checks).toEqual([{ name: LOOK, passed: false, message: expect.any(String) }, { name: H1, passed: true }]);
+    expect(stops).toBe(1);
+    for (const text of [JSON.stringify(checks), lines]) expect(text).not.toContain('OSCAR_RUN_SECRET');
+  });
+
+  test('an answer that could not be looked at counts as refused', () => {
+    const res = answerOf(400, { 'content-type': 'text/html' }, JSON.stringify({ status: 'four hundred' }));
+    res.getBody = () => { throw new Error('no body'); };
+    const { checks } = run(res, '02. POST Create Booking');
+    expect(checks.map((check) => check.name)).toEqual([LOOK, H1]);
+    expect(checks[1].message).toContain('got: not quoted: the answer is refused');
+    // The script starts from "refused", and only a look that found nothing says otherwise.
+    expect(ownChecks).toContain('let _answerRefused = true;');
+    expect(ownChecks.split('_answerRefused = ')).toHaveLength(3);
+    expect(ownChecks).toContain('checkAnswerThreats(res, _tplTest, expect, req) !== \'\';');
+    expect(ownChecks).not.toContain('\'${_ct}\'`)');
+  });
+});
+
+// #1560: the parameter check sends its probes from its own script; each
+// answer gets the look before anything of it is read.
+describe('the parameter check looks at the answer to each probe (#1560)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const yaml = require('js-yaml');
+  const { chaiExpect } = require('../helpers/bruno-chai.js');
+  const COLLECTION = path.resolve(__dirname, '../../../Bruno_Collection');
+  const LIBRARY = path.join(COLLECTION, 'library-bruno') + path.sep;
+  const FILE = path.join('02-Common Requests', 'Post Offer-Req param chk.yml');
+  const script = String(yaml.load(fs.readFileSync(path.join(COLLECTION, FILE), 'utf8')).runtime.scripts.find((entry) => entry.type === 'after-response').code);
+
+  // The script as the engine runs it, with the answers its probes get in turn.
+  const run = async (answers) => {
+    mockChecks.length = 0;
+    const calls = [];
+    const lines = [];
+    const env = { library_base: LIBRARY, loggingType: 'DEBUG', OfferCollectionRequest: JSON.stringify({ tripSpecifications: [], anonymousPassengerSpecifications: [] }) };
+    const vars = {};
+    let sent = 0;
+    const bru = {
+      getEnvVar: (name) => env[name],
+      setEnvVar: (name, value) => { calls.push(['setEnvVar', name, value]); },
+      getVar: (name) => vars[name],
+      setVar: (name, value) => { vars[name] = value; },
+      getProcessEnv: () => undefined,
+      sendRequest: (options, callback) => {
+        const next = answers[Math.min(sent, answers.length - 1)];
+        sent += 1;
+        calls.push(['sendRequest', options.url]);
+        callback(next.error || null, next.error ? undefined : next);
+      },
+      runner: { stopExecution: () => { calls.push(['stop']); } },
+    };
+    global.bru = bru;
+    // The script logs through the library's own logger, which prints: what it prints is kept.
+    require(LIBRARY + 'displays.js');
+    global.validationLogger = (line) => lines.push(line);
+    const printing = jest.spyOn(console, 'log').mockImplementation((...parts) => { lines.push(parts.join(' ')); });
+    const res = { status: 200, headers: {}, body: { offers: [] }, getStatus: () => 200, getBody: () => ({ offers: [] }), getHeaders: () => ({}) };
+    const req = { getName: () => 'POST Offer-Req param chk', getUrl: () => 'https://provider.example/gamma/offers', getMethod: () => 'POST', getHeaders: () => ({ getAll: () => [{ key: 'Accept', value: 'application/json' }] }) };
+    const quiet = { log: () => {}, warn: () => {}, error: () => {}, info: () => {} };
+    vm.runInNewContext(`(async () => {\n${script}\n})()`, { bru, req, res, require, console: quiet, expect: chaiExpect, test: () => {} });
+    // The probes are sent from a function the script does not wait for.
+    for (let turn = 0; turn < 200; turn++) await new Promise((resolve) => { setImmediate(resolve); });
+    printing.mockRestore();
+    return { calls, lines, sent, checks: mockChecks.map((check) => ({ ...check })) };
+  };
+  // What the script keeps of its probes (the trace of each request is the run's own).
+  const kept = (calls) => calls.filter(([what, name]) => what === 'setEnvVar' && name === 'offerReqParamChkResults');
+  const others = (calls) => calls.filter(([what, name]) => what === 'setEnvVar' && name !== 'offerReqParamChkResults' && name !== '__traceUuid');
+  const stopped = (calls) => calls.filter(([what]) => what === 'stop').length;
+
+  afterEach(() => { delete global.bru; delete global.validationLogger; });
+
+  test('answers that hold nothing: every probe is sent and the results are kept, as before', async () => {
+    const problem = { status: 400, headers: { 'content-type': 'application/problem+json' }, data: JSON.stringify({ problems: [{ code: 'X', title: 'requestedOfferParts not supported', detail: 'd' }] }) };
+    const { calls, sent, checks, lines } = await run([{ status: 200, headers: {}, data: { offers: [] } }, problem]);
+    expect(sent).toBe(18);
+    expect(stopped(calls)).toBe(0);
+    expect(kept(calls)).toHaveLength(1);
+    expect(others(calls)).toEqual([]);
+    const results = JSON.parse(kept(calls)[0][2]);
+    expect(results).toHaveLength(18);
+    expect(results[0]).toEqual({ parameter: 'offerSearchCriteria.requestedOfferParts', status: 200, classification: 'SUPPORTED', transportError: null, problems: [] });
+    expect(results[1].problems).toEqual([{ code: 'X', title: 'requestedOfferParts not supported', detail: 'd' }]);
+    expect(checks.filter((check) => !check.passed)).toEqual([]);
+    expect(lines.some((line) => line.startsWith('[INTRUSION]'))).toBe(false);
+    expect(lines.filter((line) => line.includes('sendRequest got status'))).toHaveLength(18);
+  });
+
+  test.each([
+    ['template text in a problem of the answer', { status: 400, headers: {}, data: { problems: [{ code: 'X', title: `${OPEN}process.env.OSCAR_RUN_SECRET}}`, detail: 'd' }] } }],
+    ['a text that decodes to template text', { status: 400, headers: {}, data: `{"problems":[{"code":"X","title":"${'\\u007b'.repeat(2)}process.env.OSCAR_RUN_SECRET}}"}]}` }],
+    ['template text in a header', { status: 200, headers: { 'x-request-id': `${OPEN}process.env.OSCAR_RUN_SECRET}}` }, data: { offers: [] } }],
+    ['markup meant to run in a browser', { status: 400, headers: {}, data: { problems: [{ title: '<img src=x onerror=alert(1)>' }] } }],
+  ])('%s: the run stops, no other probe is sent, nothing of the answer is kept', async (_what, hostile) => {
+    const first = await run([hostile]);
+    expect(first.sent).toBe(1);
+    expect(stopped(first.calls)).toBe(1);
+    expect(kept(first.calls)).toEqual([]);
+    expect(others(first.calls)).toEqual([]);
+    expect(first.lines.filter((line) => line.startsWith('[INTRUSION]'))).toEqual([expect.stringMatching(/^\[INTRUSION\] kind=(template|script) step=script request \/offers \(parameter check\) \[ERROR\] /)]);
+    expect(first.checks.filter((check) => !check.passed)).toHaveLength(1);
+    expect(JSON.stringify([first.calls, first.lines, first.checks])).not.toContain('OSCAR_RUN_SECRET');
+    // Nothing of the refused answer is read after the look: not its status either.
+    expect(first.lines.filter((line) => line.includes('sendRequest got status'))).toEqual([]);
+    // The same after probes that went through: theirs are not kept either, the run is over.
+    const third = await run([{ status: 200, headers: {}, data: { offers: [] } }, { status: 200, headers: {}, data: { offers: [] } }, hostile]);
+    expect(third.sent).toBe(3);
+    expect(stopped(third.calls)).toBe(1);
+    expect(kept(third.calls)).toEqual([]);
+  });
+
+  test('a probe that could not be sent is still a transport error, not a refused answer', async () => {
+    const { calls, sent } = await run([{ error: new Error('connect ECONNREFUSED') }]);
+    expect(sent).toBe(18);
+    expect(stopped(calls)).toBe(0);
+    expect(JSON.parse(kept(calls)[0][2])[0]).toEqual(expect.objectContaining({ classification: 'TRANSPORT_ERROR', transportError: 'connect ECONNREFUSED' }));
   });
 });

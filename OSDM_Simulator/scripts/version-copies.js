@@ -8,9 +8,9 @@
 'use strict';
 
 /**
- * version-copies.js — brings the `_36`, `_37`, `_39`, `_310` and `_312`
- * copies of the simulator data file's `_38` scenarios up to date (#914, #920,
- * #925), with each provider's copy of the trips naming gamma's carrier (#1022):
+ * version-copies.js — brings the `_36`, `_37`, `_39`, `_310`, `_311` and
+ * `_312` copies of the simulator data file's `_38` scenarios up to date (#914,
+ * #920, #925, #1556), with each provider's copy of the trips naming gamma's carrier (#1022):
  *
  *   node scripts/version-copies.js
  *

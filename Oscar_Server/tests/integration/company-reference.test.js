@@ -73,12 +73,14 @@ const state = u => request(app).get('/v1/company/reference').set('Authorization'
 const link = (name, u = TM) => request(app).put('/v1/company/reference').set('Authorization', auth(u)).send({ name });
 const apply = (u = TM) => request(app).post('/v1/company/reference/apply').set('Authorization', auth(u));
 
-test('the state lists the six references and says none is followed', async () => {
+test('the state lists the seven references and says none is followed', async () => {
   const res = await state(TESTER);
   expect(res.status).toBe(200);
-  expect(res.body.available.map(r => r.name)).toEqual(['simulator-alpha', 'simulator-beta', 'simulator-gamma', 'simulator-delta', 'simulator-epsilon', 'simulator-zeta']);
+  expect(res.body.available.map(r => r.name)).toEqual(['simulator-alpha', 'simulator-beta', 'simulator-gamma', 'simulator-delta', 'simulator-epsilon', 'simulator-eta', 'simulator-zeta']);
   // #925: zeta, the OSDM version in development.
-  expect(res.body.available[5]).toEqual({ name: 'simulator-zeta', provider: 'zeta', osdmVersion: '3.12.0' });
+  expect(res.body.available[6]).toEqual({ name: 'simulator-zeta', provider: 'zeta', osdmVersion: '3.12.0' });
+  // #1556: eta, OSDM 3.11.
+  expect(res.body.available[5]).toEqual({ name: 'simulator-eta', provider: 'eta', osdmVersion: '3.11.0' });
   // #920: epsilon, OSDM 3.10.
   expect(res.body.available[4]).toEqual({ name: 'simulator-epsilon', provider: 'epsilon', osdmVersion: '3.10.0' });
   expect(res.body.available[3]).toEqual({ name: 'simulator-delta', provider: 'delta', osdmVersion: '3.9.0' });
@@ -91,7 +93,7 @@ test('a tester can neither link nor update; nothing followed is a 409; an unknow
   expect((await apply(TESTER)).status).toBe(403);
   expect((await apply()).status).toBe(409);
   expect((await link('../../etc/passwd')).status).toBe(400);
-  expect((await link('simulator-eta')).status).toBe(400);
+  expect((await link('simulator-agnostos')).status).toBe(400);
 });
 
 test('linking says the configuration is not up to date yet', async () => {
@@ -142,7 +144,7 @@ test('a reference that moved on reads as not up to date; another reference forge
 
 describe('the store', () => {
   test('reads no name but the six, and falls back to the repository copy', () => {
-    expect(store.loadReference('simulator-eta')).toBeNull();
+    expect(store.loadReference('simulator-agnostos')).toBeNull();
     expect(store.loadReference('../reference/simulator-beta')).toBeNull();
     const saved = process.env.COLLECTION_PATH;
     process.env.COLLECTION_PATH = path.join(DIR, 'no-such-collection');
