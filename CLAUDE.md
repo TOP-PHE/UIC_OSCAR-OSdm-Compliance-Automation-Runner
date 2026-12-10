@@ -1257,6 +1257,40 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     refusal (`__answerRefusedAt`). A new request file starts with that line.
   - On a refused answer the step's own checks are not made: the three
     `SIM_FAULT_ATTACK_*` scenarios have fewer checks, one failed each.
+  - **The look reads what a script reads** (#1560, OTST_V2.0.283;
+    collection only, the server's three kinds unchanged).
+    - `stringsOf()` is the text of a body or of headers: every key and
+      string, as they are (nothing escaped), in the answer's order, each
+      apart from the next as in JSON text, by a loop with a stack and a seen
+      set. **Never `JSON.stringify` there**: the look reads the strings as a
+      script reads them, whatever the depth of the value. Bytes are read as
+      UTF-8 text.
+    - `lookAtBody()` also reads what a text decodes to as JSON, four times
+      at most: the engine decodes an answer once, and a script that sends a
+      request decodes a text answer once more.
+    - Template text is looked for in every header's name and value. **Markup
+      is looked for in the body only**: a `Link` header holds angle
+      brackets, and a false positive suspends a provider's endpoint.
+    - **An answer that cannot be read, or a look that fails, is refused**
+      (kind `template`, "the answer could not be read"). `threatOf()`
+      throws when the look fails; the three callers go through
+      `threatOrNotRead()`. No answer at all is not a refusal. So **the look
+      must not throw on any form an engine gives**: a new form is a test
+      first.
+    - **The collection's after-response quotes nothing of a refused answer**
+      (`_answerRefused`, true until a look found nothing): H1 says "not
+      quoted", H2 is not made. A new check there that quotes the answer does
+      the same.
+    - The parameter check's probes get `stopOnScriptAnswer()` like every
+      request sent from a script. That request is on no scenario's path: its
+      script is run by `bruno-answer-refused.test.js`, as the collection's
+      own after-response is (up to `// ── #736`).
+    - **A change to the look is proved twice**: the replay (no difference on
+      the 221 `_38` scenarios), and faults, one at a time in the new code,
+      each in a copy of the tree and a Jest process of its own, unchanged
+      copies as a control (the tests that name the module:
+      `bruno-answer-threats`, `bruno-answer-refused`,
+      `bruno-request-files`, `trace-context`).
   - **A token and a credential are text**: `resolveAccessToken()` refuses a
     token holding `{{`; `credentialsInput.js` refuses it in every field but
     the custom token request (the server fills that one in); the runner

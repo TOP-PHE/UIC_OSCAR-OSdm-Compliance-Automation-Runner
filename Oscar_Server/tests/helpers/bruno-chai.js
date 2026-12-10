@@ -46,6 +46,7 @@ function chaiExpect(actual, message) {
     property: (name) => check(actual != null && Object.prototype.hasOwnProperty.call(actual, name), `to have property ${name}`),
     least: (n, m) => { if (m) message = m; return check(actual >= n, `to be at least ${n}`); },
     most: (n, m) => { if (m) message = m; return check(actual <= n, `to be at most ${n}`); },
+    within: (low, high, m) => { if (m) message = m; return check(actual >= low && actual <= high, `to be within ${low}..${high}`); },
   };
   api.an = api.a;
   const getters = {
