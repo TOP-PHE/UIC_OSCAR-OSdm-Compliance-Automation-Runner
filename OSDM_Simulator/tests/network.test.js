@@ -21,7 +21,7 @@ const { SECRETS, loadAllProviders, startSimulator, tokenFor, call } = require('.
 const providers = loadAllProviders();
 const zeta = providers.get('zeta');
 const net = zeta.network;
-const REAL = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'];
+const REAL = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta'];
 const CATALOGUE = 'SIM-CATALOGUE-2026-12';
 // The tests' clock: 2026-11-02 at 09:00 UTC (helpers.js).
 const DAY = '2026-11-03';

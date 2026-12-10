@@ -43,7 +43,7 @@ const { refSlots, refsIn } = require('./datafileOwnership');
 
 const REFERENCE_KEY = '__oscarReference';
 const REFERENCE_FORMAT = 1;
-const PROVIDERS = Object.freeze(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']);
+const PROVIDERS = Object.freeze(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta']);
 const DATAFILE_NAME = 'simulator_datafile.json';
 const referenceName = provider => `simulator-${provider}`;
 

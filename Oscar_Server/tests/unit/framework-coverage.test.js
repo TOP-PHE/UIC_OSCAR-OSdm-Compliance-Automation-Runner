@@ -17,7 +17,7 @@ const C = require('../../src/utils/frameworkCoverage');
 
 const DATA = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'data_base');
 const simulator = require(path.join(DATA, 'simulator_datafile.json'));
-const references = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']
+const references = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta']
   .map((p) => [p, require(path.join(DATA, 'reference', `simulator-${p}.json`))]);
 
 const datafile = (scenarios, extra = {}) => ({

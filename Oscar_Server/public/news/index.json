@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-09-simulator-osdm-3-11",
+    "date": "December 9, 2026",
+    "tag": "New Feature",
+    "title": "A simulated provider on OSDM 3.11",
+    "summary": "The OSDM simulator has a seventh provider, eta, which answers in OSDM 3.11, with its reference configuration simulator-eta.",
+    "content": "OSDM 3.11 was released by the OSDM working group on 21 October 2026. Until now no simulated provider answered in it: epsilon answers in 3.10 and zeta in 3.12, the version in development. The simulator now has a seventh provider, eta, which answers in OSDM 3.11.0, sells in Danish kroner (and in euros when asked) and offers every function of the others. Its scenarios end in _311.\n\nIn Test Config, the reference configuration simulator-eta sets up a company or a provider for it: Test Framework, Test Data and the run list of its 168 scenarios. Its pre-filled set-up checklist is with the others, in the guide OSCAR - OSDM Simulator.\n\nThe checks of what OSDM 3.11 adds come next.\n\nAction: to test eta, ask your OSCAR administrator for its address and for a client id and secret per tester (Admin → OSDM Simulator), set the endpoint and credentials in API Config, then choose simulator-eta in Test Config and press Update from the reference."
+  },
+  {
     "id": "2026-12-04-name-lookup-refusal",
     "date": "December 4, 2026",
     "tag": "Bug Fix",

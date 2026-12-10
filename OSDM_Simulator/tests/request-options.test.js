@@ -110,7 +110,7 @@ const BY_PLACES = { places: [{ objectType: 'StopPlaceRef', stopPlaceRef: OPTIONV
 const byZone = (carrier) => ({ zones: [{ id: 'SIM-OPTIONS', carrier }] });
 
 test('without a trip: every provider, by its stop place and by its zone, answers each behaviour, in its own version', async () => {
-  for (const key of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']) {
+  for (const key of ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'zeta']) {
     const t = await tokenFor(sim.base, key, SECRETS[key][0]);
     const carrier = `urn:x_osdm_simulator:carrier:${key}`;
     for (const where of [BY_PLACES, byZone(carrier)]) {

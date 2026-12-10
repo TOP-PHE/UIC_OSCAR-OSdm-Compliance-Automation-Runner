@@ -823,6 +823,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [collection-OTST_V2.0.283] — 2026-12-10
+
+Issue #1560. The look at a provider's answer reads all of the answer, as the scripts read it. Collection only: the server is unchanged (1.11.615; its only changes are tests) and reads the same three kinds (`template`, `script`, `redirect`). Listed in `compatibility.json` (2026.658) without moving `current_release`: released with other PRs.
+
+**What to do with this release.**
+- **At the start:** no migration, no setting.
+- **After it:** nothing. A run that meets no such answer makes the checks it made before.
+
+### Collection OTST_V2.0.283
+- **The rule** (#1467): a provider's answer is looked at before anything reads it. Template text, markup meant to run in a browser or a redirect to a private address ends the run with one failed check and one `[INTRUSION]` line. This release makes the look (`library-bruno/answerThreats.js`) read what the scripts read.
+- **The body is read as a script reads it.**
+  - Every key and every string of it, as they are (nothing escaped), in the order of the answer, by a loop: a body nested thousands of levels deep is read like any other, and a value that holds itself ends (`stringsOf()`).
+  - Bytes (a Buffer, a typed array, a DataView, an ArrayBuffer) are read as the text they are.
+  - A text body is also read as what it decodes to as JSON, four times at most (`lookAtBody()`): a script that sends a request itself may decode a text answer once more.
+- **Template text is looked for in every header**, name and value. The look for markup stays on the body: a `Link` header holds angle brackets, and a false positive suspends a provider's endpoint.
+- **An answer that cannot be read is refused.** A body or headers that cannot be read, or a look that fails, give the same refusal as template text (kind `template`), said "the answer could not be read", in the three places the look is made (`answerRefused()`, `checkAnswerThreats()`, `stopOnScriptAnswer()`). No answer at all (a request that could not be sent) is not a refusal.
+- **The parameter check** (`02-Common Requests/Post Offer-Req param chk.yml`) calls `stopOnScriptAnswer()` on the answer to each of its probes, as every other request sent from a script does. On a refusal it sends no other probe and keeps nothing.
+- **The collection's own after-response quotes nothing of a refused answer** (`opencollection.yml`): its *Content-Type is JSON* check is still made, and says "not quoted: the answer is refused" where it quoted the header; its check of an error answer's Problem object is not made. An answer the look could not be made on counts as refused there.
+- **What the check and the line say:** "the answer holds template text", "a header of the answer holds template text" or "the answer could not be read". The check's name does not change.
+- **No check's name or number moves.** The 221 `_38` scenarios of the simulator data file, replayed on a copy of `main` and on this branch, give the same recording (64,331 checks), the three `SIM_FAULT_ATTACK_*_38` included.
+
+Tests: `bruno-answer-threats.test.js` and `bruno-answer-refused.test.js`: each case and its other direction (a `Link` header, a text that is not JSON, a JSON string of plain words, a deep body that holds nothing, every "ordinary text" of the markup look inside a body), the collection's own after-response and the parameter check's script run as the engine runs them, and the look kept linear in the size of the answer. The tests were checked by faults: one fault at a time in the new code (383), each in a copy of the tree and a Jest process of its own, with three unchanged copies as a control; the 13 that no test sees change nothing that can be observed (one value that reads as false for another). With the real engine (Bruno CLI 4.4.0) and a proxy in front of the simulator: template text in a header of a step's answer, or in the answer to a request a script sends, stops the run at that step; a `Link` header changes nothing. `tests/helpers/bruno-chai.js` learns `within`.
+
+Docs: CLAUDE.md.
+
+---
+
+## [server-1.11.615] / [collection-OTST_V2.0.282] — 2026-12-09
+
+Issue #1556, part 2. The reference configuration `simulator-eta` and the set-up checklist of the simulated provider `eta` (OSDM 3.11.0), added by part 1.
+
+**Release 2026.657 (`current_release`)**, with everything merged since 2026.655:
+- Simulator 0.82.0 with collection OTST_V2.0.281 (2026.656, #1556 part 1, PR #1557): a seventh simulated provider, `eta`, on OSDM 3.11.0, in DKK and EUR, and the 221 `_311` scenarios of the simulator data file (the section *[collection-OTST_V2.0.281]* below).
+- 1.11.615 with collection OTST_V2.0.282 (#1556 part 2, PR #1558), this section: the reference configuration `simulator-eta` and its set-up checklist.
+- No change without version since 2026.655.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge of #1557) is approved, and the installed simulator reports 0.82.0 on `/healthz`. `eta` then has no account there: an administrator makes them in *Admin → OSDM Simulator*, section *ETA*.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself.
+- **At the start:** no migration, no setting. No reference other than `simulator-eta` moves.
+- **After it:** a company that tests `eta` takes `simulator-eta` in Test Config's *🔗 Reference configuration*, then *Update from the reference*.
+- **On oscartest (k3s), when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*.
+
+### Server 1.11.615
+- **`simulator-eta`** is the seventh reference (`PROVIDERS` in `referenceConfiguration.js`), between `simulator-epsilon` and `simulator-zeta`: OSDM 3.11.0. The tests that go through every reference include it (`checklist-files`, `framework-coverage`, `coverage-matrix`, `company-reference`).
+- News: *A simulated provider on OSDM 3.11*.
+
+### Collection OTST_V2.0.282
+- `data_base/reference/simulator-eta.json`, made by `generate-reference-configurations.js` from `eta`'s checklist, its profile and the simulator data file: the Test Framework (DKK by default, EUR; OSDM 3.11.0; otherwise `simulator-epsilon`'s), 45 Test Data entries (`epsilon`'s, the journeys naming the `311xx` trips) and the run list, the 168 `_311` scenarios matching `epsilon`'s 168 `_310`. The other six references are generated again unchanged.
+
+Docs:
+- **`OSCAR_Checklist_Simulator-eta_V01.07.docx`** (new), made by the private generator, as the others are. Its 328 answers are `epsilon`'s, except for its identity: the version, the currencies, the carrier and the provider's name.
+- The six other simulator checklists are made again from the same generator: their introduction says *seven* simulated providers and names `eta`; their answers did not move (compared tag by tag), so no reference moved.
+- *OSCAR - OSDM Simulator*, § 5, links it.
+- *Tester User Guide*, § 9.1 and 9.2: `eta` and `simulator-eta`, and a tester's client id and secret come from an administrator (*Admin → OSDM Simulator*), no longer from `clients.json`.
+- CLAUDE.md.
+
+---
+
+## [collection-OTST_V2.0.281] — 2026-12-09
+
+Issue #1556, part 1. Simulator 0.82.0. A seventh simulated provider, `eta`, answers in OSDM 3.11.0, the version OSDM released on 21/10/2026 (#925), which no provider answered until now: `epsilon` is on 3.10 and `zeta` on 3.12 in development. Listed in `compatibility.json` (2026.656) without moving `current_release`: released with other PRs. Server unchanged (1.11.614): its only change is a test.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.82.0; the installed simulator then reports 0.82.0 on `/healthz`.
+- **After it:** `eta` has no account on the installed simulator: its accounts were imported from `clients.json` before it existed. An administrator makes them in *Admin → OSDM Simulator*, section *ETA*.
+- **At the start:** no migration, no setting. No reference moves: `simulator-eta` and its checklist come in the next PR of #1556.
+
+### Simulator 0.82.0
+- **`eta`** (`providers/eta.json`): *Eta Rail*, carrier `urn:x_osdm_simulator:carrier:eta`, identifiers `ETA-…`, DKK and EUR when asked, tokens of 20 minutes, every function of the other providers with the same values (`config.test.js`). It answers as `epsilon` does (3.11 adds optional members and deprecations to 3.10), with `POST /trips-collections` (3.10 and later) and, for a fare fulfilment, `billingReferences` (3.11 and later, as `zeta`). Every answer of its tests is checked against the OSDM 3.11 response schemas (`tests/eta.test.js`).
+- **The unknown provider of the tests is `agnostos`** (the Greek "unknown god"), not `eta` (`app.test.js`, `config.test.js`, and the unknown reference `simulator-agnostos` of `company-reference.test.js`): a Greek letter is the name of the next provider.
+- A provider added after the data folder was made is listed with no account, and takes one from the administration API (a test).
+- The replay tool knows `_311` scenarios (`replay-lib.js`); `clients.example.json` names `eta`; the tests that go through every provider include it.
+
+### Collection OTST_V2.0.281
+- The simulator data file holds the 221 `_311` copies of the `_38` scenarios and the 27 trip copies `311xx` naming `eta`'s carrier (`version-copies.js`, `VERSIONS['3.11.0']`), nothing to leave out (`NOT_POSSIBLE` empty: the one change of shape in 3.11, `BookedOffer.exchangedBookedOfferRefs`, is in no answer of the simulator). Nothing else in the file moves (checked on the parsed file), so no reference's version moves.
+
+Docs: *OSCAR - OSDM Simulator* (§ 1), *OSDM Simulator scenarios*, *What is tested* (a column `eta`), the simulator's README, CLAUDE.md.
+
+---
+
 ## [server-1.11.614] / [collection-OTST_V2.0.280] — 2026-12-04
 
 **Release 2026.655 (`current_release`)**, with everything merged since 2026.652:
