@@ -107,7 +107,8 @@ function stringsOf(value) {
   }
   // The stack gives the last child first: read from the end, the strings are
   // in the order of the answer.
-  return strings.reverse().join(BETWEEN);
+  strings.reverse();
+  return strings.join(BETWEEN);
 }
 
 // What a text decodes to as JSON: { value }. Null for a text that is not
