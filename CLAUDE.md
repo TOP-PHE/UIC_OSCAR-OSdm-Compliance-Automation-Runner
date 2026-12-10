@@ -3146,6 +3146,34 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   SonarQube Cloud App's own `SonarCloud Code Analysis`, and the Kubernetes
   CI. Dependabot-triggered runs skip steps needing secrets (GitHub withholds
   secrets from bot PRs) but still report the job green.
+- **No workflow is started by `pull_request_target`; a run that fails at
+  start-up shows nowhere on its pull request** (#1565, 2026-12-10). Since 2 December
+  2026 GitHub blocks that event by default in a public repository with no
+  Actions event policy of its own (brownouts on 9 and 16 November, 16:00 to
+  18:00 UTC). The path labeler was on it: thirty runs ended *Startup
+  failure*, with no job, so no check, red or green, on any pull request;
+  they only went unlabelled, for a week.
+  - **The API gives `startup_failure` and no reason.** The reason is an
+    annotation on the run's page, which is public: a fetch of
+    `…/actions/runs/<id>` reads it without signing in. Read it before
+    looking for a changed setting: here nothing had changed in the
+    repository, and the same runs had failed for ninety minutes on 9
+    November with another text ("a scheduled brownout").
+  - `labeler.yml` runs on `pull_request` now: no policy was made, GitHub's
+    protection stays whole. A pull request from a fork gets a read-only
+    token there, so its job is skipped (`if:`); Dependabot's pull requests
+    are labelled because the workflow asks for `pull-requests: write`
+    itself. On `pull_request` the workflow file and `.github/labeler.yml`
+    are the pull request's own, so a change to either is tried by its PR.
+  - **A workflow that needs the event needs a policy first** (*Settings →
+    Actions → Policies*, the maintainer's click, recorded in the set-up
+    page, § 6). `workflow-events.test.js` fails on a workflow started by it.
+  - **A label named in a configuration file must exist**: Dependabot does
+    not create one, it comments on each pull request (it did for `docker`).
+    `dependabot.yml` names `dependencies` and the path labeler's label for
+    the directory; the same test holds it. The labels are listed in the
+    set-up page, § 1: GitHub's settings are in no file.
+  - List such runs: `gh api "repos/<owner>/<repo>/actions/runs?status=startup_failure"`.
 - **An exact-version `overrides` entry is a ceiling, and will silently block
   Dependabot** (2026-09-05, #492 follow-up). `Oscar_Server/package.json`
   pinned `overrides: { "js-yaml": "4.2.0" }`; overrides outrank every

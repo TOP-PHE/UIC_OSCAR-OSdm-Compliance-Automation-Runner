@@ -10,17 +10,37 @@ name: PR labeler
 # Auto-applies labels to PRs based on the file paths they touch. Rules
 # live in .github/labeler.yml — keep that file as the single source of
 # truth for path-to-label mapping.
+#
+# The event is `pull_request`, not `pull_request_target`. Since 2 December
+# 2026 GitHub blocks `pull_request_target` by default in public repositories:
+# every run ended "Startup failure", with no job and no check on the pull
+# request ("GitHub restricts `pull_request_target` on public repositories by
+# default. To allow the event trigger, configure an Actions policy."). This
+# workflow needs nothing that event gives but one thing, a token that may
+# write on a pull request from a fork; so it leaves the protection as GitHub
+# sets it and does not label such a pull request (see `if:` below).
+# Record: Documentation/Server_Operations/OSCAR - GitHub and CI set-up.md, § 6.
+#
+# On `pull_request` this file and .github/labeler.yml are read from the pull
+# request itself, so a change to either is tried by its own pull request.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
+# Dependabot's pull requests get a read-only token unless the workflow asks
+# for more: this block is what lets them be labelled.
 permissions:
   contents: read
   pull-requests: write
 
 jobs:
   label:
+    # A pull request from a fork gets a read-only token whatever is asked
+    # above, and the action would fail ("Resource not accessible by
+    # integration"). The job is skipped instead: such a pull request is
+    # labelled by hand.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
