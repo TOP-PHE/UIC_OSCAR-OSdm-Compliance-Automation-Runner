@@ -3130,13 +3130,50 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   62 tests let through (a first save's resource lists among them): five
   tests were added. **The seven functions of M2 are split**; what the
   lint's records still hold are functions M2 did not name.
-- **CI required checks:** Lint/audit/test, CodeQL, Trivy (image scan), Docker
-  build, Gitleaks, SonarCloud scan, Bruno-collection validation, PR labeler,
-  **`SonarQube Quality Gate check`** (added to required list 2026-07-02 via
-  #460, once the pre-existing accessibility/duplication backlog that kept
-  `main`'s gate red was cleared — it's live, required, and green now).
-  Dependabot-triggered runs skip steps needing secrets (GitHub withholds
+- **CI required checks**, eight, as the protection of `main` answered on
+  2026-12-10 (the record is *OSCAR - GitHub and CI set-up*, § 2, with the
+  command to read them again in its § 10): `Lint, audit, test`, `Docker image
+  build`, `Container image scan (Trivy)`, `Validate Bruno collection`,
+  `Analyze (javascript-typescript)`, `Analyze (actions)` (required since a
+  day between 2026-11-22 and 2026-12-10), `Scan repo for secrets`,
+  `SonarCloud Code Analysis`; and the branch must be up to date. **GitHub
+  requires jobs of the workflows, by their names.** *SonarQube Quality Gate
+  check* is a step of the job `SonarCloud Code Analysis` (`sonar.yml`), not
+  a check: a red gate fails that step, so the job, and that is how the gate
+  holds a pull request (#460, 2026-07-02, cleared the accessibility and
+  duplication backlog that kept `main`'s gate red). Run and **not**
+  required: `label` (PR labeler), `CodeQL` (the results check), the
+  SonarQube Cloud App's own `SonarCloud Code Analysis`, and the Kubernetes
+  CI. Dependabot-triggered runs skip steps needing secrets (GitHub withholds
   secrets from bot PRs) but still report the job green.
+- **No workflow is started by `pull_request_target`; a run that fails at
+  start-up shows nowhere on its pull request** (#1565, 2026-12-10). Since 2 December
+  2026 GitHub blocks that event by default in a public repository with no
+  Actions event policy of its own (brownouts on 9 and 16 November, 16:00 to
+  18:00 UTC). The path labeler was on it: thirty runs ended *Startup
+  failure*, with no job, so no check, red or green, on any pull request;
+  they only went unlabelled, for a week.
+  - **The API gives `startup_failure` and no reason.** The reason is an
+    annotation on the run's page, which is public: a fetch of
+    `…/actions/runs/<id>` reads it without signing in. Read it before
+    looking for a changed setting: here nothing had changed in the
+    repository, and the same runs had failed for ninety minutes on 9
+    November with another text ("a scheduled brownout").
+  - `labeler.yml` runs on `pull_request` now: no policy was made, GitHub's
+    protection stays whole. A pull request from a fork gets a read-only
+    token there, so its job is skipped (`if:`); Dependabot's pull requests
+    are labelled because the workflow asks for `pull-requests: write`
+    itself. On `pull_request` the workflow file and `.github/labeler.yml`
+    are the pull request's own, so a change to either is tried by its PR.
+  - **A workflow that needs the event needs a policy first** (*Settings →
+    Actions → Policies*, the maintainer's click, recorded in the set-up
+    page, § 6). `workflow-events.test.js` fails on a workflow started by it.
+  - **A label named in a configuration file must exist**: Dependabot does
+    not create one, it comments on each pull request (it did for `docker`).
+    `dependabot.yml` names `dependencies` and the path labeler's label for
+    the directory; the same test holds it. The labels are listed in the
+    set-up page, § 1: GitHub's settings are in no file.
+  - List such runs: `gh api "repos/<owner>/<repo>/actions/runs?status=startup_failure"`.
 - **An exact-version `overrides` entry is a ceiling, and will silently block
   Dependabot** (2026-09-05, #492 follow-up). `Oscar_Server/package.json`
   pinned `overrides: { "js-yaml": "4.2.0" }`; overrides outrank every
