@@ -537,6 +537,7 @@ jobs:
           sudo sed -i '/^cluster-init:/d' /etc/rancher/k3s/config.yaml
           sudo cp OSCAR_Deploy/kubernetes/k3s/traefik-config.yaml /var/lib/rancher/k3s/server/manifests/traefik-config.yaml
           sudo install -D -m 0644 OSCAR_Deploy/kubernetes/k3s/cert-permissions.conf /etc/systemd/system/k3s.service.d/oscar-cert-permissions.conf
+          sudo install -D -m 0644 OSCAR_Deploy/kubernetes/k3s/leader-election.conf /etc/systemd/system/k3s.service.d/oscar-leader-election.conf
           # k3s comes from GitHub's releases: a download that times out there
           # ("Download failed") is tried again, as the guide says to.
           for attempt in 1 2 3; do
@@ -597,6 +598,18 @@ jobs:
           sudo k3s secrets-encrypt status | grep -q 'Encryption Status: Enabled'
           kubectl delete namespace convert-check --wait=false
           kubectl -n kube-system rollout status deployment/traefik --timeout=300s
+          # #1548: on etcd k3s elects leaders unless told not to. The three
+          # components hold no lease (config.yaml), and k3s's own controllers
+          # hold theirs for leader-election.conf's 10 minutes, not wrangler's 45 s.
+          for _ in $(seq 1 30); do
+            if kubectl -n kube-system get lease k3s > /dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          kubectl -n kube-system get lease -o custom-columns=LEASE:.metadata.name,SECONDS:.spec.leaseDurationSeconds,HOLDER:.spec.holderIdentity | grep -v '^apiserver-'
+          for lease in kube-controller-manager kube-scheduler k3s-cloud-controller-manager; do
+            if kubectl -n kube-system get lease "$lease" > /dev/null 2>&1; then echo "lease $lease exists: its leader election is on"; exit 1; fi
+          done
+          test "$(kubectl -n kube-system get lease k3s -o jsonpath='{.spec.leaseDurationSeconds}')" = 600
 
       - name: The runs' namespace, and the simulator for the run pods
         run: |

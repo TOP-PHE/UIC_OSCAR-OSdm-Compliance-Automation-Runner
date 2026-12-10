@@ -4,6 +4,18 @@
   "current_release": "2026.657",
   "releases": [
     {
+      "release": "2026.658",
+      "date": "2026-12-10",
+      "server": "1.11.615",
+      "collection": "OTST_V2.0.283",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.615 (unchanged) with collection OTST_V2.0.283 (#1560). current_release stays 2026.657; the release is made with other PRs.",
+        "Collection OTST_V2.0.283: the look at a provider's answer (answerThreats.js) reads the body as a script reads it: every key and every string of it, however deep, bytes as the text they are, and what a text body decodes to as JSON. It looks for template text in the name and the value of every header. An answer that cannot be read, or a look that fails, is refused (kind template, 'the answer could not be read'). The parameter check looks at the answer to each of its probes, and the collection's own checks quote nothing of a refused answer. No check's name or number moves: the 221 _38 scenarios of the simulator data file give the same recording before and after. The server reads the same three kinds. No migration, no setting."
+      ]
+    },
+    {
       "release": "2026.657",
       "date": "2026-12-09",
       "server": "1.11.615",
