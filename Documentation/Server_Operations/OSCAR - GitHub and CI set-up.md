@@ -7,9 +7,9 @@ its own.
 
 Read on 2026-11-22 from GitHub's API (§ 10 gives the commands). Secrets are
 named here, **never their values**: GitHub never shows a value again, and a
-lost value is replaced, not recovered. Read again on 2026-12-10: the required
-checks (§ 2), the labels (§ 1) and the workflow runs that failed at start-up
-(§ 6).
+lost value is replaced, not recovered. Read again on 2026-12-10: the
+protection of `main` (§ 2), the labels (§ 1) and the workflow runs that
+failed at start-up (§ 6).
 
 Related pages:
 - *auto-deploy-setup.md*: making the deploy keys and the GHCR token;
@@ -34,21 +34,28 @@ Related pages:
 A classic branch protection rule. A ruleset named *main branch* exists but is
 **disabled**: the classic rule is the one in force.
 
-- **Required status checks**, and the branch must be **up to date** before merging:
+- **Required status checks**, eight of them, and the branch must be **up to
+  date** before merging. Each is a job of a workflow, required as a check of
+  GitHub Actions:
   - `Lint, audit, test` (CI · Server)
   - `Docker image build` (CI · Server)
   - `Container image scan (Trivy)` (CI · Server)
   - `Validate Bruno collection` (CI · Bruno collection)
   - `Analyze (javascript-typescript)` (CodeQL)
-  - `Analyze (actions)` (CodeQL): the workflow files themselves, analysed
-    again since #1375. In the list read on 2026-12-10; it was not in the one
-    read on 2026-11-22, and the day it was added is not recorded
+  - `Analyze (actions)` (CodeQL)
   - `Scan repo for secrets` (Gitleaks)
   - `SonarCloud Code Analysis` (SonarCloud)
 - **Linear history** required; **conversations must be resolved**.
 - **Pull request** required, with **0 approvals** (one maintainer); stale reviews are dismissed.
 - Administrators are not held to it (`enforce_admins` off). By convention
   nobody merges with `--admin`.
+
+`Analyze (actions)` is CodeQL's analysis of the workflow files themselves.
+It runs again since #1375 (2026-11-22): the workflow files had left the list
+of languages in May 2026, and their alerts stayed open unseen. It was not
+required on 2026-11-22, and it was when the protection was read again on
+2026-12-10. It was added to the rule between those two dates; GitHub does not
+say on which day.
 
 **Checks that run but are not required.** Read them before merging; GitHub
 does not hold a PR on them:
@@ -186,7 +193,11 @@ uses it.** Recorded on 2026-12-10 (#1565).
   (`sonar-project.properties` holds sources, tests, exclusions and the
   coverage reports).
 - **Scan:** `sonar.yml` with `sonarqube-scan-action`, token `SONAR_TOKEN`
-  (repository secret). On a PR, only the changed files are analysed.
+  (repository secret). On a PR, only the changed files are analysed. The
+  job's last step, *SonarQube Quality Gate check*, waits for the gate's
+  verdict and fails the job when the gate is red: the gate holds a pull
+  request through the required check `SonarCloud Code Analysis` (§ 2), and
+  GitHub requires nothing under the step's name.
 - **Quality gate "OSCAR Gate"**, set in SonarCloud, not in the repository.
   Its conditions on new code, as SonarCloud answers them (§ 10):
 
@@ -238,7 +249,8 @@ uses it.** Recorded on 2026-12-10 (#1565).
   (cherry-picked unchanged) rather than rebased one after another
   (`CLAUDE.md`, § 2).
 - **CodeQL**, **Gitleaks** and **Trivy**, as required checks (§ 2). CodeQL
-  reads the JavaScript and the workflow files; both analyses are required.
+  reads the JavaScript and the workflow files, and both analyses are
+  required; its results check, `CodeQL`, is not.
   Trivy scans the server, run and cluster images of each PR; every week it
   scans the release's images again and the third-party images the
   deployments pin (`scan-images.yml`), since a flaw found after a build is

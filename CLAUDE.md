@@ -3130,16 +3130,22 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   62 tests let through (a first save's resource lists among them): five
   tests were added. **The seven functions of M2 are split**; what the
   lint's records still hold are functions M2 did not name.
-- **CI required checks** (read from the branch protection on 2026-12-10; the
-  record is *OSCAR - GitHub and CI set-up*, § 2): `Lint, audit, test`,
-  `Docker image build`, `Container image scan (Trivy)`, `Validate Bruno
-  collection`, `Analyze (javascript-typescript)`, `Analyze (actions)`, `Scan
-  repo for secrets`, and `SonarCloud Code Analysis`, whose last step is the
-  **`SonarQube Quality Gate check`** (required since 2026-07-02, #460, once
-  the accessibility/duplication backlog that kept `main`'s gate red was
-  cleared). **The PR labeler is not one**, though this line listed it until
-  then. Dependabot-triggered runs skip steps needing secrets (GitHub
-  withholds secrets from bot PRs) but still report the job green.
+- **CI required checks**, eight, as the protection of `main` answered on
+  2026-12-10 (the record is *OSCAR - GitHub and CI set-up*, § 2, with the
+  command to read them again in its § 10): `Lint, audit, test`, `Docker image
+  build`, `Container image scan (Trivy)`, `Validate Bruno collection`,
+  `Analyze (javascript-typescript)`, `Analyze (actions)` (required since a
+  day between 2026-11-22 and 2026-12-10), `Scan repo for secrets`,
+  `SonarCloud Code Analysis`; and the branch must be up to date. **GitHub
+  requires jobs of the workflows, by their names.** *SonarQube Quality Gate
+  check* is a step of the job `SonarCloud Code Analysis` (`sonar.yml`), not
+  a check: a red gate fails that step, so the job, and that is how the gate
+  holds a pull request (#460, 2026-07-02, cleared the accessibility and
+  duplication backlog that kept `main`'s gate red). Run and **not**
+  required: `label` (PR labeler), `CodeQL` (the results check), the
+  SonarQube Cloud App's own `SonarCloud Code Analysis`, and the Kubernetes
+  CI. Dependabot-triggered runs skip steps needing secrets (GitHub withholds
+  secrets from bot PRs) but still report the job green.
 - **No workflow is started by `pull_request_target`; a run that fails at
   start-up shows nowhere on its pull request** (#1565, 2026-12-10). Since 2 December
   2026 GitHub blocks that event by default in a public repository with no
