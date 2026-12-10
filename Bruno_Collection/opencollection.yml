@@ -619,10 +619,13 @@ request:
         // Template text ("{{", which the engine fills in with a variable's
         // value in the next requests), markup meant to run in a browser, or a
         // redirect to a local or private address ends the run before the next
-        // request: one failed check and one "[INTRUSION]" line.
+        // request: one failed check and one "[INTRUSION]" line. Nothing of a
+        // refused answer is quoted below (#1560), and an answer that could
+        // not be looked at counts as refused.
+        let _answerRefused = true;
         try {
           const { bruTest: _tplTest } = require(bru.getEnvVar("library_base") + "testCapture.js");
-          require(bru.getEnvVar("library_base") + "answerThreats.js").checkAnswerThreats(res, _tplTest, expect, req);
+          _answerRefused = require(bru.getEnvVar("library_base") + "answerThreats.js").checkAnswerThreats(res, _tplTest, expect, req) !== '';
         } catch (_tplErr) { console.log(`[WARNING] answer threat check: ${_tplErr && _tplErr.message}`); }
 
         // ── #208: auth-rejection fail-fast ────────────────────────────────────
@@ -651,6 +654,7 @@ request:
             const _ct = (res.headers || {})['content-type'] || (res.headers || {})['Content-Type'] || '';
             const _mediaType = String(_ct).split(';')[0].trim().toLowerCase();
             const _isJson = /^application\/(.*\+)?json$/.test(_mediaType);
+            const _ctShown = _answerRefused ? "not quoted: the answer is refused" : `'${_ct}'`;
             // #613 F9: an optional read-only request answered 403/404/405/500/501
             // is "not implemented by this provider" (#488); a non-JSON body there
             // is a WARNING, not a failure that turns the skip into a FAIL.
@@ -661,16 +665,17 @@ request:
                 && isOptionalReadProbe((req && typeof req.getName === 'function') ? req.getName() : '');
             } catch (_oe) { _optionalSkip = false; }
             if (!_isJson && _optionalSkip) {
-              console.log(`[WARNING] HTTP ${_rptStatus} body is not JSON (Content-Type '${_ct}'). The request is optional and was treated as not implemented; OSDM error bodies are application/problem+json.`);
+              console.log(`[WARNING] HTTP ${_rptStatus} body is not JSON (Content-Type ${_ctShown}). The request is optional and was treated as not implemented; OSDM error bodies are application/problem+json.`);
             } else {
               _bruTest(`[OSDM] Content-Type is JSON`, () => {
-                expect(_isJson, `Expected a JSON media type (application/json or application/...+json), got: '${_ct}'`).to.be.true;
+                expect(_isJson, `Expected a JSON media type (application/json or application/...+json), got: ${_ctShown}`).to.be.true;
               });
             }
           }
 
-          // H2: RFC 9457 Problem object on error responses (OSDM spec)
-          if (_rptStatus && [400, 401, 403, 404, 409, 415, 500, 501, 503].includes(_rptStatus)) {
+          // H2: RFC 9457 Problem object on error responses (OSDM spec). Not
+          // made on a refused answer: nothing of it is quoted.
+          if (!_answerRefused && _rptStatus && [400, 401, 403, 404, 409, 415, 500, 501, 503].includes(_rptStatus)) {
             let _eb;
             try { _eb = res.json ? res.json() : JSON.parse(res.body || res.getBody()); } catch (_pe) {}
             if (_eb && typeof _eb === 'object') {
