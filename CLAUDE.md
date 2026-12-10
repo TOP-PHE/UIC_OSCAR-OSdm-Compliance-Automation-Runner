@@ -3107,7 +3107,7 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   then. Dependabot-triggered runs skip steps needing secrets (GitHub
   withholds secrets from bot PRs) but still report the job green.
 - **No workflow is started by `pull_request_target`; a run that fails at
-  start-up shows nowhere on its pull request** (2026-12-10). Since 2 December
+  start-up shows nowhere on its pull request** (#1565, 2026-12-10). Since 2 December
   2026 GitHub blocks that event by default in a public repository with no
   Actions event policy of its own (brownouts on 9 and 16 November, 16:00 to
   18:00 UTC). The path labeler was on it: thirty runs ended *Startup

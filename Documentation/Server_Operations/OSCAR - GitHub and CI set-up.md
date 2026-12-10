@@ -138,7 +138,7 @@ Values from an event reach a script through `env:` only, never written into
 the script.
 
 **`pull_request_target` is blocked here by GitHub's default, and no workflow
-uses it.** Recorded on 2026-12-10.
+uses it.** Recorded on 2026-12-10 (#1565).
 
 - **GitHub's change.** Since 2 December 2026 GitHub gives every public
   repository that has no Actions event policy of its own a default policy
@@ -161,13 +161,15 @@ uses it.** Recorded on 2026-12-10.
 - **Such a run has no job, so no check**: nothing shows on the pull request,
   red or green, and no required check can catch it. The Actions tab is the
   only place it is seen.
-- **What was decided.** The labeler runs on `pull_request`. It needed the
+- **What was decided** (#1565). The labeler runs on `pull_request`. It needed the
   other event for one thing only, a token that may write on a pull request
   from a fork, and none of the last 300 pull requests came from one. So
   **no Actions policy was made, and GitHub's protection stays whole**. What
   it costs: a pull request from a fork is not labelled (the job is skipped;
   label it by hand). Dependabot's pull requests are labelled, because the
-  workflow asks for `pull-requests: write` itself.
+  workflow asks for `pull-requests: write` itself. On this event the
+  workflow file is the pull request's own, so #1565 was labelled by the new
+  workflow before it was merged, while the one on `main` failed once more.
 - **If a workflow ever needs the event**, it needs a policy first:
   *Settings → Actions → Policies*, a policy whose event rule allows
   `pull_request_target`, for that workflow's file only and not the whole
