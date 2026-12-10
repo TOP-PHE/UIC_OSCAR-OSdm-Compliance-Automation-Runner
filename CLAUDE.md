@@ -3096,12 +3096,21 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   62 tests let through (a first save's resource lists among them): five
   tests were added. **The seven functions of M2 are split**; what the
   lint's records still hold are functions M2 did not name.
-- **CI required checks:** Lint/audit/test, CodeQL, Trivy (image scan), Docker
-  build, Gitleaks, SonarCloud scan, Bruno-collection validation, PR labeler,
-  **`SonarQube Quality Gate check`** (added to required list 2026-07-02 via
-  #460, once the pre-existing accessibility/duplication backlog that kept
-  `main`'s gate red was cleared — it's live, required, and green now).
-  Dependabot-triggered runs skip steps needing secrets (GitHub withholds
+- **CI required checks**, eight, as the protection of `main` answered on
+  2026-12-10 (the record is *OSCAR - GitHub and CI set-up*, § 2, with the
+  command to read them again in its § 10): `Lint, audit, test`, `Docker image
+  build`, `Container image scan (Trivy)`, `Validate Bruno collection`,
+  `Analyze (javascript-typescript)`, `Analyze (actions)` (required since a
+  day between 2026-11-22 and 2026-12-10), `Scan repo for secrets`,
+  `SonarCloud Code Analysis`; and the branch must be up to date. **GitHub
+  requires jobs of the workflows, by their names.** *SonarQube Quality Gate
+  check* is a step of the job `SonarCloud Code Analysis` (`sonar.yml`), not
+  a check: a red gate fails that step, so the job, and that is how the gate
+  holds a pull request (#460, 2026-07-02, cleared the accessibility and
+  duplication backlog that kept `main`'s gate red). Run and **not**
+  required: `label` (PR labeler), `CodeQL` (the results check), the
+  SonarQube Cloud App's own `SonarCloud Code Analysis`, and the Kubernetes
+  CI. Dependabot-triggered runs skip steps needing secrets (GitHub withholds
   secrets from bot PRs) but still report the job green.
 - **An exact-version `overrides` entry is a ceiling, and will silently block
   Dependabot** (2026-09-05, #492 follow-up). `Oscar_Server/package.json`

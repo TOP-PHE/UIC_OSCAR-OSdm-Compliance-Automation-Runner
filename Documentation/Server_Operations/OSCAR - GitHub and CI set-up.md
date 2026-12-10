@@ -5,7 +5,8 @@ are, and why. This page is a **record**: GitHub keeps no history of its
 settings, so a change made there is written here in the same PR, or in one of
 its own.
 
-Read on 2026-11-22 from GitHub's API (§ 10 gives the commands). Secrets are
+Read on 2026-11-22 from GitHub's API (§ 10 gives the commands); the
+protection of `main` (§ 2) was read again on 2026-12-10. Secrets are
 named here, **never their values**: GitHub never shows a value again, and a
 lost value is replaced, not recovered.
 
@@ -31,12 +32,15 @@ Related pages:
 A classic branch protection rule. A ruleset named *main branch* exists but is
 **disabled**: the classic rule is the one in force.
 
-- **Required status checks**, and the branch must be **up to date** before merging:
+- **Required status checks**, eight of them, and the branch must be **up to
+  date** before merging. Each is a job of a workflow, required as a check of
+  GitHub Actions:
   - `Lint, audit, test` (CI · Server)
   - `Docker image build` (CI · Server)
   - `Container image scan (Trivy)` (CI · Server)
   - `Validate Bruno collection` (CI · Bruno collection)
   - `Analyze (javascript-typescript)` (CodeQL)
+  - `Analyze (actions)` (CodeQL)
   - `Scan repo for secrets` (Gitleaks)
   - `SonarCloud Code Analysis` (SonarCloud)
 - **Linear history** required; **conversations must be resolved**.
@@ -44,13 +48,19 @@ A classic branch protection rule. A ruleset named *main branch* exists but is
 - Administrators are not held to it (`enforce_admins` off). By convention
   nobody merges with `--admin`.
 
+`Analyze (actions)` is CodeQL's analysis of the workflow files themselves.
+It runs again since #1375 (2026-11-22): the workflow files had left the list
+of languages in May 2026, and their alerts stayed open unseen. It was not
+required on 2026-11-22, and it was when the protection was read again on
+2026-12-10. It was added to the rule between those two dates; GitHub does not
+say on which day.
+
 **Checks that run but are not required.** Read them before merging; GitHub
 does not hold a PR on them:
 
 | Check | Why it matters |
 |---|---|
 | `CodeQL` (the results check) | A new alert in a PR's diff shows here, not in `Analyze`. A large diff re-reports a file's old alerts. On a PR, CodeQL reports on the changed lines only: the whole reading is the next analysis of `main` |
-| `Analyze (actions)` (CodeQL) | The workflow files themselves, analysed again since #1375 (they had left the list of languages in May 2026, and their alerts stayed open unseen). Not among the required checks: adding it is a change to make in the branch protection |
 | `Kubernetes deployment (kind)`, `k3s on one machine` (CI · Kubernetes) | On their paths and weekly. Auto-merge once merged a PR with the k3s job red (#1337) |
 | `SonarCloud Code Analysis` from the *SonarQube Cloud* GitHub App | Its PR comment. The required check of the same name comes from the workflow |
 | `label` (PR labeler) | |
@@ -138,7 +148,11 @@ the script.
   (`sonar-project.properties` holds sources, tests, exclusions and the
   coverage reports).
 - **Scan:** `sonar.yml` with `sonarqube-scan-action`, token `SONAR_TOKEN`
-  (repository secret). On a PR, only the changed files are analysed.
+  (repository secret). On a PR, only the changed files are analysed. The
+  job's last step, *SonarQube Quality Gate check*, waits for the gate's
+  verdict and fails the job when the gate is red: the gate holds a pull
+  request through the required check `SonarCloud Code Analysis` (§ 2), and
+  GitHub requires nothing under the step's name.
 - **Quality gate "OSCAR Gate"**, set in SonarCloud, not in the repository.
   Its conditions on new code, as SonarCloud answers them (§ 10):
 
@@ -183,7 +197,8 @@ the script.
   (cherry-picked unchanged) rather than rebased one after another
   (`CLAUDE.md`, § 2).
 - **CodeQL**, **Gitleaks** and **Trivy**, as required checks (§ 2). CodeQL
-  reads the JavaScript and the workflow files; only the first is required.
+  reads the JavaScript and the workflow files, and both analyses are
+  required; its results check, `CodeQL`, is not.
   Trivy scans the server, run and cluster images of each PR; every week it
   scans the release's images again and the third-party images the
   deployments pin (`scan-images.yml`), since a flaw found after a build is
@@ -241,7 +256,7 @@ In this order:
 4. **Environments:** `production` (reviewer, `main` + tags `release-*`),
    `simulator`, `oscar-smoke`, with their secrets (*auto-deploy-setup.md*,
    *OSCAR - OSDM Simulator*, *OSCAR - Production smoke test*).
-5. **Protection of `main`:** the seven required checks, up to date, linear
+5. **Protection of `main`:** the eight required checks, up to date, linear
    history, conversations resolved. The workflows must have run once for
    GitHub to offer their checks.
 6. **Security:** secret scanning, push protection, Dependabot security
