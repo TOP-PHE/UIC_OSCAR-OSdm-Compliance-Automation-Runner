@@ -772,8 +772,8 @@ describe('k3s on one machine (overlays/k3s, k3s/)', () => {
   test('after a wait for OSCAR\'s pod, the guide\'s health check asks again', () => {
     const lines = doc.split('\n');
     const checks = lines.map((l, i) => ({ l: l.trim(), i })).filter(({ l }) => /^curl .*"https:\/\/\$HOST\/health"$/.test(l));
-    // Sections 6 and 6a, a new release, k3s on etcd.
-    expect(checks).toHaveLength(4);
+    // Sections 6 and 6a, a new release, k3s on etcd, no leader election.
+    expect(checks).toHaveLength(5);
     for (const { l, i } of checks) {
       expect(l).toBe('curl -sS --retry 5 --retry-delay 3 -w \'\\nHTTP %{http_code}\\n\' "https://$HOST/health"');
       // Each comes right after the wait for the pod: that is where the gap is.
@@ -870,8 +870,63 @@ describe('k3s on one machine (overlays/k3s, k3s/)', () => {
     expect(doc).toContain('`server-memory.yaml`');
   });
 
-  test('k3s keeps the kubeconfig root\'s, encrypts Secrets and keeps its state in etcd', () => {
-    expect(k3sConfig).toEqual({ 'write-kubeconfig-mode': '0600', 'secrets-encryption': true, 'cluster-init': true });
+  test('k3s keeps the kubeconfig root\'s, encrypts Secrets, keeps its state in etcd and elects no leader', () => {
+    expect(k3sConfig).toEqual({
+      'write-kubeconfig-mode': '0600',
+      'secrets-encryption': true,
+      'cluster-init': true,
+      'kube-controller-manager-arg': ['leader-elect=false'],
+      'kube-scheduler-arg': ['leader-elect=false'],
+      'kube-cloud-controller-manager-arg': ['leader-elect=false'],
+    });
+  });
+
+  // #1548: on etcd k3s elects leaders as for several servers. On the test
+  // machine a disk that stalled for minutes made the cloud controller manager
+  // lose its lease, k3s exited, and Traefik's container was left "Unknown"
+  // (no web for three hours). One machine has no other candidate.
+  test('one machine elects no leader: the three components off, k3s\'s own controllers on a long lease', () => {
+    const dropIn = read('k3s/leader-election.conf');
+    const lines = dropIn.split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+    expect(lines).toEqual([
+      '[Service]',
+      'Environment=CATTLE_ELECTION_LEASE_DURATION=10m',
+      'Environment=CATTLE_ELECTION_RENEW_DEADLINE=9m',
+    ]);
+    // client-go asks the lease to outlast the renewal deadline.
+    const minutes = (name) => Number(new RegExp(`${name}=(\\d+)m$`, 'm').exec(dropIn)[1]);
+    expect(minutes('CATTLE_ELECTION_RENEW_DEADLINE')).toBeLessThan(minutes('CATTLE_ELECTION_LEASE_DURATION'));
+    // Section 3 and the CI put the drop-in in place before k3s's install.
+    const install = 'sudo install -D -m 0644 OSCAR_Deploy/kubernetes/k3s/leader-election.conf /etc/systemd/system/k3s.service.d/oscar-leader-election.conf';
+    const k3sInstall = 'curl -sfL https://get.k3s.io';
+    expect(doc.indexOf(install)).toBeGreaterThan(-1);
+    expect(doc.indexOf(install)).toBeLessThan(doc.indexOf(k3sInstall));
+    expect(steps.indexOf(install)).toBeGreaterThan(-1);
+    expect(steps.indexOf(install)).toBeLessThan(steps.indexOf(k3sInstall));
+    // Section 9 gives a machine installed before the same keys as config.yaml,
+    // the same drop-in, and checks the leases as the CI does.
+    const start = doc.indexOf('### No leader election on one machine');
+    expect(start).toBeGreaterThan(-1);
+    const section = doc.slice(start, doc.indexOf('### The rest', start));
+    const printf = /printf '([^']+)' \| sudo tee -a \/etc\/rancher\/k3s\/config\.yaml/.exec(section)[1];
+    const appended = yaml.load(printf.replaceAll(String.raw`\n`, '\n'));
+    const electionKeys = Object.fromEntries(Object.entries(k3sConfig).filter(([k]) => k.endsWith('-arg')));
+    expect(Object.keys(electionKeys)).toHaveLength(3);
+    expect(appended).toEqual(electionKeys);
+    expect(section).toContain(install);
+    expect(section).toContain('sudo systemctl daemon-reload');
+    expect(section).toContain('if [ "$GOING" != "0" ]');
+    const leases = ['kube-controller-manager', 'kube-scheduler', 'k3s-cloud-controller-manager'];
+    expect(section).toContain(`delete lease ${leases.join(' ')} --ignore-not-found`);
+    for (const lease of leases) expect(steps).toContain(lease);
+    // The CI reads k3s's own lease at the drop-in's duration, in seconds.
+    const seconds = minutes('CATTLE_ELECTION_LEASE_DURATION') * 60;
+    expect(steps).toContain(`test "$(kubectl -n kube-system get lease k3s -o jsonpath='{.spec.leaseDurationSeconds}')" = ${seconds}`);
+    expect(section).toContain(`\`${seconds}\` seconds`);
+    // What the symptoms look like, in "When something does not work".
+    expect(doc).toContain('| k3s restarted by itself (`systemctl show k3s -p NRestarts` above 0)');
+    expect(doc).toContain('*Container is in "unknown" state, try killing it before restart*');
+    expect(doc).toContain(String.raw`sudo kubectl -n kube-system delete $(sudo kubectl -n kube-system get pods -o name \| grep '^pod/traefik-')`);
   });
 
   // #1271: under a batch, kine over SQLite stopped k3s. The guide converts a
@@ -910,6 +965,12 @@ describe('k3s on one machine (overlays/k3s, k3s/)', () => {
     ]) {
       expect(doc).toContain(`sudo cp ${copy}`);
       expect(steps).toContain(`sudo cp ${copy}`);
+    }
+    // The drop-ins of k3s's service (#1438, #1548).
+    for (const dropIn of ['cert-permissions', 'leader-election']) {
+      const line = `sudo install -D -m 0644 OSCAR_Deploy/kubernetes/k3s/${dropIn}.conf /etc/systemd/system/k3s.service.d/oscar-${dropIn}.conf`;
+      expect(doc).toContain(line);
+      expect(steps).toContain(line);
     }
     // #1336: the kernel settings come before k3s, and say what they set.
     const sysctlConf = fs.readFileSync(path.join(REPO, 'OSCAR_Deploy/kubernetes/k3s/sysctl-oscar.conf'), 'utf8');

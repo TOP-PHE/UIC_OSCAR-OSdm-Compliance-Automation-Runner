@@ -193,6 +193,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The page: the list of § 2 and its table of checks that are not required, § 8 (both CodeQL analyses are required, the results check `CodeQL` is not), § 11 (eight checks to set up again), and § 7, which now says how the gate holds a pull request: its step fails the required job `SonarCloud Code Analysis`.
   - `CLAUDE.md`, *CI required checks*, named `PR labeler` and `SonarQube Quality Gate check`. GitHub requires neither under those names: the labeler runs without being required, and the gate check is a step of the required job `SonarCloud Code Analysis`. The bullet now gives the eight checks by their names, and what runs without being required.
 
+- **On one machine, a disk that stalls no longer stops k3s, and the k3s guide says what to do when Traefik stays stuck** (#1548). Deployment files, CI and documentation, no version.
+  - **Seen** on the k3s test machine, 2026-12-04. At 10:53 etcd took 5 s for reads, the cloud controller manager logged `leaderelection lost`, and k3s exited with status 1. At its next start etcd took four minutes to read a snapshot of a few megabytes: the disk had stalled. Once k3s was back, Traefik's container was left in the state "Unknown" (pod `Pending`, the kubelet's *Container is in "unknown" state, try killing it before restart* 62 times in three hours), and OSCAR's pages and Grafana timed out until the pod was deleted. Not an update: k3s's binary dated from 2026-11-10.
+  - **Why:** on etcd k3s keeps leader election on, as for several servers (on SQLite it turns it off itself). A controller that cannot renew its lease ends the whole of k3s: within 10 s for the controller manager, the scheduler and the cloud controller manager, 30 s for k3s's own controllers (wrangler). On one machine there is no other candidate.
+  - **Now:**
+    - `k3s/config.yaml` passes `leader-elect=false` to the three components (for one machine only: they go before a second server joins);
+    - `k3s/leader-election.conf`, a drop-in of k3s's service, gives k3s's own controllers a lease of 10 minutes, renewed within 9 (`CATTLE_ELECTION_LEASE_DURATION`, `CATTLE_ELECTION_RENEW_DEADLINE`). The lease names the host, so a k3s that restarts takes it back at once;
+    - the k3s guide installs it in section 3. Section 9, *No leader election on one machine*, gives it to a machine installed before: k3s restarted with no run going, then the leases checked. Section 11 has a row for k3s restarted by itself and one for Traefik stuck after a restart (delete its pod).
+  - **Checked:**
+    - the k3s CI job installs both; once k3s is on etcd, it finds no lease of the three components and k3s's own lease at 600 s;
+    - the new test fails when the guide's section 9 appends other keys than `config.yaml`, when the CI expects another duration, when the renewal outlasts the lease, and when the CI leaves the drop-in out.
+
 - **On a cluster, a provider's name that sometimes did not resolve refused runs as a "private address"** (#1545, server 1.11.614). Listed in `compatibility.json` (2026.655) without moving `current_release`.
   - **Seen** on the k3s test machine, 2026-12-03 and 04, on release 2026.652: one run in two of a small batch failed, the same scenarios passing in production. Five runs were refused before they started, "This OSDM endpoint (API Config) resolves to a private, loopback or link-local address", for a public host; five more ended FAILED with every check passed, their first requests in error (`getaddrinfo EAI_AGAIN`, `ENOTFOUND`).
   - **Why:** `9.9.9.9`, one of the two resolvers the k3s guide gives the pods, answered `REFUSED` to every query from that machine. CoreDNS sends each query to one of its resolvers at random and logs nothing of it: from OSCAR's pod a provider's name failed 8 lookups in 30, from the machine none (systemd-resolved keeps to a server that answers). Then `urlPolicy.js` read any failed lookup as "not public", and Bruno ends with 1 when a request cannot be sent.
@@ -814,6 +825,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [collection-OTST_V2.0.283] — 2026-12-10
+
+Issue #1560. The look at a provider's answer reads all of the answer, as the scripts read it. Collection only: the server is unchanged (1.11.615; its only changes are tests) and reads the same three kinds (`template`, `script`, `redirect`). Listed in `compatibility.json` (2026.658) without moving `current_release`: released with other PRs.
+
+**What to do with this release.**
+- **At the start:** no migration, no setting.
+- **After it:** nothing. A run that meets no such answer makes the checks it made before.
+
+### Collection OTST_V2.0.283
+- **The rule** (#1467): a provider's answer is looked at before anything reads it. Template text, markup meant to run in a browser or a redirect to a private address ends the run with one failed check and one `[INTRUSION]` line. This release makes the look (`library-bruno/answerThreats.js`) read what the scripts read.
+- **The body is read as a script reads it.**
+  - Every key and every string of it, as they are (nothing escaped), in the order of the answer, by a loop: a body nested thousands of levels deep is read like any other, and a value that holds itself ends (`stringsOf()`).
+  - Bytes (a Buffer, a typed array, a DataView, an ArrayBuffer) are read as the text they are.
+  - A text body is also read as what it decodes to as JSON, four times at most (`lookAtBody()`): a script that sends a request itself may decode a text answer once more.
+- **Template text is looked for in every header**, name and value. The look for markup stays on the body: a `Link` header holds angle brackets, and a false positive suspends a provider's endpoint.
+- **An answer that cannot be read is refused.** A body or headers that cannot be read, or a look that fails, give the same refusal as template text (kind `template`), said "the answer could not be read", in the three places the look is made (`answerRefused()`, `checkAnswerThreats()`, `stopOnScriptAnswer()`). No answer at all (a request that could not be sent) is not a refusal.
+- **The parameter check** (`02-Common Requests/Post Offer-Req param chk.yml`) calls `stopOnScriptAnswer()` on the answer to each of its probes, as every other request sent from a script does. On a refusal it sends no other probe and keeps nothing.
+- **The collection's own after-response quotes nothing of a refused answer** (`opencollection.yml`): its *Content-Type is JSON* check is still made, and says "not quoted: the answer is refused" where it quoted the header; its check of an error answer's Problem object is not made. An answer the look could not be made on counts as refused there.
+- **What the check and the line say:** "the answer holds template text", "a header of the answer holds template text" or "the answer could not be read". The check's name does not change.
+- **No check's name or number moves.** The 221 `_38` scenarios of the simulator data file, replayed on a copy of `main` and on this branch, give the same recording (64,331 checks), the three `SIM_FAULT_ATTACK_*_38` included.
+
+Tests: `bruno-answer-threats.test.js` and `bruno-answer-refused.test.js`: each case and its other direction (a `Link` header, a text that is not JSON, a JSON string of plain words, a deep body that holds nothing, every "ordinary text" of the markup look inside a body), the collection's own after-response and the parameter check's script run as the engine runs them, and the look kept linear in the size of the answer. The tests were checked by faults: one fault at a time in the new code (383), each in a copy of the tree and a Jest process of its own, with three unchanged copies as a control; the 13 that no test sees change nothing that can be observed (one value that reads as false for another). With the real engine (Bruno CLI 4.4.0) and a proxy in front of the simulator: template text in a header of a step's answer, or in the answer to a request a script sends, stops the run at that step; a `Link` header changes nothing. `tests/helpers/bruno-chai.js` learns `within`.
+
+Docs: CLAUDE.md.
 
 ---
 

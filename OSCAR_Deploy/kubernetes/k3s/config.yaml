@@ -23,3 +23,20 @@ secrets-encryption: true
 # this key: k3s copies its content into etcd and renames server/db/state.db
 # to state.db.migrated (guide, section 9, "k3s on etcd").
 cluster-init: true
+
+# One machine, so no leader election (#1548). On etcd k3s keeps it, as for
+# several servers: the controller manager, the scheduler and the cloud
+# controller manager renew a lease within 10 s, and one that cannot ends the
+# whole of k3s. On the test machine the disk stalled for minutes (2026-12-04):
+# k3s ended ("leaderelection lost"), and at its next start Traefik's container
+# was left in the state "Unknown", with no web until its pod was deleted. With
+# one candidate the election protects nothing. k3s's own controllers cannot
+# turn it off: leader-election.conf gives them a long lease instead. A machine
+# installed before gets both in section 9, "No leader election on one machine".
+# For one machine only: take these three out before a second server joins.
+kube-controller-manager-arg:
+  - leader-elect=false
+kube-scheduler-arg:
+  - leader-elect=false
+kube-cloud-controller-manager-arg:
+  - leader-elect=false

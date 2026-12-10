@@ -148,6 +148,12 @@ runtime:
                   resolve({ err: errMsg, status: 0, body: null });
                   return;
                 }
+                // #1560: the look every answer gets, before anything of this
+                // one is read; on a threat the run stops and nothing of it is used.
+                if (require(bru.getEnvVar("library_base") + "answerThreats.js").stopOnScriptAnswer(probeRes, "/offers (parameter check)")) {
+                  resolve({ refused: true, err: "the answer was refused", status: 0, body: null });
+                  return;
+                }
                 const status = probeRes.status || probeRes.statusCode || probeRes.code || 0;
                 validationLogger(`[DEBUG] sendRequest got status: ${status}`);
                 const raw = probeRes.data;
@@ -303,6 +309,8 @@ runtime:
               validationLogger(`[DEBUG] Testing parameter: ${c.key}`);
 
               const r = await sendOfferProbe(url, method, headers, probeBody);
+              // #1560: a refused answer ended the run: no other probe is sent, nothing is kept.
+              if (r.refused) return;
               validationLogger(`[DEBUG] Parameter ${c.key} probe completed with status: ${r.status}, error: ${r.err || "none"}`);
               
               const problems = extractProblems(r.body);
