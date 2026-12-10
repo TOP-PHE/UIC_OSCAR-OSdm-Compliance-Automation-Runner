@@ -7,7 +7,9 @@ its own.
 
 Read on 2026-11-22 from GitHub's API (§ 10 gives the commands). Secrets are
 named here, **never their values**: GitHub never shows a value again, and a
-lost value is replaced, not recovered.
+lost value is replaced, not recovered. Read again on 2026-12-10: the required
+checks (§ 2), the labels (§ 1) and the workflow runs that failed at start-up
+(§ 6).
 
 Related pages:
 - *auto-deploy-setup.md*: making the deploy keys and the GHCR token;
@@ -25,6 +27,7 @@ Related pages:
 | Delete head branches on merge | on | |
 | *Always suggest updating PR branches* | off | |
 | Code owners | `@TOP-PHE` for everything (`.github/CODEOWNERS`) | |
+| Labels | 23, read on 2026-12-10: `audit-2026-05-20`, `bug`, `ci`, `collection`, `dependencies`, `deploy`, `docs`, `documentation`, `duplicate`, `enhancement`, `good first issue`, `help wanted`, `invalid`, `javascript`, `priority: P0-now`, `priority: P1-high`, `priority: P2-backlog`, `question`, `release`, `security`, `server`, `simulator`, `wontfix` | The path labeler applies eight of them (`.github/labeler.yml`). Dependabot's are in § 8. A label a configuration file names must be in this list: nothing creates it |
 
 ## 2. Protection of `main`
 
@@ -37,6 +40,9 @@ A classic branch protection rule. A ruleset named *main branch* exists but is
   - `Container image scan (Trivy)` (CI · Server)
   - `Validate Bruno collection` (CI · Bruno collection)
   - `Analyze (javascript-typescript)` (CodeQL)
+  - `Analyze (actions)` (CodeQL): the workflow files themselves, analysed
+    again since #1375. In the list read on 2026-12-10; it was not in the one
+    read on 2026-11-22, and the day it was added is not recorded
   - `Scan repo for secrets` (Gitleaks)
   - `SonarCloud Code Analysis` (SonarCloud)
 - **Linear history** required; **conversations must be resolved**.
@@ -50,10 +56,9 @@ does not hold a PR on them:
 | Check | Why it matters |
 |---|---|
 | `CodeQL` (the results check) | A new alert in a PR's diff shows here, not in `Analyze`. A large diff re-reports a file's old alerts. On a PR, CodeQL reports on the changed lines only: the whole reading is the next analysis of `main` |
-| `Analyze (actions)` (CodeQL) | The workflow files themselves, analysed again since #1375 (they had left the list of languages in May 2026, and their alerts stayed open unseen). Not among the required checks: adding it is a change to make in the branch protection |
 | `Kubernetes deployment (kind)`, `k3s on one machine` (CI · Kubernetes) | On their paths and weekly. Auto-merge once merged a PR with the k3s job red (#1337) |
 | `SonarCloud Code Analysis` from the *SonarQube Cloud* GitHub App | Its PR comment. The required check of the same name comes from the workflow |
-| `label` (PR labeler) | |
+| `label` (PR labeler) | The path labels of the PR. Skipped on a pull request from a fork. From 3 December 2026 until `labeler.yml` left `pull_request_target` it did not show at all, on any PR: its runs failed at start-up, which gives no check (§ 6) |
 
 ## 3. Tags
 
@@ -114,7 +119,7 @@ secrets and still report green.
 | `codeql.yml` | CodeQL | push, PR, weekly | Analysis of the JavaScript and of the workflow files (`javascript-typescript`, `actions`), config `.github/codeql/codeql-config.yml` |
 | `gitleaks.yml` | Gitleaks (secret scan) | push, PR | Every commit of the PR |
 | `sonar.yml` | SonarCloud | push, PR | Tests with coverage (server, simulator, MCP, API test tool), then the scan |
-| `labeler.yml` | PR labeler | `pull_request_target` | Labels by path (`.github/labeler.yml`) |
+| `labeler.yml` | PR labeler | PR, not from a fork | Labels by path (`.github/labeler.yml`). On `pull_request` since December 2026: see below |
 | `publish-image.yml` | Publish · server image to GHCR | push to `main` | `:edge`, `:sha-…`, `:server-v…`. Production unchanged |
 | `auto-tag-on-release.yml` | Release · auto-tag on merge | push to `main` | When `compatibility.json#current_release` changes, mints `release-YYYY.NNN` |
 | `promote-release.yml` | Promote · release tag → :stable image | tag `release-*` | **Waits for approval** (`production`). Builds the image (`:stable`, `:release-…`), moves the VPS checkout to the release and starts the server on the image's digest; red if it is not healthy |
@@ -131,6 +136,47 @@ to a full commit SHA with its version in a comment (`CONTRIBUTING.md`,
 workflows cannot approve PRs. Each workflow declares the permissions it needs.
 Values from an event reach a script through `env:` only, never written into
 the script.
+
+**`pull_request_target` is blocked here by GitHub's default, and no workflow
+uses it.** Recorded on 2026-12-10.
+
+- **GitHub's change.** Since 2 December 2026 GitHub gives every public
+  repository that has no Actions event policy of its own a default policy
+  that blocks workflows started by `pull_request_target`
+  ([changelog of 2026-11-02](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/),
+  [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)).
+  It was tried on 9 and 16 November, from 16:00 to 18:00 UTC each time.
+  Nothing was changed in this repository's settings.
+- **What it did here.** `labeler.yml` was the one workflow on that event.
+  Its runs ended *Startup failure*: six on 9 November between 16:25 and
+  17:57 UTC, then every run from 3 December 04:36 UTC (thirty when counted
+  on 10 December). The last one that worked is of 2 December 16:25 UTC. No
+  pull request opened in those days got its path labels.
+- **Where the reason is.** On the run's page, as an annotation; the API gives
+  the conclusion `startup_failure` and no reason (§ 10). In November:
+  "Workflows are being blocked due to a scheduled brownout of the default
+  `pull_request_target` protection for affected public repositories." Since
+  December: "GitHub restricts `pull_request_target` on public repositories by
+  default. To allow the event trigger, configure an Actions policy."
+- **Such a run has no job, so no check**: nothing shows on the pull request,
+  red or green, and no required check can catch it. The Actions tab is the
+  only place it is seen.
+- **What was decided.** The labeler runs on `pull_request`. It needed the
+  other event for one thing only, a token that may write on a pull request
+  from a fork, and none of the last 300 pull requests came from one. So
+  **no Actions policy was made, and GitHub's protection stays whole**. What
+  it costs: a pull request from a fork is not labelled (the job is skipped;
+  label it by hand). Dependabot's pull requests are labelled, because the
+  workflow asks for `pull-requests: write` itself.
+- **If a workflow ever needs the event**, it needs a policy first:
+  *Settings → Actions → Policies*, a policy whose event rule allows
+  `pull_request_target`, for that workflow's file only and not the whole
+  repository, enforcement *Active*
+  ([Governing execution of GitHub Actions workflows](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution)).
+  That is a setting: write it here. These pages of GitHub's were read
+  through a search engine on 2026-12-10, not opened; check the names of the
+  fields on the page itself. `workflow-events.test.js` fails on a workflow
+  started by that event, so that the question comes before the merge.
 
 ## 7. SonarCloud
 
@@ -179,11 +225,18 @@ the script.
     CLI): weekly;
   - Docker in `Oscar_Server` and docker-compose in `OSCAR_Deploy`: weekly;
   - GitHub Actions: monthly.
+- **Dependabot's labels:** `dependencies`, and the label the path labeler
+  gives the directory (`server`, `deploy`, `ci`). Dependabot does not create
+  a label that is missing: it comments on each of its pull requests ("The
+  following labels could not be found"). It did so for `docker`, which the
+  two Docker entries named and the repository does not have, until December
+  2026. `workflow-events.test.js` holds `dependabot.yml` to `dependencies`
+  and the labeler's labels.
 - **Several Dependabot npm PRs at once:** they are combined into one PR
   (cherry-picked unchanged) rather than rebased one after another
   (`CLAUDE.md`, § 2).
 - **CodeQL**, **Gitleaks** and **Trivy**, as required checks (§ 2). CodeQL
-  reads the JavaScript and the workflow files; only the first is required.
+  reads the JavaScript and the workflow files; both analyses are required.
   Trivy scans the server, run and cluster images of each PR; every week it
   scans the release's images again and the third-party images the
   deployments pin (`scan-images.yml`), since a flaw found after a build is
@@ -219,6 +272,16 @@ gh api repos/$R/environments --jq '.environments[].name'
 gh api repos/$R/environments/production/secrets --jq '[.secrets[].name]'
 gh api repos/$R/actions/secrets --jq '[.secrets[].name]'
 gh api repos/$R --jq '.security_and_analysis'
+gh api "repos/$R/labels?per_page=100" --jq '[.[].name] | join(", ")'
+```
+
+Workflow runs that failed before any job started. Such a run gives no check
+on its pull request, so look here from time to time, or in the Actions tab.
+The API does not say why: open the run's page (the last column) and read the
+annotation at its top.
+
+```bash
+gh api "repos/$R/actions/runs?status=startup_failure&per_page=100" --jq '.workflow_runs[] | [.created_at, .name, .event, .html_url] | @tsv'
 ```
 
 SonarCloud's gate, with no token (the project is public): each condition, its
@@ -241,7 +304,7 @@ In this order:
 4. **Environments:** `production` (reviewer, `main` + tags `release-*`),
    `simulator`, `oscar-smoke`, with their secrets (*auto-deploy-setup.md*,
    *OSCAR - OSDM Simulator*, *OSCAR - Production smoke test*).
-5. **Protection of `main`:** the seven required checks, up to date, linear
+5. **Protection of `main`:** the eight required checks, up to date, linear
    history, conversations resolved. The workflows must have run once for
    GitHub to offer their checks.
 6. **Security:** secret scanning, push protection, Dependabot security

@@ -15,6 +15,13 @@
 # All updates open as PRs against main. Combined with branch protection
 # they go through CI + Sonar + CodeQL before merging, so a malicious
 # transitive dependency can't land on production silently.
+#
+# Labels: `dependencies`, and the label .github/labeler.yml gives the
+# directory (`server`, `deploy`, `ci`). Dependabot does not create a label
+# that is missing: it leaves a comment on each pull request instead ("The
+# following labels could not be found"), as it did for `docker` until
+# December 2026. Name only a label that exists in the repository;
+# tests/unit/workflow-events.test.js holds this file to the labeler's.
 version: 2
 
 updates:
@@ -119,7 +126,7 @@ updates:
       timezone: "Europe/Paris"
     labels:
       - dependencies
-      - docker
+      - server
     commit-message:
       prefix: "chore(deps)"
       include: scope
@@ -143,7 +150,7 @@ updates:
       timezone: "Europe/Paris"
     labels:
       - dependencies
-      - docker
+      - deploy
     commit-message:
       prefix: "chore(deps)"
       include: scope
