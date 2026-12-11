@@ -851,6 +851,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [collection-OTST_V2.0.284] — 2026-12-11
+
+M5 of the #221 review. The library has one rule for "these two references name one stop place". Collection only: the server is unchanged (1.11.616; its only changes are tests). Listed in `compatibility.json` (2026.660) without moving `current_release`: released with other PRs.
+
+**What to do with this release.**
+- **At the start:** no migration, no setting.
+- **After it:** nothing. On the simulator no check moves.
+
+### Collection OTST_V2.0.284
+- **Seen:** a provider need not write a stop place as OSCAR asked for it (#644: a UIC code with or without its leading zeros), so the checks that set the place asked against the place answered go through a rule, `sameStopPlace()`. It was written twice, and the two did not answer alike:
+
+  | Two references | `returnJourney.js` (a trip, a return, a fare, an exchange's trip, a direct booking) | `nonTrip.js` (a sale without a trip) |
+  |---|---|---|
+  | a UIC code with and without its leading zeros | one place | one place |
+  | the same reference in capitals | two places | one place |
+  | the same reference with a space before or after | two places | one place |
+  | two missing references | one place | not a place |
+
+  One answer could so be read as the place asked at one step and as another place at another.
+- **Now:** one rule, in the new `library-bruno/stopPlaces.js`, which requires nothing. The eight modules that compare stop places take it from there; `returnJourney.js` and `nonTrip.js` no longer hold one, nor hand one on.
+  - The spaces around a reference do not count, nor does its case.
+  - Of a UIC code (`urn:uic:stn:<digits>`) the leading zeros do not count; of any other reference every character does.
+  - No reference (nothing, empty text, a value that is neither text nor a number) is the same place as nothing, another missing reference included.
+- **What changes for a run.**
+  - In the checks of a trip, a return, a fare, an exchange's trip and a direct booking: a stop place answered in capitals, or with a space around, is the place asked. It read as another place.
+  - There too, two missing references no longer pass as one place. OSCAR's side of these comparisons is the scenario's own trip or section, which names its stop places.
+  - In the checks of a sale without a trip: nothing, but for values that are not text.
+- **The rule's time grows with the length of a reference, no faster.** A reference is the provider's text.
+- **No check's name or number moves.** The 221 `_38` scenarios of the simulator data file and the 21 direct booking scenarios of `zeta` (the only ones that reach the direct booking checks), replayed on a copy of `main` and on this branch, give the same recording (242 scenarios, 67,911 checks).
+
+Tests: `bruno-stop-places.test.js` (new): each spelling of one place and its other direction (another code, a provider's own scheme where zeros count, a bare code and its URN), every kind of missing reference, the rule over every pair and triple of a pool of values, and the time on references of 100,000 characters, sized to fail in seconds. It fails on a second rule of that name in the library, and on a module that takes the rule from elsewhere than `stopPlaces.js`. `bruno-return-journey.test.js` and `bruno-non-trip.test.js` test what their module does with the rule. Before the choice, the one rule was set against each former copy over every pair of a pool of 45 values: they differ by case, by the spaces around, by missing references and by values that are not text, and by nothing else. The tests were checked by faults: 27, one at a time in the rule, each in a Jest process of its own, two unchanged runs as a control. 26 were seen; a test was added for the one that was not (the digits after any prefix as long as the UIC one, read as a UIC code).
+
+Docs: CLAUDE.md.
+
+---
+
 ## [server-1.11.616] / [collection-OTST_V2.0.283] — 2026-12-11
 
 Release 2026.659 (`current_release`). Server 1.11.616: dependency updates only, no code change. Collection OTST_V2.0.283, listed since 2026.658, is released with it. Simulator unchanged at 0.82.0.
