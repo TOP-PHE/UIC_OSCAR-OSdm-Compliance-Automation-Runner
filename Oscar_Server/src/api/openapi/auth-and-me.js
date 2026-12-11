@@ -99,8 +99,8 @@ module.exports = {
   },
   '/v1/auth/logout': {
     post: { tags: ['Auth'], summary: 'Sign out: the session token is revoked and the cookie cleared', security: bearer,
-      description: 'The token (from the session cookie, else the Authorization header) is refused from then on, until it would have expired. Answer { logged_out: true }.',
-      responses: { 200: { description: 'Signed out' }, 401: { description: 'Not signed in' } } },
+      description: 'The token (from the session cookie, else the Authorization header) is refused from then on, until it would have expired. Answer { logged_out: true }. At most 300 requests a minute per address, in a bucket of their own: a sign-out uses up no sign-in attempt.',
+      responses: { 200: { description: 'Signed out' }, 401: { description: 'Not signed in' }, 429: { description: 'Too many requests from this address' } } },
   },
   '/v1/me/credentials': {
     get: { tags: ['Company'], summary: 'My OSDM credentials for the company or provider of the request, without their values', security: bearer,
