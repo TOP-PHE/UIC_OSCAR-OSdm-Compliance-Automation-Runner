@@ -1,8 +1,21 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.657",
+  "current_release": "2026.659",
   "releases": [
+    {
+      "release": "2026.659",
+      "date": "2026-12-11",
+      "server": "1.11.616",
+      "collection": "OTST_V2.0.283",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.659 (current_release): everything merged since 2026.657. Collection OTST_V2.0.283 (2026.658, #1560): the look at a provider's answer reads all of the answer, as the scripts read it; a run that meets no such answer makes the checks it made before. Server 1.11.616, this entry: the dependency updates merged since 2026.657, no code change. Without version: on one machine k3s elects no leader (#1548); the OSDM Simulator guide gives a company its accounts from Admin → OSDM Simulator (#1554); the GitHub and CI set-up page lists the eight required checks (#1564); pull requests get their path labels again, the labeler running on pull_request (#1565); the test of the server's busy timeout no longer depends on how long a message between two threads takes (#1566); actions/setup-node 7.1.0 → 7.2.0 in six workflows (#1568). Simulator unchanged at 0.82.0.",
+        "Server 1.11.616: dependency updates only, released so that they reach the running server (a dependency-only merge does not deploy by itself). Run-time: nodemailer 10.6.1 → 10.6.4 (e-mail; #1562, Dependabot's #1550), fixes only: a message that cannot be built is reported through the send callback instead of ending the process, and a refusal a mail server gives just before it closes the connection is reported as that refusal, not as a lost connection. OSCAR sends no attachment and names its mail server by host and port, so the fixes to attachments and to the well-known services do not concern it. In the image: minimatch 11.0.9 → 11.0.10 in the Bruno CLI's tree (#1553). The two installed trees differ by that package's files only; only glob names it there, and no run loads it: the 221 `_38` scenarios replayed on the simulator with the new tree, that package taken out, give the same recording as before (the #1501 method). Development only: minimatch 11.0.9 → 11.0.12 under glob and test-exclude (#1562, Dependabot's #1552) and js-yaml 4.3.2 → 4.3.3 (#1567; its changelog lists a security fix, a limit on the length of a key turned into text).",
+        "Monitoring: Loki 3.7.10 → 3.7.11 (#1563, Dependabot's #1551), one image by digest for a VPS deployment (docker-compose.metrics.yml) and for the k3s monitoring stack (monitoring/stack/loki.yaml): kubernetes-monitoring.test.js requires the two to be one image, and Dependabot changes the compose file only. On a VPS it changes only when Loki is started again: docker compose -f docker-compose.yml -f docker-compose.metrics.yml up -d loki in /opt/OSCAR/OSCAR_Deploy. On k3s: the monitoring block of the guide's section 9, A new OSCAR release. No migration, no setting. No news entry: nothing changes for users. To check on the deployed instance: Server Config, Send Test Email (nodemailer)."
+      ]
+    },
     {
       "release": "2026.658",
       "date": "2026-12-10",
