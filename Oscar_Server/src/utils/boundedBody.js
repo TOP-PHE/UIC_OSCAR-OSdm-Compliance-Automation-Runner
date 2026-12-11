@@ -8,10 +8,18 @@
 'use strict';
 
 /**
- * Read a fetch answer's body as text, up to `max` bytes. A longer answer is
- * not read further: the reader is cancelled and an error with code
- * ANSWER_TOO_LARGE is thrown. Used where OSCAR reads a provider's answer
- * (token endpoint, OSDM API), whose size OSCAR does not choose.
+ * A fetch answer's body as text, read up to a size: the one bounded reading
+ * of the server. Used wherever OSCAR reads an answer whose size it does not
+ * choose (a token endpoint, an OSDM API, an AI service, the simulator).
+ *
+ *   readBody(res, max)   the whole answer; one longer than `max` bytes is an
+ *                        error with code ANSWER_TOO_LARGE;
+ *   readStart(res, max)  the first `max` bytes of the answer, whatever its
+ *                        length.
+ *
+ * In both, what is past the size is not downloaded: the reader is cancelled.
+ * A caller that wants words of its own for an answer too large reads the
+ * error's code; it holds no reader of its own.
  */
 function tooLarge(max) {
   const err = new Error(`The answer is larger than ${Math.round(max / 1024)} KB; OSCAR does not read it.`);
@@ -19,27 +27,47 @@ function tooLarge(max) {
   return err;
 }
 
-async function readBody(res, max) {
-  // No stream (an empty answer, or an answer object without one): its text,
-  // held to the same size.
-  if (!res.body) {
-    const text = typeof res.text === 'function' ? String(await res.text()) : '';
-    if (Buffer.byteLength(text) > max) throw tooLarge(max);
-    return text;
-  }
-  const reader = res.body.getReader();
+// The text of an answer with no stream (an empty answer, or an answer object
+// without one).
+async function textOf(res) {
+  return typeof res.text === 'function' ? String(await res.text()) : '';
+}
+
+// The stream's chunks, `max` bytes at most in all. `whole` is false for a
+// longer answer: the reader is cancelled, and `chunks` hold its first `max`
+// bytes.
+async function chunksUpTo(reader, max) {
   const chunks = [];
   let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return Buffer.concat(chunks).toString('utf8');
-    size += value.byteLength;
-    if (size > max) {
+    if (done) return { chunks, whole: true };
+    const room = max - size;
+    if (value.byteLength > room) {
       await reader.cancel().catch(() => {});
-      throw tooLarge(max);
+      if (room > 0) chunks.push(Buffer.from(value).subarray(0, room));
+      return { chunks, whole: false };
     }
     chunks.push(Buffer.from(value));
+    size += value.byteLength;
   }
 }
 
-module.exports = { readBody };
+async function readBody(res, max) {
+  if (!res.body) {
+    const text = await textOf(res);
+    if (Buffer.byteLength(text) > max) throw tooLarge(max);
+    return text;
+  }
+  const { chunks, whole } = await chunksUpTo(res.body.getReader(), max);
+  if (!whole) throw tooLarge(max);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function readStart(res, max) {
+  if (!res.body) return Buffer.from(await textOf(res)).subarray(0, max).toString('utf8');
+  const { chunks } = await chunksUpTo(res.body.getReader(), max);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+module.exports = { readBody, readStart };
