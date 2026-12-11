@@ -28,6 +28,7 @@ http://www.apache.org/licenses/LICENSE-2.0
  */
 
 const { atLeast } = require('./osdmVersion.js');
+const { sameStopPlace } = require('./stopPlaces.js');
 
 const RETURN_MODELS = ['SEPARATE', 'COMBINED'];
 // What a scenario may expect of the fulfillments of a return. Absent = no check.
@@ -94,20 +95,6 @@ function buildInboundOfferRequest(o) {
 
 const stopOf = (place) => (place && typeof place === 'object' ? place.stopPlaceRef || null : null);
 
-/**
- * One stop place under two spellings: a UIC station code may be written with
- * or without its leading zeros (`urn:uic:stn:005433295` and
- * `urn:uic:stn:5433295`); a provider may answer in the other form.
- */
-function sameStopPlace(a, b) {
-  if (a === b) return true;
-  const code = (ref) => {
-    const m = /^urn:uic:stn:(\d+)$/.exec(String(ref || ''));
-    return m ? m[1].replace(/^0+/, '') : null;
-  };
-  const ca = code(a);
-  return ca !== null && ca === code(b);
-}
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 /**
@@ -216,7 +203,6 @@ function checkReturnFulfillmentCount(fulfillments, expected, passengerCount) {
 
 module.exports = {
   RETURN_MODELS,
-  sameStopPlace,
   RETURN_FULFILLMENTS,
   normaliseReturnModel,
   normaliseReturnFulfillments,

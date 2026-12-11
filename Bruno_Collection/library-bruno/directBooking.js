@@ -201,9 +201,7 @@ function bookedOfferOf(booking, productId) {
 const instant = (text) => (typeof text === 'string' ? Date.parse(text) : Number.NaN);
 const stopOf = (place) => (isObject(place) ? place.stopPlaceRef || null : null);
 
-function sameStopPlace(a, b) {
-  return require('./returnJourney.js').sameStopPlace(a, b);
-}
+const { sameStopPlace } = require('./stopPlaces.js');
 
 // Where or when: the start of a non-trip validity, or the trip's ends and day.
 function whereChecks(spec, booking, bookedOffer) {

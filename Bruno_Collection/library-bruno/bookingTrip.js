@@ -26,7 +26,7 @@ http://www.apache.org/licenses/LICENSE-2.0
  * The pure part has no Bruno globals; the glue at the bottom has.
  */
 
-const { sameStopPlace } = require('./returnJourney.js');
+const { sameStopPlace } = require('./stopPlaces.js');
 
 function list(v) { return Array.isArray(v) ? v.filter((x) => x != null) : []; }
 
