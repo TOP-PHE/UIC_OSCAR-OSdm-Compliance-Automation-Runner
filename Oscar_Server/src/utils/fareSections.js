@@ -20,17 +20,15 @@
  * the destination thus stays "the last leg", and one of the whole trip stays
  * the whole trip. A section whose stations are not on its trip is left as it
  * is: the run's check (sectionsOutsideTrip, #904) says so.
+ *
+ * Stations are compared by stopKey(), the server's one rule for a stop place
+ * of the Test Data.
  */
+
+const { stopKey } = require('../../public/js/journey-planner.js');
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-// A station compared without its URN prefix or leading zeros (as stopKey).
-function stationKey(value) {
-  const text = String(value ?? '').trim();
-  const code = text.replace(/^urn:uic:stn:/i, '');
-  return /^\d+$/.test(code) ? String(Number.parseInt(code, 10)) : text;
-}
 
 /** The stations of a trip entry, in order: a specification's legs, else a search's ends. */
 function tripStations(entry) {
@@ -56,15 +54,15 @@ function placed(k, n, last) {
  */
 function mappedSections(sections, from, to) {
   if (!Array.isArray(sections)) return sections;
-  const source = tripStations(from).map(stationKey);
+  const source = tripStations(from).map(stopKey);
   const target = tripStations(to);
   if (source.length < 2 || target.length < 2) return structuredClone(sections);
   const n = source.length - 1;
   const last = target.length - 1;
   return sections.map((section) => {
     if (!isObj(section)) return section;
-    const i = source.indexOf(stationKey(section.startPlace));
-    const j = source.indexOf(stationKey(section.endPlace));
+    const i = source.indexOf(stopKey(section.startPlace));
+    const j = source.indexOf(stopKey(section.endPlace));
     if (i < 0 || j < 0 || i >= j) return { ...section };
     let start = placed(i, n, last);
     let end = placed(j, n, last);
@@ -73,4 +71,4 @@ function mappedSections(sections, from, to) {
   });
 }
 
-module.exports = { stationKey, tripStations, mappedSections };
+module.exports = { tripStations, mappedSections };
