@@ -899,6 +899,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [collection-OTST_V2.0.286] — 2026-12-11
+
+One list of credential headers in the three places that write them (M5 of the #221 review). Collection only: the server is unchanged (1.11.619; its only change is a test). Listed in `compatibility.json` (2026.665) without moving `current_release`: released with other PRs.
+
+**What to do with this release.**
+- **At the start:** no migration, no setting.
+- **After it:** nothing. No run changes, and on the simulator no check moves: the script changed is started after a run.
+
+### Collection OTST_V2.0.286
+- **Seen:** what is kept of a credential header is written in three places that cannot share a module: the server's `structureResults.js` (what the Report Builder reads), the collection's `reportGenerator.js` (the report written during the run, inside Bruno's sandbox) and `mergeReport.js` (the report merged after the run, a script of its own). The three mask a value alike. Their lists of header names differed by one: the merged report did not name `Requestor`, and showed it another way, its first three characters followed by a row of x.
+- **Now:** `mergeReport.js` names `Requestor` in its list. The merged report shows it as the two others do:
+
+  | A Requestor of | before | now |
+  |---|---|---|
+  | 8 characters or more | its first three characters, then a row of x | its first three and last two characters, and the number masked |
+  | fewer than 8 characters | its first three characters, then a row of x | hidden whole |
+
+- **What does not change:** the report written during the run and what the Report Builder reads. The merged report still masks by name only: it is a process that holds none of the run's values.
+- **A test holds the three together** (`credential-masking-parity.test.js`, on the server's side, since the collection has no tests of its own): the same header names, the same marker, the same masked form over 199 values; the headers of a request as each of the three keeps them; the merged report written by the real script. It fails on a fourth copy of the function or of the list. Change the three, or none.
+- Checked before the change: on the 30 raw runs kept from the last replay (1,566 requests), `main`'s script and this one write the same report but for the Requestor cell. Checked by faults: 66, one at a time in the three copies (the two steps of the form, what it keeps and counts, the marker, a name taken off or added to a list, a name compared as written), with an unchanged run before and after; each fails a test.
+- Not replayed on the simulator: nothing a run loads is changed.
+
+---
+
 ## [collection-OTST_V2.0.285] — 2026-12-11
 
 The four notes GitHub's code scanning kept open on the Bruno library (#221). Collection only: the server is unchanged (1.11.616; its only changes are the library's lint list and a test). Listed in `compatibility.json` (2026.661) without moving `current_release`: released with other PRs.

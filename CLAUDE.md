@@ -1661,6 +1661,21 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   on the server. **In a fault campaign, a Jest failure that quotes a whole
   answer (64 MB here) overflows `spawnSync`'s buffer, and the status `null`
   reads as a run that hung**: write Jest's report with `--outputFile`.
+- **A credential header is masked alike in three places, and a test holds
+  them together** (M5 of the #221 review, OTST_V2.0.286). The server's
+  `reports/structureResults.js` (the Report Builder), the collection's
+  `reportGenerator.js` (the report of the run, in Bruno's sandbox) and
+  `mergeReport.js` (the merged report, a script of its own) cannot share a
+  module. `credential-masking-parity.test.js` lifts the list of names, the
+  marker and the function from each file's text and asks that they answer
+  alike; it runs the real `mergeReport.js` in a folder of a moment, and
+  fails on a fourth copy. **Change the three, or none.** Until then the
+  merged report did not name `Requestor` and showed it another way.
+  `mergeReport.js` masks by name only: its process holds none of the run's
+  values. `worker/runLineSecrets.js` masks a run's log lines, another form
+  on purpose. **A request Bruno skipped is in its report with the headers
+  its file declares**, templates as written (`Requestor: {{requestor}}`):
+  the raw runs of a replay hold 84 such headers, none of them sent.
 - **A read route names its rate limit in its own chain; `/health` keeps its
   disk checks; the credential fingerprint is keyed** (#1377, 1.11.570). CodeQL
   reads a limit only where the route names it (`router.get(path, limiter, …)`),

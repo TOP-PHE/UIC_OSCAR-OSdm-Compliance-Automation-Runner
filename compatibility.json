@@ -4,6 +4,20 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.665",
+      "date": "2026-12-11",
+      "server": "1.11.619",
+      "collection": "OTST_V2.0.286",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: collection OTST_V2.0.286 with server 1.11.619 (unchanged; its only change is a test). current_release stays 2026.659; the release is made with other PRs.",
+        "Collection OTST_V2.0.286 (M5 of the #221 review): what is kept of a credential header is written in three places that cannot share a module, the server's structureResults.js (the Report Builder), the collection's reportGenerator.js (the report written during the run) and mergeReport.js (the report merged after it). The three mask a value alike; their lists of header names differed by one: the merged report did not name Requestor, and showed it another way (its first three characters, then a row of x). It now names it, so the merged report shows a Requestor as the two others do: the first three and last two characters and the number masked, or hidden whole when shorter than 8 characters.",
+        "No run changes: nothing a run loads is touched (mergeReport.js is a script started after the run). On the 30 raw runs kept from the last replay, main's script and this one write the same report but for the Requestor cell.",
+        "Tests: credential-masking-parity.test.js (new, on the server's side): the three lists, the marker and the masked form over 199 values, the headers of a request as each writer keeps them, the merged report written by the real script; it fails on a fourth copy of the function or of the list."
+      ]
+    },
+    {
       "release": "2026.664",
       "date": "2026-12-11",
       "server": "1.11.619",
