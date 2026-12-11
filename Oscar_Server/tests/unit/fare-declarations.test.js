@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const F = require('../../src/utils/fareDeclarations');
-const { mappedSections, tripStations, stationKey } = require('../../src/utils/fareSections');
+const { mappedSections, tripStations } = require('../../src/utils/fareSections');
 const { catalogueFor, catalogueDatafile, missingFor } = require('../../src/utils/scenarioCatalogue');
 const { adaptCatalogueDatafile } = require('../../src/utils/catalogueMatch');
 const { applyCopy } = require('../../src/utils/scenarioCopy');
@@ -220,11 +220,39 @@ describe('#937 a section moved onto the chosen trip', () => {
   const search = (o, d) => ({ tripType: 'SEARCH', trip: { origin: o, destination: d } });
   const from = spec('urn:uic:stn:0000001', 'urn:uic:stn:0000004', 'urn:uic:stn:0000002');
 
-  test('stations compare without prefix or leading zeros; a trip lists its stations in order', () => {
-    expect(stationKey('urn:uic:stn:0000004')).toBe(stationKey('4'));
-    expect(stationKey('Bern')).toBe('Bern');
+  test('a trip lists its stations in order', () => {
     expect(tripStations(from)).toEqual(['urn:uic:stn:0000001', 'urn:uic:stn:0000004', 'urn:uic:stn:0000002']);
     expect(tripStations(search('A', 'B'))).toEqual(['A', 'B']);
+  });
+
+  // M5 of #221: a section's stations are found on its trip by stopKey(), the
+  // server's one rule for a stop place of the Test Data.
+  test('a section is found on its trip however its stations are written', () => {
+    const to = spec('8500010', '8507000', '8509000', '8000105');
+    const lastLeg = [{ startPlace: '8509000', endPlace: '8000105' }];
+    const moved = (startPlace, endPlace) => mappedSections([{ startPlace, endPlace }], from, to).map(({ startPlace: s, endPlace: e }) => ({ startPlace: s, endPlace: e }));
+    expect(moved('urn:uic:stn:0000004', 'urn:uic:stn:0000002')).toEqual(lastLeg);
+    expect(moved('4', '2')).toEqual(lastLeg);
+    expect(moved(' URN:UIC:STN:4 ', 'urn:uic:stn:02')).toEqual(lastLeg);
+    expect(moved(4, 2)).toEqual(lastLeg);
+    // Not on the trip: left as it is.
+    expect(moved('urn:uic:stn:0000005', 'urn:uic:stn:0000002')).toEqual([{ startPlace: 'urn:uic:stn:0000005', endPlace: 'urn:uic:stn:0000002' }]);
+    expect(moved('urn:x_cze:cisjr:4', 'urn:uic:stn:0000002')).toEqual([{ startPlace: 'urn:x_cze:cisjr:4', endPlace: 'urn:uic:stn:0000002' }]);
+  });
+
+  test('two long codes that differ in their last digit are two stations', () => {
+    const long = spec('urn:uic:stn:12345678901234567890', 'urn:uic:stn:12345678901234567891', 'urn:uic:stn:2');
+    const to = spec('A', 'B', 'C', 'D');
+    expect(mappedSections([{ startPlace: 'urn:uic:stn:12345678901234567891', endPlace: 'urn:uic:stn:2' }], long, to))
+      .toEqual([{ startPlace: 'C', endPlace: 'D' }]);
+  });
+
+  test('stations of a provider\'s own scheme are found by their own text', () => {
+    const own = spec('urn:x_bileto:code:Praha', 'urn:x_bileto:code:Brno', 'urn:x_bileto:code:Wien');
+    const to = spec('A', 'B', 'C', 'D');
+    const moved = (startPlace, endPlace) => mappedSections([{ startPlace, endPlace }], own, to);
+    expect(moved('URN:X_BILETO:CODE:Brno', 'urn:x_bileto:code:Wien')).toEqual([{ startPlace: 'C', endPlace: 'D' }]);
+    expect(moved('urn:x_bileto:code:brno', 'urn:x_bileto:code:Wien')).toEqual([{ startPlace: 'urn:x_bileto:code:brno', endPlace: 'urn:x_bileto:code:Wien' }]);
   });
 
   test('the last leg stays the last leg, the whole trip the whole trip', () => {

@@ -26,6 +26,7 @@
  */
 
 const { ageRangesOf } = require('./scenarioCatalogue');
+const { stopKey } = require('../../public/js/journey-planner.js');
 const { declaredCards, passengersWithCard } = require('./reductionCards');
 const { declaredProducts, declaredGroupProducts } = require('./namedProducts');
 const { fareClusterFor, freeUnderAgeOf } = require('./fareDeclarations');
@@ -534,8 +535,8 @@ function salesHorizonOf(framework) {
   return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : null;
 }
 
-// #1019: a train on the trip's own route (stop places compared without the
-// URN prefix or leading zeros). On the simulator the stop places choose what
+// #1019: a train on the trip's own route (stop places compared by stopKey(),
+// the server's one rule for a stop place of the Test Data). On the simulator the stop places choose what
 // a scenario tests: tickets per passenger or per leg, the sales horizon…
 const sameRoute = (train, trip) => Boolean(trip?.origin)
   && stopKey(train.origin) === stopKey(trip.origin) && stopKey(train.destination) === stopKey(trip.destination);
@@ -598,7 +599,6 @@ function suggestTrip(trip, testData) {
 // #959: the label planCopy() gives a trip an exchange is for.
 const EXCHANGE_USE = ' (exchange)';
 const isExchangeUse = (u) => String(u).endsWith(EXCHANGE_USE);
-const stopKey = (urn) => String(urn || '').replace(/^urn:uic:stn:/, '').replace(/^0+/, '');
 const routeOf = (train) => `${stopKey(train.origin)}>${stopKey(train.destination)}`;
 
 // A train or journey of the Test Data on another route than any of `avoid`

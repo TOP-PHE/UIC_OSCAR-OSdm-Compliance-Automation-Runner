@@ -38,10 +38,21 @@
   // Partial chains looked at before the search gives up (and says so).
   const SEARCH_BUDGET = 200000;
 
-  // A stop place as a comparable key: "urn:uic:stn:005457076", "5457076" and
-  // "urn:uic:stn:5457076" are the same place. Empty text gives ''.
+  // A stop place of the Test Data as a comparable key: the server's and the
+  // pages' one rule for it (catalogueMatch.js, fareSections.js, tripCalendar.js
+  // and journeyProbe.js take it from here).
+  //   - "urn:uic:stn:005457076", "5457076" and "urn:uic:stn:5457076" are the
+  //     same place: a bare code is a UIC code, and the leading zeros of a
+  //     numeric code do not count;
+  //   - the spaces around do not count, nor the case of what comes before the
+  //     code; the case of a code that is not a number does;
+  //   - no reference (nothing, empty text, a value that is neither text nor a
+  //     number) gives ''.
+  // Not the collection's rule (library-bruno/stopPlaces.js), which compares a
+  // provider's answer with what was asked.
   function stopKey(value) {
-    const s = String(value ?? '').trim();
+    const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+    const s = typeof text === 'string' ? text.trim() : '';
     if (!s) return '';
     const urn = /^urn:/i.test(s) ? s : `urn:uic:stn:${s}`;
     const cut = urn.lastIndexOf(':');

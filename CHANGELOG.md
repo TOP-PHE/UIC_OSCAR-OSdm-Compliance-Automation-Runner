@@ -51,6 +51,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One rule on the server for "which stop place of the Test Data is this"** (M5 of the #221 review, the server's half; server 1.11.618). Listed in `compatibility.json` (2026.663) without moving `current_release`. The collection's half is OTST_V2.0.284.
+  - **Seen:** the server compares a scenario's stop places with the Test Data's in three places, and each had a rule of its own: `stopKey()` of the journey planner (also the trip calendars and the journey probe), a second `stopKey` in `catalogueMatch.js` (the train or journey proposed for a copied scenario, the other route of an exchange) and `stationKey()` in `fareSections.js` (a fare section moved onto a copy's trip). They did not answer alike:
+
+    | Two references | planner | catalogue | fare sections |
+    |---|---|---|---|
+    | a UIC code with and without its leading zeros, with and without `urn:uic:stn:` | one place | one place | one place |
+    | the same reference with a space before or after | one place | two places | one place |
+    | `urn:uic:stn:` in capitals | one place | two places | one place |
+    | a provider's own scheme in capitals | one place | two places | two places |
+    | a provider's own numeric code with and without leading zeros | one place | two places | two places |
+    | a code of zeros (`urn:uic:stn:0`) and no reference | two places | one place | two places |
+    | two codes of twenty digits that differ in the last one | two places | two places | one place |
+
+  - **Now:** one rule, the planner's `stopKey()` (`public/js/journey-planner.js`), which says it in full. `catalogueMatch.js` and `fareSections.js` take it from there and hold none; `fareSections.js` no longer hands `stationKey` on.
+    - A bare code is a UIC code, and the leading zeros of a numeric code do not count.
+    - The spaces around do not count, nor the case of what comes before the code; the case of a code that is not a number does.
+    - No reference (nothing, empty text, a value that is neither text nor a number) gives no key. Until now such a value was read as its text form.
+  - **What changes for a copy** (Copy scenarios, the checklist's apply):
+    - a train or journey of the Test Data whose stop places are written with a space around, with the prefix in capitals, or as a provider's own numeric code with leading zeros, is on the scenario's own route, and counts as the sale's route for an exchange to another route;
+    - a stop place whose code is 0 is no longer read as a missing one;
+    - a fare section's stations are found on its trip when a provider's own scheme is written in capitals; two long codes that differ in their last digit are two stations.
+  - **What does not change:** Find journeys, the trip calendars and the journey probe, for text and numbers. This is not the collection's rule (`library-bruno/stopPlaces.js`), which compares a provider's answer with what was asked.
+  - **The rule's time grows with the length of a reference, no faster.**
+  - Tests: `stop-key.test.js` (new): each spelling of one place and its other direction, every kind of missing reference, the rule over a pool of values, the time on references of 100,000 characters; it fails on a second such rule in `src/` or `public/`, on a module of the server that takes the UIC prefix off a reference by itself, and on one that takes `stopKey` from elsewhere. `catalogue-match.test.js` and `fare-declarations.test.js`: routes and sections under each spelling. Before the change, the one rule was set against each former rule over every pair of a pool of 47 values: they differ by the kinds above and by values that are not text, and by nothing else. Checked by faults: 23, one at a time in the rule and in its two new users, each in a Jest run of its own with an unchanged run before and after; each fails a test.
 - **The OSDM Simulator guide gives a company its accounts from Admin → OSDM Simulator, and says the link code is not an access code** (#1554). Documentation only, no version.
   - A Test Manager setting up `epsilon` and `zeta` took the Providers page's *Your company's link code* for an access code to hand the administrator, who found nothing to approve. Section 5 now says that nothing is approved: the provider's address and an account of the simulator are the access, and the link code shares runs with a company that operates a provider (#1491).
   - Sections 5 and 6 sent the reader to `clients.json` for a client id and secret. Since #930 an administrator makes the account in *Admin → OSDM Simulator* (*New account*, `tstmgrNN` or `tstNN`); the secret is shown once, and *New secret* replaces a lost one. `clients.json` holds only the accounts of the first start, until a secret is changed.

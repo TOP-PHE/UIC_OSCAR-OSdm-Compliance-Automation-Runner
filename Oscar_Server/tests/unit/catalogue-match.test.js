@@ -177,6 +177,45 @@ describe('suggestTrip', () => {
     expect(suggestTrip({ legs: 1, origin: 'urn:uic:stn:0000002', destination: 'urn:uic:stn:0000096' }, { trains, journeys: [] })).toBe('train::X::0');
   });
 
+  // M5 of #221: a route's stop places are compared by stopKey(), the server's
+  // one rule for a stop place of the Test Data.
+  test('a train is on the trip\'s own route however its stop places are written', () => {
+    const first = { id: 'X', origin: 'urn:uic:stn:0000001', destination: 'urn:uic:stn:0000002', services: [{ index: 0 }] };
+    const trip = { legs: 1, origin: 'urn:uic:stn:0000096', destination: 'urn:uic:stn:0000002' };
+    const onRoute = (origin, destination) => suggestTrip(trip, { trains: [first, { id: 'Y', origin, destination, services: [{ index: 0 }] }], journeys: [] });
+    expect(onRoute('URN:UIC:STN:0000096', 'urn:uic:stn:2')).toBe('train::Y::0');
+    expect(onRoute(' urn:uic:stn:96 ', ' 0000002')).toBe('train::Y::0');
+    expect(onRoute(96, 2)).toBe('train::Y::0');
+    expect(onRoute('urn:uic:stn:0000097', 'urn:uic:stn:0000002')).toBe('train::X::0');
+    expect(onRoute('urn:x_cze:cisjr:96', 'urn:uic:stn:0000002')).toBe('train::X::0');
+  });
+
+  test('a provider\'s own stop places make a route too', () => {
+    const first = { id: 'X', origin: 'urn:x_cze:cisjr:1', destination: 'urn:x_cze:cisjr:2', services: [{ index: 0 }] };
+    const own = { id: 'Y', origin: 'URN:X_CZE:CISJR:5457076', destination: 'urn:x_bileto:code:Praha', services: [{ index: 0 }] };
+    const data = { trains: [first, own], journeys: [] };
+    expect(suggestTrip({ legs: 1, origin: 'urn:x_cze:cisjr:5457076', destination: 'urn:x_bileto:code:Praha' }, data)).toBe('train::Y::0');
+    expect(suggestTrip({ legs: 1, origin: 'urn:x_cze:cisjr:5457076', destination: 'urn:x_bileto:code:praha' }, data)).toBe('train::X::0');
+    expect(suggestTrip({ legs: 1, origin: 'urn:x_cze:cisjr:5457077', destination: 'urn:x_bileto:code:Praha' }, data)).toBe('train::X::0');
+  });
+
+  test('a stop place whose code is 0 is not a missing stop place', () => {
+    const trains = [
+      { id: 'X', destination: '2', services: [{ index: 0 }] },
+      { id: 'Y', origin: 'urn:uic:stn:0', destination: '2', services: [{ index: 0 }] },
+    ];
+    expect(suggestTrip({ legs: 1, origin: 'urn:uic:stn:000', destination: '2' }, { trains, journeys: [] })).toBe('train::Y::0');
+  });
+
+  test('a journey is on the trip\'s own route however its ends are written', () => {
+    const journeys = [
+      { id: 'A', legs: 2, origin: 'urn:uic:stn:0000001', destination: 'urn:uic:stn:0000002' },
+      { id: 'C', legs: 2, origin: ' URN:UIC:STN:95', destination: '2 ' },
+    ];
+    const trip = { legs: 2, needsJourney: true, origin: 'urn:uic:stn:0000095', destination: 'urn:uic:stn:0000002' };
+    expect(suggestTrip(trip, { trains: [], journeys })).toBe('journey::C');
+  });
+
   // #1019: a trip specification sends its train's number and carrier (DatedJourney).
   test('a trip specification goes only on a service naming its number and operator code', () => {
     const trains = [
@@ -218,6 +257,18 @@ describe('suggestTrips', () => {
   test('an exchange\'s trip goes on another route than its sale trip; a train of the same route under another id does not count', () => {
     const trips = [{ id: 1, legs: 1, usedBy: ['E'] }, { id: 2, legs: 1, usedBy: ['E (exchange)'] }];
     expect(suggestTrips(trips, testData)).toEqual({ 1: 'train::A::0', 2: 'train::C::4' });
+  });
+
+  // M5 of #221: "the same route" is by stopKey() here too.
+  test('a train of the sale\'s route written otherwise is still the sale\'s route', () => {
+    const trains = [
+      { id: 'A', origin: 'urn:uic:stn:0000001', destination: 'urn:uic:stn:0000002', services: [{ index: 0 }] },
+      { id: 'B', origin: ' URN:UIC:STN:1', destination: '2 ', services: [{ index: 0 }] },
+      { id: 'C', origin: '0000003', destination: '0000001', services: [{ index: 4 }] },
+    ];
+    const trips = [{ id: 1, legs: 1, usedBy: ['E'] }, { id: 2, legs: 1, usedBy: ['E (exchange)'] }];
+    expect(suggestTrips(trips, { trains, journeys: [] })).toEqual({ 1: 'train::A::0', 2: 'train::C::4' });
+    expect(suggestTrips(trips, { trains: trains.slice(0, 2), journeys: [] })).toEqual({ 1: 'train::A::0', 2: null });
   });
 
   test('an exchange\'s trip takes its own route among the other routes when the Test Data has it (#1019)', () => {
