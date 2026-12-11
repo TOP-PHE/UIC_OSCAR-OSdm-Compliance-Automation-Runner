@@ -4308,10 +4308,15 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
       references. `bruno-stop-places.test.js` fails on a second rule of that
       name, on a module that takes it from elsewhere than `stopPlaces.js`, and
       on a time that grows faster than the reference's length.
-    - **Not the server's rule**: `stopKey()` (`journey-planner.js`, also used
-      by `tripCalendar.js` and `journeyProbe.js`; a second one in
-      `catalogueMatch.js`) and `stationKey()` (`fareSections.js`) match Test
-      Data, where a bare code is a UIC code. They are three, not unified yet.
+    - **Not the server's rule**: the server matches Test Data, where a bare
+      code is a UIC code, with `stopKey()` of `public/js/journey-planner.js`
+      (1.11.618: its one rule; `catalogueMatch.js`, `fareSections.js`,
+      `tripCalendar.js` and `journeyProbe.js` take it from there). The
+      leading zeros of a numeric code do not count in any scheme, the case of
+      what comes before the code does not, a value that is neither text nor
+      a number gives no key. `stop-key.test.js` fails on a second such rule
+      in `src/` or `public/`, and on a module of `src/` that takes the UIC
+      prefix off a reference by itself.
     - **Where two copies of a rule exist, list where they differ before
       choosing**: every pair of a pool of values through the old copies and
       the new one, the differences sorted by kind (case, spaces, absent, not

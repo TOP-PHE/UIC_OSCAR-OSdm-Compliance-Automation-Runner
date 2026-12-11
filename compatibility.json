@@ -4,6 +4,18 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.663",
+      "date": "2026-12-11",
+      "server": "1.11.618",
+      "collection": "OTST_V2.0.285",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.618 with collection OTST_V2.0.285 (unchanged). current_release stays 2026.659; the release is made with other PRs.",
+        "Server 1.11.618 (M5 of the #221 review, the server's half): one rule says which stop place of the Test Data a reference names, stopKey() of public/js/journey-planner.js. The catalogue's routes (catalogueMatch.js: the train or journey proposed for a copied scenario, the other route of an exchange) and the fare sections moved onto a copy's trip (fareSections.js) each had a rule of their own; they take the planner's, as the trip calendars and the journey probe already did. The rule: a bare code is a UIC code and the leading zeros of a numeric code do not count; the spaces around do not count, nor the case of what comes before the code; the case of a code that is not a number does; a value that is neither text nor a number is no reference. For a copy: a train or journey whose stop places are written with a space around, with the prefix in capitals, or with a provider's own numeric code with leading zeros, is on the scenario's own route; a stop place whose code is 0 is no longer read as a missing one; two long codes that differ in their last digit are two stations of a fare section. No migration, no setting."
+      ]
+    },
+    {
       "release": "2026.662",
       "date": "2026-12-11",
       "server": "1.11.617",
