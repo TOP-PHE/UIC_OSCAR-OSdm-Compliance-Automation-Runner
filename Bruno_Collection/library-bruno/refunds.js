@@ -838,11 +838,8 @@ function validateRefundOfferResponse(refundOffer, index, expectedRefundOperation
   }
 }
 
-// Wrapper in case a global implementation already exists elsewhere
+// Exported as validateRefundFee.
 function validateRefundFeeLocal(refundFee) {
-  if (typeof validateRefundFee === "function" && validateRefundFee !== validateRefundFeeLocal) {
-    return validateRefundFee(refundFee);
-  }
   validationLogger(`[DEBUG] Validating refund fee: ${refundFee.amount} ${refundFee.currency}`);
   test(`Refund fee is valid and non-negative`, () => {
     expect(refundFee.amount).to.be.at.least(0);
@@ -850,11 +847,8 @@ function validateRefundFeeLocal(refundFee) {
   });
 }
 
-// Wrapper in case a global implementation already exists elsewhere
+// Exported as validateRefundableAmount.
 function validateRefundableAmountLocal(refundOffer, overruleCode, confirmedPriceAmount) {
-  if (typeof validateRefundableAmount === "function" && validateRefundableAmount !== validateRefundableAmountLocal) {
-    return validateRefundableAmount(refundOffer, overruleCode, confirmedPriceAmount);
-  }
   validationLogger(`[DEBUG] confirmedPriceAmount: ${confirmedPriceAmount}`);
   validationLogger(`[DEBUG] RefundOffer.refundableAmount.amount: ${refundOffer.refundableAmount.amount}`);
   validationLogger(`[DEBUG] RefundOffer.refundFee.amount: ${refundOffer.refundFee.amount}`);

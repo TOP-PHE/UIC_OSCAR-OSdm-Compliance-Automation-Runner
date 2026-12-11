@@ -4,6 +4,19 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.661",
+      "date": "2026-12-11",
+      "server": "1.11.616",
+      "collection": "OTST_V2.0.285",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.616 (unchanged) with collection OTST_V2.0.285 (the code scanning's four notes on the Bruno library, #221). current_release stays 2026.659; the release is made with other PRs.",
+        "Collection OTST_V2.0.285: three pieces of code that could not run are removed from the library. refunds.js: validateRefundFee and validateRefundableAmount no longer begin by looking on the global object for another implementation of the same name (there is none: the module exports its own two functions under those names). offers.js: postOfferResponse() calls checkWarningsAndProblems(), defined in the same file, without asking first whether it is a function. validators.js: validateJsonObject() loses a path parameter its one caller never gave; the message for a missing required property is the same text. For a run: nothing; the 221 `_38` scenarios of the simulator data file and the 21 direct booking scenarios of zeta, replayed on collection OTST_V2.0.284 and on the branch, give the same recording (242 scenarios, 67,911 checks).",
+        "The library shares 32 names through the global object, from 34 (M6 of the #221 review): SHARED_THROUGH_GLOBAL in Oscar_Server/eslint.library.config.js loses validateRefundFee and validateRefundableAmount, and lint-config.test.js holds the new ceiling. No server code changes: no server version."
+      ]
+    },
+    {
       "release": "2026.660",
       "date": "2026-12-11",
       "server": "1.11.616",

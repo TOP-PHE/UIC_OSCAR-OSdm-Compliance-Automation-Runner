@@ -421,16 +421,17 @@ function validateDataFileJsonWithTemplate(jsonData) {
           }
         }
 
-        function validateJsonObject(json, schema, path = "") {
+        // The root of the data file: its properties are named without a path.
+        function validateJsonObject(json, schema) {
           const requiredFields = schema.required || [];
           for (let key of requiredFields) {
             if (!(key in json)) {
-              validationErrors.push(`❌ Required property '${path ? path + '.' : ''}${key}' is missing.`);
+              validationErrors.push(`❌ Required property '${key}' is missing.`);
             }
           }
           for (let key in (schema.properties || {})) {
             if (json.hasOwnProperty(key)) {
-              validateValueAgainstSchema(key, json[key], schema.properties[key], path);
+              validateValueAgainstSchema(key, json[key], schema.properties[key]);
             }
           }
         }
