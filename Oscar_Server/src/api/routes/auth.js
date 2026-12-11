@@ -94,11 +94,11 @@ const registerConfirmLimiter = rateLimit({
   legacyHeaders: false,
   message: { status: 429, title: 'Too Many Requests', detail: 'Too many attempts. Please try again later.' }
 });
-// NOTE: /logout is intentionally NOT rate-limited. It carries no credential to
-// brute-force (it just revokes the caller's own session), and counting it in
-// the same bucket as /login halved the effective login budget during rapid
-// user-switching — each switch is a logout + a login. Removing it doubles the
-// usable headroom for legitimate testers at no security cost.
+// NOTE: /logout is not counted with the sign-in attempts. It carries no
+// credential to brute-force (it revokes the caller's own session), and in the
+// same bucket as /login it halved the sign-in budget of testers who switch
+// accounts: each switch is a sign-out and a sign-in. It has a limit of its
+// own, named in its route's chain (signOutLimiter, below).
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 // The session itself (token, cookie, log line) is api/helpers/sessions.js.
@@ -658,7 +658,20 @@ router.get('/me', sessionReadLimiter, requireAuth, (req, res) => {
 // Revokes the current session token (blacklists its jti) and clears the
 // oscar_session cookie. Works for both cookie-authenticated and Bearer-token
 // clients: we verify the token from either source, then blacklist its jti.
-router.post('/logout', requireAuth, (req, res) => {
+//
+// A limit of its own, per address, named in the route's own chain and counted
+// before the session is read. It is far above what people do (a sign-out each
+// time a tester changes account, several testers behind one address) and is
+// never the sign-in's: a sign-out uses up no sign-in attempt, and an address
+// out of sign-in attempts can still sign out.
+const signOutLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 429, title: 'Too Many Requests', detail: 'Too many requests in a short window. Please try again in a minute.' }
+});
+router.post('/logout', signOutLimiter, requireAuth, (req, res) => {
   // The token requireAuth just verified: the cookie first, then the header.
   const rawToken = sessionTokenOf(req).token;
 

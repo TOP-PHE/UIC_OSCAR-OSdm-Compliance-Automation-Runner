@@ -4,6 +4,31 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.662",
+      "date": "2026-12-11",
+      "server": "1.11.617",
+      "collection": "OTST_V2.0.285",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.617 with collection OTST_V2.0.285 (unchanged). current_release stays 2026.659; the release is made with other PRs.",
+        "Server 1.11.617 (#221, the code scanning's note on the sign-out): POST /v1/auth/logout names a rate limit of its own in its route's chain, counted before the session is read: 300 requests a minute from an address, far above what people do. It was the one route of /v1/auth without a limit, on purpose: counted with the sign-in attempts it halved the sign-in budget of testers who switch accounts. That still holds: a sign-out uses up no sign-in attempt, and an address out of sign-in attempts can still sign out. Past the limit the answer is 429 and the session stays as it is. The API document says the limit. No migration, no setting."
+      ]
+    },
+    {
+      "release": "2026.661",
+      "date": "2026-12-11",
+      "server": "1.11.616",
+      "collection": "OTST_V2.0.285",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.616 (unchanged) with collection OTST_V2.0.285 (the code scanning's four notes on the Bruno library, #221). current_release stays 2026.659; the release is made with other PRs.",
+        "Collection OTST_V2.0.285: three pieces of code that could not run are removed from the library. refunds.js: validateRefundFee and validateRefundableAmount no longer begin by looking on the global object for another implementation of the same name (there is none: the module exports its own two functions under those names). offers.js: postOfferResponse() calls checkWarningsAndProblems(), defined in the same file, without asking first whether it is a function. validators.js: validateJsonObject() loses a path parameter its one caller never gave; the message for a missing required property is the same text. For a run: nothing; the 221 `_38` scenarios of the simulator data file and the 21 direct booking scenarios of zeta, replayed on collection OTST_V2.0.284 and on the branch, give the same recording (242 scenarios, 67,911 checks).",
+        "The library shares 32 names through the global object, from 34 (M6 of the #221 review): SHARED_THROUGH_GLOBAL in Oscar_Server/eslint.library.config.js loses validateRefundFee and validateRefundableAmount, and lint-config.test.js holds the new ceiling. No server code changes: no server version."
+      ]
+    },
+    {
       "release": "2026.660",
       "date": "2026-12-11",
       "server": "1.11.616",

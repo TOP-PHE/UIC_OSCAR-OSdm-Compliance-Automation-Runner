@@ -193,6 +193,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The sign-out has a rate limit of its own** (#221, server 1.11.617). Listed in `compatibility.json` (2026.662) without moving `current_release`.
+  - **Seen:** `POST /v1/auth/logout` was the one route of `/v1/auth` without a rate limit. That was on purpose: counted with the sign-in attempts, it halved the sign-in budget of testers who switch accounts, each switch being a sign-out and a sign-in. GitHub's code scanning lists a route that reads the session and writes to the database without a limit (alert 481), and listed it again each time the route changed.
+  - **Now:** the route names a limit of its own in its chain (`signOutLimiter`), counted before the session is read: 300 requests a minute from an address. That is far above what people do, several testers behind one address included. A request with no session counts too. Past the limit the answer is 429, with the words of the other per-minute limits.
+  - **What does not change:** a sign-out uses up no sign-in attempt, and an address out of sign-in attempts can still sign out.
+  - **A sign-out refused for the limit leaves the session as it is.** The pages do not read the sign-out's answer: they clear what they keep and show the sign-in page, as on any error of that route.
+  - The API document (`/v1/docs`) says the limit and the 429.
+  - Tests: `sign-out-limit.test.js` (new, on the real router, a file of its own since it uses the limits up): each request counts once, one with no session too; ten sign-outs leave the sign-in's count where it was, and the reverse; with the sign-in's attempts used up a sign-out still answers 200 and its session is refused afterwards; past 300 a sign-out is refused with or without a session, and the session still reads. `health-checks.test.js` holds the route's chain and the limiter's values, and that the sign-in's limit is not on the route. Checked by faults, nine wrong versions of the limit one at a time (none in the chain, the sign-in's or the session read's in its place, after the session is read, 30 or 600 a minute, the sign-in's limit added, other words, successful sign-outs not counted): each fails a test.
 - **The test of the server's busy timeout no longer depends on how long a message between two threads takes** (seen on #1562's check, 2026-12-10). A test only, no version: nothing the server runs changes.
   - **Seen:** the required check `Lint, audit, test` failed on a pull request that changed two dependencies, on one test of 8,603: `db-statistics.test.js`, *a write while another connection holds the write lock waits, then goes in*, `Expected: >= 200, Received: 183`. The next commit of that pull request passed with the same code.
   - **Why:** a worker thread took SQLite's write lock, posted `'locked'` and committed 300 ms later; the main thread started its clock when it *received* the message, made its write and asked that 200 ms had gone by. The 300 ms ran from the posting, the clock from the reception: a message more than 100 ms late failed the test, and a busy runner took 117 ms. The server was not at fault.
@@ -848,6 +855,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [collection-OTST_V2.0.285] — 2026-12-11
+
+The four notes GitHub's code scanning kept open on the Bruno library (#221). Collection only: the server is unchanged (1.11.616; its only changes are the library's lint list and a test). Listed in `compatibility.json` (2026.661) without moving `current_release`: released with other PRs.
+
+**What to do with this release.**
+- **At the start:** no migration, no setting.
+- **After it:** nothing. On the simulator no check moves.
+
+### Collection OTST_V2.0.285
+- **Seen:** the code scanning listed four notes on the library (alerts 82, 412, 80 and 79). None is a security finding: each names code that could not run, or a question whose answer was always the same.
+- **Now:**
+  - `refunds.js`: `validateRefundFee` and `validateRefundableAmount` no longer begin by looking on the global object for another implementation of the same name. There is none: the module exports its own two functions under those names, so the look always answered no.
+  - `offers.js`: `postOfferResponse()` calls `checkWarningsAndProblems()` without asking first whether it is a function. It is defined in the same file.
+  - `validators.js`: `validateJsonObject()` loses a `path` parameter that its one caller never gave. The message for a missing required property is the same text.
+- **For a run:** nothing. The 221 `_38` scenarios of the simulator data file and the 21 direct booking scenarios of `zeta`, replayed on collection OTST_V2.0.284 and on this branch, give the same recording (242 scenarios, 67,911 checks).
+- **The library shares 32 names through the global object, from 34** (M6 of the review). `validateRefundFee` and `validateRefundableAmount` were read from it by those two looks only. `SHARED_THROUGH_GLOBAL` (`eslint.library.config.js`) loses them, and `lint-config.test.js` holds the new ceiling: the list may only get shorter.
+
+Tests: `lint-config.test.js` (the ceiling at 32; its comparison of the list with the names the library uses without requiring them failed until the two names left the list). The functions changed are run by `bruno-fares.test.js`, `bruno-refund-per-fulfillment.test.js`, `bruno-real-provider-786.test.js` and `datafile-schema.test.js`, unchanged.
+
+Docs: CLAUDE.md.
 
 ---
 

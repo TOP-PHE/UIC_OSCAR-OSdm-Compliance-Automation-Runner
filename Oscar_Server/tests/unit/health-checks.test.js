@@ -134,9 +134,13 @@ describe('a route that reads a file or the database names its limit in its own c
     expect(handler).not.toContain('detail: err.message');
   });
 
-  test('the sign-out stays without one, on purpose', () => {
+  test('POST /v1/auth/logout, before the session is read, and never the sign-in\'s limit', () => {
     const auth = source('api/routes/auth.js');
-    expect(auth).toContain('/logout is intentionally NOT rate-limited');
-    expect(auth).toContain("router.post('/logout', requireAuth, (req, res) => {");
+    expect(auth).toContain("router.post('/logout', signOutLimiter, requireAuth, (req, res) => {");
+    expect(auth).toMatch(/const signOutLimiter = rateLimit\(\{\s+windowMs: 60 \* 1000,\s+max: 300,/);
+    // The sign-in's bucket is set by router.use() on /login and /register only.
+    expect(auth).toContain('/logout is not counted with the sign-in attempts');
+    expect(auth).not.toMatch(/router\.use\(\s*'\/logout'/);
+    expect(auth).not.toMatch(/router\.post\('\/logout',[^)]*authLimiter/);
   });
 });
