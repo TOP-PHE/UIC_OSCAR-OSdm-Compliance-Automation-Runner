@@ -80,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `coverage-runs.test.js`, new: the parts of drawn runs against the statements the route had, word for word; a run read once, and objects of its own for each report; each limit, at the limit and past it; the turns, with a clock of the test's own; every statement by an index and of one text whatever the number of runs.
     - `coverage-turns.test.js`, new: a turn between the report's views; a new run and a run taken away show at the next report.
     - 76 faults tried one at a time in the new code: 75 are seen by a test. The one left changes nothing a caller can see (one more mark in a statement, filled like the others).
+  - **Left open on purpose:** Sonar S9382 ("`await` inside a loop") on the loop of `runPartsOf()`. The readings come one after the other, and that `await` is what lets other requests through between two of them, as in `inSlices()` and `inTurns()`.
   - **Not done here:** the three views themselves (some 30 ms for 242 scenarios) are computed at each report, as before.
 
 - **One module reads an answer whose size OSCAR does not choose** (M5 of the #221 review; server 1.11.619). Listed in `compatibility.json` (2026.664) without moving `current_release`.
