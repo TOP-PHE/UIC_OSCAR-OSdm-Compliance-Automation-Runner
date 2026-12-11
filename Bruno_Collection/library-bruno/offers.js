@@ -308,9 +308,7 @@ function ensureAuthorizationOr403() {
 // Function to validate offer response
 function postOfferResponse(jsonData) {
   validationLogger("[DEBUG] ➤ postOfferResponse");
-  if (typeof checkWarningsAndProblems === "function") {
-    checkWarningsAndProblems(jsonData);
-  }
+  checkWarningsAndProblems(jsonData);
   // Stop flow if offers invalid.
   // Log-audit round 2: 'No offers found or offers is not an array' conflated
   // two very different situations and said nothing about what the response

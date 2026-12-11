@@ -52,8 +52,7 @@ const SHARED_THROUGH_GLOBAL = [
   'TripSearchCriteria', 'TripSpecification', 'VehicleFilter',
   // functions and values
   'GV', 'buildOfferCollectionRequest', 'checkWarningsAndProblems', 'validateAppliedOverruleCode',
-  'validateDataFileJsonWithTemplate', 'validateFulfillments', 'validateRefundFee', 'validateRefundableAmount',
-  'validationLogger',
+  'validateDataFileJsonWithTemplate', 'validateFulfillments', 'validationLogger',
 ];
 
 module.exports = [
