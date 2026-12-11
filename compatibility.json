@@ -4,6 +4,18 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.662",
+      "date": "2026-12-11",
+      "server": "1.11.617",
+      "collection": "OTST_V2.0.285",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.617 with collection OTST_V2.0.285 (unchanged). current_release stays 2026.659; the release is made with other PRs.",
+        "Server 1.11.617 (#221, the code scanning's note on the sign-out): POST /v1/auth/logout names a rate limit of its own in its route's chain, counted before the session is read: 300 requests a minute from an address, far above what people do. It was the one route of /v1/auth without a limit, on purpose: counted with the sign-in attempts it halved the sign-in budget of testers who switch accounts. That still holds: a sign-out uses up no sign-in attempt, and an address out of sign-in attempts can still sign out. Past the limit the answer is 429 and the session stays as it is. The API document says the limit. No migration, no setting."
+      ]
+    },
+    {
       "release": "2026.661",
       "date": "2026-12-11",
       "server": "1.11.616",

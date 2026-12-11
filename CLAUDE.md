@@ -1651,9 +1651,12 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   not one set with `router.use()` or in `server.js` for a whole router:
   `GET /health` (`healthLimiter`, 300 a minute), `GET /v1/auth/me`
   (`sessionReadLimiter`, 600, before `requireAuth`), `GET
-  /v1/runs/:id/artifacts/:aid` (`artifactReadLimiter`, 300). `/logout` stays
-  without one on purpose (`health-checks.test.js` holds the comment and the
-  route together). `utils/healthChecks.js` `diskChecks()` keeps the data
+  /v1/runs/:id/artifacts/:aid` (`artifactReadLimiter`, 300), `POST
+  /v1/auth/logout` (`signOutLimiter`, 300, before `requireAuth`; 1.11.617).
+  **The sign-out's limit is its own, never the sign-in's**: counted with
+  `/login` it halved the sign-in budget of testers who switch accounts.
+  `sign-out-limit.test.js` holds both ways, in a file of its own since it
+  uses the limits up. `utils/healthChecks.js` `diskChecks()` keeps the data
   folder's write test and the free space for `KEEP_MS` (10 s, under the
   shortest probe period). **An answer anyone can read carries an error's code
   (`errorCode()`), never `err.message`**: the words can hold a path, and go to
