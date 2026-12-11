@@ -2916,9 +2916,11 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   library's configuration is `Oscar_Server/eslint.library.config.js`, started
   from the repository root (with `-c`, ESLint's base folder is the one it is
   started from; a lint file inside `Bruno_Collection/` would be a collection
-  change). `SHARED_THROUGH_GLOBAL` there lists the 34 names library modules
+  change). `SHARED_THROUGH_GLOBAL` there lists the 32 names library modules
   use without requiring them (each ends with `Object.assign(globalThis,
-  module.exports)`): **it may only get shorter**. `lint-config.test.js` reads
+  module.exports)`): **it may only get shorter** (34 until OTST_V2.0.285,
+  which removed the two looks `refunds.js` took at its own exports through
+  the global object). `lint-config.test.js` reads
   the library without the list and asks that the undefined names be the list,
   name for name; it starts ESLint's CLI with a configuration of a moment,
   because **ESLint's API cannot be loaded under Jest** ("A dynamic import

@@ -851,6 +851,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [collection-OTST_V2.0.285] — 2026-12-11
+
+The four notes GitHub's code scanning kept open on the Bruno library (#221). Collection only: the server is unchanged (1.11.616; its only changes are the library's lint list and a test). Listed in `compatibility.json` (2026.661) without moving `current_release`: released with other PRs.
+
+**What to do with this release.**
+- **At the start:** no migration, no setting.
+- **After it:** nothing. On the simulator no check moves.
+
+### Collection OTST_V2.0.285
+- **Seen:** the code scanning listed four notes on the library (alerts 82, 412, 80 and 79). None is a security finding: each names code that could not run, or a question whose answer was always the same.
+- **Now:**
+  - `refunds.js`: `validateRefundFee` and `validateRefundableAmount` no longer begin by looking on the global object for another implementation of the same name. There is none: the module exports its own two functions under those names, so the look always answered no.
+  - `offers.js`: `postOfferResponse()` calls `checkWarningsAndProblems()` without asking first whether it is a function. It is defined in the same file.
+  - `validators.js`: `validateJsonObject()` loses a `path` parameter that its one caller never gave. The message for a missing required property is the same text.
+- **For a run:** nothing. The 221 `_38` scenarios of the simulator data file and the 21 direct booking scenarios of `zeta`, replayed on collection OTST_V2.0.284 and on this branch, give the same recording (242 scenarios, 67,911 checks).
+- **The library shares 32 names through the global object, from 34** (M6 of the review). `validateRefundFee` and `validateRefundableAmount` were read from it by those two looks only. `SHARED_THROUGH_GLOBAL` (`eslint.library.config.js`) loses them, and `lint-config.test.js` holds the new ceiling: the list may only get shorter.
+
+Tests: `lint-config.test.js` (the ceiling at 32; its comparison of the list with the names the library uses without requiring them failed until the two names left the list). The functions changed are run by `bruno-fares.test.js`, `bruno-refund-per-fulfillment.test.js`, `bruno-real-provider-786.test.js` and `datafile-schema.test.js`, unchanged.
+
+Docs: CLAUDE.md.
+
+---
+
 ## [collection-OTST_V2.0.284] — 2026-12-11
 
 M5 of the #221 review. The library has one rule for "these two references name one stop place". Collection only: the server is unchanged (1.11.616; its only changes are tests). Listed in `compatibility.json` (2026.660) without moving `current_release`: released with other PRs.
