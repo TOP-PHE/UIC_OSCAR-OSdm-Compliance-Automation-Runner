@@ -183,12 +183,27 @@ describe('checkReturnOffers', () => {
     expect(failing(rj.checkReturnOffers(answer, ctx))).toEqual([]);
   });
 
-  test('sameStopPlace: UIC codes compare without leading zeros, nothing else is loosened', () => {
-    expect(rj.sameStopPlace('urn:uic:stn:005433295', 'urn:uic:stn:5433295')).toBe(true);
-    expect(rj.sameStopPlace('urn:uic:stn:5433295', 'urn:uic:stn:5433296')).toBe(false);
-    expect(rj.sameStopPlace('urn:x_eva:stn:05433295', 'urn:x_eva:stn:5433295')).toBe(false);
-    expect(rj.sameStopPlace('urn:uic:stn:', 'urn:uic:stn:0')).toBe(false);
-    expect(rj.sameStopPlace(null, 'urn:uic:stn:1')).toBe(false);
+  // The one rule of the library (stopPlaces.js, tested in
+  // bruno-stop-places.test.js): case and the spaces around do not count.
+  test('a trip back given with the stations in capitals, or with a space after, passes', () => {
+    const answer = structuredClone(combined);
+    answer.trips[1].origin.stopPlaceRef = answer.trips[1].origin.stopPlaceRef.toUpperCase();
+    answer.trips[1].destination.stopPlaceRef = `${answer.trips[1].destination.stopPlaceRef} `;
+    expect(answer.trips[1].origin.stopPlaceRef).toBe('URN:UIC:STN:0000002');
+    expect(failing(rj.checkReturnOffers(answer, ctx))).toEqual([]);
+  });
+
+  test('a trip back that names no stop place is not a trip back, whatever the search named', () => {
+    const answer = structuredClone(combined);
+    delete answer.trips[1].origin.stopPlaceRef;
+    delete answer.trips[1].destination.stopPlaceRef;
+    const nowhere = { ...ctx, outboundCriteria: { origin: {}, destination: {} } };
+    expect(failing(rj.checkReturnOffers(answer, ctx))).toEqual(['Return: a trip goes back, from urn:uic:stn:0000002 to urn:uic:stn:0000001']);
+    expect(failing(rj.checkReturnOffers(answer, nowhere))).toEqual(['Return: a trip goes back, from null to null']);
+  });
+
+  test('the rule is not handed on by this module', () => {
+    expect(rj.sameStopPlace).toBeUndefined();
   });
 
   test('an inbound trip marked OUT_BOUND is a warning only; an absent direction is nothing', () => {

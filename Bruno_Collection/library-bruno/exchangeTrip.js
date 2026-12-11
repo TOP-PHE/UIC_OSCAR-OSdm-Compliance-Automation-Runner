@@ -26,7 +26,7 @@ http://www.apache.org/licenses/LICENSE-2.0
  */
 
 const { endsOf, startOf, vehicleNumbersOf } = require('./tripIds.js');
-const { sameStopPlace } = require('./returnJourney.js');
+const { sameStopPlace } = require('./stopPlaces.js');
 
 const CRITERIA_KEYS = ['travelClasses', 'serviceClassTypes', 'flexibilities'];
 const MAX_OFFSET_DAYS = 60;

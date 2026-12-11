@@ -26,7 +26,7 @@ http://www.apache.org/licenses/LICENSE-2.0
  * Pure module: no Bruno globals.
  */
 
-const { sameStopPlace } = require('./returnJourney.js');
+const { sameStopPlace } = require('./stopPlaces.js');
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v.filter(Boolean) : []);

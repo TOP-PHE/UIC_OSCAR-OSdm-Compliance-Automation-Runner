@@ -4291,8 +4291,26 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     (`bru.runner.skipRequest()`, the last bru call), never sent as `/null`.
   - **`purchaser` may go without an index in `requestedInformation`**; every
     other root keeps `[index]`.
-  - **Compare stop places with `sameStopPlace()`** (`returnJourney.js`): a
-    provider may write a UIC code without its leading zeros.
+  - **Compare stop places with `sameStopPlace()`** (`stopPlaces.js`): a
+    provider may write a UIC code without its leading zeros. It is the
+    library's one rule since OTST_V2.0.284 (M5 of the #221 review):
+    - the spaces around a reference and its case do not count; of a UIC code
+      (`urn:uic:stn:<digits>`) the leading zeros do not count, of any other
+      reference every character does; no reference is the same place as
+      nothing, another missing reference included.
+    - Until then it was written twice (`returnJourney.js`, `nonTrip.js`) and
+      the two did not answer alike for capitals, spaces and two missing
+      references. `bruno-stop-places.test.js` fails on a second rule of that
+      name, on a module that takes it from elsewhere than `stopPlaces.js`, and
+      on a time that grows faster than the reference's length.
+    - **Not the server's rule**: `stopKey()` (`journey-planner.js`, also used
+      by `tripCalendar.js` and `journeyProbe.js`; a second one in
+      `catalogueMatch.js`) and `stationKey()` (`fareSections.js`) match Test
+      Data, where a bare code is a UIC code. They are three, not unified yet.
+    - **Where two copies of a rule exist, list where they differ before
+      choosing**: every pair of a pool of values through the old copies and
+      the new one, the differences sorted by kind (case, spaces, absent, not
+      text), and a kind named `OTHER` that must stay empty.
   - A provider's gateway may answer HTTP 200 with an HTML "Request Rejected"
     page: that is the provider's finding, and it stays a FAIL.
   - **A provider that stops answering must not hang a run** (#646, 1.11.240).

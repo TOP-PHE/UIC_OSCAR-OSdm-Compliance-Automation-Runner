@@ -4,6 +4,18 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.660",
+      "date": "2026-12-11",
+      "server": "1.11.616",
+      "collection": "OTST_V2.0.284",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.616 (unchanged) with collection OTST_V2.0.284 (M5 of the #221 review). current_release stays 2026.659; the release is made with other PRs.",
+        "Collection OTST_V2.0.284: one rule says whether two stop place references name one stop place (sameStopPlace() in the new library-bruno/stopPlaces.js). It was written twice, in returnJourney.js and in nonTrip.js, and the two did not answer alike for capitals, for a space around a reference and for two missing references. Now: the spaces around a reference and its case do not count; of a UIC code (urn:uic:stn:<digits>) the leading zeros do not count (#644), of any other reference every character does; no reference is the same place as nothing. The eight modules that compare stop places take the rule from stopPlaces.js. For a run: in the checks of a trip, a return, a fare, an exchange's trip and a direct booking, a stop place answered in capitals or with a space around is the place asked, as it already was in a sale without a trip, and two missing references no longer pass as one place. The rule's time grows with the length of a reference, no faster. No check's name or number moves: the 221 `_38` scenarios of the simulator data file and the 21 direct booking scenarios of zeta, replayed on a copy of main and on the branch, give the same recording (242 scenarios, 67,911 checks)."
+      ]
+    },
+    {
       "release": "2026.659",
       "date": "2026-12-11",
       "server": "1.11.616",

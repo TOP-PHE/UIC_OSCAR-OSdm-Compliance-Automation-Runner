@@ -44,7 +44,7 @@ http://www.apache.org/licenses/LICENSE-2.0
  * The pure part has no Bruno globals; the glue at the bottom has.
  */
 
-const { sameStopPlace } = require('./returnJourney.js');
+const { sameStopPlace } = require('./stopPlaces.js');
 const { missingFareMembers, isFareSale } = require('./fares.js');
 const fareReservations = require('./fareReservations.js');
 const fareFulfillments = require('./fareFulfillments.js');

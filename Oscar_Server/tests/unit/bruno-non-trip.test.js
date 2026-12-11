@@ -177,9 +177,13 @@ describe('the offers', () => {
       .toEqual(['Non-trip offers: the regional validity names a zone of the carrier asked']);
   });
 
-  test('a UIC code written without its leading zeros is the same stop place', () => {
-    expect(NT.sameStopPlace('urn:uic:stn:40', CENTRAL)).toBe(true);
-    expect(NT.sameStopPlace('urn:uic:stn:41', CENTRAL)).toBe(false);
+  // The one rule of the library (stopPlaces.js, tested in bruno-stop-places.test.js).
+  test('a stop place asked is named under another spelling: no leading zeros, capitals, a space after', () => {
+    const named = (...refs) => warned(NT.checkNonTripOffers({ offers: [{ admissionOfferParts: [admission({ regionalValidities: [route(...refs)] })] }] }, PLACES, '3.8.0'));
+    expect(named('urn:uic:stn:40', 'urn:uic:stn:41')).toEqual([]);
+    expect(named('URN:UIC:STN:0000040', `${AIRPORT} `)).toEqual([]);
+    expect(named('urn:uic:stn:40', 'urn:uic:stn:42')).toEqual(['Non-trip offers: the regional validity names every stop place asked']);
+    expect(NT.sameStopPlace).toBeUndefined();
   });
 });
 

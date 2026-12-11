@@ -45,6 +45,8 @@ http://www.apache.org/licenses/LICENSE-2.0
  * and writes the run's variables.
  */
 
+const { sameStopPlace } = require('./stopPlaces.js');
+
 const MAX_PLACES_ASKED = 10;
 const LOOKUP_RESULTS = 5;
 
@@ -58,17 +60,6 @@ function stopPlaceRefOf(value) {
   if (/^\d{5,9}$/.test(text)) return { objectType: 'StopPlaceRef', stopPlaceRef: `urn:uic:stn:${text}` };
   if (/^urn:\S{3,117}$/.test(text)) return { objectType: 'StopPlaceRef', stopPlaceRef: text };
   return null;
-}
-
-// Two stop place references for the same place: a UIC code may be written
-// with or without its leading zeros (#644).
-function sameStopPlace(a, b) {
-  const key = (ref) => {
-    const text = String(ref || '').trim().toLowerCase();
-    const m = /^urn:uic:stn:0*(\d+)$/.exec(text);
-    return m ? `uic:${m[1]}` : text;
-  };
-  return key(a) !== '' && key(a) === key(b);
 }
 
 // "AUTO", or nothing given: OSCAR looks it up.
@@ -701,7 +692,7 @@ function recordNonTripBookingChecks(booking, step, test) {
 }
 
 module.exports = {
-  stopPlaceRefOf, sameStopPlace, isAuto, nonTripRequirementOf, nonTripCriteria, nonTripOfferRequest, placeRequest,
+  stopPlaceRefOf, isAuto, nonTripRequirementOf, nonTripCriteria, nonTripOfferRequest, placeRequest,
   checkPlaceAnswer, checkZonesAnswer, zoneHolds, zoneOfCheck, validityListExpected, validityMissing, validityWanted, firstFew, askedOfRun: asked, validitiesOf, stopPlacesNamedIn, admissionValidityChecks,
   checkNonTripOffers, checkNonTripBooking, exchangeNonTripCriteria, askedOfCriteria, namesWhere, checkUnknownNutsRefused, checkNonTripFaresRefused, holdsFares,
   isNonTripSale, prepareNonTripRequest, checkNonTripLookup, recordNonTripOfferChecks, recordNonTripBookingChecks,
