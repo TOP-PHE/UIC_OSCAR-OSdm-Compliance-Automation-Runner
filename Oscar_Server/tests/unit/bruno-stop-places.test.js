@@ -58,6 +58,8 @@ describe('two stop places', () => {
     ["leading zeros in a provider's own scheme: every character counts there", 'urn:x_eva:stn:05433295', 'urn:x_eva:stn:5433295'],
     ['the same code in two schemes', 'urn:x_idfm:zdc:71370', 'urn:x_idfm:zda:71370'],
     ['a UIC code and the same digits in another scheme', LAUSANNE, 'urn:x_eva:stn:8501120'],
+    ['leading zeros after a prefix as long as the UIC one', 'urn:x_ab:st:007', 'urn:x_ab:st:7'],
+    ['a UIC code and the same digits after a prefix as long as the UIC one', 'urn:uic:stn:7', 'urn:x_ab:st:7'],
     ['a bare code and its URN', '8501120', LAUSANNE],
     ['a bare code with a leading zero and without', '08501120', '8501120'],
     ['no code and the code 0', 'urn:uic:stn:', 'urn:uic:stn:0'],
