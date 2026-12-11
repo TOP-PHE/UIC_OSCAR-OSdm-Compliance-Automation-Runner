@@ -193,6 +193,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The test of the server's busy timeout no longer depends on how long a message between two threads takes** (seen on #1562's check, 2026-12-10). A test only, no version: nothing the server runs changes.
+  - **Seen:** the required check `Lint, audit, test` failed on a pull request that changed two dependencies, on one test of 8,603: `db-statistics.test.js`, *a write while another connection holds the write lock waits, then goes in*, `Expected: >= 200, Received: 183`. The next commit of that pull request passed with the same code.
+  - **Why:** a worker thread took SQLite's write lock, posted `'locked'` and committed 300 ms later; the main thread started its clock when it *received* the message, made its write and asked that 200 ms had gone by. The 300 ms ran from the posting, the clock from the reception: a message more than 100 ms late failed the test, and a busy runner took 117 ms. The server was not at fault.
+  - **Now:** the two threads share memory (`SharedArrayBuffer`). The main thread sets a flag just before its write (a synchronous call: it can send no message while it waits); the worker, asleep on that flag (`Atomics.wait`), then holds the lock 250 ms and commits. The wait measured no longer depends on the first message. The test also asks that the lock was given back because the write had started and before the write went in, and that the worker ended without an error.
+  - **The worker always ends by itself:** it closes its connection whatever happens (an open database file cannot be removed on Windows), the test tells it in a `finally`, and it gives the lock back unasked after 30 s.
+  - **Checked:**
+    - the old test fails every time with the main thread kept busy 150 ms as the message arrives (180 ms), the new one passes with 150 ms and with 3 s;
+    - with the busy timeout taken out of the server's connection, or set to 100 ms, the new test fails (`database is locked`);
+    - it fails too when the worker takes no lock, holds it for no time, or marks the lock given only after its commit, and when the write is not announced (then it ends after the 5 s busy timeout, or after the worker's 30 s when the `finally` says nothing either);
+    - 40 runs of the file in a row, 20 of them with 12 busy processes on 4 CPUs, and 30 of the test alone under 24.
+  - CPU load alone did not reproduce the failure: the old test also passed 30 times under 24 busy processes.
 - **Pull requests get their path labels again: the labeler no longer runs on `pull_request_target`** (#1565). CI, its test and the settings record; no version.
   - **Seen**, 2026-12-10: every run of `PR labeler` since 3 December 04:36 UTC ended *Startup failure* with no job (thirty of them), and six on 9 November between 16:25 and 17:57 UTC. Such a run gives no check, so nothing showed on any pull request; they only went without `server`, `ci`, `docs` and the other path labels.
   - **Why:** nothing changed in the repository or its settings. Since 2 December 2026 GitHub blocks workflows started by `pull_request_target` in every public repository that has no Actions event policy of its own (announced on 2 November, tried on 9 and 16 November from 16:00 to 18:00 UTC). The run's page says so: "GitHub restricts `pull_request_target` on public repositories by default. To allow the event trigger, configure an Actions policy." The API gives the conclusion and no reason.
