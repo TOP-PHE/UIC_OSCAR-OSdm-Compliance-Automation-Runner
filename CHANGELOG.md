@@ -51,6 +51,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One module reads an answer whose size OSCAR does not choose** (M5 of the #221 review; server 1.11.619). Listed in `compatibility.json` (2026.664) without moving `current_release`.
+  - **Seen:** `utils/boundedBody.js` reads a token endpoint's and an OSDM API's answer up to a size. Three services each held a reader of their own beside it, and the four did not answer alike:
+
+    | | the module | simulator's administration | AI connector | test of saved credentials |
+    |---|---|---|---|---|
+    | an answer longer than the size | an error | an error | an error | its first bytes |
+    | an answer of exactly the size | read | refused as "more than" | read | read |
+    | how it reads | a loop | a loop | one call inside the other, a piece each | a loop |
+
+  - **Now:** the three read through the module and hold no reader.
+    - `readBody(res, max)`: the whole answer; a longer one is an error with code `ANSWER_TOO_LARGE`. The simulator's administration and the AI connector use it, and keep their own words for an answer too large by reading that code.
+    - `readStart(res, max)`, new: the first `max` bytes of an answer, whatever its length. The test of saved credentials uses it: it reads the start of the provider's `/versions` answer and never fails on its size.
+    - In both, what is past the size is not downloaded.
+  - **What changes for a person:** a simulator answer of exactly 256 KB is read; it was refused as "more than 256 KB". Nothing else: the sizes (256 KB for the simulator and an AI service, 64 KB for the test of saved credentials) and every message are as they were.
+  - **What does not change:** the token endpoint's and the OSDM API's readings. The MCP server keeps a reader of its own: it is a package with no dependency on the server.
+  - Tests: `bounded-answers.test.js`: the two readings at the size and one byte over, with the answer in pieces of several sizes, a stream that breaks off and one that cannot be cancelled; the simulator's administration and the AI connector against a local server that answers without end, at 256 KB and one byte over; it fails on a file of `src/` that reads an answer's stream itself, on one that sends a request without the module (but the reload of OSCAR's own Alertmanager), and on a service that keeps a reader or an error code of its own. `me-credentials-test.test.js`: an answer that breaks off. Before the change, the three former readers were set against the module over 600 answers (sizes around the limit, pieces of several sizes, text of several bytes a character): they differ by the answer of exactly the size above and by nothing else that a real answer can be. Checked by faults: 36, one at a time in the module and in its three users, with an unchanged run before and after; each fails a test.
+
 - **One rule on the server for "which stop place of the Test Data is this"** (M5 of the #221 review, the server's half; server 1.11.618). Listed in `compatibility.json` (2026.663) without moving `current_release`. The collection's half is OTST_V2.0.284.
   - **Seen:** the server compares a scenario's stop places with the Test Data's in three places, and each had a rule of its own: `stopKey()` of the journey planner (also the trip calendars and the journey probe), a second `stopKey` in `catalogueMatch.js` (the train or journey proposed for a copied scenario, the other route of an exchange) and `stationKey()` in `fareSections.js` (a fare section moved onto a copy's trip). They did not answer alike:
 
