@@ -28,6 +28,7 @@ const { credentialsFor } = require('../utils/testerCredentials');
 const { resolveAccessToken } = require('../worker/access-token');
 const { buildTesterHeaders, mergeDedicatedHeaders, traceSettingsFor, withTraceHeaders, stripTrailingSlashes } = require('../utils/osdm-client');
 const { usableUrlRefusal } = require('../utils/urlPolicy');
+const { readStart } = require('../utils/boundedBody');
 const { frameworkConfigOf } = require('../api/helpers/configurationStore');
 const O = require('../utils/credentialTestOutcome');
 const log = require('../utils/logger').child({ module: 'credential-test' });
@@ -64,23 +65,6 @@ async function tokenStep(userId, companyId) {
   return { result, token, userRow };
 }
 
-// The answer, read up to `max` bytes; the rest is not downloaded.
-async function readCapped(res, max) {
-  if (!res.body) return '';
-  const reader = res.body.getReader();
-  const chunks = [];
-  let size = 0;
-  while (size < max) {
-    const { done, value } = await reader.read();
-    if (done) return Buffer.concat(chunks).toString('utf8');
-    const part = Buffer.from(value).subarray(0, max - size);
-    chunks.push(part);
-    size += part.length;
-  }
-  await reader.cancel().catch(() => {});
-  return Buffer.concat(chunks).toString('utf8');
-}
-
 // What a failed fetch was, in a word: never its message, which may name the
 // address with its query.
 function failureKind(err) {
@@ -105,7 +89,8 @@ async function askVersions(apiBase, token, headers) {
       signal: controller.signal,
     });
     let text = '';
-    try { text = await readCapped(res, MAX_ANSWER_BYTES); } catch { text = ''; }
+    // The start of the answer: the rest is not downloaded.
+    try { text = await readStart(res, MAX_ANSWER_BYTES); } catch { text = ''; }
     return { status: res.status, text };
   } catch (err) {
     return { error: failureKind(err) };

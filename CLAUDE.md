@@ -1645,6 +1645,22 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   (`server_info.private_targets_allowed`), with the bootstrap token's and the
   mail settings' notes: **a setting that turns a protection off is shown
   while it is on.**
+- **An answer whose size OSCAR does not choose is read through
+  `utils/boundedBody.js`** (M5 of the #221 review, 1.11.619).
+  `readBody(res, max)`: the whole answer, a longer one an error with code
+  `ANSWER_TOO_LARGE`. `readStart(res, max)`: its first `max` bytes, never an
+  error for its size (the test of saved credentials). What is past the size
+  is not downloaded. A caller with words of its own for an answer too large
+  reads the code (`simulatorAdmin.js`, `aiConnector.js`); none holds a
+  reader. Until then three services each had one, and an answer of exactly
+  the size was refused by one of them. `bounded-answers.test.js` fails on
+  `getReader(` in another file of `src/`, and on a file that calls `fetch(`
+  without the module (but `alertmanagerConfig.js`: OSCAR's own
+  Alertmanager). **A new call to another system reads its answer through
+  it.** `OSCAR_MCP` keeps a reader of its own: a package with no dependency
+  on the server. **In a fault campaign, a Jest failure that quotes a whole
+  answer (64 MB here) overflows `spawnSync`'s buffer, and the status `null`
+  reads as a run that hung**: write Jest's report with `--outputFile`.
 - **A read route names its rate limit in its own chain; `/health` keeps its
   disk checks; the credential fingerprint is keyed** (#1377, 1.11.570). CodeQL
   reads a limit only where the route names it (`router.get(path, limiter, …)`),

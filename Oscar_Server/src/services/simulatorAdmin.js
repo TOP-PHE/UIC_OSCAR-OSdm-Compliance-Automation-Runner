@@ -25,6 +25,7 @@
 
 const { get, run, encrypt, decrypt } = require('../db/db');
 const { usableUrlRefusal } = require('../utils/urlPolicy');
+const { readBody } = require('../utils/boundedBody');
 
 const URL_KEY = 'SIMULATOR_ADMIN_URL';
 const KEY_KEY = 'SIMULATOR_ADMIN_KEY_ENC';
@@ -90,20 +91,13 @@ function keyRefusal(url) {
 const mask = (text, key) => (key ? String(text).split(key).join('<key>') : String(text));
 
 // The answer, read up to the cap; the rest is not downloaded.
-async function readCapped(res) {
-  if (!res.body) return '';
-  const reader = res.body.getReader();
-  const chunks = [];
-  let size = 0;
-  while (size < MAX_ANSWER_BYTES) {
-    const { done, value } = await reader.read();
-    if (done) return Buffer.concat(chunks).toString('utf8');
-    const part = Buffer.from(value).subarray(0, MAX_ANSWER_BYTES - size);
-    chunks.push(part);
-    size += part.length;
+async function readAnswer(res) {
+  try {
+    return await readBody(res, MAX_ANSWER_BYTES);
+  } catch (err) {
+    if (err?.code === 'ANSWER_TOO_LARGE') throw new SimulatorError(502, 'The simulator answered with more than 256 KB.');
+    throw err;
   }
-  await reader.cancel().catch(() => {});
-  throw new SimulatorError(502, 'The simulator answered with more than 256 KB.');
 }
 
 function failureText(err) {
@@ -158,7 +152,7 @@ async function send(address, { method, body, actor, secret }) {
       redirect: 'manual',
       signal: controller.signal,
     });
-    return { status: res.status, text: await readCapped(res) };
+    return { status: res.status, text: await readAnswer(res) };
   } catch (err) {
     if (err instanceof SimulatorError) throw err;
     throw new SimulatorError(502, failureText(err));

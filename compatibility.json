@@ -4,6 +4,19 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.664",
+      "date": "2026-12-11",
+      "server": "1.11.619",
+      "collection": "OTST_V2.0.285",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.619 with collection OTST_V2.0.285 (unchanged). current_release stays 2026.659; the release is made with other PRs.",
+        "Server 1.11.619 (M5 of the #221 review): one module reads an answer whose size OSCAR does not choose, utils/boundedBody.js. Three services each held a reader of their own (the simulator's administration, the AI connector, the test of saved credentials); they now read through it: readBody() for a whole answer, a longer one an error with code ANSWER_TOO_LARGE, and readStart(), new, for the first bytes of an answer (the test of saved credentials). What is past the size is not downloaded. One difference for a person: a simulator answer of exactly 256 KB is read; it was refused as 'more than 256 KB'. The sizes (256 KB, 256 KB, 64 KB) and every message are unchanged.",
+        "Tests: bounded-answers.test.js (the two readings at the size, one byte over, in pieces, with a stream that breaks off or cannot be cancelled; the three services against a local server that answers without end; no other file of src/ reads an answer's stream, and every file that sends a request reads its answer through the module) and me-credentials-test.test.js (an answer that breaks off). No migration, no setting."
+      ]
+    },
+    {
       "release": "2026.663",
       "date": "2026-12-11",
       "server": "1.11.618",

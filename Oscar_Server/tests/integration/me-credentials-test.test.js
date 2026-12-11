@@ -51,6 +51,12 @@ const stub = http.createServer((req, res) => {
     if (req.url === '/token') r = tokenReply ? tokenReply() : defaultToken(req);
     else if (req.url === '/osdm/versions') r = apiReply ? apiReply() : defaultApi(req);
     else r = { status: 404, json: { title: 'no such route' } };
+    if (r.broken) {
+      // An answer that breaks off: 1,000 bytes announced, a few sent.
+      res.writeHead(r.status, { 'content-type': 'application/json', 'content-length': '1000' });
+      res.write('[{"version":');
+      return setTimeout(() => res.destroy(), 20);
+    }
     res.writeHead(r.status, { 'content-type': 'application/json', ...(r.headers || {}) });
     res.end(r.text ?? JSON.stringify(r.json));
   });
@@ -247,6 +253,15 @@ describe('POST /v1/me/credentials/test (#872)', () => {
     const res = await post(uid);
     // Cut at 64 KB, the list no longer parses.
     expect(res.body.api).toMatchObject({ outcome: 'accepted', versions: [], versionsReadable: false });
+  });
+
+  test('an answer that breaks off: the provider\'s status still counts, its list reads as none', async () => {
+    const uid = newUser();
+    oauth(uid);
+    apiReply = () => ({ status: 200, broken: true });
+    const res = await post(uid);
+    expect(res.status).toBe(200);
+    expect(res.body.api).toMatchObject({ ok: true, outcome: 'accepted', status: 200, versions: [], versionsReadable: false });
   });
 
   test('no answer at all: the kind of failure is said, not the address', async () => {
