@@ -61,6 +61,10 @@ npm run dev            # node --watch src/server.js
 The dev server listens on `http://localhost:3001`. Open the same URL in a
 browser to reach the admin UI.
 
+Node 22 or later. The repository says so once, in `.nvmrc`: `nvm use` (or
+`fnm use`) in the checkout takes that version. The workflows, the images and
+each package's `engines` name the same one, and a test holds them together.
+
 ## Running the tests
 
 ```bash
@@ -70,11 +74,40 @@ npm test -- --coverage            # with coverage report
 npm test -- tests/unit/foo.test.js  # one file
 ```
 
+### What CI runs, in one command
+
+```bash
+cd Oscar_Server
+npm run check                    # every step of the required job "Lint, audit, test"
+npm run check -- --list          # the steps, nothing run
+npm run check -- --only lint     # one kind of step: lint, audit or test
+npm run check -- --skip audit    # all but one kind (the audit asks the npm registry)
+npm run check -- --keep-going    # do not stop at the first step that fails
+```
+
+The steps are read from the workflow itself (`.github/workflows/ci-server.yml`),
+so the command runs what CI runs: the server's lint, audit and tests, then the
+lint and tests of the simulator, the MCP server and the API test tool. It
+leaves out the installation (`npm ci`, yours to run once) and the jobs that
+build and scan the image. Count a quarter of an hour for all of it; the lints
+alone take seconds.
+
+### A pre-push hook, if you want one
+
+```bash
+git config core.hooksPath .githooks
+```
+
+From then on `git push` runs the lints first (`npm run check -- --only lint`)
+and stops on a finding. Nothing sets this up for you, and `git push
+--no-verify` pushes without it. The tests are not run by the hook.
+
 ## Coding conventions
 
 - **Language**: JavaScript (Node 22+). Files use CommonJS `require`.
 - **Style**: enforced by ESLint (`npm run lint`). LF line endings (see
-  `.gitattributes`). `npm run lint` reads the server and the pages with the
+  `.gitattributes`); spaces, two a level, and a newline at the end of a
+  file: `.editorconfig` says so to an editor that reads it. `npm run lint` reads the server and the pages with the
   server's rules, and the tests, the scripts and the Bruno collection's
   library with rules that name bugs only (`Oscar_Server/eslint.bug-rules.js`).
   A library module that needs another one requires it: the list of names

@@ -5945,8 +5945,30 @@ npm start          # node src/server.js
 npm run dev        # node --watch src/server.js (auto-reload)
 npm run lint       # eslint on src/, public/, tests/, scripts/ and the Bruno library, then the pages' inline scripts
 npm test           # jest (tests/unit + tests/integration)
+npm run check      # what the required CI job "Lint, audit, test" runs (-- --list, --only lint, --skip audit)
 ```
 Node 22+ required (built-in `node:sqlite`).
+
+**The developer's tools** (#221 review; tooling, no version):
+- **`npm run check` reads its steps from `ci-server.yml`** (job `lint-and-test`;
+  `scripts/check.js`), so it runs what CI runs, but the installation. No step
+  goes through a shell: a line is cut into words by the script and started as
+  Node with npm's, Jest's or the step's own script. **A new step of that job
+  is one command of `npm`, `npx jest` or `node`**, with nothing only a shell
+  reads (a pipe, a variable, `&&`): `dev-tooling.test.js` fails otherwise.
+- **`.nvmrc` is the Node version**, held by the same test to every
+  workflow's `node-version`, the images' `FROM` lines and the four packages'
+  `engines`: a Node upgrade changes them in one PR.
+- **`.editorconfig` says what the files are**; the test reads the source
+  folders for a tab at a line's start, a carriage return or a missing final
+  newline. A file a tool writes without a final newline is set apart there.
+- **`.githooks/pre-push`** runs the lints (opt-in: `git config core.hooksPath
+  .githooks`). Nothing installs it; a hook has no extension, so
+  `.gitattributes` names `.githooks/*` to keep its LF.
+- **An npm of another version rewrites the whole lockfile** (`npm install
+  --package-lock-only` dropped every `libc` field here): for a change of the
+  root entry alone (`engines`), edit `packages[""]` by hand and prove it with
+  `npm ci --dry-run`.
 
 **Local checkout path (since 2026-08):**
 `…\TrackOnPath\Contract\UIC\projets\OSDM\OTST\UIC-OSCAR\oscar-monorepo` — no

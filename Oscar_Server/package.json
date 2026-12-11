@@ -3,6 +3,9 @@
   "version": "1.11.619",
   "description": "OSCAR — OSDM Conformance Automation Runner Server",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
@@ -11,6 +14,7 @@
     "lint:baseline": "eslint src/ public/ tests/ scripts/ --prune-suppressions && cd .. && node Oscar_Server/node_modules/eslint/bin/eslint.js -c Oscar_Server/eslint.library.config.js Bruno_Collection/library-bruno --max-warnings 0 --suppressions-location Oscar_Server/eslint-library-suppressions.json --prune-suppressions",
     "lint:fix": "eslint src/ public/ --fix",
     "lint:html": "node scripts/lint-inline-scripts.js",
+    "check": "node scripts/check.js",
     "test": "jest",
     "test:watch": "jest --watch"
   },

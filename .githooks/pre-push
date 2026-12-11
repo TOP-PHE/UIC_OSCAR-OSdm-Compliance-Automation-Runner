@@ -1,0 +1,11 @@
+#!/bin/sh
+# Before a push: the lints of the required CI job "Lint, audit, test"
+# (a few seconds). Nothing installs this hook for you. To use it, once:
+#
+#     git config core.hooksPath .githooks
+#
+# One push without it:  git push --no-verify
+# The tests are not run here (they take minutes): npm run check, in
+# Oscar_Server, runs every step of the job.
+root=$(git rev-parse --show-toplevel) || exit 1
+exec node "$root/Oscar_Server/scripts/check.js" --only lint
