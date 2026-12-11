@@ -36,6 +36,10 @@ const { spawnSync } = require('node:child_process');
 const JOB = 'lint-and-test';
 const KINDS = Object.freeze(['lint', 'audit', 'test']);
 const INSTALL = 'npm ci';
+// Set for every step this command starts. A step that starts the command
+// again (a test of it does, to list the steps) may list, never run: the
+// tests are one of the steps, and would start themselves without end.
+const RUNNING = 'OSCAR_CHECK_RUNNING';
 
 /** Where things are, from the repository's root. */
 function placesOf(root) {
@@ -185,7 +189,7 @@ function runStep(step, places, npm, io) {
   const began = io.now();
   const result = io.spawn(process.execPath, start, {
     cwd: path.join(places.root, step.dir),
-    env: { ...process.env, ...step.env },
+    env: { ...process.env, ...step.env, [RUNNING]: '1' },
     stdio: 'inherit',
   });
   const status = result.status ?? 1;
@@ -198,6 +202,7 @@ const defaultIo = () => ({
   now: Date.now,
   exists: fs.existsSync,
   read: (file) => fs.readFileSync(file, 'utf8'),
+  env: process.env,
   npm: npmScript,
   // The workflow is YAML: the server's development dependencies read it.
   yaml: () => require('js-yaml'),
@@ -241,6 +246,10 @@ function run(places, argv, given = {}) {
     io.say(steps.map(lineOf).join('\n'));
     return 0;
   }
+  if (io.env[RUNNING]) {
+    io.say('This command is already running: one of its steps does not start it again.');
+    return 2;
+  }
   if (!steps.length) {
     io.say('No step is left to run with these options.');
     return 2;
@@ -271,7 +280,7 @@ function run(places, argv, given = {}) {
 }
 
 module.exports = {
-  JOB, KINDS, INSTALL, placesOf, wordsOf, kindOf, plainEnv, stepsOf, npmScript, startOf, optionsOf, chosen, run,
+  JOB, KINDS, INSTALL, RUNNING, placesOf, wordsOf, kindOf, plainEnv, stepsOf, npmScript, startOf, optionsOf, chosen, run,
 };
 
 if (require.main === module) {

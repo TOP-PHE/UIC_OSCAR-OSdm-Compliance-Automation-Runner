@@ -214,13 +214,31 @@ describe('npm run check: the steps are the workflow\'s own', () => {
     expect(json('Oscar_Server', 'package.json').scripts.check).toBe('node scripts/check.js');
   });
 
+  // Started as one of its own steps would start it: it may list, and would
+  // refuse to run. Without that, a fault in --list would make this test run
+  // the tests, this one among them, without end.
+  const asAStep = { encoding: 'utf8', timeout: 60000, env: { ...process.env, [check.RUNNING]: '1' } };
+  const script = path.join(SERVER, 'scripts', 'check.js');
+
   test('started for real, --list prints the steps and runs nothing', () => {
-    const result = spawnSync(process.execPath, [path.join(SERVER, 'scripts', 'check.js'), '--list'], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [script, '--list'], asAStep);
     expect(result.status).toBe(0);
     const lines = result.stdout.split('\n').filter((line) => line.startsWith('['));
     expect(lines.length).toBe(steps.length);
     expect(lines[0]).toBe('[lint] Lint  (Oscar_Server)');
     expect(result.stdout).toContain('        npm run lint\n');
+  });
+
+  test('started for real by one of its own steps, it runs nothing', () => {
+    const result = spawnSync(process.execPath, [script, '--only', 'lint'], asAStep);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toContain('already running');
+    expect(result.stdout).not.toContain('──');
+  });
+
+  test('a step without a name is named by what it runs', () => {
+    const text = 'jobs:\n  lint-and-test:\n    steps:\n      - run: npm test\n      - name: Named\n        run: npm run lint\n';
+    expect(check.stepsOf(text, yaml).map((step) => [step.name, step.dir])).toEqual([['npm test', '.'], ['Named', '.']]);
   });
 });
 
@@ -308,6 +326,7 @@ describe('npm run check: where npm is', () => {
 
   test('not another package manager\'s script, and not a file that is not there', () => {
     const only = (file) => (candidate) => candidate === file;
+    expect(check.npmScript({ npm_execpath: '/somewhere/yarn.js' }, '/opt/node/bin/node', () => true)).toBe(windows);
     expect(check.npmScript({ npm_execpath: '/somewhere/yarn.js' }, '/opt/node/bin/node', only(beside))).toBe(beside);
     expect(check.npmScript({ npm_execpath: '/gone/npm-cli.js' }, '/opt/node/bin/node', only(windows))).toBe(windows);
   });
@@ -408,7 +427,7 @@ process.exit(Number(code) || 0);
 
   function start(argv, given = {}) {
     const said = [];
-    const code = check.run(places, argv, { say: (text) => said.push(text), ...given });
+    const code = check.run(places, argv, { say: (text) => said.push(text), env: {}, ...given });
     return { code, said: said.join('\n') };
   }
 
@@ -477,6 +496,20 @@ process.exit(Number(code) || 0);
     ]);
     expect(spawn.mock.calls.every((call) => call[0] === process.execPath)).toBe(true);
     expect(spawn.mock.calls.every((call) => call[2].shell === undefined)).toBe(true);
+  });
+
+  test('every step is told that the command is running, and a step cannot run it again', () => {
+    const spawn = jest.fn(() => ({ status: 0 }));
+    start(['--only', 'lint'], { spawn });
+    expect(spawn.mock.calls.map((call) => call[2].env[check.RUNNING])).toEqual(['1', '1']);
+    const again = jest.fn();
+    const inside = start(['--only', 'lint'], { spawn: again, env: { [check.RUNNING]: '1' } });
+    expect(inside.code).toBe(2);
+    expect(inside.said).toContain('already running');
+    expect(again).not.toHaveBeenCalled();
+    // Listing is no run: a step may ask for the list.
+    expect(start(['--list'], { spawn: again, env: { [check.RUNNING]: '1' } }).code).toBe(0);
+    expect(again).not.toHaveBeenCalled();
   });
 
   test('--list prints the steps and starts nothing', () => {

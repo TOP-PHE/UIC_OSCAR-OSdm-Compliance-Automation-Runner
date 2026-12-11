@@ -5956,6 +5956,14 @@ Node 22+ required (built-in `node:sqlite`).
   Node with npm's, Jest's or the step's own script. **A new step of that job
   is one command of `npm`, `npx jest` or `node`**, with nothing only a shell
   reads (a pipe, a variable, `&&`): `dev-tooling.test.js` fails otherwise.
+- **A test that starts a command whose steps include the tests can start
+  itself without end.** A fault in `--list` made the test run every step,
+  Jest among them: the fault campaign left a chain of Jest runs behind. Each
+  step is now told the command is running (`OSCAR_CHECK_RUNNING`), and the
+  command then lists but refuses to run; the test starts it with that
+  variable set, and the tests of `run()` pass `env: {}` so that they pass
+  under `npm run check` too. After a fault campaign, look for the processes
+  it left (`ps`), whatever its summary says.
 - **`.nvmrc` is the Node version**, held by the same test to every
   workflow's `node-version`, the images' `FROM` lines and the four packages'
   `engines`: a Node upgrade changes them in one PR.
