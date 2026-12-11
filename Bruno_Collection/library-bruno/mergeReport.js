@@ -154,6 +154,7 @@ const SENSITIVE_HEADER_NAMES = new Set([
   'x-auth-token',
   'x-access-token',
   'x-requestor',          // custom OSDM operator header (carries identity)
+  'requestor',            // OSDM Requestor header: identity, masked as the run's own report and the server do
   'cookie',               // sessions are credentials too
   'set-cookie'
 ]);
@@ -161,8 +162,10 @@ const REDACTED = '[REDACTED — credential]';
 // Partial masking: keep the head (scheme + token start) and the tail so a
 // tester can verify the right credential was sent. Graduated: long values
 // (tokens) keep head 10 / tail 4; short identity-style values (Requestor)
-// keep head 3 / tail 2; anything shorter is fully redacted. Same helper as
-// reportGenerator.js / structureResults.js.
+// keep head 3 / tail 2; anything shorter is fully redacted. Same helper, same
+// header names and same marker as reportGenerator.js and the server's
+// structureResults.js: a test holds the three together (the server's
+// credential-masking-parity.test.js), so change the three or none.
 function maskCredentialValue(v) {
   const s = String(v == null ? '' : v);
   if (s.length >= 24) {
