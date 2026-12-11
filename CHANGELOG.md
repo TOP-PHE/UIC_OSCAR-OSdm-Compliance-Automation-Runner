@@ -851,6 +851,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.616] / [collection-OTST_V2.0.283] — 2026-12-11
+
+Release 2026.659 (`current_release`). Server 1.11.616: dependency updates only, no code change. Collection OTST_V2.0.283, listed since 2026.658, is released with it. Simulator unchanged at 0.82.0.
+
+**Release 2026.659 (`current_release`)**, with everything merged since 2026.657:
+- Collection OTST_V2.0.283 (2026.658, #1560, PR #1561): the look at a provider's answer reads all of the answer, as the scripts read it (the section *[collection-OTST_V2.0.283]* below).
+- 1.11.616, this section: the dependency updates merged since 2026.657.
+- Without version:
+  - on one machine, k3s elects no leader (#1548, PR #1549);
+  - the OSDM Simulator guide gives a company its accounts from *Admin → OSDM Simulator* (#1554, PR #1555);
+  - the *GitHub and CI set-up* page lists the eight required checks (PR #1564);
+  - pull requests get their path labels again (#1565);
+  - the test of the server's busy timeout no longer depends on how long a message between two threads takes (PR #1566);
+  - `actions/setup-node` 7.1.0 → 7.2.0 in six workflows (Dependabot's #1568).
+
+**What to do with this release.**
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run (tags `server-v1.11.616` and `release-2026.659`). No other such run waits: those of #1561, #1562 and #1567 had no tag to make and were closed. The simulator does not move.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The image it builds holds nodemailer 10.6.4, and the VPS's checkout moves to collection OTST_V2.0.283.
+- **At the start:** no migration, no setting.
+- **After it:** *Server Config → Send Test Email* (nodemailer). A run that meets no answer the look refuses makes the checks it made before.
+- **The VPS's monitoring stack** moves to Loki 3.7.11 only when Loki is started again: `cd /opt/OSCAR/OSCAR_Deploy && sudo docker compose -f docker-compose.yml -f docker-compose.metrics.yml up -d loki`. Nothing is lost if it waits.
+- **On oscartest (k3s), when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*, with its monitoring block: Loki moves to 3.7.11. Once on a machine installed before #1548: the same section's *No leader election on one machine*.
+
+### Server 1.11.616
+
+#### Changed
+- **Dependency updates merged since 2026.657**, released so that they reach the running server: a dependency-only merge does not deploy by itself.
+
+  | Package | From | To | Used for | PR |
+  |---|---|---|---|---|
+  | nodemailer | 10.6.1 | 10.6.4 | e-mail | #1562 (Dependabot's #1550) |
+  | minimatch, in the Bruno CLI's tree | 11.0.9 | 11.0.10 | in the image; no run loads it | #1553 |
+  | minimatch, under `glob` and `test-exclude` | 11.0.9 | 11.0.12 | development only | #1562 (Dependabot's #1552) |
+  | js-yaml | 4.3.2 | 4.3.3 | development only | #1567 |
+  | grafana/loki | 3.7.10 | 3.7.11 | logs of a VPS deployment and of the k3s monitoring stack | #1563 (Dependabot's #1551) |
+  | actions/setup-node | 7.1.0 | 7.2.0 | CI | #1568 |
+
+- **nodemailer 10.6.2 to 10.6.4**: fixes only. A message that cannot be built is reported through the send callback instead of ending the process. A refusal a mail server gives just before it closes the connection is reported as that refusal, not as a lost connection. OSCAR sends no attachment and names its mail server by host and port (`createTransport()` in `utils/mailer.js`), so the fixes to attachments and to the well-known services do not concern it.
+- **minimatch in the Bruno CLI's tree**: the engine of every run, so checked as #1501 says. The two installed trees differ by that package's files only (8 files of 25,206). Only `glob` names it there, and no run loads it: see *How it was checked*.
+- **js-yaml 4.3.3**: its changelog lists a security fix, a limit on the length of a key turned into text. The server's tests read YAML with it; the Bruno CLI's tree keeps its own 4.3.2.
+- **Loki on Kubernetes follows the VPS's image**: `kubernetes/monitoring/stack/loki.yaml` takes the same 3.7.11 digest. `kubernetes-monitoring.test.js` requires the two to be one image, and Dependabot changes the compose file only: that test is what failed #1551 on its own.
+
+#### How it was checked
+- **Each PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar; for #1553, #1563 and #1568 the kind and k3s deployments too).
+- **On the simulator** (#1553): the 221 `_38` scenarios were recorded with the Bruno tree of `main` and with the new tree, the `minimatch` package taken out of it (`OSDM_Simulator/scripts/replay.js`, in chunks). The two recordings are the same, check by check (64,331 checks).
+- **Not required and red** on #1563 and #1568, as on `main`'s weekly scan since 2026-12-07: the scan of the raw `node:22-slim` image the Dockerfiles start from reports one CRITICAL finding in the npm that image ships (`cross-spawn` 7.0.6). OSCAR's own images remove npm and are scanned green. The image published on 2026-12-09 ships the same npm, so the pin did not move.
+- **To check on the deployed instance:** *Server Config → Send Test Email* (nodemailer).
+- No news entry: nothing changes for users.
+
+---
+
 ## [collection-OTST_V2.0.283] — 2026-12-10
 
 Issue #1560. The look at a provider's answer reads all of the answer, as the scripts read it. Collection only: the server is unchanged (1.11.615; its only changes are tests) and reads the same three kinds (`template`, `script`, `redirect`). Listed in `compatibility.json` (2026.658) without moving `current_release`: released with other PRs.
