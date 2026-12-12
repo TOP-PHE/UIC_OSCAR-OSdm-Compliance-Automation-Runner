@@ -1019,13 +1019,10 @@ function validateRefundableAmountLocal(refundOffer, overruleCode, confirmedPrice
   }
 }
 
-// Function to validate applied overrule code (uses global validateAppliedOverruleCode if available)
+// Function to validate applied overrule code
 function validateRefundAppliedOverruleCode(appliedOverruleCode, expectedOverruleCode) {
   validationLogger(`[DEBUG] ExpectedOverruleCode: ${expectedOverruleCode}`);
   validationLogger(`[DEBUG] AppliedOverruleCode: ${appliedOverruleCode}`);
-  if (typeof validateAppliedOverruleCode === "function") {
-    return validateAppliedOverruleCode(appliedOverruleCode, expectedOverruleCode);
-  }
   // v1.11.108: normalise `undefined → null` before comparison. JSON-omitting
   // providers (Paxone today) and JSON-emit-null providers both express "no
   // overrule applied" — the chai strict-equality check used to distinguish

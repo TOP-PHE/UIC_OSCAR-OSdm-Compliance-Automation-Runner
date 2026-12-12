@@ -207,8 +207,8 @@ describe('the names the library shares through the global object', () => {
   const { SHARED_THROUGH_GLOBAL } = require('../../eslint.library.config');
 
   // The list may only get shorter: lower this number with it, never raise it.
-  test('are 32 at most, each once', () => {
-    expect(SHARED_THROUGH_GLOBAL.length).toBeLessThanOrEqual(32);
+  test('are 3 at most, each once', () => {
+    expect(SHARED_THROUGH_GLOBAL.length).toBeLessThanOrEqual(3);
     expect(new Set(SHARED_THROUGH_GLOBAL).size).toBe(SHARED_THROUGH_GLOBAL.length);
   });
 

@@ -34,26 +34,26 @@ const SANDBOX = readonly([
 
 /**
  * Names a library module uses without requiring them. Each module ends with
- * `Object.assign(globalThis, module.exports)`, and six modules reach what
- * another one exports through the global object: a reader cannot follow such
- * a call to its definition, and two modules that export one name overwrite
- * each other without a word.
+ * `Object.assign(globalThis, module.exports)`, and some reach what another
+ * one exports through the global object: a reader cannot follow such a call
+ * to its definition, two modules that export one name overwrite each other
+ * without a word, and a call behind `typeof name === 'function'` is not made,
+ * without a word either, where the module that defines the name is not loaded.
  *
  * This list is what exists today, so that the rule can be turned on. **It may
  * only get shorter**: a module that needs another one requires it, and its
  * names leave the list (lint-config.test.js holds the count).
+ *
+ * What is left:
+ *  - `validationLogger` (displays.js), the logger of a run. The unit tests put
+ *    their own on the global object to read what a module logs.
+ *  - `checkWarningsAndProblems` (offers.js) and `validateFulfillments`
+ *    (bookings.js). Each call is behind `typeof … === 'function'`, and is made
+ *    only at a step whose own script loaded the module that defines the name.
+ *    Requiring that module makes the call at every step: a change of what a
+ *    run checks, to decide apart, not a change of where a name comes from.
  */
-const SHARED_THROUGH_GLOBAL = [
-  // model.js classes, used by scenarioParser.js
-  'AlightSpecification', 'AnonymousPassengerSpec', 'BoardSpecification', 'CarrierFilter', 'Contact',
-  'DatedJourney', 'Detail', 'DetailContact', 'FulfillmentOption', 'NamedCompany', 'PassengerSpec',
-  'ProductCategory', 'Purchaser', 'PurchaserContact', 'ServiceTime', 'StopPlaceRef', 'TRIP',
-  'TimedLegSpecification', 'TripDataFilter', 'TripLegDefinition', 'TripLegSpecification', 'TripParameters',
-  'TripSearchCriteria', 'TripSpecification', 'VehicleFilter',
-  // functions and values
-  'GV', 'buildOfferCollectionRequest', 'checkWarningsAndProblems', 'validateAppliedOverruleCode',
-  'validateDataFileJsonWithTemplate', 'validateFulfillments', 'validationLogger',
-];
+const SHARED_THROUGH_GLOBAL = ['checkWarningsAndProblems', 'validateFulfillments', 'validationLogger'];
 
 module.exports = [
   {

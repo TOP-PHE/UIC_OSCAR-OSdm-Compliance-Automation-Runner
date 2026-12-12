@@ -178,9 +178,7 @@ function postOfferResponsePreRequest() {
   console.log("[INFO] ⏩ [STEP] Executing request : " + requestName);
   validationLogger("[DEBUG] ➤ postOfferResponsePreRequest");
 
-  if (typeof buildOfferCollectionRequest === "function") {
-    buildOfferCollectionRequest();
-  }
+  require('./requestsBuilder.js').buildOfferCollectionRequest();
 
   ensureAuthorizationOr403();
 

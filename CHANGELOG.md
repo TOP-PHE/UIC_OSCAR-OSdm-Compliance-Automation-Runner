@@ -66,6 +66,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The library shares 3 names through the global object, from 32** (M6 of the #221 review; collection OTST_V2.0.287). Listed in `compatibility.json` (2026.667) without moving `current_release`.
+  - **Seen:** every module of `library-bruno` ends by writing its exports on the global object, and some modules read another one's names from there instead of requiring it. A reader cannot follow such a call to its definition. And a call behind `typeof name === 'function'` is not made, without a word, where the module that defines the name is not loaded.
+  - **Now:** 29 of the 32 names are taken from the module that defines them.
+    - `scenarioParser.js` takes the 25 request shapes from `model.js` and the data file check from `validators.js`. It required both already, for what they wrote on the global object.
+    - `validators.js` takes `GV` from `model.js`: one use, in a function nothing calls.
+    - `offers.js` asks `requestsBuilder.js` for the offer request of step 01 without asking first whether the function is there. It requires that module at its first lines, so the answer was always yes.
+    - `refunds.js` no longer looks on the global object for a `validateAppliedOverruleCode`. No module defines one, so the answer was always no.
+  - **For a run:** nothing. The 221 `_38` scenarios of the simulator data file and the 21 direct booking scenarios of `zeta`, replayed on `main` and on this branch the same day, give the same recording (242 scenarios, 67,911 checks, 73 of them failed and 244 warnings on both sides).
+  - **The three left**, each with its reason in `Oscar_Server/eslint.library.config.js`:
+    - `validationLogger`, the logger of a run: the unit tests put their own on the global object to read what a module logs.
+    - `checkWarningsAndProblems` (`offers.js`) and `validateFulfillments` (`bookings.js`): the next point.
+  - **Found on the way, and not changed here.** Those two are called behind `typeof … === 'function'` by `bookings.js`, `refunds.js` and `exchanges.js`, which do not require the module that defines them. A step's script has a global object of its own, so the name is there only at a step whose own script loaded that module. Read on the simulator, with a copy of the library that records at each such call whether the name is there (six scenarios: a sale, three refunds, two exchanges):
+    - the look at an answer's `warnings` and `problems` is made at the offer steps and at `02. POST Create Booking`. It is **not made** at a booking read (05, 07, 12 to 17), at the refund steps (10, 11, 13) or at the exchange steps (11, 12);
+    - the fulfilments of a refund offer or of an exchange offer are **never** given to `validateFulfillments`.
+
+    Requiring the module there makes those calls at every step: more checks and warnings in every run. That is a change of what a run checks, to decide on its own; this change only says where a name comes from.
+  - **A name taken from a module is one it exports.** A module that takes `{ a, b }` from another gets `undefined` for a name that one does not export, until the step that calls it. `bruno-shared-names.test.js` reads every such taking in the library and in the request files (532 names: 204 in the library, 328 in the request files) against what the module exports.
+  - **Tests:**
+    - `bruno-shared-names.test.js`, new: the reading above, with a made-up text where a missing name is found; the parser's shapes are `model.js`'s own, the data file is checked before a scenario is read and what the check answers is waited for, a token is stored under `model.js`'s key, step 01 builds its request before the token is tried, and a refund offer's applied overrule code is checked by `refunds.js` itself: each with the global object holding something else under the old name, or nothing.
+    - `lint-config.test.js`: the ceiling at 3. Its comparison of the list with the names the library uses without requiring them failed until the 29 names left the list.
+    - 25 faults tried one at a time in what changed (a name read from the global object again, the check not made or not waited for, the request built late, twice or not at all, the list longer or shorter): each is seen by a test.
+
 - **A coverage report reads a finished run once, and gives the thread back as it goes** (P4 of the #221 review; server 1.11.620). Listed in `compatibility.json` (2026.666) without moving `current_release`.
   - **Seen:** the coverage report of a company or provider was built in one block of work on the server's one thread, and built again from the database at each report.
     - It reads the latest run of each scenario, then, for all of them at once: their numbers of checks, their failed checks, the problem code of each error answer (one decryption each), their steps, and the warning lines of their logs. Then it makes three views of them.
