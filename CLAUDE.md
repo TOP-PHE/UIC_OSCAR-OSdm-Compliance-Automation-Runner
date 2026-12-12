@@ -2982,11 +2982,11 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   library's configuration is `Oscar_Server/eslint.library.config.js`, started
   from the repository root (with `-c`, ESLint's base folder is the one it is
   started from; a lint file inside `Bruno_Collection/` would be a collection
-  change). `SHARED_THROUGH_GLOBAL` there lists the 3 names library modules
+  change). `SHARED_THROUGH_GLOBAL` there lists the 2 names library modules
   use without requiring them (each ends with `Object.assign(globalThis,
   module.exports)`): **it may only get shorter** (34 until OTST_V2.0.285,
-  32 until OTST_V2.0.287; the bullet on the three names left is below, after
-  the M2 ones). `lint-config.test.js` reads
+  32 until OTST_V2.0.287, 3 until OTST_V2.0.288; the bullet on the two names
+  left is below, after the M2 ones). `lint-config.test.js` reads
   the library without the list and asks that the undefined names be the list,
   name for name; it starts ESLint's CLI with a configuration of a moment,
   because **ESLint's API cannot be loaded under Jest** ("A dynamic import
@@ -3199,13 +3199,14 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   tests were added. **The seven functions of M2 are split**; what the
   lint's records still hold are functions M2 did not name.
 - **A library module takes what it uses from the module that defines it;
-  three names are still read from the global object** (M6 of the #221
-  review, OTST_V2.0.287: 3 names, from 32).
+  two names are still read from the global object** (M6 of the #221
+  review, OTST_V2.0.287: 3 names, from 32; OTST_V2.0.288: 2).
   - **A step's script has a global object of its own.** A name a module
     wrote there (`Object.assign(globalThis, module.exports)`) is present
     only where that script, or a module it loads, loaded the module. Read on the
-    real engine: `checkWarningsAndProblems` is there at 02, whose script
-    loads `offers.js`, and not at 05, a few requests later in the same run.
+    real engine (OTST_V2.0.287): `checkWarningsAndProblems` was there at 02,
+    whose script loads `offers.js`, and not at 05, a few requests later in
+    the same run.
   - **So a call behind `typeof name === 'function'` is a call that is not
     made, without a word, wherever the module is not loaded.** Never write
     one: require the module. From a module that requires nothing (`model.js`,
@@ -3213,19 +3214,29 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     call (`require('./x.js').fn()`), the library's own form: two modules
     that require each other hand each other an unfinished `exports` at load,
     since each sets `module.exports = {…}` after its first requires.
-  - **The three left**, with their reasons in `eslint.library.config.js`:
-    `validationLogger` (the unit tests put their own on the global object),
-    `checkWarningsAndProblems` (`offers.js`) and `validateFulfillments`
-    (`bookings.js`).
-  - **Those two hide checks that are not made** (found by this change, not
-    changed by it): the look at an answer's `warnings` and `problems` is
-    made at the offer steps and at 02 only, not at a booking read (05, 07,
-    12 to 17) nor at the refund steps (10, 11, 13) and the exchange steps
-    (11, 12); the fulfilments of a refund or exchange offer are never given
-    to `validateFulfillments`. Making them is a change of what a run checks
-    (every scenario's number of checks, the catalogue's `checks`, real
-    providers' results): the maintainer's decision, with the simulator's
-    figures.
+  - **The two left**, with their reasons in `eslint.library.config.js`:
+    `validationLogger` (the unit tests put their own on the global object)
+    and `validateFulfillments` (`bookings.js`).
+  - **The look at an answer's `warnings` and `problems` is asked from
+    `offers.js`** since OTST_V2.0.288, in `postCreateBookingResponse()`,
+    `postPatchRefundOfferResponse()` and
+    `postPatchExchangeOperationsResponse()`: at every booking read (02, 05,
+    07, 12 to 17), at the refund offer steps (10, 11, 13) and at the
+    exchange operation steps (11, 12). Until then it was made at the offer
+    steps and at 02 only. One check per list that is not empty, and per
+    step; none for an answer that carries neither, so no number of checks
+    moved on the simulator. It logs through the global object's logger: a
+    unit test that loads one of those three modules with `displays.js`
+    mocked sets `global.validationLogger` itself.
+  - **`validateFulfillments` still hides a check that is not made**: the
+    fulfilments of a refund or exchange offer are never given to it
+    (`refunds.js`, `exchanges.js`, behind `typeof`). Made, on the simulator:
+    1,712 more checks over 50 of the 242 replayed scenarios (eight per
+    fulfilment, at the refund's 10, 11, 13 and the exchange's 10, 11, 12),
+    all passed, 31 of the catalogue's `checks` to move; it also rewrites
+    `fulfillmentIds`, from which the refund and exchange requests are
+    built. It has never read a real provider's refund or exchange offer:
+    the maintainer's decision.
   - **A name taken from a module is one it exports**:
     `bruno-shared-names.test.js` reads every `const { a, b } = require(…)`
     of the library and of the request files against the module's exports.

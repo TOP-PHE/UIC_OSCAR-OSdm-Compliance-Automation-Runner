@@ -118,6 +118,15 @@ required — that it is there. A value from an OSDM code list is a FAIL only
 when it is not text; a value outside a list OSDM calls extensible is a
 WARNING.
 
+**The warnings and problems an answer carries** are looked at at the offer
+steps, at every step that reads a booking (02, 05, 07, the refund's 12, 14,
+16, the exchange's 13, 15, 17), at the refund offer steps (10, 11, 13) and
+at the exchange operation steps (11, 12): each warning is a WARNING line
+and each problem an ERROR line of the run's log, and each of the two lists
+that is not empty is one check, that every entry has a `code` and a `title`
+or a `detail`. A code that is not a `urn:` one is a WARNING. An answer that
+carries neither gets no check.
+
 ### Access token and system information (run once per run)
 
 | Step | Request | What is checked |
