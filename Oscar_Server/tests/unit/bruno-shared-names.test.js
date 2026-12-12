@@ -13,7 +13,7 @@
  *
  * Every module of Bruno_Collection/library-bruno ends with
  * `Object.assign(globalThis, module.exports)`, and some modules read another
- * one's names from the global object. Two such names are left
+ * one's names from the global object. One such name is left
  * (SHARED_THROUGH_GLOBAL in eslint.library.config.js; lint-config.test.js
  * holds the list to what the library does). This file holds the other side:
  *
@@ -25,7 +25,8 @@
  *  - the look at an answer's warnings and problems, asked from offers.js
  *    since OTST_V2.0.288, is made wherever a booking, a refund offer or an
  *    exchange operation is read: until then it was made only at a step whose
- *    own script had loaded offers.js.
+ *    own script had loaded offers.js. Since OTST_V2.0.289 it is made where
+ *    the exchange offers are asked too.
  */
 
 const fs = require('node:fs');
@@ -399,6 +400,7 @@ describe.each([
   ['a booking is read (bookings.js)', (answer) => bookings.postCreateBookingResponse({}, answer, ['PREBOOKED'], ['FULFILLED'])],
   ['a refund offer is read (refunds.js)', (answer) => refunds.postPatchRefundOfferResponse(answer, ['PROPOSED'], ['FULFILLED'])],
   ['an exchange operation is read (exchanges.js)', (answer) => exchanges.postPatchExchangeOperationsResponse(answer, ['PREBOOKED'], ['FULFILLED'])],
+  ['the exchange offers are asked (exchanges.js)', (answer) => exchanges.postPatchExchangeOffersResponse(answer, ['FULFILLED'])],
 ])('where %s, the answer\'s warnings and problems are looked at by offers.js', (_where, step) => {
   const PROBLEMS = 'Response envelope problems[] entries are structured OSDM Problems (code + title/detail)';
   const WARNINGS = 'Response envelope warnings[] entries are structured OSDM Warnings (code + title/detail)';

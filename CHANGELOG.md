@@ -66,6 +66,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The fulfilments a refund offer or an exchange offer lists are looked at, and what is found is sorted by what it rests on** (#221 review, the second of the two looks M6 found not made; collection OTST_V2.0.289, server 1.11.621). The maintainer's decision of 2026-12-12: the look is made after sorting, and each line a run writes says what it rests on, for a person to judge. Listed in `compatibility.json` (2026.669) without moving `current_release`.
+  - **Seen** (OTST_V2.0.287): the validators of a refund offer and of an exchange offer gave the offer's `fulfillments` to `validateFulfillments` behind `typeof validateFulfillments === 'function'`, without requiring `bookings.js`, which defines it. A step's script has a global object of its own: the call was never made where such an offer is read. OSDM requires `fulfillments` of both offers, at least one ("fulfillments to be refunded or replaced").
+  - **Now** a module of its own, `offerFulfillments.js`, looks at them at the refund's 10, 11 and 13 and at the exchange's 10, 11 and 12.
+    - **A failed check**, for what OSDM requires or for an answer that contradicts the booking:
+      - a fulfilment without `id`, `status`, `bookingRef` or `createdOn`: OSDM requires the four of every Fulfillment, the same from OSDM 3.5 to 3.12;
+      - a status that is not one of OSDM's FulfillmentStatus, a closed list;
+      - a booking part the fulfilment names that is no part of the booking as it was read, none its fulfilments named at the confirmation and none the exchange offer itself brings.
+    - **A WARNING line**, for what OSDM leaves open, which ends with what it rests on:
+      - a fulfilment of another booking (`bookingRef`); its booking parts are then not compared;
+      - a status other than the one expected at the step (CONFIRMED or FULFILLED while the refund or the exchange is offered, REFUNDED once the refund is confirmed): OSDM states none for the fulfilments an offer lists;
+      - no booking part named: `bookingParts` is optional in OSDM. Nothing is said in a fare sale, whose fulfilments may name none;
+      - a `createdOn` that does not read as a date and time, or lies after OSCAR's clock by more than two minutes.
+    - One check per rule and offer, whatever the number of fulfilments, naming those it is about (five, then a count). A defect is said once: a status that is not text is the required members' finding.
+  - **Not taken from the call that was never made:**
+    - the fulfilment ids the next request names are not rewritten: the look writes nothing;
+    - the documents of those fulfilments are not looked at: neither offer has `fulfillmentDocuments` in OSDM, and they are looked at where the booking is read;
+    - a status other than the expected one, a fulfilment naming no part and a `createdOn` after the clock are warnings here, where `validateFulfillments` fails them when a booking is read.
+  - **One list of OSDM's FulfillmentStatus values**, in `osdmEnums.js`: `bookings.js` reads it instead of holding its own.
+  - **Also:** the look at an answer's warnings and problems (OTST_V2.0.288) is made where the exchange offers are asked too (the exchange's 10); it was made at 11 and 12.
+  - **On the simulator:** 642 more checks over 50 of the 242 replayed scenarios, three per offer and step, all passed: 68,553 checks against 67,911 on `main` of the same day, the same 73 failed and the same 244 warnings, no check removed. The four refund scenarios of alpha and beta (OSDM 3.6 and 3.7), recorded before and after, gain the same checks.
+    - 31 of the catalogue's 130 numbers of checks moved (the refund, exchange and fare refund entries). *OSCAR - What is tested* has the sorting as a table and the new numbers; *OSCAR - Checks by scenario* is regenerated from 253 scenarios.
+  - **On the real engine**, with a copy of the branch whose simulator gives defective fulfilments in its refund offers:
+    - a fulfilment without `createdOn`, in a status OSDM does not have, naming an unknown part: the three checks fail, each with its reason;
+    - a fulfilment of another booking, CANCELLED, naming no part, created in 2031: four WARNING lines, no failed check, and the refund goes on.
+  - **Server 1.11.621:** `src/utils/simulator-checks.json` is regenerated from that recording, so that a draft finding on one of the new checks says how it fares on the simulator. 18 keys are added (the three checks at their six steps); no other key moved. Nothing else of the server changes.
+  - **The names the library shares through the global object** go from 2 to 1 (`validationLogger`).
+  - **Tests:** `bruno-offer-fulfillments.test.js`, new (96 tests): the sorting rule by rule, what a run is told, what the look reads of the run and that it writes nothing, the two places that ask for it. `bruno-exchanges.test.js`, `bruno-shared-names.test.js` and `lint-config.test.js` follow. 114 faults tried one at a time in what changed (the module, its two call sites, the list of statuses, the lint list), each in a Jest run of its own with an unchanged control before and after: 112 were seen by a test; a test was added for each of the two others (a `createdOn` that is not text, a value of exactly the length quoted), and both are seen.
+  - **Not verified:** nothing was run against a real provider. What the look gives on a real provider's refund or exchange offer is not known: its first runs there are to be read with that in mind.
+
 - **An answer's warnings and problems are looked at wherever a booking, a refund offer or an exchange operation is read** (#221 review, the first of the two looks M6 found not made; collection OTST_V2.0.288). Listed in `compatibility.json` (2026.668) without moving `current_release`.
   - **Seen** (by the change below, OTST_V2.0.287): `bookings.js`, `refunds.js` and `exchanges.js` asked for the look at an answer's `warnings` and `problems` behind `typeof checkWarningsAndProblems === 'function'`, without requiring `offers.js`, which defines it. A step's script has a global object of its own, so the look was made at the offer steps and at `02. POST Create Booking`, and nowhere else.
   - **Now** the three ask `offers.js` at the call. The look is made:

@@ -55,16 +55,17 @@ const failed = (r) => r.results.filter((x) => !x.ok);
 const logged = (r, level, part) => r.logs.some((l) => l.startsWith(`[${level}]`) && l.includes(part));
 
 const price = (amount, currency = 'EUR') => ({ amount, currency, scale: 2 });
+// A fulfilment with what OSDM requires of one.
+const fulfilment = (extra = {}) => ({ id: 'F1', status: 'FULFILLED', bookingRef: 'B1', createdOn: '2026-01-01T09:00:00Z', ...extra });
 const offer = (extra = {}) => ({
   offerId: 'X1', createdOn: '2026-01-01T10:00:00Z', preBookableUntil: '2099-01-01T10:00:00Z',
-  passengerRefs: ['P1'], fulfillments: [{ id: 'F1' }], admissionOfferParts: [{ id: 'a1' }],
+  passengerRefs: ['P1'], fulfillments: [fulfilment()], admissionOfferParts: [{ id: 'a1' }],
   exchangeFee: price(0), exchangePrice: price(100), ...extra,
 });
 
 beforeEach(() => {
   envStore = {};
   delete global.req;
-  delete global.validateFulfillments;
 });
 
 describe('postPatchExchangeOffersResponse (step 10)', () => {
@@ -202,14 +203,53 @@ describe('validateExchangeOfferResponse', () => {
     expect(envStore).not.toHaveProperty('admissionReservationAncillaryBookingPartsIds');
   });
 
-  test('fulfillments go to validateFulfillments with the offer\'s documents, when a status is expected', () => {
-    const calls = [];
-    global.validateFulfillments = (...args) => calls.push(args);
-    const docs = [{ id: 'D1' }];
-    run(() => exchanges.validateExchangeOfferResponse(offer({ fulfillmentDocuments: docs }), 3, ['FULFILLED']));
-    expect(calls).toEqual([[[{ id: 'F1' }], 3, ['FULFILLED'], false, docs]]);
-    run(() => exchanges.validateExchangeOfferResponse(offer(), 3, null));
-    expect(calls).toHaveLength(1);
+  // #221: the look is asked from offerFulfillments.js at the call, never read
+  // from the global object, so it is made whatever the step's script loaded.
+  describe('the fulfilments the offer lists', () => {
+    const lookAt = (given, index, expected) => {
+      const calls = [];
+      const look = jest.spyOn(require('../../../Bruno_Collection/library-bruno/offerFulfillments.js'), 'checkOfferFulfillments')
+        .mockImplementation((...args) => { calls.push(args); });
+      try {
+        run(() => exchanges.validateExchangeOfferResponse(given, index, expected));
+      } finally {
+        look.mockRestore();
+      }
+      return calls;
+    };
+
+    test('are looked at once, named by the offer, with the status expected and the parts the offer brings', () => {
+      const given = offer({ reservationOfferParts: [{ id: 'r1' }], fees: [{ id: 'fee1' }], fares: [{ id: 'fare1' }, {}] });
+      expect(lookAt(given, 3, ['FULFILLED'])).toEqual([['Exchange offer[3]', given.fulfillments, ['FULFILLED'], ['a1', 'r1', 'fee1', 'fare1']]]);
+    });
+
+    test('are looked at when the step expects no status too', () => {
+      const given = offer();
+      expect(lookAt(given, 0, null)).toEqual([['Exchange offer[0]', given.fulfillments, null, ['a1']]]);
+    });
+
+    test('with nothing on the global object: the checks are made, and a fulfilment lacking a member fails one', () => {
+      envStore.bookingId = 'B1';
+      const whole = run(() => exchanges.validateExchangeOfferResponse(offer(), 0, ['FULFILLED']));
+      expect(named(whole, 'Exchange offer[0] fulfilments carry what OSDM requires')).toEqual([expect.objectContaining({ ok: true })]);
+      const lacking = run(() => exchanges.validateExchangeOfferResponse(offer({ fulfillments: [fulfilment({ createdOn: undefined })] }), 0, ['FULFILLED']));
+      expect(named(lacking, 'Exchange offer[0] fulfilments carry what OSDM requires')[0]).toEqual(expect.objectContaining({ ok: false }));
+      expect(named(lacking, 'carry what OSDM requires')[0].message).toContain('fulfilment[0] (F1) has no createdOn');
+    });
+
+    test('a fulfilment may name a part the offer itself brings', () => {
+      envStore.bookingId = 'B1';
+      envStore.admissionReservationAncillaryBookingPartsIds = ['b1'];
+      const r = run(() => exchanges.validateExchangeOfferResponse(
+        offer({ fulfillments: [fulfilment({ bookingParts: [{ id: 'b1' }, { id: 'a1' }] })] }), 0, ['FULFILLED']));
+      expect(named(r, 'name booking parts of this booking only')).toEqual([expect.objectContaining({ ok: true })]);
+    });
+
+    test('the fulfilment ids the next request names are left as they are', () => {
+      envStore.fulfillmentIds = ['KEPT'];
+      run(() => exchanges.validateExchangeOfferResponse(offer(), 0, ['FULFILLED']));
+      expect(envStore.fulfillmentIds).toEqual(['KEPT']);
+    });
   });
 });
 

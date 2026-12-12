@@ -2982,11 +2982,11 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   library's configuration is `Oscar_Server/eslint.library.config.js`, started
   from the repository root (with `-c`, ESLint's base folder is the one it is
   started from; a lint file inside `Bruno_Collection/` would be a collection
-  change). `SHARED_THROUGH_GLOBAL` there lists the 2 names library modules
-  use without requiring them (each ends with `Object.assign(globalThis,
+  change). `SHARED_THROUGH_GLOBAL` there lists the 1 name library modules
+  use without requiring it (each ends with `Object.assign(globalThis,
   module.exports)`): **it may only get shorter** (34 until OTST_V2.0.285,
-  32 until OTST_V2.0.287, 3 until OTST_V2.0.288; the bullet on the two names
-  left is below, after the M2 ones). `lint-config.test.js` reads
+  32 until OTST_V2.0.287, 3 until OTST_V2.0.288, 2 until OTST_V2.0.289; the
+  bullet on the name left is below, after the M2 ones). `lint-config.test.js` reads
   the library without the list and asks that the undefined names be the list,
   name for name; it starts ESLint's CLI with a configuration of a moment,
   because **ESLint's API cannot be loaded under Jest** ("A dynamic import
@@ -3199,8 +3199,9 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   tests were added. **The seven functions of M2 are split**; what the
   lint's records still hold are functions M2 did not name.
 - **A library module takes what it uses from the module that defines it;
-  two names are still read from the global object** (M6 of the #221
-  review, OTST_V2.0.287: 3 names, from 32; OTST_V2.0.288: 2).
+  one name is still read from the global object** (M6 of the #221
+  review, OTST_V2.0.287: 3 names, from 32; OTST_V2.0.288: 2;
+  OTST_V2.0.289: 1).
   - **A step's script has a global object of its own.** A name a module
     wrote there (`Object.assign(globalThis, module.exports)`) is present
     only where that script, or a module it loads, loaded the module. Read on the
@@ -3214,29 +3215,67 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     call (`require('./x.js').fn()`), the library's own form: two modules
     that require each other hand each other an unfinished `exports` at load,
     since each sets `module.exports = {…}` after its first requires.
-  - **The two left**, with their reasons in `eslint.library.config.js`:
-    `validationLogger` (the unit tests put their own on the global object)
-    and `validateFulfillments` (`bookings.js`).
+  - **The one left**, with its reason in `eslint.library.config.js`:
+    `validationLogger` (the unit tests put their own on the global object).
   - **The look at an answer's `warnings` and `problems` is asked from
     `offers.js`** since OTST_V2.0.288, in `postCreateBookingResponse()`,
     `postPatchRefundOfferResponse()` and
     `postPatchExchangeOperationsResponse()`: at every booking read (02, 05,
     07, 12 to 17), at the refund offer steps (10, 11, 13) and at the
-    exchange operation steps (11, 12). Until then it was made at the offer
-    steps and at 02 only. One check per list that is not empty, and per
+    exchange operation steps (11, 12); since OTST_V2.0.289 where the
+    exchange offers are asked too (10, `postPatchExchangeOffersResponse()`).
+    Until then it was made at the offer steps and at 02 only. One check per list that is not empty, and per
     step; none for an answer that carries neither, so no number of checks
     moved on the simulator. It logs through the global object's logger: a
     unit test that loads one of those three modules with `displays.js`
     mocked sets `global.validationLogger` itself.
-  - **`validateFulfillments` still hides a check that is not made**: the
-    fulfilments of a refund or exchange offer are never given to it
-    (`refunds.js`, `exchanges.js`, behind `typeof`). Made, on the simulator:
-    1,712 more checks over 50 of the 242 replayed scenarios (eight per
-    fulfilment, at the refund's 10, 11, 13 and the exchange's 10, 11, 12),
-    all passed, 31 of the catalogue's `checks` to move; it also rewrites
-    `fulfillmentIds`, from which the refund and exchange requests are
-    built. It has never read a real provider's refund or exchange offer:
-    the maintainer's decision.
+  - **The fulfilments a refund offer or an exchange offer lists are looked
+    at by `offerFulfillments.js`** (OTST_V2.0.289, server 1.11.621; the
+    maintainer's decision of 2026-12-12: made after sorting, each line
+    saying what it rests on, for a person to judge). At the refund's 10, 11,
+    13 and the exchange's 10, 11, 12. Until then `refunds.js` and
+    `exchanges.js` called `validateFulfillments` behind `typeof`, a call
+    that was never made there.
+    - **A failed check** for what OSDM requires of every Fulfillment (`id`,
+      `status`, `bookingRef`, `createdOn`: the same from OSDM 3.5 to 3.12),
+      for a status outside OSDM's closed list (`OSDM_FULFILLMENT_STATUSES`
+      in `osdmEnums.js`, the one copy: `bookings.js` reads it too) and for
+      a booking part named that the booking does not hold.
+    - **A WARNING line** for what OSDM leaves open: a fulfilment of another
+      booking (its parts are then not compared), a status other than the
+      step's, no booking part named (not said of a fare sale, OSDM#1699), a
+      `createdOn` that does not read as a date or lies after OSCAR's clock.
+      **Each line ends with what it rests on** (`WHY` in the module): a new
+      finding there gets its words, and a failure says "a failure", a
+      warning "a warning, for a person to read".
+    - One check per rule and offer, never one per fulfilment (the fulfilments
+      are named in the message: five, then a count); a defect is said once
+      (a status that is not text is the required members' finding).
+    - **The parts of the booking it compares with** are those of the booking
+      as it was read (`admissionReservationAncillaryBookingPartsIds`), those
+      the confirmation's fulfilments named (`__confirmedFulfillments`:
+      OSCAR keeps no fee id, and a BookingPartReference may name a fee) and,
+      for an exchange, those the offer itself brings (`partIdsOfOffer()`).
+      None known: nothing is compared, and a DEBUG line says so.
+    - **It writes nothing.** `validateFulfillments` is for a booking's own
+      fulfilments: it rewrites `fulfillmentIds`, from which the next refund
+      or exchange request is built, and it reads documents neither offer
+      has in OSDM. Do not call it on an offer's fulfilments.
+    - On the simulator: 642 more checks over 50 of the 242 replayed
+      scenarios (three per offer and step), all passed, no warning and no
+      failed check moved; 31 of the catalogue's `checks` moved. The WARNING
+      and FAIL paths were read on the real engine with a scratch copy whose
+      simulator gives defective fulfilments in its refund offers (the probe
+      method below, on the simulator's side: `held` in its `refunds.js`).
+      **It has never read a real provider's refund or exchange offer**: its
+      first runs there are to be read with that in mind.
+    - **A change of check names regenerates three things** from one
+      recording: the catalogue's `checks` (`replay.js catalogue` says which),
+      *Checks by scenario* (`describe`) and the server's
+      `simulator-checks.json` (a server version). The two last are made from
+      253 scenarios: the 242 of the replay and the 11 `_36` / `_37` ones of
+      alpha and beta. **Put the recording in the committed page's order of
+      scenarios before `describe`**, or every section of the page moves.
   - **A name taken from a module is one it exports**:
     `bruno-shared-names.test.js` reads every `const { a, b } = require(…)`
     of the library and of the request files against the module's exports.
@@ -4670,10 +4709,10 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
     PROPOSED amounts per refund offer (`__refundProposed`), and the
     fulfillments a CONFIRMED offer held (`__refundedFulfillmentIds`). Step 14
     expects those REFUNDED and every other one unchanged.
-    `__bookingFulfillmentIds` keeps the booking's own list, because
-    `validateFulfillments` rewrites `fulfillmentIds` when it checks a refund
-    offer's subset. New env vars go in both reset lists (`opencollection.yml`
-    and `scenarioParser.js`).
+    `__bookingFulfillmentIds` keeps the booking's own list:
+    `validateFulfillments` rewrites `fulfillmentIds` each time it reads a
+    booking's fulfilments. New env vars go in both reset lists
+    (`opencollection.yml` and `scenarioParser.js`).
   - **Never read a member outside `test()`** in a title or a `const` before
     it: a missing optional member then throws and aborts the step before its
     routing. Read it inside the check, or guard it.

@@ -100,7 +100,7 @@
       "source": "SIM_REFUND_RETURN_1ADT_38",
       "purpose": "Full refund of a return: every refund offer confirmed, every fulfillment refunded.",
       "capability": "refund.full",
-      "checks": 549,
+      "checks": 564,
       "needs": {
         "trip": "SEARCH",
         "return": "SEPARATE",
@@ -113,7 +113,7 @@
       "source": "SIM_REFUND_INBOUND_1ADT_38",
       "purpose": "Partial refund of a return by fulfillment: the inbound ticket alone.",
       "capability": "refund.partial.fulfillment",
-      "checks": 477,
+      "checks": 486,
       "needs": {
         "trip": "SEARCH",
         "return": "SEPARATE",
@@ -126,7 +126,7 @@
       "source": "SIM_REFUND_PAX_2ADT_38",
       "purpose": "Partial refund by passenger: two adults, the last one refunded alone; the other passenger's ticket stays.",
       "capability": "refund.partial.passenger",
-      "checks": 498,
+      "checks": 507,
       "needs": {
         "trip": "SEARCH",
         "tariff": "REFUNDABLE",
@@ -138,7 +138,7 @@
       "source": "SIM_REFUND_LEG_1ADT_38",
       "purpose": "Partial refund by leg: a two-leg journey, the last leg refunded alone; the first leg stays.",
       "capability": "refund.partial.leg",
-      "checks": 475,
+      "checks": 484,
       "needs": {
         "trip": "SPECIFICATION",
         "legs": 2,
@@ -151,7 +151,7 @@
       "source": "SIM_REFUND_PAX_THIRD_19PAX_38",
       "purpose": "Partial refund of a third of the passengers, at the provider's maximum number of passengers: only theirs are refunded, the others' tickets stay.",
       "capability": "refund.partial.passenger",
-      "checks": 5259,
+      "checks": 5304,
       "limit": "MAX_PASSENGERS",
       "needs": {
         "trip": "SEARCH",
@@ -164,7 +164,7 @@
       "source": "SIM_REFUND_OVERRULE_TECHNICAL_FAILURE_38",
       "purpose": "Technical cancellation: refund with an overrule code, everything back and no fee.",
       "capability": "refund.technical",
-      "checks": 633,
+      "checks": 648,
       "needs": {
         "trip": "SEARCH",
         "return": "SEPARATE",
@@ -190,7 +190,7 @@
       "source": "SIM_NHF_REFUND_AGAIN_38",
       "purpose": "A ticket refunded in full cannot be refunded again: the second refund offer request must be refused.",
       "capability": "refund.full",
-      "checks": 372,
+      "checks": 381,
       "needs": {
         "trip": "SEARCH",
         "tariff": "REFUNDABLE",
@@ -202,7 +202,7 @@
       "source": "SIM_NHF_EXCHANGE_REFUNDED_38",
       "purpose": "A ticket refunded in full cannot be exchanged: the exchange offer request must be refused.",
       "capability": "exchange.full",
-      "checks": 372,
+      "checks": 381,
       "needs": {
         "trip": "SEARCH",
         "tariff": "REFUNDABLE",
@@ -275,7 +275,7 @@
       "source": "SIM_REFUND_DELETE_1ADT_38",
       "purpose": "Refund offer asked for, then withdrawn instead of confirmed: the ticket stays.",
       "capability": "refund.withdraw",
-      "checks": 355,
+      "checks": 361,
       "needs": {
         "trip": "SEARCH",
         "tariff": "REFUNDABLE",
@@ -287,7 +287,7 @@
       "source": "SIM_REFUND_ONLY_OFFER_1ADT_38",
       "purpose": "Refund offer asked for and read, neither confirmed nor withdrawn.",
       "capability": "refund.offer",
-      "checks": 322,
+      "checks": 328,
       "needs": {
         "trip": "SEARCH",
         "tariff": "REFUNDABLE",
@@ -299,7 +299,7 @@
       "source": "SIM_REFUND_RECEIPT_RETURN_1ADT_38",
       "purpose": "Full refund of a return, then the refund receipt waited for in the booking.",
       "capability": "refund.receipt",
-      "checks": 552,
+      "checks": 567,
       "needs": {
         "trip": "SEARCH",
         "return": "SEPARATE",
@@ -312,7 +312,7 @@
       "source": "SIM_REFUND_COMBINED_RETURN_1ADT_38",
       "purpose": "Full refund of a return sold as one offer covering both directions: every refund offer confirmed, every fulfillment refunded.",
       "capability": "refund.full",
-      "checks": 617,
+      "checks": 632,
       "needs": {
         "trip": "SEARCH",
         "return": "COMBINED",
@@ -325,7 +325,7 @@
       "source": "SIM_REFUND_COMBINED_INBOUND_1ADT_38",
       "purpose": "Partial refund of a return sold as one offer, by fulfillment: the inbound ticket alone.",
       "capability": "refund.partial.fulfillment",
-      "checks": 538,
+      "checks": 547,
       "needs": {
         "trip": "SEARCH",
         "return": "COMBINED",
@@ -338,7 +338,7 @@
       "source": "SIM_REFUND_COMBINED_OVERRULE_TECHNICAL_FAILURE_38",
       "purpose": "Technical cancellation of a return sold as one offer: refund with an overrule code, everything back and no fee.",
       "capability": "refund.technical",
-      "checks": 780,
+      "checks": 795,
       "needs": {
         "trip": "SEARCH",
         "return": "COMBINED",
@@ -353,7 +353,7 @@
       "source": "SIM_REFUND_COMBINED_RECEIPT_1ADT_38",
       "purpose": "Full refund of a return sold as one offer, then the refund receipt waited for in the booking.",
       "capability": "refund.receipt",
-      "checks": 620,
+      "checks": 635,
       "needs": {
         "trip": "SEARCH",
         "return": "COMBINED",
@@ -366,7 +366,7 @@
       "source": "SIM_EXCHANGE_1ADT_38",
       "purpose": "Exchange of a one-way ticket: exchange offers, one taken, confirmed.",
       "capability": "exchange.full",
-      "checks": 411,
+      "checks": 429,
       "needs": {
         "trip": "SEARCH",
         "tariff": "EXCHANGEABLE",
@@ -378,7 +378,7 @@
       "source": "SIM_EXCHANGE_OTHER_ROUTE_1ADT_38",
       "purpose": "Exchange of a one-way ticket for a trip on another route: the exchange offers and, once confirmed, the booking cover the new trip.",
       "capability": "exchange.full",
-      "checks": 414,
+      "checks": 432,
       "needs": {
         "trip": "SEARCH",
         "tariff": "EXCHANGEABLE",
@@ -391,7 +391,7 @@
       "source": "SIM_EXCHANGE_DELETE_1ADT_38",
       "purpose": "Exchange pre-booked, then withdrawn before its confirmation: the ticket stays.",
       "capability": "exchange.withdraw",
-      "checks": 383,
+      "checks": 401,
       "needs": {
         "trip": "SEARCH",
         "tariff": "EXCHANGEABLE",
@@ -791,7 +791,7 @@
       "source": "SIM_NHF_EXPIRED_REFUND_OFFER_38",
       "purpose": "Confirming a refund offer after its validUntil must be refused.",
       "capability": "expiry",
-      "checks": 326,
+      "checks": 332,
       "set": {
         "expiredRefundOfferMaxWaitMinutes": 40
       },
@@ -809,7 +809,7 @@
       "source": "SIM_NHF_EXPIRED_EXCHANGE_OFFER_38",
       "purpose": "Taking an exchange offer after its preBookableUntil must be refused.",
       "capability": "expiry",
-      "checks": 295,
+      "checks": 307,
       "set": {
         "expiredExchangeOfferMaxWaitMinutes": 40
       },
@@ -943,7 +943,7 @@
       "source": "SIM_CURRENCY_EUR_REFUND_RETURN_1ADT_38",
       "purpose": "Sale in each currency the Test Framework declares, then a full refund: offers, booking and refund offers all in the currency asked.",
       "capability": "sale.currencies",
-      "checks": 549,
+      "checks": 564,
       "probe": "CURRENCIES",
       "needs": {
         "trip": "SEARCH",
@@ -957,7 +957,7 @@
       "source": "SIM_CURRENCY_EUR_EXCHANGE_1ADT_38",
       "purpose": "Exchange in each currency the Test Framework declares: the exchange request carries the sale’s currency, and the exchange offers are in it.",
       "capability": "sale.currencies",
-      "checks": 411,
+      "checks": 429,
       "probe": "CURRENCIES",
       "needs": {
         "trip": "SEARCH",
@@ -1119,7 +1119,7 @@
     {
       "code": "OTST_FARE_REFUND_1ADT",
       "source": "SIM_FARE_REFUND_1ADT_38",
-      "checks": 201,
+      "checks": 210,
       "purpose": "Fare sale refunded in full, no fee stated: the refund offer for the fare fulfilment checked against the fare's conditions, confirmed, the fare and its fulfilment REFUNDED.",
       "capability": "fares.refund",
       "needs": {
@@ -1132,7 +1132,7 @@
     {
       "code": "OTST_FARE_REFUND_SRCH_1ADT",
       "source": "SIM_FARE_REFUND_SRCH_1ADT_38",
-      "checks": 201,
+      "checks": 210,
       "purpose": "Fare sale by search criteria refunded in full, no fee stated: fares asked for the whole trip, the refund offer for the fare fulfilment checked against the fare's conditions, confirmed, the fare and its fulfilment REFUNDED.",
       "capability": "fares.refund",
       "needs": {
@@ -1144,7 +1144,7 @@
     {
       "code": "OTST_FARE_REFUND_TRIPIDS_1ADT",
       "source": "SIM_FARE_REFUND_TRIPIDS_1ADT_38",
-      "checks": 208,
+      "checks": 217,
       "purpose": "Fare sale by trip id refunded in full, no fee stated: POST /trips-collection, the fares of the trip chosen by its id, then the refund offer for the fare fulfilment checked against the fare's conditions, confirmed, the fare and its fulfilment REFUNDED.",
       "capability": "fares.refund",
       "needs": {
@@ -1156,7 +1156,7 @@
     {
       "code": "OTST_FARE_REFUND_FEE_1ADT",
       "source": "SIM_FARE_REFUND_FEE_1ADT_38",
-      "checks": 202,
+      "checks": 211,
       "purpose": "Fare sale refunded in full with a refund fee stated by OSCAR (RefundSpecification.refundFee, OSDM 3.8): the refund offer keeps the fee stated, CLUSTERING fares.",
       "capability": "fares.refund",
       "needs": {
@@ -1169,7 +1169,7 @@
     {
       "code": "OTST_FARE_REFUND_COMBINING_1ADT",
       "source": "SIM_FARE_REFUND_COMBINING_1ADT_38",
-      "checks": 201,
+      "checks": 210,
       "combinationModel": "COMBINING",
       "purpose": "Fare sale of fares combined by COMBINING, refunded in full: the fee is the fare's own, from its refund conditions at the time of the refund offer.",
       "capability": "fares.refund",
@@ -1328,7 +1328,7 @@
     {
       "code": "OTST_NONTRIP_REFUND_1ADT",
       "source": "SIM_NONTRIP_REFUND_1ADT_38",
-      "checks": 372,
+      "checks": 381,
       "purpose": "Full refund of a sale without a trip (#1266): one adult, a refundable offer bought in the first zone of GET /zones, then refunded (refund offer, confirmed). The refund checks of a sale with a trip; the booking after the refund names no trip and keeps the admission's validity.",
       "capability": "refund.full",
       "needs": {
@@ -1340,7 +1340,7 @@
     {
       "code": "OTST_NONTRIP_EXCHANGE_1ADT",
       "source": "SIM_NONTRIP_EXCHANGE_1ADT_38",
-      "checks": 408,
+      "checks": 423,
       "purpose": "Exchange of a sale without a trip (#1266): one adult, an exchangeable offer bought in the first zone of GET /zones, exchanged for offers asked by nonTripSearchCriteria in the same zone a day later; taken, confirmed. The exchange offers give no trip and say where they are valid; so does the admission the exchange adds.",
       "capability": "exchange.full",
       "needs": {
@@ -1562,7 +1562,7 @@
     {
       "code": "OTST_DIRECT_BOOKING_REFUND_1ADT",
       "source": "SIM_DIRECT_BOOKING_REFUND_1ADT_312",
-      "checks": 318,
+      "checks": 327,
       "purpose": "Full refund of a direct booking (#1524), the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet: for a product of fixed price with no quota and no yield, the retailer computes the offer from the provider's catalogue and books it with POST /bookings (offerSpecifications: product, trip or where, passengers, price, catalogue version). One adult's regional train ticket, booked without an offer asked first and confirmed, then refunded (refund offer, confirmed): the after-sale of a direct booking is that of any booking.",
       "capability": "refund.full",
       "needs": {
@@ -1619,7 +1619,7 @@
     {
       "code": "OTST_DIRECT_BOOKING_FARE_REFUND_1ADT",
       "source": "SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312",
-      "checks": 194,
+      "checks": 203,
       "purpose": "Full refund of a direct booking of fares (#1528): for fares (OSCAR's reading of the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet, put to its authors), POST /bookings carries offerSpecifications with fareSpecifications instead of a product: each fare as the provider's offline fare delivery names it, the section it covers within the trip specification, its passenger and its price; the specification's price is their total and its catalogue version the delivery's id. One adult's fare, booked without an offer asked first and confirmed, then refunded (the fare refund: refund offer for the fare fulfilment, confirmed): the after-sale of a direct booking is that of any fare sale.",
       "capability": "fares.refund",
       "needs": {

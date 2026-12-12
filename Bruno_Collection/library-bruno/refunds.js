@@ -823,18 +823,9 @@ function validateRefundOfferResponse(refundOffer, index, expectedRefundOperation
     validationLogger(`[DEBUG] No refundOfferBreakdown in refund offer[${index}] (optional)`);
   }
 
-  // Validate fulfillments
-  if (refundOffer.fulfillments) {
-    if (typeof validateFulfillments === "function") {
-      // Support both signatures: (fulfillments, expected) and (fulfillments, index, expected)
-      // #253: pass refundOffer.fulfillmentDocuments[] (v3.8 sibling) for ref→id integrity.
-      if (validateFulfillments.length >= 3) {
-        validateFulfillments(refundOffer.fulfillments, index, expectedFulfillmentStatus, false, refundOffer.fulfillmentDocuments);
-      } else {
-        validateFulfillments(refundOffer.fulfillments, expectedFulfillmentStatus);
-      }
-    }
-  }
+  // The fulfilments the offer lists: what OSDM requires of them is checked,
+  // the rest is a WARNING that says what it rests on (offerFulfillments.js).
+  require('./offerFulfillments.js').checkOfferFulfillments(`Refund offer[${index}]`, refundOffer.fulfillments, expectedFulfillmentStatus);
 }
 
 // Exported as validateRefundFee.
