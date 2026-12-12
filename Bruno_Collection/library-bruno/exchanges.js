@@ -24,6 +24,8 @@ module.exports = {
 // Function to validate exchange offers response
 function postPatchExchangeOffersResponse(jsonData, expectedFulfillmentStatus) {
   validationLogger("[DEBUG] ➤ postPatchExchangeOffersResponse");
+  // The answer's warnings and problems, where the exchange offers are asked too.
+  require('./offers.js').checkWarningsAndProblems(jsonData);
   // Stop flow if offers invalid
   if (!Array.isArray(jsonData.exchangeOffers) || jsonData.exchangeOffers.length === 0) {
     validationLogger("[ERROR] No exchangeOffers found or 'exchangeOffers' is not an array.");
@@ -226,14 +228,12 @@ function validateExchangeOfferResponse(exchangeOffer, index, expectedFulfillment
     validationLogger(`[DEBUG] Collected ${allPartIds.length} exchange offer parts IDs`);
   }
 
-  // Validate fulfillments
-  if (exchangeOffer.fulfillments && expectedFulfillmentStatus) {
-    if (typeof validateFulfillments === "function") {
-      // #253: pass the sibling exchangeOffer.fulfillmentDocuments[] (v3.8) so
-      // each fulfillment.fulfillmentDocumentRef can be checked against a sibling id.
-      validateFulfillments(exchangeOffer.fulfillments, index, expectedFulfillmentStatus, false, exchangeOffer.fulfillmentDocuments);
-    }
-  }
+  // The fulfilments the offer lists: what OSDM requires of them is checked,
+  // the rest is a WARNING that says what it rests on (offerFulfillments.js).
+  // The parts the offer itself brings are parts a fulfilment may name.
+  const offerFulfillments = require('./offerFulfillments.js');
+  offerFulfillments.checkOfferFulfillments(`Exchange offer[${index}]`, exchangeOffer.fulfillments,
+    expectedFulfillmentStatus, offerFulfillments.partIdsOfOffer(exchangeOffer));
 }
 
 // #950: the parts of the selected offer, the booking's at the time of sale,

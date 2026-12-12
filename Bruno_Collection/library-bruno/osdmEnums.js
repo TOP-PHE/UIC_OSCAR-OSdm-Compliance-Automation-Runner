@@ -30,6 +30,11 @@ const OSDM_PASSENGER_TYPES = [
   'CAR', 'MOTOCYCLE', 'MOTORCYCLE', 'TRAILER',
 ];
 
+// OSDM FulfillmentStatus values. A closed `enum`, the same from OSDM 3.5 to
+// 3.12 (#613 F3): a value outside it is a failure.
+const OSDM_FULFILLMENT_STATUSES = ['AVAILABLE', 'ON_HOLD', 'CONFIRMED', 'FULFILLED', 'CHECKEDIN',
+  'CANCELLED', 'RELEASED', 'REFUNDED', 'EXCHANGED', 'EXPIRED'];
+
 // Grades a value of an extensible OSDM code list (#613 F4). Pure.
 //   ok    — the value is a non-empty string (the only hard rule the spec sets)
 //   known — the value is one of the listed values
@@ -56,6 +61,7 @@ function checkExtensibleCode({ test, expect, log }, label, value, listed, codeLi
 
 module.exports = {
   OSDM_PASSENGER_TYPES,
+  OSDM_FULFILLMENT_STATUSES,
   classifyExtensibleCode,
   checkExtensibleCode,
 };

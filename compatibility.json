@@ -4,6 +4,24 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.669",
+      "date": "2026-12-12",
+      "server": "1.11.621",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: collection OTST_V2.0.289 with server 1.11.621 (its only change is the regenerated table of simulator checks). current_release stays 2026.659; the release is made with other PRs.",
+        "Collection OTST_V2.0.289 (#221 review, the second of the two looks OTST_V2.0.287 found not made; the maintainer's decision of 2026-12-12: made after sorting, each line saying what it rests on, for a person to judge): the fulfilments a refund offer or an exchange offer lists are looked at where such an offer is read (the refund's 10, 11 and 13, the exchange's 10, 11 and 12), by a module of its own, offerFulfillments.js. The validators of both offers gave them to validateFulfillments behind `typeof validateFulfillments === 'function'` without requiring bookings.js, and a step's script has a global object of its own: the call was never made there.",
+        "The sorting. A failed check: a fulfilment without id, status, bookingRef or createdOn (OSDM requires the four of every Fulfillment, the same from OSDM 3.5 to 3.12); a status outside OSDM's closed FulfillmentStatus list; a booking part named that is no part of the booking as it was read, none its fulfilments named at the confirmation and none the exchange offer itself brings. A WARNING line, which ends with what it rests on: a fulfilment of another booking (its parts are then not compared); a status other than the one expected at the step; no booking part named (not said in a fare sale); a createdOn that does not read as a date and time, or lies after OSCAR's clock by more than two minutes. One check per rule and offer, never one per fulfilment; a defect is said once.",
+        "Not taken from the call that was never made: the fulfilment ids the next request names are not rewritten (the look writes nothing); the documents of those fulfilments are not looked at (neither offer has fulfillmentDocuments in OSDM); a status other than the expected one, a fulfilment naming no part and a createdOn after the clock are warnings here. OSDM's FulfillmentStatus values are in osdmEnums.js, the one copy: bookings.js reads it. Also: the look at an answer's warnings and problems (OTST_V2.0.288) is made where the exchange offers are asked too (the exchange's 10).",
+        "On the simulator: 642 more checks over 50 of the 242 replayed scenarios (three per offer and step), all passed: 68,553 checks against 67,911 on main of the same day, the same 73 failed and the same 244 warnings, no check removed. 31 of the catalogue's 130 numbers of checks moved; What is tested and Checks by scenario (regenerated from 253 scenarios) follow. The four refund scenarios of alpha and beta (OSDM 3.6, 3.7), recorded before and after, gain the same checks.",
+        "On the real engine, with a copy of the branch whose simulator gives defective fulfilments in its refund offers: a fulfilment without createdOn, in a status OSDM does not have, naming an unknown part fails the three checks, each with its reason; a fulfilment of another booking, CANCELLED, naming no part, created in 2031 gives four WARNING lines and no failed check. Never run on a real provider's refund or exchange offer.",
+        "Server 1.11.621: src/utils/simulator-checks.json regenerated from that recording (18 keys added, the three checks at their six steps; no other key moved), so that a draft finding on one of them says how it fares on the simulator. Nothing else of the server changes.",
+        "The names the library shares through the global object go from 2 to 1 (validationLogger). Tests: bruno-offer-fulfillments.test.js, new (96 tests); bruno-exchanges.test.js, bruno-shared-names.test.js and lint-config.test.js follow. 114 faults tried one at a time in what changed, with an unchanged control before and after: 112 were seen by a test; a test was added for each of the two others, and both are seen."
+      ]
+    },
+    {
       "release": "2026.668",
       "date": "2026-12-12",
       "server": "1.11.620",

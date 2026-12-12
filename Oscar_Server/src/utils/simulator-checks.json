@@ -1,8 +1,8 @@
 {
  "about": {
-  "collection": "OTST_V2.0.280",
-  "simulator": "0.81.0",
-  "day": "2026-12-03",
+  "collection": "OTST_V2.0.289",
+  "simulator": "0.82.0",
+  "day": "2026-12-12",
   "scenarios": 201
  },
  "checks": {
@@ -2070,6 +2070,18 @@
    1,
    0
   ],
+  "get exchange offer|Exchange offer[N] fulfilments carry what OSDM requires of a Fulfillment (id, status, bookingRef, createdOn)": [
+   8,
+   0
+  ],
+  "get exchange offer|Exchange offer[N] fulfilments have a status of OSDM's FulfillmentStatus": [
+   8,
+   0
+  ],
+  "get exchange offer|Exchange offer[N] fulfilments name booking parts of this booking only": [
+   8,
+   0
+  ],
   "get exchange offer|Exchange offer[N] has amount to be paid: N": [
    7,
    0
@@ -2906,6 +2918,18 @@
    38,
    0
   ],
+  "get refund offer|Refund offer[N] fulfilments carry what OSDM requires of a Fulfillment (id, status, bookingRef, createdOn)": [
+   38,
+   0
+  ],
+  "get refund offer|Refund offer[N] fulfilments have a status of OSDM's FulfillmentStatus": [
+   38,
+   0
+  ],
+  "get refund offer|Refund offer[N] fulfilments name booking parts of this booking only": [
+   38,
+   0
+  ],
   "get refund offer|Refund offer[N] has valid status, expected: PROPOSED, actual: PROPOSED": [
    38,
    0
@@ -3651,6 +3675,18 @@
    0
   ],
   "patch refund offer|Refund offer[N] fulfillments is a non-empty array (OSDM: minItems:N)": [
+   53,
+   0
+  ],
+  "patch refund offer|Refund offer[N] fulfilments carry what OSDM requires of a Fulfillment (id, status, bookingRef, createdOn)": [
+   53,
+   0
+  ],
+  "patch refund offer|Refund offer[N] fulfilments have a status of OSDM's FulfillmentStatus": [
+   53,
+   0
+  ],
+  "patch refund offer|Refund offer[N] fulfilments name booking parts of this booking only": [
    53,
    0
   ],
@@ -4506,6 +4542,18 @@
    4,
    0
   ],
+  "post exchange offers|Exchange offer[N] fulfilments carry what OSDM requires of a Fulfillment (id, status, bookingRef, createdOn)": [
+   35,
+   0
+  ],
+  "post exchange offers|Exchange offer[N] fulfilments have a status of OSDM's FulfillmentStatus": [
+   35,
+   0
+  ],
+  "post exchange offers|Exchange offer[N] fulfilments name booking parts of this booking only": [
+   35,
+   0
+  ],
   "post exchange offers|Exchange offer[N] has amount to be paid: N": [
    19,
    0
@@ -4588,6 +4636,18 @@
   ],
   "post exchange operations|Exchange offer[N] asked with overrule code TECHNICAL_FAILURE has no exchange fee (technical exchange)": [
    1,
+   0
+  ],
+  "post exchange operations|Exchange offer[N] fulfilments carry what OSDM requires of a Fulfillment (id, status, bookingRef, createdOn)": [
+   8,
+   0
+  ],
+  "post exchange operations|Exchange offer[N] fulfilments have a status of OSDM's FulfillmentStatus": [
+   8,
+   0
+  ],
+  "post exchange operations|Exchange offer[N] fulfilments name booking parts of this booking only": [
+   8,
    0
   ],
   "post exchange operations|Exchange offer[N] has amount to be paid: N": [
@@ -5851,6 +5911,18 @@
    0
   ],
   "post refund offers|Refund offer[N] fulfillments is a non-empty array (OSDM: minItems:N)": [
+   57,
+   0
+  ],
+  "post refund offers|Refund offer[N] fulfilments carry what OSDM requires of a Fulfillment (id, status, bookingRef, createdOn)": [
+   57,
+   0
+  ],
+  "post refund offers|Refund offer[N] fulfilments have a status of OSDM's FulfillmentStatus": [
+   57,
+   0
+  ],
+  "post refund offers|Refund offer[N] fulfilments name booking parts of this booking only": [
    57,
    0
   ],

@@ -9,7 +9,7 @@
 const { validationLogger } = require('./displays.js');
 const { bruTest: test } = require('./testCapture.js');
 const { processRequestedInformation, summariseRequestedInformation } = require('./requestedInformation.js');
-const { checkExtensibleCode } = require('./osdmEnums.js');
+const { checkExtensibleCode, OSDM_FULFILLMENT_STATUSES } = require('./osdmEnums.js');
 
 module.exports = {
   postCreateBookingResponse,
@@ -1482,8 +1482,8 @@ function validateFulfillments(fulfillments, index, expectedFulfillmentStatus, re
     // D1: status must be an OSDM FulfillmentStatus. This one is a closed enum,
     // identical in 3.5 and 3.8 (#613 F3: CHECKEDIN was missing; USED,
     // PARTIALLY_USED and RESERVED are not OSDM values and were accepted).
-    const _validFulfillmentStatuses = ['AVAILABLE', 'ON_HOLD', 'CONFIRMED', 'FULFILLED', 'CHECKEDIN',
-      'CANCELLED', 'RELEASED', 'REFUNDED', 'EXCHANGED', 'EXPIRED'];
+    // The list is osdmEnums.js's, the one copy.
+    const _validFulfillmentStatuses = OSDM_FULFILLMENT_STATUSES;
     test(`Fulfillment[${idx}].status '${fulfillment.status}' is a valid OSDM FulfillmentStatus`, () => {
       expect(_validFulfillmentStatuses).to.include(fulfillment.status,
         `'${fulfillment.status}' is not a valid FulfillmentStatus enum value. ` +
