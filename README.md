@@ -61,6 +61,7 @@ Loki + Alertmanager) for production-grade observability.
 ### For maintainers and contributors
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — how to file issues, propose changes, run the test suite
+- [Developer notes](Documentation/Developer_Notes/README.md) — the decisions made and the rules to follow, one note per area of the code
 - [SECURITY.md](SECURITY.md) — how to report a vulnerability privately
 
 ---
