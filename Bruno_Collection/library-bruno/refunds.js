@@ -32,9 +32,8 @@ module.exports = {
 // Function to validate refund offers response
 function postPatchRefundOfferResponse(jsonData, expectedRefundOperationStatus, expectedFulfillmentStatus) {
   validationLogger("[DEBUG] ➤ postPatchRefundOfferResponse");
-  if (typeof checkWarningsAndProblems === "function") {
-    checkWarningsAndProblems(jsonData);
-  }
+  // The answer's warnings and problems, at every refund step.
+  require('./offers.js').checkWarningsAndProblems(jsonData);
 
   // A single refundOffer is read as a list of one, without writing it into
   // the answer: the report keeps the answer as the provider sent it (#1045).

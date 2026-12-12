@@ -64,7 +64,6 @@ const offer = (extra = {}) => ({
 beforeEach(() => {
   envStore = {};
   delete global.req;
-  delete global.checkWarningsAndProblems;
   delete global.validateFulfillments;
 });
 
@@ -101,9 +100,15 @@ describe('postPatchExchangeOperationsResponse (step 11)', () => {
 
   test('a pre-booked operation passes, its offers are checked and its id kept; warnings are read first', () => {
     const seen = [];
-    global.checkWarningsAndProblems = (body) => seen.push(body);
+    const look = jest.spyOn(require('../../../Bruno_Collection/library-bruno/offers.js'), 'checkWarningsAndProblems')
+      .mockImplementation((body) => { seen.push(body); });
     const body = operation();
-    const r = run(() => exchanges.postPatchExchangeOperationsResponse(body, ['PREBOOKED'], ['FULFILLED']));
+    let r;
+    try {
+      r = run(() => exchanges.postPatchExchangeOperationsResponse(body, ['PREBOOKED'], ['FULFILLED']));
+    } finally {
+      look.mockRestore();
+    }
     expect(seen).toEqual([body]);
     expect(failed(r).map((x) => x.name)).toEqual([]);
     expect(named(r, 'has a valid Id OP1')[0].ok).toBe(true);
