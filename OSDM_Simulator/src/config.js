@@ -624,11 +624,20 @@ function checkOverruleCodes(codes, bad) {
   return [...codes];
 }
 
-/** Every `<key>.json` of the directory, as a Map key → profile. */
+// File names by their code units, as a `sort()` with no argument orders them:
+// the same on every machine, where a locale's order need not be. The order
+// decides which profile's fault is told first and the order of every list of
+// providers (the start line, the statistics).
+function byCodeUnit(a, b) {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
+/** Every `<key>.json` of the directory, as a Map key → profile, in the order of the file names. */
 function loadProviders(dir) {
   let names;
   try {
-    names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort();
+    names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort(byCodeUnit);
   } catch (e) {
     throw new ConfigError(`the provider profiles cannot be read (${dir}): ${e.code || e.message}`);
   }
@@ -795,4 +804,4 @@ function loadSettings(env, baseDir) {
   };
 }
 
-module.exports = { ConfigError, loadProviders, loadClients, clientMatches, loadSettings, checkProvider, clientsOf, readJson, CLIENT_ID, MIN_SECRET_LENGTH };
+module.exports = { ConfigError, loadProviders, loadClients, clientMatches, loadSettings, checkProvider, clientsOf, readJson, byCodeUnit, CLIENT_ID, MIN_SECRET_LENGTH };

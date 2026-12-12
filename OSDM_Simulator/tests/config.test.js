@@ -11,7 +11,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { ConfigError, loadProviders, loadClients, clientMatches, loadSettings } = require('../src/config');
+const { ConfigError, loadProviders, loadClients, clientMatches, loadSettings, byCodeUnit } = require('../src/config');
 const { PROVIDERS_DIR, SECRETS, loadAllProviders, tempDir, writeClientsFile } = require('./helpers');
 
 const REAL = ['alpha', 'beta', 'gamma'];
@@ -35,6 +35,38 @@ function providersDir(files) {
   }
   return dir;
 }
+
+test('the profiles load in the order of their file names, whatever order the folder gives them in', (t) => {
+  const files = {
+    'zeta.json': profile({ idPrefix: 'ZE' }),
+    'zeta-b.json': profile({ idPrefix: 'ZB' }),
+    'alpha.json': profile({ idPrefix: 'AL' }),
+    'b2.json': profile({ idPrefix: 'B2' }),
+    'b10.json': profile({ idPrefix: 'B10' }),
+    'notes.txt': 'not a profile',
+  };
+  const dir = providersDir(files);
+  // A folder lists its files in an order of its own: here, none.
+  t.mock.method(fs, 'readdirSync', () => ['zeta.json', 'notes.txt', 'b2.json', 'alpha.json', 'zeta-b.json', 'b10.json']);
+  // By the file names' code units: "-" comes before ".", and "1" before "2".
+  assert.deepEqual([...loadProviders(dir).keys()], ['alpha', 'b10', 'b2', 'zeta-b', 'zeta']);
+});
+
+test('of two profiles at fault, the one told is the first by file name, on every machine', (t) => {
+  // "Zeta.json" comes before "alpha.json" by code units, and after it in a locale's order.
+  const dir = providersDir({ 'alpha.json': profile({ currency: 'not a currency' }), 'Zeta.json': profile() });
+  t.mock.method(fs, 'readdirSync', () => ['alpha.json', 'Zeta.json']);
+  assert.throws(() => loadProviders(dir), /"Zeta" is not a usable provider key/);
+});
+
+test('the order of two file names is said in full: before, after, the same', () => {
+  // A sort of a few names only asks whether one comes before the other; one of many asks the rest too.
+  assert.equal(byCodeUnit('alpha.json', 'beta.json'), -1);
+  assert.equal(byCodeUnit('beta.json', 'alpha.json'), 1);
+  assert.equal(byCodeUnit('beta.json', 'beta.json'), 0);
+  assert.equal(byCodeUnit('zeta-b.json', 'zeta.json'), -1);
+  assert.equal(byCodeUnit('Zeta.json', 'alpha.json'), -1);
+});
 
 test('the shipped profiles load: seven providers that differ where it shows', () => {
   const providers = loadProviders(PROVIDERS_DIR);
