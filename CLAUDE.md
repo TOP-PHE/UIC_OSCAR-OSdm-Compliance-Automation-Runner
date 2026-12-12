@@ -2003,6 +2003,38 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   - Lowering a function under the complexity limit leaves an unused entry
     in `eslint-suppressions.json`, and the lint then exits 2: run it with
     `--prune-suppressions` and commit the file.
+- **A coverage report reads a finished run once, in turns** (P4 of the #221
+  review, 1.11.620). `api/helpers/coverageRuns.js` `runPartsOf(ids)` is how
+  `buildCoverage()` reads what a run holds: its numbers of checks, its failed
+  checks with the problem code of an error answer, its steps, the `[WARNING]`
+  lines of its log.
+  - **In turns**: ten runs a reading, the thread given back between two
+    readings once 15 ms of work is done (`TURN_MS`), and between the report's
+    three views. `latestRuns()` and `buildCoverage()` are async.
+  - **Once**: what a finished run holds is kept as JSON text
+    (`utils/sizedCache.js`, 20,000 runs, 32 MB) and each report gets objects
+    of its own (`JSON.parse`): the views may change them. **The list of runs
+    is asked at each report**, so a new run or a run taken away shows at once.
+  - **A new writer of `run_assertions`, `run_requests`, `run_events` or
+    `run_warning_lines` for a finished run calls `forgetRunParts()`**:
+    `coverage-runs.test.js` lists the three files that write them, and the
+    route names none of these tables.
+  - Limits per reading (`PER_READ`) and per report (`IN_ALL`); a reading that
+    reaches one is not kept. Each statement has one text whatever the number
+    of runs (a short list is filled with its first id) and reads by an index.
+  - **Measure before changing it**: on a campaign of 242 scenarios (1,936
+    runs, 527,624 checks) a report took 60 ms with the data in memory before
+    this change, 14 of them in the database: after #1384 (warning lines) and
+    #1236 (the catalogue) the reads were no longer the cost, the one block
+    was. What is left is the three views, some 30 ms. The bench is made from
+    a replay's recording (`after.json`: each scenario's steps, checks and
+    warnings become rows); evict the database file from the file cache
+    (`posix_fadvise(DONTNEED)` after a `wal_checkpoint(TRUNCATE)`) to see a
+    cold report, and read `/proc/self/io` for what it reads.
+  - **To compare two versions of a report**, run each in a process of its own
+    on the same database (`git archive` of `main` beside the branch) and
+    compare the SHA-256 of `JSON.stringify(report)`, for the first call and
+    the later ones.
 - **A batch is chosen at launch** (#1029, PR 1 = 1.11.431). `POST /v1/runs`
   takes `selection: { base, categories, groups, forms, lastRun }`; without it
   the run list runs, as before (every other caller, the API key's included).

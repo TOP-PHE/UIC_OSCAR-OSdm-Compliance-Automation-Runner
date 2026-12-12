@@ -27,7 +27,7 @@
 
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const { all, get, colDecrypt } = require('../../db/db');
+const { all, get } = require('../../db/db');
 const { requireAuth } = require('../middleware/auth');
 const { enforceTenant } = require('../middleware/tenant');
 const { resolveCompanyScope } = require('../helpers/shared');
@@ -45,10 +45,9 @@ const { armed, ALWAYS_REQUIRED } = require('../../utils/capabilities');
 const { offerOptionCoverageOf, withOfferOptions } = require('../../utils/offerOptionCoverage');
 const { offerOptionReportsOf } = require('../helpers/offerOptionReports');
 const { runScopeSql } = require('../helpers/run-access');
-const { warningRowsOf } = require('../helpers/runWarnings');
+const { runPartsOf } = require('../helpers/coverageRuns');
 const { coverageWorkbook } = require('../../utils/coverageWorkbook');
 const { fileNameFor } = require('../../utils/fileNames');
-const { problemOf } = require('../../utils/findingSuggestions');
 const { toApiFinding } = require('../helpers/findings');
 const { choices: positionChoices } = require('../../utils/pointPositions');
 const log = require('../../utils/logger').child({ module: 'company-coverage' });
@@ -61,13 +60,11 @@ const coverageLimiter = rateLimit({
   message: { status: 429, title: 'Too Many Requests', detail: 'Too many coverage reports asked. Wait a minute.' },
 });
 
+const nextTurn = () => new Promise((resolve) => { setImmediate(resolve); });
+
 const DEFAULT_DAYS = 365;
 const MAX_DAYS = 3650;
 const MAX_RUNS = 20000;
-const MAX_WARNING_EVENTS = 20000;
-const MAX_FAILED_CHECKS = 50000;
-const MAX_STEPS = 200000;
-const MAX_PROBLEM_BODIES = 5000;
 
 // The window of runs read, in days: a whole number from 1 to 3650.
 function daysOf(raw) {
@@ -76,70 +73,18 @@ function daysOf(raw) {
   return Number.isInteger(n) && n >= 1 && n <= MAX_DAYS ? n : null;
 }
 
-// The failed checks of the runs, by run, in order, with their step, its HTTP
-// status and, for an error answer, its problem code (#972 R6: the #735 key),
-// and what each saw (#990: the point's "Seen" line).
-function failedChecksOf(ids) {
-  const byRun = new Map();
-  const rows = [];
-  for (let i = 0; i < ids.length; i += 500) {
-    const chunk = ids.slice(i, i + 500);
-    rows.push(...all(`SELECT a.run_id, a.assertion_name, a.error_msg, a.category, a.severity, q.request_name, q.http_status, q.id AS request_id
-                        FROM run_assertions a JOIN run_requests q ON q.id = a.request_id
-                       WHERE a.passed = 0 AND a.run_id IN (${chunk.map(() => '?').join(',')})
-                       ORDER BY a.id ASC LIMIT ${MAX_FAILED_CHECKS}`, chunk));
-  }
-  const problems = problemCodesOf([...new Set(rows.filter((r) => Number(r.http_status) >= 400).map((r) => r.request_id))]);
-  for (const { request_id: requestId, ...row } of rows) {
-    row.problem_code = problems.get(requestId) || null;
-    if (!byRun.has(row.run_id)) byRun.set(row.run_id, []);
-    byRun.get(row.run_id).push(row);
-  }
-  return byRun;
-}
-
-// The problem code of each error answer, by request id: one decryption per
-// request, at most MAX_PROBLEM_BODIES (the others group without a code).
-function problemCodesOf(requestIds) {
-  const codes = new Map();
-  const ids = requestIds.slice(0, MAX_PROBLEM_BODIES);
-  for (let i = 0; i < ids.length; i += 500) {
-    const chunk = ids.slice(i, i + 500);
-    for (const row of all(`SELECT id, response_body FROM run_requests WHERE id IN (${chunk.map(() => '?').join(',')})`, chunk)) {
-      let body = null;
-      try { body = row.response_body ? colDecrypt(row.response_body) : null; } catch { body = null; }
-      const code = problemOf(body)?.code;
-      if (code) codes.set(row.id, code);
-    }
-  }
-  return codes;
-}
-
-// The steps of the runs (#972), by run, in order: { request_name, http_status }.
-function stepsOfRuns(ids) {
-  const byRun = new Map();
-  let read = 0;
-  for (let i = 0; i < ids.length && read < MAX_STEPS; i += 500) {
-    const chunk = ids.slice(i, i + 500);
-    const rows = all(`SELECT run_id, request_name, http_status FROM run_requests
-                       WHERE run_id IN (${chunk.map(() => '?').join(',')}) ORDER BY id ASC LIMIT ?`, [...chunk, MAX_STEPS - read]);
-    read += rows.length;
-    for (const row of rows) {
-      if (!byRun.has(row.run_id)) byRun.set(row.run_id, []);
-      byRun.get(row.run_id).push({ request_name: row.request_name, http_status: row.http_status });
-    }
-  }
-  return byRun;
-}
-
 // The latest finished run of each scenario of the company within the window,
 // with its check counts, its steps and its failed checks, among the runs
 // `user` may read (runScopeSql(): a certifier the shared ones, #1043; a tester
 // their own, 1.11.477). A run that is not a test result (#1287: no check, its
 // process lost, Bruno stopped before the end) is left out: the scenario's
-// finished run before it stands, or none.
+// finished run before it stands, or none. With them, the warning lines of
+// each run by scenario code: { code: [line] } (only those holding a "not
+// supported" mark are kept by coverageMatrixOf()).
+// The list of runs is one statement; what each run holds is read a few runs
+// at a time and kept once read (helpers/coverageRuns.js).
 const NOT_A_RESULT_MARKS = NOT_A_RESULT.map(() => '?').join(', ');
-function latestRuns(companyId, days, user) {
+async function latestRuns(companyId, days, user) {
   const scope = runScopeSql(user, '');
   const rows = all(
     `SELECT id, scenario_code, status, queued_at, completed_at, server_version, collection_version, scenario_hash
@@ -152,51 +97,18 @@ function latestRuns(companyId, days, user) {
     [companyId, ...scope.params, ...NOT_A_RESULT, `-${days} days`]
   );
   const latest = latestRunsOf(rows);
-  const ids = Object.values(latest).map((r) => r.id);
-  const counts = new Map();
-  for (let i = 0; i < ids.length; i += 500) {
-    const chunk = ids.slice(i, i + 500);
-    const marks = chunk.map(() => '?').join(',');
-    for (const c of all(`SELECT run_id, COUNT(*) AS total, SUM(CASE WHEN passed = 1 THEN 0 ELSE 1 END) AS failed
-                           FROM run_assertions WHERE run_id IN (${marks}) GROUP BY run_id`, chunk)) {
-      counts.set(c.run_id, c);
-    }
-  }
+  const parts = await runPartsOf(Object.values(latest).map((r) => r.id));
+  const warnings = {};
   for (const run of Object.values(latest)) {
-    const c = counts.get(run.id);
-    run.total = c ? Number(c.total) : 0;
-    run.failed = c ? Number(c.failed) : 0;
+    const part = parts.get(run.id);
+    run.total = part.total;
+    run.failed = part.failed;
+    run.failure = failureOf(part.checks);
+    run.checks = part.checks;
+    run.steps = part.steps;
+    if (part.warnings) warnings[run.scenario_code] = part.warnings;
   }
-  const failures = failedChecksOf(ids);
-  const steps = stepsOfRuns(ids);
-  for (const run of Object.values(latest)) {
-    run.failure = failureOf(failures.get(run.id));
-    run.checks = failures.get(run.id) || [];
-    run.steps = steps.get(run.id) || [];
-  }
-  return latest;
-}
-
-// The warning lines of each run, by scenario code: { code: [line] }. Only
-// those holding a "not supported" mark are kept by coverageMatrixOf().
-function warningLinesOf(latest) {
-  const codeOf = new Map(Object.values(latest).map((r) => [r.id, r.scenario_code]));
-  const ids = [...codeOf.keys()];
-  const out = {};
-  let read = 0;
-  for (let i = 0; i < ids.length && read < MAX_WARNING_EVENTS; i += 500) {
-    const chunk = ids.slice(i, i + 500);
-    const rows = warningRowsOf(chunk, MAX_WARNING_EVENTS - read);
-    read += rows.length;
-    for (const row of rows) {
-      let text = '';
-      try { text = colDecrypt(row.message) || ''; } catch { text = ''; }
-      const code = codeOf.get(row.run_id);
-      if (!out[code]) out[code] = [];
-      out[code].push(...String(text).split('\n').filter((l) => l.includes('[WARNING]')));
-    }
-  }
-  return out;
+  return { runs: latest, warnings };
 }
 
 // What the Test Manager decided of the #735 drafts: the finding each accepted
@@ -266,7 +178,7 @@ function sharedScenariosOnly(datafile, runs) {
  */
 async function buildCoverage(companyId, days, user) {
   const certifier = user.role === 'certification_user';
-  const runs = latestRuns(companyId, days, user);
+  const { runs, warnings } = await latestRuns(companyId, days, user);
   let datafile = await readDatafile(companyId);
   if (datafile && certifier) datafile = sharedScenariosOnly(datafile, runs);
   else if (datafile && user.role !== 'test_manager') {
@@ -277,7 +189,6 @@ async function buildCoverage(companyId, days, user) {
   // The function and matrix views list open findings by these fields only.
   const findings = allFindings.filter((f) => f.status !== 'resolved')
     .map(({ id, title, category, status, scenario_code: code }) => ({ id, title, category, status, scenario_code: code }));
-  const warnings = warningLinesOf(runs);
   // #1029: the simulator's deliberate errors say how well OSCAR sees an error,
   // not how the provider conforms: kept out of every view, listed apart.
   const { datafile: provided, simulated } = splitSimulated(datafile || { scenarios: [] });
@@ -285,8 +196,12 @@ async function buildCoverage(companyId, days, user) {
     framework: framework || {}, datafile: provided, runs, findings, collectionVersion: currentCollectionVersion(),
     catalogue: catalogueEntries(),
   };
+  // Three views of the same input, each a block of work of its own: the
+  // thread is given back between them, as it is between two readings of runs.
   const coverage = coverageOf(input);
+  await nextTurn();
   const { matrix, scenarios } = coverageMatrixOf({ ...input, refusals: warnings });
+  await nextTurn();
   const byCapability = withOfferOptions(capabilityCoverageOf({
     ...input, functions: coverage.functions, warnings, findings: allFindings.map(toApiFinding), suggestions: suggestionsOf(companyId),
   }), offerOptionsOf(input.datafile, runs));

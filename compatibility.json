@@ -4,6 +4,22 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.666",
+      "date": "2026-12-11",
+      "server": "1.11.620",
+      "collection": "OTST_V2.0.286",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.620 with collection OTST_V2.0.286 (unchanged). current_release stays 2026.659; the release is made with other PRs.",
+        "Server 1.11.620 (P4 of the #221 review): a coverage report reads what a finished run holds once, and gives the thread back as it goes. The report of a company or provider was built in one block: the latest run of each scenario, then for all of them at once their numbers of checks, their failed checks, the problem code of each error answer, their steps and the warning lines of their logs, then three views of it. It was read again at each report: the page, the workbook, a published report, a certifier's report, and each position a provider takes on a point.",
+        "Now api/helpers/coverageRuns.js reads the runs ten at a time, gives the thread back between two readings once 15 ms of work is done, and keeps what a finished run holds (its rows never change: the runner stores everything before the final status), as text within 32 MB, each report getting objects of its own. Which runs a report reads is still asked at each report: a new run, or a run taken away, shows at once. The thread is also given back between the report's three views.",
+        "The report is the same: on two campaigns made from the simulator replay's recording (242 scenarios; 1,936 runs and 527,624 checks; and 726 runs whose warnings are read from their whole logs, as the runs of before 1.11.571 are), main and this version give the same report, byte for byte, read and then kept. On this machine the longest stretch the thread was held went from 41-51 ms to 20-37 ms with the data in memory (98-121 ms to 21-33 ms for the runs of before), and from 170-300 ms to 45-64 ms on a cold file cache; a second report reads nothing from the disk and spends 2-3 ms in the database instead of 14 (71 for the runs of before). A bench, not production: its disk is fast.",
+        "Limits: a reading holds at most 2,500 failed checks, 5,000 steps, 2,500 warning rows and 250 error answers; a report 200,000 failed checks (until now 50,000 for each 500 runs), 200,000 steps, 20,000 warning rows and 5,000 error answers, as before. A reading that reaches a limit gives what it read and is not kept.",
+        "Tests: coverage-runs.test.js (new: the parts of drawn runs against the statements of before word for word; read once, objects of its own; each limit, at the limit and past it; the turns, with a clock of the test's own; every statement by an index and of one text; the files that write a run's rows are the three known) and coverage-turns.test.js (new: a turn between the report's views; a new run and a run taken away show at the next report). 76 faults tried one at a time: 75 seen by a test, one with no effect to see."
+      ]
+    },
+    {
       "release": "2026.665",
       "date": "2026-12-11",
       "server": "1.11.619",

@@ -274,7 +274,7 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
       expect(indexes).not.toContain('idx_run_assertions_run');
       expect(d.prepare("SELECT name FROM pragma_index_info('idx_run_assertions_run_passed')").all().map(r => r.name))
         .toEqual(['run_id', 'passed']);
-      // The counts of runCandidates.js and company-coverage.js, as they write them.
+      // The counts of runCandidates.js and of the coverage report (coverageRuns.js), as they write them.
       for (const columns of ['run_id, SUM(CASE WHEN passed = 1 THEN 0 ELSE 1 END) AS failed',
         'run_id, COUNT(*) AS total, SUM(CASE WHEN passed = 1 THEN 0 ELSE 1 END) AS failed']) {
         const plan = d.prepare(`EXPLAIN QUERY PLAN SELECT ${columns}
@@ -285,8 +285,11 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
     } finally {
       d.close();
     }
-    const countQuery = 'SUM(CASE WHEN passed = 1 THEN 0 ELSE 1 END) AS failed\n                           FROM run_assertions WHERE run_id IN (${marks}) GROUP BY run_id';
-    for (const file of ['api/helpers/runCandidates.js', 'api/routes/company-coverage.js']) {
+    const countQueries = {
+      'api/helpers/runCandidates.js': 'SUM(CASE WHEN passed = 1 THEN 0 ELSE 1 END) AS failed\n                           FROM run_assertions WHERE run_id IN (${marks}) GROUP BY run_id',
+      'api/helpers/coverageRuns.js': 'SUM(CASE WHEN passed = 1 THEN 0 ELSE 1 END) AS failed\n                      FROM run_assertions WHERE run_id IN (${MARKS}) GROUP BY run_id',
+    };
+    for (const [file, countQuery] of Object.entries(countQueries)) {
       expect([file, fs.readFileSync(path.resolve(__dirname, '../../src', file), 'utf8').includes(countQuery)]).toEqual([file, true]);
     }
   });
