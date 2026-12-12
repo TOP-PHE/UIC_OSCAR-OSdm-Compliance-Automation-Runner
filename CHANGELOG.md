@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The developer's tools: one command for what CI runs, the Node version said once, editor settings, a pre-push hook** (developer environment, #221 review). Tooling and tests, no version: nothing the server runs changes.
+  - **`npm run check`**, in `Oscar_Server`, runs the steps of the required job "Lint, audit, test": the server's lint, audit and tests, then the lint and tests of the simulator, the MCP server and the API test tool.
+    - The steps are read from the workflow itself (`.github/workflows/ci-server.yml`, job `lint-and-test`), so the command cannot say something else than CI does. The installation (`npm ci`) and the steps that are an action are left out.
+    - `--list` prints the steps; `--only lint|audit|test` and `--skip …` choose by kind; `--keep-going` does not stop at the first failure. Exit 0 all passed, 1 a step failed, 2 nothing could be run as asked.
+    - No step goes through a shell, which a Windows PC and CI do not read alike: a step's line is cut into words by the script (`scripts/check.js`) and started as Node itself, with npm's, Jest's or the step's own script. A line it cannot start that way (a pipe, a variable, a second command, a redirection) is refused before any step runs.
+    - A step's variables are given when they are plain values; one that CI computes is left to the tests' own set-up.
+    - A step cannot run the command again. The tests are one of its steps, and one of them starts the command to list its steps: each step is told that the command is running (`OSCAR_CHECK_RUNNING`), and the command then lists, but refuses to run.
+  - **`.nvmrc`** names Node 22, and `Oscar_Server/package.json` gets the `engines` the three other packages had. The workflows, the images' `FROM` lines and the four `engines` are held to it by a test: a Node upgrade changes them together.
+  - **`.editorconfig`** says what the files already are: UTF-8, LF, spaces, two a level, a newline at the end, no spaces at the end of a line but in Markdown. Set apart: ESLint's two records (it writes them itself), OSDM's specification files and the vendored scripts.
+  - **`.githooks/pre-push`**, for whoever wants it (`git config core.hooksPath .githooks`): the lints of the job before a push, a few seconds. Nothing installs it, and `git push --no-verify` goes without it.
+  - `CONTRIBUTING.md` says how to use each.
+  - **Tests:** `dev-tooling.test.js`, new. Every step of the real workflow is understood and is a lint, an audit or a test; the words of a line, and each kind of line refused; the command run on a small repository of the test's own (stop at the first failure, each option, a step's folder and variables, nothing started when a step needs a shell or the dependencies are missing); the Node version in each place; the source folders as `.editorconfig` says (no tab at a line's start, no carriage return, a newline at the end); the hook's two commands.
+  - 100 faults tried one at a time in the command's script: 99 are seen by a test. The one left renames the variable the steps are told by, on both sides at once. Three of the faults made the test that starts the command run every step, the tests among them, which started it again: that is what the refusal above is for, and they are now seen in seconds.
+  - **Not here:** a set of local data to start a server with, and the developer notes by domain. Each is a change of its own.
+
 - **A first run of the test automation API, in order, and the Bruno collection's set-up** (#1543, from the maintainer's own set-up on oscartest after a first outside user did not succeed). Documentation only, no version.
   - The guide's *A first run, in order*, before § 1: the six steps across OSCAR's page and the machine that calls the API. For each: what the screen shows (the key on the card, ⚠️ *not set* per provider, the ids `--whoami` and request 2 list) and the section that details it.
   - Guide § 11.6: what the Bruno app met the first time.

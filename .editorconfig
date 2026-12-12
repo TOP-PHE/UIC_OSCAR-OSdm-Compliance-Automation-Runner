@@ -1,0 +1,30 @@
+# Editor settings for this repository (https://editorconfig.org).
+# They say what the files already are: UTF-8, LF line endings (see
+# .gitattributes), spaces, two of them a level, one newline at the end.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Two spaces at the end of a Markdown line are a line break.
+[*.md]
+trim_trailing_whitespace = false
+
+# Written by a tool, or kept as they were given: an editor leaves their
+# spaces and their last line as they are.
+#   - ESLint writes its two records itself, without a final newline;
+#   - the OSDM specification files are OSDM's own;
+#   - the vendored scripts and AJV are their authors'.
+[{Oscar_Server/eslint-suppressions.json,Oscar_Server/eslint-library-suppressions.json}]
+insert_final_newline = unset
+
+[{Documentation/Test_Coverage/OSDM_reference/**,Oscar_Server/public/vendor/**,Bruno_Collection/json_validator/**}]
+indent_style = unset
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
