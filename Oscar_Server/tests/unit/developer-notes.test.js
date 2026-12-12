@@ -47,10 +47,11 @@ describe('the notes of the repository', () => {
 
   test('the list in CLAUDE.md is what the notes give', () => {
     const made = notes.withIndex(memory, notes.indexOf(read));
-    if (made !== memory) {
-      throw new Error('The list of the notes\' entries in CLAUDE.md (section 2) is not what the notes give. '
-        + 'Run: node Oscar_Server/scripts/developer-notes-index.js');
-    }
+    // Said in words: the two texts are 50 KB each, and a diff of them says less than the command to run.
+    const state = made === memory
+      ? 'up to date'
+      : 'not what the notes give: run `node Oscar_Server/scripts/developer-notes-index.js`';
+    expect(state).toBe('up to date');
   });
 
   test('an entry is listed once: no two entries of a note open alike', () => {
