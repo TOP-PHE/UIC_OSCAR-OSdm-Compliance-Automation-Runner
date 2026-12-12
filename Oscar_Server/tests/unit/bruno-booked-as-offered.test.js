@@ -48,6 +48,10 @@ jest.mock('../../../Bruno_Collection/library-bruno/requestedInformation.js', () 
   summariseRequestedInformation: () => ({ parseOk: false, leaves: [] }),
 }));
 
+// The look at an answer's warnings and problems is offers.js's, which logs
+// through the logger of the global object: this file's own.
+global.validationLogger = (line) => { mockLogs.push(line); };
+
 const A = require(path.join(LIB, 'bookedAsOffered.js'));
 const bookings = require(path.join(LIB, 'bookings.js'));
 const { buildOfferCollection } = require('../../../OSDM_Simulator/src/osdm/offers');
@@ -56,7 +60,7 @@ const variants = require('../../../OSDM_Simulator/src/osdm/variants');
 const { loadProviders } = require('../../../OSDM_Simulator/src/config');
 
 beforeEach(() => { env = {}; mockResults = []; mockLogs = []; delete global.req; });
-afterAll(() => { delete global.bru; delete global.req; });
+afterAll(() => { delete global.bru; delete global.req; delete global.validationLogger; });
 
 const OFFER_PART = {
   id: 'O-A1', price: { amount: 5000, currency: 'EUR', scale: 2 },

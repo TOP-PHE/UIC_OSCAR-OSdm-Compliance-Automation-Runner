@@ -66,9 +66,8 @@ function postPatchExchangeOffersResponse(jsonData, expectedFulfillmentStatus) {
 // Function to validate exchange operations response (using 11_turnit_exchange.json structure)
 function postPatchExchangeOperationsResponse(jsonData, expectedExchangeOperationStatus, expectedFulfillmentStatus) {
   validationLogger("[DEBUG] ➤ postPatchExchangeOperationsResponse");
-  if (typeof checkWarningsAndProblems === "function") {
-    checkWarningsAndProblems(jsonData);
-  }
+  // The answer's warnings and problems, at every exchange step.
+  require('./offers.js').checkWarningsAndProblems(jsonData);
   // Stop flow if exchangeOperation invalid
   if (typeof jsonData.exchangeOperation !== 'object' || jsonData.exchangeOperation === null) {
     validationLogger("[ERROR] No exchangeOperation found or 'exchangeOperation' is not an object.");

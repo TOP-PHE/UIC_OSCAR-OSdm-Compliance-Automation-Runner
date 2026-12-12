@@ -66,6 +66,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **An answer's warnings and problems are looked at wherever a booking, a refund offer or an exchange operation is read** (#221 review, the first of the two looks M6 found not made; collection OTST_V2.0.288). Listed in `compatibility.json` (2026.668) without moving `current_release`.
+  - **Seen** (by the change below, OTST_V2.0.287): `bookings.js`, `refunds.js` and `exchanges.js` asked for the look at an answer's `warnings` and `problems` behind `typeof checkWarningsAndProblems === 'function'`, without requiring `offers.js`, which defines it. A step's script has a global object of its own, so the look was made at the offer steps and at `02. POST Create Booking`, and nowhere else.
+  - **Now** the three ask `offers.js` at the call. The look is made:
+    - at every step that reads a booking: 05 and 07, the refund's 12, 14 and 16, the exchange's 13, 15 and 17, as at 02;
+    - at the refund offer steps (10, 11, 13);
+    - at the exchange operation steps (11, 12).
+  - **What the look is**, unchanged:
+    - one `[WARNING]` line per warning and one `[ERROR]` line per problem in the run's log, each with its code, title, status, detail and pointers;
+    - for each of the two lists that is not empty, one check: every entry has a `code` and a `title` or a `detail`. A code that is not a `urn:` one is a WARNING, not a failure;
+    - an answer that carries neither gets no check.
+  - **For a run on the simulator:** nothing. Its answers carry no warning or problem at those steps. The 221 `_38` scenarios of the simulator data file and the 21 direct booking scenarios of `zeta`, replayed on this branch, give the recording of `main` of the same day (242 scenarios, 67,911 checks, 73 of them failed and 244 warnings on both sides). No number of checks of the catalogue moves.
+  - **The look is reached on the real engine.** A copy of the branch whose look records a check each time it is made, on six scenarios (a sale, three refunds, two exchanges): it is made at 01, 01b, 02, 05 and 07, at the refund's 10 to 14 and 16, and at the exchange's 11, 12, 13, 15 and 17.
+  - **For a run at a provider** whose answers carry warnings or problems at those steps: their lines in the run's log, and one check per list and step. A list whose entries have their code and their words passes. A list the provider sends again at each read is looked at at each read, as it is at each offer step.
+  - **The names shared through the global object** go from 3 to 2: `validateFulfillments` and `validationLogger`.
+  - **Not changed here:** the fulfilments of a refund offer or of an exchange offer are still not given to `validateFulfillments`. Measured on the simulator with a copy of the library that makes that call: 1,712 more checks over 50 of the 242 scenarios (eight per fulfilment, at the refund's 10, 11, 13 and the exchange's 10, 11, 12), all passed, and 31 of the catalogue's numbers of checks would move. It has never read a real provider's refund or exchange offer: to decide on its own.
+  - **Tests:**
+    - `bruno-shared-names.test.js`: at each of the three places, with nothing of that name on the global object and with something unusable there: a problem without a code fails one check; a problem with its code and words passes, and a code of the provider's own is said; each warning of a WarningCollection is a line and the list one check; a warning that is not an object fails the warnings' check and leaves the problems' own; an answer that says nothing gets no check; the look is made once, on the answer given, before any check of the step.
+    - `bruno-exchanges.test.js` and `bruno-booking-stages.test.js` watch `offers.js`'s own function, where they put one on the global object. `bruno-booking-stages.test.js` and `bruno-booked-as-offered.test.js` give the look their logger: it logs through the global object's.
+    - `lint-config.test.js`: the ceiling at 2.
+    - 24 faults tried one at a time in what changed (the look not made, asked from the global object, given a part or a copy of the answer, made twice, made only when the answer holds what the step reads, the list longer or shorter): 23 are seen by a test. The one left reads the booking out of the answer before the look, which changes nothing.
+
 - **The library shares 3 names through the global object, from 32** (M6 of the #221 review; collection OTST_V2.0.287). Listed in `compatibility.json` (2026.667) without moving `current_release`.
   - **Seen:** every module of `library-bruno` ends by writing its exports on the global object, and some modules read another one's names from there instead of requiring it. A reader cannot follow such a call to its definition. And a call behind `typeof name === 'function'` is not made, without a word, where the module that defines the name is not loaded.
   - **Now:** 29 of the 32 names are taken from the module that defines them.

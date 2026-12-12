@@ -4,6 +4,22 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.668",
+      "date": "2026-12-12",
+      "server": "1.11.620",
+      "collection": "OTST_V2.0.288",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: collection OTST_V2.0.288 with server 1.11.620 (unchanged; its only changes are the lint list and tests). current_release stays 2026.659; the release is made with other PRs.",
+        "Collection OTST_V2.0.288 (#221 review, the first of the two looks OTST_V2.0.287 found not made): an answer's warnings and problems are looked at wherever a booking, a refund offer or an exchange operation is read. bookings.js, refunds.js and exchanges.js asked for that look behind `typeof checkWarningsAndProblems === 'function'` without requiring offers.js, which defines it, and a step's script has a global object of its own: the look was made at the offer steps and at 02. POST Create Booking only. They now ask offers.js at the call: the look is made at every booking read (05, 07, the refund's 12, 14, 16, the exchange's 13, 15, 17), at the refund offer steps (10, 11, 13) and at the exchange operation steps (11, 12).",
+        "The look is unchanged: one [WARNING] line per warning and one [ERROR] line per problem in the run's log, and for each list that is not empty one check (every entry has a code and a title or a detail; a code that is not a urn: one is a WARNING). An answer that carries neither gets no check.",
+        "No run on the simulator changes: its answers carry no warning or problem at those steps. The 221 _38 scenarios of the simulator data file and the 21 direct booking scenarios of zeta, replayed on this branch, give the recording of main of the same day (242 scenarios, 67,911 checks, 73 of them failed and 244 warnings on both sides). At a provider whose answers carry warnings or problems at those steps, a run gets their lines and one check per list and step.",
+        "Not changed: the fulfilments of a refund offer or of an exchange offer are still not given to validateFulfillments (measured on the simulator: 1,712 more checks over 50 of the 242 scenarios, all passed; never run on a real provider's answers). The names the library shares through the global object go from 3 to 2 (validateFulfillments, validationLogger).",
+        "Tests: bruno-shared-names.test.js holds the look at each of the three places, whatever the global object holds; bruno-exchanges.test.js and bruno-booking-stages.test.js watch offers.js's own function; lint-config.test.js: the ceiling at 2. 24 faults tried one at a time in what changed: 23 are seen by a test, the one left changes nothing. A copy of the branch whose look records each time it is made shows it at 05, 07, the refund's 10 to 14 and 16 and the exchange's 11, 12, 13, 15 and 17 on the real engine."
+      ]
+    },
+    {
       "release": "2026.667",
       "date": "2026-12-12",
       "server": "1.11.620",

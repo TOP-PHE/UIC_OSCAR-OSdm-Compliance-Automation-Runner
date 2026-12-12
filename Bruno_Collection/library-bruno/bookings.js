@@ -859,10 +859,9 @@ function postCreateBookingResponse(selectedOffer, jsonData, expectedBookedOffers
 
   // #613 F10: `warnings` is a WarningCollection object in OSDM 3.5+; the old
   // "not an array" WARNING here was the wrong way round. checkWarningsAndProblems
-  // (offers.js) reads both shapes.
-  if (typeof checkWarningsAndProblems === 'function') {
-    checkWarningsAndProblems(jsonData);
-  }
+  // (offers.js) reads both shapes. Asked from offers.js at the call, so that
+  // the look is made at every step that reads a booking.
+  require('./offers.js').checkWarningsAndProblems(jsonData);
 
   const booking = jsonData.booking;
   if (typeof booking !== 'object' || booking === null) {

@@ -47,13 +47,14 @@ const SANDBOX = readonly([
  * What is left:
  *  - `validationLogger` (displays.js), the logger of a run. The unit tests put
  *    their own on the global object to read what a module logs.
- *  - `checkWarningsAndProblems` (offers.js) and `validateFulfillments`
- *    (bookings.js). Each call is behind `typeof … === 'function'`, and is made
- *    only at a step whose own script loaded the module that defines the name.
- *    Requiring that module makes the call at every step: a change of what a
- *    run checks, to decide apart, not a change of where a name comes from.
+ *  - `validateFulfillments` (bookings.js), in refunds.js and exchanges.js.
+ *    Each call is behind `typeof … === 'function'`, and is made only at a
+ *    step whose own script loaded bookings.js: the fulfilments of a refund or
+ *    exchange offer are not given to it. Requiring bookings.js makes the call
+ *    at every step: a change of what a run checks, to decide apart, not a
+ *    change of where a name comes from.
  */
-const SHARED_THROUGH_GLOBAL = ['checkWarningsAndProblems', 'validateFulfillments', 'validationLogger'];
+const SHARED_THROUGH_GLOBAL = ['validateFulfillments', 'validationLogger'];
 
 module.exports = [
   {

@@ -13,7 +13,7 @@
  *
  * Every module of Bruno_Collection/library-bruno ends with
  * `Object.assign(globalThis, module.exports)`, and some modules read another
- * one's names from the global object. Three such names are left
+ * one's names from the global object. Two such names are left
  * (SHARED_THROUGH_GLOBAL in eslint.library.config.js; lint-config.test.js
  * holds the list to what the library does). This file holds the other side:
  *
@@ -21,7 +21,11 @@
  *    in the library and in the request files (a name it does not export is
  *    `undefined` without a word, until the step that calls it);
  *  - the four functions that read a name from the global object until
- *    OTST_V2.0.287 do the same work whatever the global object holds.
+ *    OTST_V2.0.287 do the same work whatever the global object holds;
+ *  - the look at an answer's warnings and problems, asked from offers.js
+ *    since OTST_V2.0.288, is made wherever a booking, a refund offer or an
+ *    exchange operation is read: until then it was made only at a step whose
+ *    own script had loaded offers.js.
  */
 
 const fs = require('node:fs');
@@ -61,6 +65,8 @@ const parser = require('../../../Bruno_Collection/library-bruno/scenarioParser.j
 const requestsBuilder = require('../../../Bruno_Collection/library-bruno/requestsBuilder.js');
 const offers = require('../../../Bruno_Collection/library-bruno/offers.js');
 const refunds = require('../../../Bruno_Collection/library-bruno/refunds.js');
+const bookings = require('../../../Bruno_Collection/library-bruno/bookings.js');
+const exchanges = require('../../../Bruno_Collection/library-bruno/exchanges.js');
 const validators = jest.requireActual('../../../Bruno_Collection/library-bruno/validators.js');
 
 // What the parser took from the global object until OTST_V2.0.287.
@@ -384,5 +390,98 @@ describe('the applied overrule code of a refund offer is checked by refunds.js i
     expect(check(undefined, null)).toEqual([{ name: 'AppliedOverruleCode is null as expected (actual: undefined → treated as null)', ok: true }]);
     expect(check(null, null)).toEqual([{ name: 'AppliedOverruleCode is null as expected (actual: null)', ok: true }]);
     expect(check('STRIKE', null)).toEqual([expect.objectContaining({ ok: false })]);
+  });
+});
+
+// ─── The look at an answer's warnings and problems ──────────────────────────
+
+describe.each([
+  ['a booking is read (bookings.js)', (answer) => bookings.postCreateBookingResponse({}, answer, ['PREBOOKED'], ['FULFILLED'])],
+  ['a refund offer is read (refunds.js)', (answer) => refunds.postPatchRefundOfferResponse(answer, ['PROPOSED'], ['FULFILLED'])],
+  ['an exchange operation is read (exchanges.js)', (answer) => exchanges.postPatchExchangeOperationsResponse(answer, ['PREBOOKED'], ['FULFILLED'])],
+])('where %s, the answer\'s warnings and problems are looked at by offers.js', (_where, step) => {
+  const PROBLEMS = 'Response envelope problems[] entries are structured OSDM Problems (code + title/detail)';
+  const WARNINGS = 'Response envelope warnings[] entries are structured OSDM Warnings (code + title/detail)';
+  const ofTheLook = (results) => results.filter((result) => result.name.startsWith('Response envelope'));
+
+  // An answer that holds nothing else stops the step: the look comes first.
+  function at(answer) {
+    mockResults = [];
+    mockLogs = [];
+    try {
+      withBrunoExpect(() => step(answer));
+    } catch (_stopped) { /* nothing else to read in this answer */ }
+    return { results: mockResults, logs: mockLogs };
+  }
+
+  test('a problem without a code fails one check, with nothing of that name on the global object', () => {
+    const before = Object.getOwnPropertyDescriptor(global, 'checkWarningsAndProblems');
+    delete global.checkWarningsAndProblems;
+    let seen;
+    try {
+      seen = at({ problems: [{ title: 'Something went wrong' }] });
+    } finally {
+      if (before) Object.defineProperty(global, 'checkWarningsAndProblems', before);
+    }
+    expect(ofTheLook(seen.results)).toEqual([expect.objectContaining({ name: PROBLEMS, ok: false })]);
+    expect(ofTheLook(seen.results)[0].message).toContain('problems[0] missing code');
+    expect(seen.logs).toContain('[ERROR] ⛔ Response envelope problem 1/1: title="Something went wrong"');
+  });
+
+  test('and whatever the global object holds under that name', () => {
+    const seen = withUnusable(['checkWarningsAndProblems'], () => at({ problems: [{ title: 'Something went wrong' }] }));
+    expect(ofTheLook(seen.results)).toEqual([expect.objectContaining({ name: PROBLEMS, ok: false })]);
+  });
+
+  test('a problem with its code and words passes; a code of the provider\'s own is said, not failed', () => {
+    const seen = at({ problems: [
+      { code: 'urn:uic:problem:PARAMETER_NOT_SUPPORTED', title: 'Not supported' },
+      { code: 'VENDOR_17', detail: 'Something of our own' },
+    ] });
+    expect(ofTheLook(seen.results)).toEqual([{ name: PROBLEMS, ok: true }]);
+    expect(seen.logs.some((line) => line.startsWith('[WARNING] Response envelope problems[1].code "VENDOR_17" is not a urn:uic:* catalogue code'))).toBe(true);
+    expect(seen.logs.some((line) => line.includes('problems[0].code'))).toBe(false);
+  });
+
+  test('each warning of a WarningCollection is a WARNING line, and the list one check', () => {
+    const seen = at({ warnings: { warnings: [
+      { code: 'urn:uic:warning:SOMETHING', title: 'Told' },
+      { code: 'urn:uic:warning:OTHER', detail: 'Told too' },
+    ] } });
+    expect(ofTheLook(seen.results)).toEqual([{ name: WARNINGS, ok: true }]);
+    expect(seen.logs).toContain('[WARNING] ⚠️ Response envelope warning 1/2: code="urn:uic:warning:SOMETHING", title="Told"');
+    expect(seen.logs).toContain('[WARNING] ⚠️ Response envelope warning 2/2: code="urn:uic:warning:OTHER", detail="Told too"');
+  });
+
+  test('a warning that is not an object fails the warnings\' check, the problems\' own apart', () => {
+    const seen = at({ warnings: { warnings: ['told in words'] }, problems: [{ code: 'urn:uic:problem:X', title: 'T' }] });
+    expect(ofTheLook(seen.results)).toEqual([
+      expect.objectContaining({ name: WARNINGS, ok: false }),
+      { name: PROBLEMS, ok: true },
+    ]);
+  });
+
+  test('an answer that says nothing gets no check of the look, and one DEBUG line', () => {
+    const seen = at({});
+    expect(ofTheLook(seen.results)).toEqual([]);
+    expect(seen.logs.filter((line) => line.includes('Response envelope'))).toEqual(['[DEBUG] Response envelope clean — no warnings[], no problems[].']);
+  });
+
+  test('the look is made once, on the answer given, before any check of the step', () => {
+    // What the look was given, and how many checks the step had made by then.
+    const looks = [];
+    const look = jest.spyOn(offers, 'checkWarningsAndProblems')
+      .mockImplementation((given) => { looks.push([given, mockResults.length]); });
+    const answer = { problems: [{ title: 'Something went wrong' }] };
+    let seen;
+    try {
+      seen = at(answer);
+    } finally {
+      look.mockRestore();
+    }
+    expect(looks).toHaveLength(1);
+    expect(looks[0][0]).toBe(answer);
+    expect(looks[0][1]).toBe(0);
+    expect(ofTheLook(seen.results)).toEqual([]);
   });
 });

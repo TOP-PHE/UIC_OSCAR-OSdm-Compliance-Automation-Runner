@@ -50,6 +50,10 @@ jest.mock('../../../Bruno_Collection/library-bruno/requestedInformation.js', () 
   summariseRequestedInformation: () => mockSummary,
 }));
 
+// The look at an answer's warnings and problems is offers.js's, which logs
+// through the logger of the global object: this file's own.
+global.validationLogger = (line) => { mockLogs.push(line); };
+
 const bookings = require(path.join(LIB, 'bookings.js'));
 const { buildOfferCollection } = require('../../../OSDM_Simulator/src/osdm/offers');
 const { createBooking } = require('../../../OSDM_Simulator/src/osdm/bookings');
@@ -103,7 +107,7 @@ const logged = (r, text) => r.logs.filter((l) => l.includes(text));
 const parts = (booking) => booking.bookedOffers.flatMap((bo) => [...(bo.admissions || []), ...(bo.reservations || []), ...(bo.ancillaries || [])]);
 
 beforeEach(() => { mockOutcome = { provided: [], additional: [] }; mockSummary = { parseOk: false, leaves: [] }; mockDuring = null; });
-afterAll(() => { delete global.bru; delete global.req; });
+afterAll(() => { delete global.bru; delete global.req; delete global.validationLogger; });
 
 const ONE = sale(1);
 const TWO = sale(2);
@@ -474,16 +478,14 @@ describe('what the stages say, and what they hand to the other checks', () => {
     expect(noScale.logs).toContain('[DEBUG] provisionalPrice fields present (currency, amount), scale 2 (default)');
   });
 
-  test('the answer\'s warnings and problems are read, once, when the offers\' reader is there', () => {
-    const before = global.checkWarningsAndProblems;
-    const read = jest.fn();
-    global.checkWarningsAndProblems = read;
+  test('the answer\'s warnings and problems are read, once, by the offers\' reader', () => {
+    const read = jest.spyOn(require(path.join(LIB, 'offers.js')), 'checkWarningsAndProblems').mockImplementation(() => {});
     try {
       const r = run(ONE);
       expect(read).toHaveBeenCalledTimes(1);
       expect(read.mock.calls[0][0].booking).toBe(r.booking);
     } finally {
-      global.checkWarningsAndProblems = before;
+      read.mockRestore();
     }
   });
 
