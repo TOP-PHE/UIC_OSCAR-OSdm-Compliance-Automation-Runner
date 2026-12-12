@@ -280,3 +280,21 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
     call, a handful of scenarios through the replay, and the recording lists
     each probe under its step. Do not infer it from reading: a module loads
     others, at its top or at a call.
+- **A request a script routes to is a request that exists** (#221 review, C4;
+  `bruno-routing-targets.test.js`). `bru.runner.setNextRequest(name)` finds a
+  request by its `info.name`. Bruno takes a name no request carries without a
+  word and goes on to the next request of the folder, so a step renamed, or a
+  name mistyped, makes a branch that silently never runs (it happened once:
+  the comment in `02. POST Create Booking.yml` tells it). The test reads every
+  request file, the collection's own scripts and every module of the library:
+  - a name given to `setNextRequest` as a literal is a request's name;
+  - so is a string written like one (two digits, a letter at most, a dot, a
+    space, a capital) on a line of code: that is how a function returns a
+    name, a ternary chooses one and a step compares itself with one. A
+    request's name followed by ` (…)` is a label for a log line. A line that
+    is a comment is not read;
+  - two requests never share a name.
+
+  **A request renamed is renamed in every script that names it**: the test
+  says where. A name built at run time (a variable, a template with a value in
+  it) is not seen by it.
