@@ -2982,11 +2982,11 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   library's configuration is `Oscar_Server/eslint.library.config.js`, started
   from the repository root (with `-c`, ESLint's base folder is the one it is
   started from; a lint file inside `Bruno_Collection/` would be a collection
-  change). `SHARED_THROUGH_GLOBAL` there lists the 32 names library modules
+  change). `SHARED_THROUGH_GLOBAL` there lists the 3 names library modules
   use without requiring them (each ends with `Object.assign(globalThis,
   module.exports)`): **it may only get shorter** (34 until OTST_V2.0.285,
-  which removed the two looks `refunds.js` took at its own exports through
-  the global object). `lint-config.test.js` reads
+  32 until OTST_V2.0.287; the bullet on the three names left is below, after
+  the M2 ones). `lint-config.test.js` reads
   the library without the list and asks that the undefined names be the list,
   name for name; it starts ESLint's CLI with a configuration of a moment,
   because **ESLint's API cannot be loaded under Jest** ("A dynamic import
@@ -3198,6 +3198,43 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   62 tests let through (a first save's resource lists among them): five
   tests were added. **The seven functions of M2 are split**; what the
   lint's records still hold are functions M2 did not name.
+- **A library module takes what it uses from the module that defines it;
+  three names are still read from the global object** (M6 of the #221
+  review, OTST_V2.0.287: 3 names, from 32).
+  - **A step's script has a global object of its own.** A name a module
+    wrote there (`Object.assign(globalThis, module.exports)`) is present
+    only where that script, or a module it loads, loaded the module. Read on the
+    real engine: `checkWarningsAndProblems` is there at 02, whose script
+    loads `offers.js`, and not at 05, a few requests later in the same run.
+  - **So a call behind `typeof name === 'function'` is a call that is not
+    made, without a word, wherever the module is not loaded.** Never write
+    one: require the module. From a module that requires nothing (`model.js`,
+    `displays.js`), at the top, by destructuring. From any other, at the
+    call (`require('./x.js').fn()`), the library's own form: two modules
+    that require each other hand each other an unfinished `exports` at load,
+    since each sets `module.exports = {…}` after its first requires.
+  - **The three left**, with their reasons in `eslint.library.config.js`:
+    `validationLogger` (the unit tests put their own on the global object),
+    `checkWarningsAndProblems` (`offers.js`) and `validateFulfillments`
+    (`bookings.js`).
+  - **Those two hide checks that are not made** (found by this change, not
+    changed by it): the look at an answer's `warnings` and `problems` is
+    made at the offer steps and at 02 only, not at a booking read (05, 07,
+    12 to 17) nor at the refund steps (10, 11, 13) and the exchange steps
+    (11, 12); the fulfilments of a refund or exchange offer are never given
+    to `validateFulfillments`. Making them is a change of what a run checks
+    (every scenario's number of checks, the catalogue's `checks`, real
+    providers' results): the maintainer's decision, with the simulator's
+    figures.
+  - **A name taken from a module is one it exports**:
+    `bruno-shared-names.test.js` reads every `const { a, b } = require(…)`
+    of the library and of the request files against the module's exports.
+    A name it does not export is `undefined` until the step that calls it.
+  - **To know whether a name is there at a step**, ask the engine: a copy of
+    the tree with `test('PROBE <site>:' + typeof name, () => {})` before the
+    call, a handful of scenarios through the replay, and the recording lists
+    each probe under its step. Do not infer it from reading: a module loads
+    others, at its top or at a call.
 - **CI required checks**, eight, as the protection of `main` answered on
   2026-12-10 (the record is *OSCAR - GitHub and CI set-up*, § 2, with the
   command to read them again in its § 10): `Lint, audit, test`, `Docker image

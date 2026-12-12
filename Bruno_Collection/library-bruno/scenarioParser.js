@@ -9,8 +9,14 @@
  */
 // Import needed library files
 require('./displays.js');
-require('./validators.js');
-require('./model.js');
+const { validateDataFileJsonWithTemplate } = require('./validators.js');
+const {
+  AlightSpecification, AnonymousPassengerSpec, BoardSpecification, CarrierFilter, Contact, DatedJourney,
+  Detail, DetailContact, FulfillmentOption, NamedCompany, PassengerSpec, ProductCategory, Purchaser,
+  PurchaserContact, ServiceTime, StopPlaceRef, TRIP, TimedLegSpecification, TripDataFilter,
+  TripLegDefinition, TripLegSpecification, TripParameters, TripSearchCriteria, TripSpecification,
+  VehicleFilter,
+} = require('./model.js');
 const { simulatorFaultsValue } = require('./requestHeaders.js');
 const { getComplianceVersion } = require('./osdmVersion.js');
 const { cardsOfPassenger, ratesOfPassengers } = require('./reductionCards.js');
@@ -489,20 +495,9 @@ function setKnownDeviations(jsonData) {
   }
 }
 
-// Wrapper to validate data file JSON (uses global or validators module)
+// The data file check of validators.js.
 async function validateDataFileJsonWithTemplateSafe(json) {
-  if (typeof validateDataFileJsonWithTemplate === "function") {
-    return validateDataFileJsonWithTemplate(json);
-  }
-  try {
-    const validators = require("./validators.js");
-    if (validators && typeof validators.validateDataFileJsonWithTemplate === "function") {
-      return validators.validateDataFileJsonWithTemplate(json);
-    }
-  } catch (e) {
-    // ignore if validators not found; optional validation
-  }
-  // If no validator is available, just continue
+  return validateDataFileJsonWithTemplate(json);
 }
 
 // Function to get scenario data

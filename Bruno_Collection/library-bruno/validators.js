@@ -7,6 +7,7 @@
  */
 // Import needed library files
 require('./displays.js');
+const { GV } = require('./model.js');
 
 
 module.exports = {

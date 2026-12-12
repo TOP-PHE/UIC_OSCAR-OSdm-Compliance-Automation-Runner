@@ -4,6 +4,21 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.667",
+      "date": "2026-12-12",
+      "server": "1.11.620",
+      "collection": "OTST_V2.0.287",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: collection OTST_V2.0.287 with server 1.11.620 (unchanged; its only changes are the lint list and tests). current_release stays 2026.659; the release is made with other PRs.",
+        "Collection OTST_V2.0.287 (M6 of the #221 review): the library shares 3 names through the global object, from 32. Every module of library-bruno ends by writing its exports on the global object, and some read another module's names from there instead of requiring it. scenarioParser.js now takes the 25 request shapes from model.js and the data file check from validators.js (it required both already), validators.js takes GV from model.js, offers.js asks requestsBuilder.js for the offer request of step 01 without asking first whether the function is there, and refunds.js no longer looks on the global object for a validateAppliedOverruleCode no module defines.",
+        "No run changes: the 221 _38 scenarios of the simulator data file and the 21 direct booking scenarios of zeta, replayed on main and on this branch the same day, give the same recording (242 scenarios, 67,911 checks, 73 of them failed and 244 warnings on both sides).",
+        "The three names left are said in Oscar_Server/eslint.library.config.js: validationLogger (the unit tests put their own on the global object), and checkWarningsAndProblems (offers.js) and validateFulfillments (bookings.js). Those two are called behind `typeof name === 'function'` by modules that do not require the one that defines them, and a step's script has a global object of its own: read on the simulator, the look at an answer's warnings and problems is made at 02. POST Create Booking and at the offer steps, not at a booking read nor at the refund and exchange steps, and the fulfilments of a refund or exchange offer are never given to validateFulfillments. Making those calls is a change of what a run checks, left to a change of its own.",
+        "Tests: bruno-shared-names.test.js (new, on the server's side): every name a library module or a request file takes from a library module by destructuring is one that module exports (532 names: 204 in the library, 328 in the request files); the four functions changed do the same work whatever the global object holds. lint-config.test.js: the ceiling at 3. 25 faults tried one at a time in what changed: each is seen by a test."
+      ]
+    },
+    {
       "release": "2026.666",
       "date": "2026-12-11",
       "server": "1.11.620",
