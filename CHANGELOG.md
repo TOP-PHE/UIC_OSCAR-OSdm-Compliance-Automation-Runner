@@ -66,6 +66,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A coverage report reads a finished run once, and gives the thread back as it goes** (P4 of the #221 review; server 1.11.620). Listed in `compatibility.json` (2026.666) without moving `current_release`.
+  - **Seen:** the coverage report of a company or provider was built in one block of work on the server's one thread, and built again from the database at each report.
+    - It reads the latest run of each scenario, then, for all of them at once: their numbers of checks, their failed checks, the problem code of each error answer (one decryption each), their steps, and the warning lines of their logs. Then it makes three views of them.
+    - The page asks for it, and so do the workbook, a published report, a certifier's report, and each position a provider takes on a point.
+    - While it is built, no other request is answered and no run's log line is written. With the data in memory that is a few tens of milliseconds; from a disk, as long as the disk takes.
+  - **Now:** `api/helpers/coverageRuns.js` reads the runs for the report.
+    - **In turns.** Ten runs a reading. Between two readings the thread is given back once 15 ms of work is done. It is also given back between the report's three views.
+    - **Once.** What a finished run holds is kept: its rows never change, since the runner stores everything before the final status. It is kept as text, within 32 MB, the least recently used going first, and each report gets objects of its own from it.
+    - **Which runs a report reads is still asked at each report.** A new run of a scenario, or a run taken away, shows at the next report.
+  - **The report is the same.** Two campaigns were made from the simulator replay's recording: 242 scenarios with 1,936 runs and 527,624 checks; and 726 runs whose warnings are read from their whole logs, as the runs of before 1.11.571 are. `main` and this version give the same report on both, byte for byte, when the runs are read and when they are kept.
+  - **Measured** on those campaigns, on the machine of the tests (its disk is fast: a bench, not production):
+
+    | | `main` | this version |
+    |---|---|---|
+    | longest stretch the thread is held, data in memory | 41 to 51 ms | 20 to 37 ms |
+    | the same, runs of before 1.11.571 | 98 to 121 ms | 21 to 33 ms |
+    | the same, first report on a cold file cache | 170 to 300 ms | 45 to 64 ms |
+    | time in the database, second report and after | 14 ms (71 ms for the runs of before) | 2 to 3 ms |
+    | read from the disk, second report and after, if the file cache was emptied | 93 MB (240 MB) | nothing |
+
+    The first report after a start reads as much from the disk as before; it no longer holds the thread while it does.
+  - **Limits.**
+    - A reading: 2,500 failed checks, 5,000 steps, 2,500 warning rows, 250 error answers. A reading that reaches one gives what it read and is not kept.
+    - A report: 200,000 steps, 20,000 warning rows and 5,000 error answers, as before; 200,000 failed checks, where it was 50,000 for each 500 runs.
+  - **A new writer of a finished run's checks, requests or log rows calls `forgetRunParts()`.** A test lists the files that write those tables: the results' store, the log's writer, and the removal of a company.
+  - **Tests:**
+    - `coverage-runs.test.js`, new: the parts of drawn runs against the statements the route had, word for word; a run read once, and objects of its own for each report; each limit, at the limit and past it; the turns, with a clock of the test's own; every statement by an index and of one text whatever the number of runs.
+    - `coverage-turns.test.js`, new: a turn between the report's views; a new run and a run taken away show at the next report.
+    - 76 faults tried one at a time in the new code: 75 are seen by a test. The one left changes nothing a caller can see (one more mark in a statement, filled like the others).
+  - **Left open on purpose:** Sonar S9382 ("`await` inside a loop") on the loop of `runPartsOf()`. The readings come one after the other, and that `await` is what lets other requests through between two of them, as in `inSlices()` and `inTurns()`.
+  - **Not done here:** the three views themselves (some 30 ms for 242 scenarios) are computed at each report, as before.
+
 - **One module reads an answer whose size OSCAR does not choose** (M5 of the #221 review; server 1.11.619). Listed in `compatibility.json` (2026.664) without moving `current_release`.
   - **Seen:** `utils/boundedBody.js` reads a token endpoint's and an OSDM API's answer up to a size. Three services each held a reader of their own beside it, and the four did not answer alike:
 
