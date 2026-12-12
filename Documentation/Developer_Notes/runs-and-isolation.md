@@ -1,0 +1,567 @@
+# Runs and their isolation
+
+From a launch to stored results: the ceiling of waiting runs, pages of runs and batches, the choice of a batch, how a run's processes are started (child processes, the runner agent, a Kubernetes pod per run, kept pods), what reaches them, and the stages of the runner. Code: `Oscar_Server/src/worker/`, `Oscar_Server/src/run-pod/`, `Oscar_Server/src/run-dispatcher/`, `Oscar_Server/src/runner-agent/`, `Oscar_Server/src/api/routes/runs.js`.
+
+- **An account has a ceiling of runs waiting** (#1369, 1.11.568).
+  `waitingRoomRefusal(userId, wanted)` (`helpers/runLaunch.js`): the runs of
+  one person or one Company API account that are QUEUED or RUNNING, all
+  companies together, plus those asked, must not pass
+  `MAX_WAITING_RUNS_PER_ACCOUNT` (Server Config, 5,000; the code's default
+  and the schema's are pinned by `waiting-runs-ceiling.test.js`). Refused
+  with 429 `{ waiting, wanted, limit }` **before anything is queued**: in
+  `POST /v1/runs` after the codes are known, in `POST /v1/api/test-requests`
+  on every provider's runs together and before the `test_request` row, so
+  the Idempotency-Key is not used up. **A new route that queues runs calls
+  it.** A rate limit on a route says how often it is called, not how much is
+  waiting: the two are different limits. The count is `INDEXED BY
+  idx_runs_active` with that index's exact `status IN ('QUEUED',
+  'RUNNING')`: left to itself SQLite takes `idx_runs_user_id` and walks the
+  account's whole history.
+  **A company has a ceiling too** (#1489, 1.11.601): the third argument,
+  `waitingRoomRefusal(userId, wanted, companyId)`, adds the runs waiting
+  for the company's family (the distributor and its providers,
+  `waitingRunsOfCompany()`), whoever launched them, under
+  `MAX_WAITING_RUNS_PER_COMPANY` (10,000). The account's ceiling answers
+  first; the 429 says which in `of` (`account` / `company`). A launch route
+  that names no company is held to the account's ceiling only: name it.
+- **A page of runs is cut by runs, a batch must not be** (#986, 1.11.409).
+  The dashboard groups `GET /v1/runs?limit=100` by batch, so a batch of 301
+  read "100 scenarios". `whole_batches=1` adds the rest of each batch on the
+  page with the page's own query (`listed.sql` + `listed.params`, so scope
+  and hidden statuses cannot drift); rows may exceed `limit`. Any page that
+  groups runs by batch asks for it.
+  **Older pages go by cursor, not offset** (1.11.484): `before_at` +
+  `before_id` (both or neither) read after the last run of the page before,
+  in the order `queued_at DESC, id DESC` (a batch is queued in one second:
+  the id breaks the tie); the answer's `next_before` is the base page's last
+  row, taken before `whole_batches` adds rows. The Dashboard's *Show older
+  batches* keeps the pages read in `olderRuns` and merges them under each
+  refresh (`mergeRunPages()`).
+  **The list reads `runs` alone; each run's counts are added for the rows
+  read** (#1227, 1.11.509): `withRunCounts()` (reports, scenarios, the
+  operator share date for a company's list only) by `run_id IN (…)` in
+  chunks. Joined as `LEFT JOIN (SELECT … GROUP BY run_id)`, they aggregated
+  the whole `run_suites` and `run_artifacts` at each call: on production's
+  data the Dashboard, which asks every 3 s during a batch, held the
+  server's thread 0.5 to 1 s each time (a CPU profile of the server found
+  it). **Never join an aggregate over a whole table to a page of rows.**
+  Migration 54: `runs(company_id, queued_at, id, status, user_id)` for the
+  page (the total and a tester's page read from the index alone),
+  `runs(company_id, batch_id)` for whole batches, which order by
+  `+r.queued_at` (by the column, SQLite walked the company's runs in date
+  order instead of using the batch index). `runs-list-counts.test.js`
+  compares the answer with the old query's and reads every query's plan
+  (no `SCAN`, no `MATERIALIZE`).
+  **A finished run's counts are kept** (#1247, 1.11.527): `keptRunCounts`
+  (`routes/runs.js`, 20,000 runs, least recently used first), for COMPLETED
+  and FAILED only, served only while the row still reads so: the runner
+  stores reports and suites before the final status, nothing writes them
+  after. Never CANCELLED (an emergency stop writes it while the runner may
+  still store), never the operator share date. **A new writer of
+  `run_artifacts` or `run_suites` for a finished run must forget its kept
+  counts.** A test that reads the count statements calls
+  `forgetRunCounts()` first.
+- **A batch is chosen at launch** (#1029, PR 1 = 1.11.431). `POST /v1/runs`
+  takes `selection: { base, categories, groups, forms, lastRun }`; without it
+  the run list runs, as before (every other caller, the API key's included).
+  `utils/runFilters.js` (pure) computes each scenario's facets, none tagged:
+  category `intrusion` (#1519, 1.11.606: an `attack.` fault or
+  `SIM_FAULT_ATTACK_`; it suspends the endpoint, so it is never ticked with
+  the simulated errors), `simulated` (`SIM_WRONG_` / `SIM_FAULT_`, or
+  `simulatorFaults`), `refusal` (`isRefusalTest()`), else `happy`;
+  `SIMULATED_CATEGORIES` (both simulator ones) is what `splitSimulated()`
+  keeps out of the coverage; the group of the main
+  capability, read as `capabilityCoverage` reads it (a test compares them);
+  `offerRequestFormOf()`; the latest finished run (`api/helpers/
+  runCandidates.js`: failed = FAILED or a failed check; to run again = never,
+  older, or not known). The base `all` is what the person sees
+  (`visibleCodes()` for a tester), `list` the run list. `POST
+  /v1/runs/preview` counts with the same functions (its own limiter, nothing
+  written). The Run page draws what the preview answers (values and labels
+  are the server's, `run-selection-page.test.js` reads the drawing back)
+  and sends the selection; the button is ready once a data file exists,
+  whatever the run list holds.
+  **The simulated errors are kept apart from the coverage** (PR 2 =
+  1.11.432): `splitSimulated()` (`utils/simulatedErrors.js`, pure, the
+  `simulated` category of `runFilters`) takes them out of the data file
+  before `buildCoverage()` builds any view, so no point, form, matrix row or
+  set-apart entry comes from them; `byCapability.simulatedErrors` lists each
+  one detected (a SIM_WRONG_ failed a check; a SIM_FAULT_ had every fault
+  reported, `faultDetection.detect()`), missed or not run, on the page,
+  in the Markdown and a workbook sheet. `forPublication()` drops it. The
+  page's words are pinned to `RESULT_TEXT` / `KIND_TEXT`.
+  **A batch says what it ran** (PR 3 = 1.11.433): `POST /v1/runs` with a
+  selection stores it, defaults filled in, in `run_batch` (migration 45, one
+  row per batch, no person); `GET /v1/runs` adds `batch_label` to each run
+  (`withBatchLabels()`, `runFilters.selectionLabel()`, null without a row
+  or for one not read) and the dashboard draws it under the batch date
+  (`batchLabelHtml()`, escaped). A filter keeping every value is not named.
+  **A wrong answer meant to warn only** (#1033, 1.11.434): five
+  `SIM_WRONG_FARE_` scenarios expect a WARNING and no failed check
+  (`WARNING_ONLY` in `simulatedErrors.js`, the tag of the check by code
+  without its version suffix); each is detected when its run gave that
+  warning. `simulated-errors.test.js` holds the table to the rows of *OSCAR -
+  OSDM Simulator scenarios* that say "no failed check": a new such scenario
+  goes in both.
+  **A batch can be chosen by distribution mode** (#1039, 1.11.435): facet
+  `modes` (`modesOf()`, the Test Framework's `distributionModesOf()`, none =
+  PRODUCT), selection `modes` (`PRODUCT` / `FARE`, both by default), the
+  page's *Distribution* fieldset (`SELECT_FILTERS`). A scenario of both
+  modes is kept by either box (`facetModes()`); the label names one mode.
+  **A fare refund is under Refund too** (#1045, 1.11.448): a facet's
+  `groups` (`groupsOf()`) is its main group, then those of `ALSO_IN`
+  (`fares.refund` → Refund); kept by any of its boxes, counted under each
+  (`facetGroups()`). `group` stays the coverage report's one group, which
+  `run-filters.test.js` compares with `capabilityCoverageOf()`.
+- **A run's processes are started by kind, through `worker/launcher.js`**
+  (run isolation, part 1, 1.11.481): `launch('bru' | 'merge', { args, cwd,
+  env })`, never a path, so a runner agent in another container (part 2,
+  `RUN_ISOLATION=isolated`) can start exactly these two and nothing else.
+  `RUN_ISOLATION` (default `local`, the old child processes) refuses runs
+  for a mode it does not know; `RUN_WORKSPACES_DIR` moves the working
+  folders out of `data/`. A new process a run needs is a new kind there.
+  **The runner agent** (part 2, 1.11.482): `src/runner-agent/agent.js`
+  (`protocol.js` pure, `worker/remoteProcess.js` the server's side). One TCP
+  connection per process, newline JSON, `RUN_AGENT_TOKEN`; the agent checks
+  kind, arguments, that the folder is a run folder of `RUN_WORKSPACES_DIR`
+  (realpath, no link), keeps only `RUN_ENV_KEYS` of the env sent, and
+  **refuses to start while it sees a server secret or the database**
+  (`startupProblem()`). It must not load anything that opens the database:
+  `worker/childEnv.js` holds the env allowlist for both.
+  **The runner container's network** (#1468): `oscar-runner` is on the
+  compose network `runs` alone, `oscar` on `default` and `runs`; no other
+  service joins `runs` (`runner-network.test.js`, and the docker-host CI job).
+  A new service the runs must not reach stays off it.
+  **On the VPS** (part 3, 1.11.483): compose service `oscar-runner`
+  (profile `isolated`), same image, no env_file / data / collection, volume
+  `run-workspaces` shared. Not `network_mode: service:oscar` (a recreated
+  `oscar` would leave it without network): Bruno reaches the server at
+  `RUN_SERVER_URL` (isolated only), and `fromThisMachine()` also takes the
+  runner container's address (`utils/runAgentPeer.js`, looked up again every
+  30 s), the run's secret still required. **Those calls are not redirected
+  to https in production** (`fromRunAgentContainer()` in `server.js`, before
+  the redirect, #1127, 1.11.486): their `Host` is `oscar`, not `localhost`,
+  and until then every isolated run on the VPS failed to load its data file
+  (the collection follows no redirect). A check of isolated mode is made
+  with `NODE_ENV=production`. Switching: `OSCAR - Server
+  Hardening` 4.1. In isolated mode `oscar_run_processes` counts nothing (the
+  processes are the runner's).
+  **A run's processes end with it, and the runner container asks only what
+  a run asks** (#1474, 1.11.596). `launchLocal()` starts each process as the
+  leader of a process group (`worker/processGroup.js`: `groupOptions()`,
+  `leadsGroup()`, `signalGroup()`, `endGroup()`; POSIX only, `node:` modules
+  only since the agent loads it). `killRun()` and the agent's `stop()` signal
+  the group; what is left of it is killed at the process's 'exit' (a process
+  it started may hold its output open, and 'close' would wait). A group is
+  signalled only for a child started there with a pid above 1: a test's
+  stand-in or a `RemoteProcess` goes through its own `kill()`. The agent
+  removes what a run left outside its group (`runner-agent/leftovers.js`,
+  from `/proc`: descends from the agent and from no run going; at each
+  'exit' and every 30 s), **only where it is pid 1 on Linux**: neither
+  compose nor the pod gives it an init, and a `docker exec` or a probe has
+  parent 0, so it is left alone. A removed process stays a zombie until the
+  container restarts (Node collects only its own children). **From the
+  runner container's address the server answers a run's three calls and 404
+  to the rest** (`api/middleware/runnerCalls.js`, mounted first, by
+  `req.socket.remoteAddress`, never a forwarding header): a new call a run
+  makes to the public port goes in its `RUN_CALLS`. Not with the runner in
+  the server's pod (shared loopback). The POSIX tests of
+  `runner-agent.test.js` are skipped on Windows; the kind job's compose step
+  checks both on real Docker (a `setsid sleep` left behind, four addresses).
+  **No address a run uses may name the loopback once `RUN_SERVER_URL` is
+  set** (1.11.523): the deployment files set `JSON_SCHEMA_URL` to
+  `127.0.0.1:3001`, and from the move to isolated runs every run logged
+  `Error loading the schema: … ECONNREFUSED` and skipped the data file
+  check, unseen for a week because that check is registered in a
+  `bru.sendRequest` callback and never counted. `serverUrls()` replaces a
+  loopback `JSON_SCHEMA_URL` there (`schemaUrlFor()`), and the line is gone
+  from every deployment file. A new address handed to a run comes from
+  `serverUrls()`, never from a setting read as it is.
+  **Option 4, a Kubernetes Job per run** (#1130, tracking issue; decided
+  2026-11-07: a separate dispatcher holds the only Kubernetes rights, the run
+  pod sends its results, kind CI first). The option 4 PRs bump the server
+  version and **list it in `compatibility.json` without moving
+  `current_release`** (the kind smoke test refuses a server version that is
+  not listed; only a `current_release` change mints a release tag): they are
+  released together by a last PR the maintainer merges. **PR 1 (1.11.487): the
+  internal port.** `INTERNAL_PORT` set = a second Express app (`internalApp`,
+  exported beside `app`) serving only a run's calls: `/data/:filename`
+  (run secret only, no session fallback: `runDatafileHandler({ runCaller,
+  allowSession })`), the schema, the token refresh
+  (`refreshAccessTokenHandler({ runCaller })`) and `PUT
+  /v1/runs/:runId/results/:name` (`express.raw`, 100 MB), kept by
+  `utils/runResults.js` in `data/artifacts/<runId>/incoming/`, encrypted, one
+  file per name, 50 files / 200 MB a run, names of the results only
+  (`resultNameProblem()`). No session, no HTTPS redirect, its own limiter
+  and JSON 404. `internalRunCaller` is `fromThisMachine` until the pod mode
+  binds a run's secret to its pod. Never publish that port outside the
+  cluster network.
+  **PR 2 (1.11.488): the run image.** `OSCAR_Deploy/kubernetes/Dockerfile.run`
+  (+ `.dockerignore`, repository-root context, built third by
+  `build-images.sh`): Bruno from `bruno-cli`'s lockfile, `/collection`,
+  `/opt/run-pod`, uid 1000, `/work` group 0, entrypoint
+  `src/run-pod/entrypoint.js` → `runPod()`. **`src/run-pod/` requires only
+  `node:` modules and its own files** (a test scans it): the image copies that
+  folder and nothing else of the server. `runLayout.js` is shared with the
+  runner and `runResults.js` (collection items, `bruRunArgs()`,
+  `bruResultsName()`, `resultNameProblem()`): change a run's layout there
+  only. Inputs `OSCAR_RUN_ID`, `OSCAR_ENV_NAME`, `OSCAR_RUN_ENV_YML` (base64),
+  `OSCAR_RESULTS_URL`, `OSCAR_RUN_SECRET` and the credentials
+  (`RUN_CREDENTIALS`, pinned to `childEnv.RUN_ENV_KEYS`); exit 2 = wrong
+  inputs, 127 = Bruno missing, else Bruno's code. `Dockerfile.run`'s `FROM`
+  and Bruno install are pinned to the server Dockerfile's.
+  **PR 3 (1.11.489): the dispatcher**, `src/run-dispatcher/`
+  (`dispatcher.js` entry, `jobSpec.js` pure, `kube.js` node:https client,
+  token re-read per call). Agent protocol, kind `run` (`checkRunRequest()`;
+  the agent's `checkRequest()` still takes `bru`/`merge` only). Per run: Secret
+  `oscar-run-<runId>` (inputs as `stringData`), then the Job of that name,
+  Secret patched to be owned by it; messages `started`, `pod` {address},
+  `out`, `err`, `exit` {code, reason}. Exit 125 = never started (waiting
+  reasons in `FAILED_WAITING`, `RUN_POD_START_TIMEOUT_MS`), 124 = deadline
+  (Job condition `DeadlineExceeded`), 143 = stopped. Settings `RUN_IMAGE`,
+  `RUN_RESULTS_URL`, `RUN_NAMESPACE`, `RUN_SERVICE_ACCOUNT` (default
+  `oscar-run`), resources, `RUN_RUNTIME_CLASS`, `RUN_DISPATCHER_MAX_RUNS`.
+  Everything it makes carries `app.kubernetes.io/managed-by=oscar-dispatcher`
+  and is removed at its start. Tests use a stand-in API server
+  (`run-dispatcher.test.js` `fakeApi()`): extend it, never mock the client.
+  **A run pod keeps its folders in memory; its CPU limit is 1** (#1307,
+  1.11.542; #1310, 1.11.543). Measured on the test machine once the
+  server's thread was no longer the limit: the run pods were the first
+  writer on the node's disk (~11 MB a run: the collection copied into
+  `/work`), and at `RUN_CPU_LIMIT` 1 every run pod was throttled in a
+  quarter to half of its periods (Bruno starts on several threads). #1307
+  moved the folders to memory (certain: no disk write from run pods, the
+  machine's writes halved) and set 2 CPUs. **The 2 CPUs gave nothing**: on
+  16 CPUs with 15 runs going, the same runs a minute at 1 and at 2, and
+  pods 2 to 4 s slower to start at 2; host CPU pressure 50 to 60 % either
+  way, so the limit only moved the wait. Back to 1 in #1310. **How it was
+  found: three batches of one evening, one setting changed, each measured
+  the same way. The first batch after a deployment is an outlier, and two
+  batches of different selections, hours or cache states compare nothing**
+  (the node's shared disk went from 7 to 16 ms a write in one day by
+  itself). `kubectl -n oscar set env deployment/oscar-dispatcher
+  RUN_CPU_LIMIT=2` tries a value between two batches (`RUN_CPU_LIMIT-`
+  undoes it; the dispatcher's restart removes the runs going). `work` and
+  `tmp` are `emptyDir` `medium: Memory` with a
+  `sizeLimit` (`FOLDER_SIZES`, counted in the pod's memory limit);
+  `RUN_WORK_FOLDERS=disk` keeps them on the node. The quota of `oscar-runs`
+  is pinned to 50 pods at the dispatcher's default limits by
+  `kubernetes-manifests.test.js`: a new default size changes `runs/
+  quota.yaml` too, and an upgraded cluster applies `runs/` again. **The
+  kernel adds an ended process's I/O counters to whoever reaps it**: the
+  run pods' writes read as `systemd`'s.
+  **A run's time is measured step by step** (#1312, 1.11.544; first step
+  of #1309, a run pod kept for a session). `worker/runTimeline.js` (pure
+  but for the clock) keeps, per run in progress, the moments the server
+  sees itself (`MARKS`: slot, launched, job, pod, output, call, upload,
+  uploaded, exit, linked, done) and `stepsOf()` gives the steps between
+  them (`SPANS`; `STEP_NAMES`, pinned to `metrics.RUN_STEPS`). **Nothing
+  is read from what the run prints**: `output` is the moment the pod's
+  first line arrives (pod mode only), `call` / `upload` / `uploaded` are
+  noted by the run's routes in `server.js` once the run's own secret is
+  verified. The scenario's span is split with Bruno's own times of the
+  requests (`SUM(run_suites.duration_ms)`: Bruno's `runDuration` covers a
+  request's scripts and its answer), else given whole as `scenario`.
+  `noteRunTimes()` observes `oscar_run_step_seconds{step}` and writes one
+  line in the run's log, at the normal end only (a refused or cancelled
+  run gives none); `executeRun()` drops the run's entry in its `finally`.
+  The dispatcher looks at a pod once a second (`pollMs`): `pod` and `end`
+  are known to the second. **A new moment is a name in `MARKS` and a span
+  in `SPANS`; a new step is a label in `RUN_STEPS`, a word in
+  `STEP_WORDS`, a row in *Metrics and monitoring* and in the panel's
+  description** (`run-step-times.test.js` holds them together).
+  **Kept run pods** (#1309, decided 2026-11-18 from that measure: about 8 s
+  of a run's 30 are its pod's making and removal). Part 1 = #1316
+  (1.11.546, listed, not released): a pod kept for the runs of one batch
+  asks the internal port `POST /v1/run-pods/next` (header
+  `X-OSCAR-Pod-Secret`, body nothing or `{ ended: { runId, code } }`) and is
+  told *run* (the run's inputs) or *stop*. `worker/keptPods.js`, in memory
+  like `runSecrets`: one batch, 20 runs, 30 s of waiting, another run only
+  after Bruno's 0 or 1 and results received (`listRunResults()`), the run's
+  secret bound to the pod's address at `handRun()`. **A call the pod's
+  program never makes stops it and every pod of its company**, so the
+  program never calls again after a call that got no answer (a retry would
+  read as a call during a run). Stopped too by `recordIntrusion()` (first,
+  whatever happens to the record), another endpoint (`PATCH /v1/company`)
+  and new credentials (`PATCH /v1/me/credentials`: that user's pods). Parts
+  2–5: the pod's program, the dispatcher, the queue and the setting (the
+  present mode stays the default until the new one is measured), manifests.
+  **Part 2 = #1318 (1.11.547, listed): the run image's loop.**
+  `OSCAR_POD_SECRET` in the pod's environment makes `entrypoint.js` start
+  `run-pod/keptPod.js`, else `runPod.js` as before. **A run's output goes
+  to the internal port, sent by the pod itself** (the choice #1309 left
+  open): `POST /v1/runs/:runId/output`, run secret, `{ seq, parts }`
+  (`outputSender.js`), used once and in order by `worker/runOutput.js`,
+  which part 4 opens for a run it hands. Each run: `/work/<runId>`, its own
+  HOME, the run's credentials only, a process group of its own stopped at
+  its end, `/tmp` emptied after. A process left behind (looked for only
+  when the program is pid 1) makes the pod report `ended.clean: false`,
+  and the server stops it (`not-clean`). Bruno's output no longer reaches
+  the pod's log in that mode.
+  **Part 3 = #1320 (1.11.548, listed): the dispatcher's `pod` request**
+  (`checkPodRequest()`: podId, podSecret, deadlineSeconds) makes Secret
+  `oscar-pod-<podId>` (pod secret + internal port only) and a Job with a
+  run's pod spec (`jobOf()` shared); then as a run. The server side is
+  `launcher.launchPod()` and `worker/keptPodStarter.js`
+  `startKeptPod(batch, { deadlineSeconds })`: the dispatcher's address
+  goes to `keptPods.bindAddress()` (mismatch: `keptPods.fault()`), its end
+  to `keptPods.forget()` (`pod-ended` / `not-started`), and a pod the
+  server gives up is removed: at once for `AT_ONCE` reasons, after
+  `GRACE_MS` (30 s) otherwise. The pod's lines are logged as data, 64 KB.
+  **Part 4 = #1322 (1.11.549, listed): `RUN_KEPT_PODS=on`** (pod mode
+  only, off by default; another value refuses the runs) sends a run of a
+  batch to `worker/keptRunPool.js` `launchKeptRun()`, an object that
+  behaves as `launchRun()`'s, so nothing else of the runner changed. A
+  waiting pod of the batch takes it, else one is started (unless enough
+  are starting); a pod given up under a run ends it with 124/125/137/143
+  (never 0 or 1, #1287). **The runner announces a kept run at once
+  (`announce()`) and releases it in `executeRun()`'s `finally`**: a
+  waiting pod is told stop when the queue holds nothing of its batch
+  (`queue.queuedOf()`, wired by `queue.js`), nothing is announced and
+  nothing waits. A run alone (no `batch_id`) keeps a pod of its own.
+  **Part 5 = #1324 (1.11.550, release 2026.589: the whole released, still
+  off by default).** `RUN_KEPT_PODS=off` in `base/settings.env` and the k3s
+  overlay (a merge into `oscar-settings`, which the component leaves alone);
+  the k3s guide's release block asks `KEPT_PODS` (else a new release goes
+  back to off). `ci/kept-pods.sh` (kind pod mode and k3s, `kubectl set env`
+  then a new port-forward) proves a batch of three in ONE kept pod.
+  Metrics `oscar_kept_pods{state}` (collect from `keptPods.snapshot()`),
+  `oscar_kept_pod_runs_total{pod}` (`first`/`again`, in the pool),
+  `oscar_kept_pods_stopped_total{reason}` (in the starter's stop listener);
+  row *Kept run pods*; alert `OscarKeptPodProtocolFault` in a group of its
+  own, `oscar.kept-pods` (`run-pod-metrics.test.js` pins `oscar.run-pods`
+  to its two alerts). `kept-pod-metrics.test.js` holds them together.
+  **One exception to "never call again"** (found by this PR's first k3s
+  run): a call whose connection was never made (`NOT_CONNECTED`: refused,
+  name not found, unreachable, connect time-out) is made again for about
+  30 s (`CONNECT_RETRY_DELAYS_MS`, `keptPod.js`). k3s puts a new pod's
+  network policy in place a little after it starts, and the pod's first
+  call, half a second in, was refused. Any other failure still ends the pod.
+  **A run's end carries the value given for that run** (#1476, 1.11.597):
+  `handRun()` makes an `endNonce` per run, sent beside `run` in the *run*
+  answer; `keptPod.js` keeps it in the loop (never in `oneRun()`: no
+  environment, folder or output holds it) and sends it back as
+  `ended.nonce`; `afterRun()` takes an end only with it (`sameNonce()`),
+  else it is a call the program never makes. `podCallOf()` reads `nonce` as
+  text of at most 100 characters, so a wrong one reaches that rule. **The run
+  image and the server go together**: an image older than 1.11.597 sends no
+  value and its second run stops its company's pods; a server older than the
+  image gives none and asks for none. In the run image **Node is
+  execute-only** (`chmod 0711`, `Dockerfile.run`): a process started from a
+  file its user cannot read is not dumpable, so another process of that user
+  cannot read `/proc/1/environ` or `/proc/1/mem`; `ci/kept-pods.sh` asks a
+  kept pod for both. Tests reach a run's value with `keptPods._endNonceOf()`.
+  **A pod of one run meets it too** (#1326, 1.11.551 / OTST_V2.0.266):
+  under a batch its data file read, 19 s after the run started, was refused
+  for 2.5 s, while the provider was already reached (OSCAR's side of the
+  policy names pods). `waitForServer()` (`runPod.js`, which now holds
+  `NOT_CONNECTED` and the pauses) opens a TCP connection to the internal
+  port before Bruno, no request, and starts Bruno anyway once the pauses are
+  over. A data file not read at the scenario's start is a WARNING at step
+  00 (`__scenarioLoadError`), no longer the failed "osdmVersion is
+  available" check: the next step reads it again.
+  **A pod's first line within 3 minutes** (#1336, 1.11.554): on etcd a
+  kept pod took a run, then sat idle before Bruno (25 MB, no CPU) for an
+  hour, the deadline of a database where `RUN_IDLE_TIMEOUT_MS` is 0
+  (production's). `watchFirstLine()` (`runner.js`) arms at `'pod'`, is
+  disarmed by the first stdout chunk (the dispatcher's words are stderr) or
+  the end, and calls `killRun()`; `RUN_FIRST_LINE_TIMEOUT_MS` (180000, 0 =
+  off, whatever the silence limit says). **A runner test of a stopped run
+  uses `--forceExit` when the stop is taken out**: the run's own timers keep
+  Jest from exiting, and a mutation check hung there. The k3s machine's
+  inotify instances are 8192 (`k3s/sysctl-oscar.conf`, guide section 3 and
+  9): at 128 a campaign cut run pods' logs ("failed to create fsnotify
+  watcher").
+  **An empty Server Config number field is the default, never 0** (#1338,
+  1.11.555). The page sends every field, a setting never stored is `''`,
+  and `Number('')` is 0: the first save after 2026.593 turned the new limit
+  off, and very likely gave production `RUN_IDLE_TIMEOUT_MS = 0`. `PATCH
+  /v1/admin/config` deletes the row for an empty number (`isEmptyField()`,
+  `backToDefault()`, reported `KEY=default`); a typed 0 still stores 0.
+  Every number setting of `CONFIG_SCHEMA` carries its `default`, pinned to
+  the readers' own by `admin-routes.test.js`: **a new number setting needs
+  its `default` there**. The page's empty field shows it
+  (`configPlaceholder()`).
+  **A run waits for the API** (#1272, 1.11.525): a 27 s k3s restart had
+  failed 454 queued runs (any API error was final, and each freed slot took
+  the next run at once). Every call of a run goes through `patiently()`
+  (`clientOf(run)`): tried again while `isPassing()` (no answer = a system
+  error code, the timeout's is `ETIMEDOUT`; 401/403/408/429/5xx) for up to
+  `RUN_DISPATCHER_API_WAIT_MS` (2 min), the run keeping its slot. A cut log
+  (closed without `end`) or a container still running is read again from
+  `resumeFrom()` (2 s before the last output: a line may repeat, none is
+  lost); a 409 on the Job is this run's own lost try (`getJob`). Refusals are
+  logged with a status or code, **never the API's words** (they go to the
+  server only). The runner marks a process error `RUN_PROCESS_ERROR` (banner
+  on the run page). `fakeApi()` has `s.down`, `cut()`, `emitTo()`, `endRun()`.
+  **Only Bruno's 0 and 1 are test results** (#1287, 1.11.531): any other exit
+  (Bruno's 2–13 and 255, the pod's 124/125/137/143) is `RUN_NOT_FINISHED`,
+  its meaning from `public/js/run-exit.js` (shared by the runner and the run
+  page, `OscarRunExit`). A k3s restart made runs end with 255 partway, every
+  check passed, and they read as the provider's failure. The coverage route
+  leaves out every `NOT_A_RESULT` run (`NO_CHECKS`, `RUN_PROCESS_ERROR`,
+  `RUN_NOT_FINISHED`): the finished run before it stands. A new "not a
+  result" sentinel goes in that list. Local mode still resolves a signal as 1.
+  **So do the two messages a server start writes** on the runs it finds
+  RUNNING or QUEUED (#1291, 1.11.534: `RESTART_INTERRUPTED` /
+  `RESTART_CANCELLED` in `run-exit.js`, taken by `reconcile.js`; the text
+  is pinned, since earlier rows hold it). A restart mid-campaign fails the
+  whole queue: those runs read "not run" in the coverage until then, and the
+  run page showed them as an OAuth2 failure (`auth_mode_used` is written at
+  queue time). **The run page's OAuth2 banner takes any `error_message` it
+  does not know**: a new message a run can carry needs its own banner.
+  **A 409 is read by its reason** (#1276, 1.11.528): `KubeError.reason` keeps
+  `Status.reason` when it is one word. `Conflict` (two writes of the runs'
+  quota met, nothing made: 15 runs starting at once on k3s) is passing;
+  only `AlreadyExists` is "this run's Job" (`createRunJob()`), and a Job
+  that then reads 404 is made again within the wait. A run was refused
+  with `jobs.batch … not found` for it. Log lines: `<what> failed (HTTP 409
+  Conflict); trying again …` / `<what> went through (after N s)`.
+  **PR 4 (1.11.490): `RUN_ISOLATION=pod`.** `launchRun()` (launcher; `launch()`
+  refuses kinds in pod mode) sends `{ kind: 'run', runId, envName, envYml
+  (base64), deadlineSeconds, env }` to `RUN_AGENT_HOST:RUN_AGENT_PORT` (the
+  dispatcher); `podProblem()` needs `RUN_SERVER_URL` and `INTERNAL_PORT`.
+  `RemoteProcess` sends any request object and emits `pod` (address). In
+  `executeRun`, `podMode` skips the workspace, the env file on disk, its
+  deletion and `valDir`; step 10 is `linkUploadedResults()` (report names by
+  `reportCodeOf()`, the date prefix the pod's). **The run's secret is bound
+  to its pod's address** (`runSecrets.bindAddress()` from the `pod` message,
+  `fromRunAddress()` on first use, both after the secret is verified:
+  `verifiedRunCompany()`; `internalRunCaller()` adds the pod address in pod
+  mode only). A mismatch withdraws the secret and stops the run
+  (`onRunPodAddress()`).
+  **PR 5: the manifests** (no version: deployment files, tests, CI).
+  `OSCAR_Deploy/kubernetes/runs/` (applied alone, no `-n`: every object names
+  `oscar-runs`; `kubectl apply -n oscar` would refuse them) and component
+  `components/pod-runs/` (dispatcher, `oscar-internal`, server patch deleting
+  the `runner` container, network policies, `oscar-dispatcher-settings`).
+  **OSCAR's namespace `oscar` is written in four places** (RoleBinding
+  subject, run pods' policy, `RUN_SERVER_URL`, `RUN_RESULTS_URL`). The kind
+  CI deletes the isolated deployment's namespace and deploys pod mode in a
+  fresh `oscar` (`smoke.sh` makes the first administrator), with
+  `ci/pod-runs` opening 172.16.0.0/12:3002 to the simulator. A file of the
+  K8s folder may hold several YAML documents: tests read with `loadAll`.
+  **An overlay changes what a component sets with a patch, never a
+  `configMapGenerator` merge**: kustomize (5.1+) runs an overlay's own
+  generators before its components, so a merge into
+  `oscar-dispatcher-settings` fails ("does not exist; cannot merge") and a
+  merge of a key the component sets (`RUN_SERVER_URL`) is overwritten; the
+  kind CI met the first. `kubernetes-manifests.test.js` refuses both, in
+  every kustomization and in the guide's example (no kustomize runs locally).
+  **PR 6 (1.11.491): metrics.** `oscar_run_pod_start_seconds` (from
+  `launchRun()` to the pod's address) and `oscar_run_pods_ended_total
+  {outcome}` (`podOutcomeOf()`: the dispatcher's 124 / 125 / 143, else
+  `ran`; `refused` on an error), once per run (`watchRunPod()` in
+  `runner.js`); row *Run pods* of *OSCAR · Overview*, group `oscar.run-pods`
+  of `oscar-alerts.yml`, pinned by `run-pod-metrics.test.js`. A pod
+  removed at its deadline before the dispatcher saw it running is read from
+  the Job's conditions (`jobOutcome()`), else it read as never started.
+  **A slow server must not lose a batch's results** (1.11.493, first
+  restore of production data on the k3s test VPS, 2026-11-09). There, under
+  144 runs, the server answered `/health` too slowly. Its readiness probe
+  failed, and the `oscar-internal` Service refused every run pod's call,
+  both the data file and the results. Every run read COMPLETED with 0
+  checks. What changed:
+  - `oscar-internal` has `publishNotReadyAddresses: true`; the public
+    Service does not.
+  - `sendResults()` (`runPod.js`) sends a file again on no connection or
+    502/503/504, with `RETRY_DELAYS_MS` (about a minute) **shared by the
+    whole run**. A 4xx is not sent again. `reasonOf()` logs the fetch
+    cause.
+  - The runner marks exit 0 with no stored check `FAILED` / `NO_CHECKS`.
+    An extraction that throws leaves the status as Bruno's exit code gives
+    it. `run-detail.html` has its own banner for it: any other
+    `error_message` of an OAuth2 run reads as an OAuth2 failure, so a new
+    sentinel needs the same.
+  - `runner.test.js` stubs `extractStructuredResults` to one check by
+    default.
+  **The server touches a run's working folder only through
+  `worker/runFolder.js`** (#1124, 1.11.485): the run's processes write that
+  folder, so nothing there is followed as a link. Reads open with
+  `O_NOFOLLOW | O_NONBLOCK` (Windows: lstat compared with the open file), a
+  plain file of at most 100 MB, its folder's realpath equal to the expected
+  one (`runFolderCheck()`, the workspace's real path + sub-folder; the
+  collection's own folder, no workspace, is not checked) and, on Linux, the
+  open fd's `/proc/self/fd` path equal to it. Writes unlink the name, then
+  `O_EXCL`; folders are `mkdir` without `recursive`; the collection copy is
+  `copyIntoRunFolder()`, never `fs.cp`. A refusal is `ERUNFILE`; the runner
+  leaves the file out with an error line (`leftOutText()`). **A new file the
+  server reads or writes in a run folder goes through that module**, never
+  `fs.readFile` / `copyFile` / `stat` on a path there.
+  `run-folder.test.js` uses real links (Windows: Developer Mode for file
+  links, else skipped; CI runs them all).
+- **Nothing reaches a run's child processes or its environment file
+  unfiltered** (tracker PR-03 = NEW-01 + NEW-02, v1.11.208 / OTST_V2.0.102).
+  `worker/runner.js` starts two children: the Bruno CLI, and the collection's
+  `mergeReport.js`. A `spawn` with no `env` option inherits `process.env`,
+  which is how `mergeReport.js` was handed `ENCRYPTION_KEY`. Values were pasted
+  into the Bruno env yml between quotes; a scenario code is free text a tester
+  stores, and one with a quote and a line break added a second `api_base`.
+  Bruno uses the last one, so the run went there with the token of whoever ran
+  it, and a Test Manager's "ALL" includes testers' private scenarios. Rules:
+  - **Any child process gets `env: childBaseEnv()`** (`CHILD_ENV_ALLOWLIST`),
+    plus what it must have. `runner.test.js` fails if a child receives a
+    variable that is not on the list, so a new server secret is not passed on.
+    This stops inheritance; it is not isolation. Collection code runs as the
+    server's OS user and could read `/proc/<ppid>/environ` or the data
+    directory. Do not describe the allowlist as protecting against a hostile
+    collection.
+  - **Write a variable with `envVar(name, value)`, a scalar with
+    `yamlQuoted()`. Never interpolate into that file**, not even a number or a
+    server-side value. `yamlQuoted` gives a one-line double-quoted scalar of
+    printable ASCII: JSON escapes, plus `\uXXXX` from DEL upwards because some
+    YAML parsers break lines on U+0085, U+2028 and U+2029.
+  - **`tests/helpers/env-yml.js` is a strict reader** that accepts the four
+    line shapes and nothing else. `runner.test.js` reads the file `executeRun`
+    writes through it; a line pasted by hand fails there.
+  - **The proof that Bruno reads back the same value** is `js-yaml` in the unit
+    tests (the parser Bruno 4.2.1 uses), and a scratch run of Bruno's own
+    loader, `parseEnvironment` in `@usebruno/filestore`, over generated files.
+    Running the real `bru` on a three-file collection with two local listeners
+    is what showed "the last `api_base` wins".
+  - **`js-yaml` is a devDependency and the override is `"$js-yaml"`.** npm
+    refuses a direct dependency whose range differs from its override
+    (`EOVERRIDE`), so the override follows the dependency.
+  - **Escaping is not the end of it: Bruno expands `{{...}}` in a value when a
+    script reads it** (`bru.getEnvVar`), and `{{process.env.OSCAR_ACCESS_TOKEN}}`
+    is the run's token. Checked with the real CLI. A scenario code holding
+    `{{` is therefore refused in `executeRun` before the token is resolved (a
+    FAILED run, nothing spawned). Bruno has no literal form for `{{`. The
+    dedicated headers keep their templates on purpose (Test Manager only).
+    The rule is `refusedScenarioCode()`; it also refuses a code that is not
+    text. `POST /v1/runs` leaves non-text codes out of a batch: an object
+    cannot be bound to the runs table, and one tester's scenario used to turn
+    the Test Manager's "ALL" into a 500. **A run whose `executeRun` throws is
+    never marked FAILED** (the queue only logs it), so refuse, do not throw.
+    The rest of a scenario's text is in `data-file.md` (NEW-10, "Datafile text is never a template").
+  - A base URL or requestor holding a `"` no longer fails the run with
+    `TOKEN_FORMAT_ERROR`. The detection stays as a safety net.
+  - The collection counts the datafile's codes instead of listing them when a
+    `scenario_override` is missing: the run log belongs to whoever started the
+    run, and the file holds everyone's scenarios.
+- **`runSteps()` is split by stage** (#1390, 1.11.572; M2, second function).
+  `runSteps()` reads as the run does: `loadRun`, `markRunning`, the refusals
+  (`refusalBeforeStart`), `prepareRun` (token, tester's values, data file,
+  working folder, environment file), `runProcess` (one function per watcher:
+  `armRunTimeout`, `watchSilence`, `armTokenWatchdog`, `followOutput`), then
+  `finishRun`. **The stages share one object, `run`**: a stage takes what it
+  needs by name and adds what the next ones need (`Object.assign(run, …)`);
+  what the output showed is `run.seen`. A run that cannot go on before its
+  process ends in `failRun(runId, reason)`, never in a status written by
+  hand (`run-log-batches.test.js` counts the three writers). **How a split
+  of a server function was proved** (scratch files, not in the repository):
+  - a Jest set-up file (`--setupFilesAfterEnv`) records after each test what
+    the runs left (log lines decrypted and in order, the runs' rows, the
+    artifacts, the mocked `spawn` / `RemoteProcess` calls), old and new code
+    on the same tests, the two records compared. A test's own `afterEach`
+    clears the mocks before the set-up's reads them: keep the reference to
+    `mock.calls` taken in `beforeEach`, which a clear leaves as it is;
+  - one fault at a time in the new code, a copy of the module and of each
+    test file per fault, Jest in a process of its own for each, ended at the
+    first failed test by a test environment whose `handleTestEvent` exits.
+  **Two unchanged copies go with every such run as a control**: twice they
+  did not pass and the count was void. Several Jest processes share
+  `os.tmpdir()/oscar-test-collection` (give each its own `TEMP`), and a
+  record that holds the machine's `PATH` differs between `npx jest` and
+  `node jest.js` (record the machine's variables by name only).
+  `runner.test.js` gained 34 tests for what the faults showed no test held.

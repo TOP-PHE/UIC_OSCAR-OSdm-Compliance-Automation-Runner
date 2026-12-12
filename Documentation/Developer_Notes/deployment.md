@@ -1,0 +1,322 @@
+# Deployment and operations
+
+The VPS (Docker compose, promotion by digest, backups, compression at the proxy, restarts) and Kubernetes or OpenShift (one pod, k3s on one machine, the run pods' network, monitoring); secrets read from files. Code: `OSCAR_Deploy/`.
+
+- **A secret may come from a file** (#1430, 1.11.584): `NAME_FILE` for
+  every secret of the `.env` (`SECRET_NAMES` in `utils/secretFiles.js`),
+  read by `loadSecretFiles()` in `server.js` right after dotenv, before the
+  required variables are checked; both `NAME` and `NAME_FILE` is refused.
+  **A new secret read from the environment goes in `SECRET_NAMES`**, and in
+  the runner agent's `SERVER_SECRETS` (with its `_FILE` name) if the
+  agent must not see it. `docker-compose.secrets.yml` (optional) mounts
+  files from `OSCAR_Deploy/secrets/` (git-ignored); backup and restore carry
+  that folder.
+- **The disaster-recovery status is read only** (#572, 1.11.353). The host
+  scripts write `data/backup-status.json` through
+  `OSCAR_Deploy/scripts/oscar-backup-status.sh` (`backup-ok`, `backup-failed`
+  from `oscar-backup.sh`'s exit trap, `schedule` from
+  `oscar-backup-schedule.sh`, `drill` by hand): dates, a size, counts and the
+  frequency, never a path, name or secret. `GET /v1/admin/backup-status`
+  (`utils/backupStatus.js`) answers only the members it knows, each checked;
+  the Admin Dashboard draws it with text only. **Never add a route that
+  creates, schedules or downloads a backup**: the archive holds
+  `ENCRYPTION_KEY` and every tenant's data (#572), and
+  `admin-backup-status.test.js` fails on any other backup path or method.
+  `backup-status.test.js` runs `oscar-backup.sh` with stub `sqlite3`, `gpg`
+  and `docker` in `PATH` (the stub gpg writes what tar sends, so the test
+  lists the archive's members). **A backup copies only the database first**
+  (2026-11-08): the data files and reports are read in place and streamed
+  through tar and gpg into a hidden `.part`, renamed when whole. The old
+  copy-then-compress-then-encrypt needed three times `data/`'s size (close to
+  60 GB free for 19 GB of data).
+  The script refuses before writing when the snapshot and archive would leave
+  less than `OSCAR_BACKUP_MIN_FREE_MB` free; tar's exit 1 (a file changed
+  while read) is accepted.
+- **Text answers are compressed by the proxy, never by OSCAR** (#1379). The
+  server's one thread serves every page and every run, so it has no
+  compression (`kubernetes-manifests.test.js` refuses the dependency). nginx:
+  `gzip_types` in `OSCAR_Deploy/nginx/oscar.conf.example`. **Ubuntu's
+  `nginx.conf` has `gzip on;` alone, which compresses `text/html` only**:
+  production sent the 556 KB of `scenarios.js` and every JSON answer as they
+  were until then. k3s: a Traefik `compress` Middleware
+  (`overlays/k3s/compression.yaml`, nginx's types plus `text/html`; the Ingress
+  names its middlewares in one annotation, comma-separated). ingress-nginx and
+  OpenShift compress per controller, not per Ingress or Route: the guide says
+  so, the files set nothing. The job `nginx` of `ci-kubernetes.yml` runs
+  Ubuntu's nginx with the example in front of a stand-in, and the k3s job asks
+  Traefik for a compressed answer: neither Docker nor nginx is on the
+  maintainer's PC. **An installed nginx is changed by hand**: the example is
+  copied once, at installation. On production it was done with a file of its
+  own, `/etc/nginx/conf.d/oscar-compression.conf`, holding the `gzip_*` lines
+  without `gzip on;` (Ubuntu's `nginx.conf` has it at the http level, and a
+  second one there is a duplicate): the guide gives that command. A `grep -r`
+  over `sites-enabled` reads nothing: it does not follow the links there.
+  **Production's `oscar` container is made from two compose files** (the base
+  one and the metrics overlay, which gives it the volume it shares with
+  Alertmanager): create it again with both, never a bare `docker compose up -d
+  oscar`. The container's label `com.docker.compose.project.config_files`
+  names them; the installation guide's two lines read it (#1397).
+- **No container mounts the Docker socket** (#1434): restarts of unhealthy
+  containers are a host timer (`scripts/oscar-autoheal.sh`, installed to
+  `/usr/local/sbin` by `oscar-autoheal-schedule.sh`), and Promtail reads the
+  containers' json-file logs, whose lines name their container through the
+  compose files' shared `logging` block (`x-logging`, one per file: **a new
+  service names `logging: *logging`**). `docker-socket.test.js` and the CI
+  job *Docker host* hold it.
+- **The VPS's `oscar` and `oscar-runner` containers are read-only** (#1446,
+  as on Kubernetes since #1441): `read_only: true`, a `tmpfs` on `/tmp`,
+  `HOME=/tmp`. **A new place they write is a volume first**, or it fails with
+  `EROFS`. The kind job runs the real compose file (isolated mode, the job's
+  image, `smoke.sh` with `OSCAR_CONTAINER=oscar`) and checks it.
+- **Deploy:** VPS Docker image; `Bruno_Collection/` + `compatibility.json` are
+  **bind-mounted, not baked into the image**. **The VPS checkout moves to the
+  release the promotion names, and to no other** (#1510; until then, the
+  newest `release-*` tag on `main`, so a promotion of 645 with tag 646
+  already pushed took 646's collection): `refresh-collection.sh` (its
+  installed copy) takes `release-YYYY.NNN`, then a digest or nothing, and
+  refuses a request without a release, a tag `main` does not hold, and a tag
+  behind the checkout; a later tag on `main` is a NOTE in its log.
+  `promote-release.yml` sends its tag and digest; `refresh-collection.yml`
+  (manual) asks for the tag. **A copy installed before refuses the new
+  request** ("not an image digest"): the workflow says to install the new
+  one (`auto-deploy-setup.md`, *Updating the installed script*). **The
+  backup timer runs root's copy too**, `/usr/local/lib/oscar-backup/`,
+  installed by `oscar-backup-schedule.sh`, whose `status` says when the
+  checkout's file differs. `OSCAR_TEST_BASH=1` runs the shell tests of
+  `deploy-by-digest.test.js` and `backup-schedule.test.js` on Windows under
+  Git Bash. Deploy jobs name a GitHub environment (`production`: promote and
+  refresh, `release`: auto-tag, `simulator`): **a new job that needs a deploy
+  secret names its environment**, never a repository secret.
+  `promote-release.yml` takes `release-YYYY.NNN` tags on `main` only, and
+  event values reach scripts through `env:` only. **No `run:` script of any
+  workflow holds a `${{ … }}`** (#1495, `workflow-scripts.test.js`): a step
+  output, an input or the workflow's own `env` is read as an environment
+  value. `auto-tag-on-release.yml` takes the server version and
+  `current_release` only when written as `N.N.N` and `YYYY.N`, else it stops
+  before tagging. **A workflow file is merged only while no auto-tag run
+  waits** (a waiting run approved afterwards fails with GH013: releases
+  2026.637 and 2026.638 were lost that way on 2026-11-29). Every `OSCAR_Deploy` image
+  is pinned by digest (Dependabot `docker-compose`); the metrics overlay puts
+  Grafana, Loki and Promtail on a `monitoring` network the `oscar` container
+  is not on.
+  **Production runs the digest the promotion built** (#1428): the deploy
+  step sends `steps.build.outputs.digest` to the forced command, which reads
+  it as data (nothing, or `sha256:` + 64 hex; anything else exit 2 before
+  anything moves), pulls it, writes `OSCAR_IMAGE_DIGEST` in `.env`
+  (`docker-compose.yml` requires it, `:?`), recreates `oscar` (and
+  `oscar-runner`) from the running container's `com.docker.compose.*` labels
+  and waits for healthy on that image. No Watchtower: nothing on the VPS
+  follows a tag. The step greps the script's `deployed <image>@<digest>`
+  line (`deploy-by-digest.test.js` pins both, and runs the script on a real
+  git checkout with a stub docker; Linux only, `OSCAR_TEST_BASH=1` under Git
+  Bash). A changed script reaches the VPS only when copied by hand.
+- **Kubernetes and OpenShift: one pod** (#1059, 1.11.443). `OSCAR_Deploy/kubernetes/`
+  and *OSCAR - Kubernetes and OpenShift Deployment Guide*. On a cluster the
+  collection is **in the image**: `build-images.sh` builds the server image
+  and a bundle (`Dockerfile.bundle`: + `Bruno_Collection/` + `compatibility.json`
+  of the same checkout; the context is the repository root, and
+  `Dockerfile.bundle.dockerignore` keeps the local `Validation_Reports/` out).
+  Kustomize `base/` + `overlays/kubernetes` (Ingress, `fsGroup: 1000`) and
+  `overlays/openshift` (Route; no uid or fsGroup: the SCC chooses). Rules
+  that will bite:
+  - **`replicas: 1` and `Recreate`, never more**: SQLite, the in-memory queue
+    and `withDatafileLock` are one process's.
+  - **The image's program is root's** (#1489, 1.11.601): no `chown` of
+    `/app`, `chmod -R go-w /app`, and only `/app/data` and
+    `/app/run-workspaces` belong to the server's user. `ci/smoke.sh` reads
+    owner and mode in the running container.
+  - **The image is `USER 1000` by number and `/app/data` is group 0's too**
+    (OpenShift: any uid in group 0; Kubernetes checks `runAsNonRoot` only
+    against a numeric user). `HOME=/tmp` (an emptyDir) in the settings.
+  - **Both containers' roots are read-only** (#1441): the server and Bruno
+    write on `/app/data`, `/app/run-workspaces` and `/tmp` only. **A new
+    place a server or a run writes is a volume first**, or it fails with
+    `EROFS`; the CI looks for that in the logs (kind and k3s), and Kubescape's
+    C-0017 is no longer accepted.
+  - **The probes send `Host: localhost`**: in production every other host is
+    redirected to https (400 once `ALLOWED_REDIRECT_HOSTS` is set).
+  - **`METRICS_TOKEN`** (`utils/clusterSettings.js` `metricsAllowed()`): set,
+    `/metrics` answers only that bearer token, else 404; unset, as before
+    (nginx guards it on the VPS). **`TRUST_PROXY_HOPS`** (default 1; not 0–5
+    stops the start).
+  - `.github/workflows/ci-kubernetes.yml` (not required; on its paths and
+    weekly, `ubuntu-24.04` for kind/kubectl/jq): the server image under uid
+    1000740000 / gid 0 with no volume, then kind with "restricted" pod
+    security: `ci/openshift-like` driven by `ci/smoke.sh` (bash + curl + jq,
+    not Node: a script reading the data file and sending it is CodeQL's
+    `js/file-access-to-http`) until `SIM_SALE_SEARCH_1ADT_38` passes on the
+    simulator started on the runner (pods reach it at the kind network's
+    gateway), then `ci/kubernetes`. The Route is only rendered.
+    `kubernetes-manifests.test.js` pins paths, port, hosts, limits (to
+    `nginx/oscar.conf.example`) and the settings to what the server reads.
+  - **Runs go to a `runner` container of the pod** (run isolation 4/4):
+    same image, `node src/runner-agent/agent.js`, env from its own Secret
+    `oscar-runner` (`RUN_AGENT_TOKEN`) and literals only, volumes the shared
+    `run-workspaces` emptyDir and its own `/tmp`; `RUN_ISOLATION=isolated` in
+    `settings.env`. The pod's loopback is shared (no `RUN_SERVER_URL`), its
+    processes are not (no `shareProcessNamespace`). Probes are `exec`: the
+    agent listens on 127.0.0.1 only. The kind CI checks the runner holds no
+    server secret, no database and sees no server process.
+  - **Each release's cluster images are on GHCR** (`publish-cluster-images.yml`,
+    on the `release-*` tag; `workflow_dispatch` for an earlier one):
+    `ghcr.io/top-phe/oscar` and `oscar-run`, tagged with the release only,
+    built by `build-images.sh`. The overlays name them with a release
+    `compatibility.json` lists (a test), not necessarily the current one.
+  - **Moving data in or out of the volume is `oscar-data.sh`** (`load` a VPS
+    backup's `data/`, `save` a cold copy): OSCAR's Deployment to 0, a pod
+    made from that Deployment's own image, security context and claim (jq),
+    the database checked. **The database's `server_config` wins over
+    `settings.env`** (`MAX_CONCURRENT_RUNS` is read once, at the first
+    start), so a moved database keeps the VPS's values; the mail server is
+    the exception since #1363 (the settings and the Secret win once they
+    name one, a moved database's saved one is used until then). The kind CI
+    moves the first deployment's data into the second and reads it back.
+  - **One machine with k3s** (guide *OSCAR - k3s on one VPS*): `k3s/`
+    (k3s's `config.yaml`, a `HelmChartConfig` of its Traefik, both put in
+    place *before* the install) and `overlays/k3s` (pod mode, Traefik
+    Ingress + `buffering` Middleware for the 50 MB limit, named
+    `oscar-<name>@kubernetescrd`). **The Traefik chart turns values into
+    arguments, and an empty map gives none**: `tlsChallenge: true`, never
+    `{}`. **ingress-nginx is retired upstream since March 2026**:
+    `overlays/kubernetes` still names it. The CI job `k3s` installs the
+    pinned `K3S_VERSION` (equal to the guide's, a test) on the runner and
+    checks the redirect, the 413, the client address in `auth_events.ip`
+    and the run pods' network.
+    **k3s keeps its state in embedded etcd** (#1271, `cluster-init: true`
+    in `k3s/config.yaml`): on kine over SQLite, k3s's default, a compaction
+    under a batch ended "Transaction commit failed" and k3s exited, runs
+    frozen 2 min, new ones failed. k3s converts a machine on SQLite at the
+    first start reading the key (`migrateFromSQLite()` in its etcd.go:
+    every /registry/ key copied, `state.db` renamed `state.db.migrated`);
+    the CI job starts k3s without the key and converts it with the guide's
+    own line (section 9, *k3s on etcd*), a test pinning both. A machine is
+    converted only with no run going.
+  - **Each of the pods' resolvers must answer the machine** (#1545, 1.11.614).
+    CoreDNS sends each query to one of its upstreams at random and logs
+    nothing of what they answer: on the k3s test machine `9.9.9.9` (the
+    guide's second resolver until then) refused every query, and a lookup of
+    a provider's name failed about one time in four from OSCAR's pod, never
+    from the machine (systemd-resolved keeps to a server that answers). Runs
+    were refused "resolves to a private … address" (`urlPolicy.js` read any
+    failed lookup so) or ended exit 1 with every check passed (Bruno counts a
+    request in error). Now the guide gives `1.1.1.1 8.8.8.8` after a check of
+    each (section 3), section 9 *The pods' resolvers* mends a machine set up
+    before; `usableUrlRefusal()` says *could not be resolved (<code>, 3
+    tries)* after two more tries (`DNS_RETRY_DELAYS_MS`; a time-out is not
+    tried again); the run page has a banner for any *This run was not
+    started* message (it read as an OAuth2 failure). **A failed lookup is
+    still a refusal**: never let it through. To measure such a failure:
+    lookups from OSCAR's pod (`node -e` with `dns.lookup`), CoreDNS's
+    `coredns_dns_responses_total` by `rcode` through promtool, and a raw
+    DNS query to each upstream from the machine.
+  - **On one machine k3s elects no leader** (#1548). On etcd (#1271) k3s
+    keeps leader election on, as for several servers (on SQLite it turns it
+    off itself: `NoLeaderElect = !etcdConfig.LeaderElect`), and a controller
+    that cannot renew its lease ends the whole process. On the test machine a
+    disk stall of minutes made k3s exit (`leaderelection lost` after `apply
+    request took too long`), and its restart left Traefik's container
+    "Unknown": pod `Pending`, no web until the pod was deleted.
+    `k3s/config.yaml` passes `leader-elect=false` to the controller manager,
+    the scheduler and the cloud controller manager. k3s's own controllers
+    (wrangler, leases `k3s` and `k3s-etcd`) have no switch: the drop-in
+    `k3s/leader-election.conf` sets `CATTLE_ELECTION_LEASE_DURATION` 10m and
+    `CATTLE_ELECTION_RENEW_DEADLINE` 9m (wrangler names the holder by the host
+    name, so a restart takes the lease back at once). Guide section 9 *No
+    leader election on one machine*, two rows of section 11; the k3s CI job
+    finds no lease of the three and `k3s` at 600 s. **For one machine only**:
+    the three lines go before a second server joins. A stall is read in
+    `journalctl -u k3s`: `systemd[1]` lines give the exit, and a start where
+    etcd takes minutes between `restore consistentIndex` and `recovered v2
+    store from snapshot` is the disk.
+  - **The nodes' own addresses are closed to the run pods by
+    `apply-runs.sh`, not by `runs/` alone** (#1502). A node's public address
+    is a "public address" for the policy, and NetworkPolicy cannot select
+    nodes: the script reads each node's InternalIP and ExternalIP
+    (`NODE_ADDRESSES` adds others), writes `overlays/site-runs/` (git
+    leaves it alone) with one JSON-patch `add` per address at
+    `/spec/egress/2/to/0|1/ipBlock/except/-`, and applies it. **The third
+    egress rule of `runs/network-policy.yaml` and its two blocks keep their
+    place** (`run-pods-node-addresses.test.js`). The guides run the script
+    wherever they applied `runs`; `kubectl apply -k runs` afterwards takes
+    the exceptions out. `ci/node-addresses.sh` gives the runner a public
+    address (203.0.113.10 on `lo`) and probes before (open) and after
+    (closed). `probe-run-network.sh` fails when its pod did not run: it
+    read `closed` before, which a check for "closed" took as a pass.
+    **A first apply of a new runs' namespace can end `serviceaccounts
+    "default" already exists`** (#1505): Kubernetes makes that account a
+    moment after the namespace, between kubectl's read and its create. It
+    failed the k3s job twice in two days. `apply-runs.sh` and the CI's two
+    steps apply a second time; the Kubernetes guide says to.
+  - **Pod mode holds about one run per vCPU** (#1150, measured on the 6
+    vCPU k3s test machine with production's data): Bruno's start takes 0.4
+    to 0.7 CPU, then about 0.25, plus the pod's making and removal. 10 and
+    20 at once filled the CPUs; the server, never throttled, waited for a
+    CPU and answered `/health` late, so its probes took it out of service
+    and nearly restarted it. Since then the base Deployment's probes wait
+    minutes (readiness 15 s × 10, liveness 30 s × 10) and the server
+    requests a whole CPU (limit 2); `kubernetes-manifests.test.js` pins
+    both. A database moved from the VPS keeps the VPS's *Max Concurrent
+    Runs*: lower it on a cluster. **The k3s overlay gives the server 3 GiB**
+    (#1254, `overlays/k3s/server-memory.yaml`; the base keeps 1Gi): SQLite
+    reads the database through the kernel's page cache, counted in the
+    container's memory, and at 1 GiB a 10 GB database stayed on disk
+    (results stored 2 to 3 times slower at a batch's start). A limit raised
+    with `kubectl set resources` is undone by the next `apply -k`: change
+    the overlay instead.
+  - **Monitoring on a cluster** (#1147, guide k3s section 8a).
+    `monitoring/stack` (k3s): kube-prometheus-stack as a k3s `HelmChart`
+    (pinned `version`; release name `kube-prometheus-stack`, so the
+    Services are `kube-prometheus-stack-grafana`, `…-prometheus`), Loki
+    (the VPS's image and `loki-config.yaml`, via `OSCAR_Deploy/loki/
+    kustomization.yaml`), Alloy (`config.alloy`, a Role in `oscar` only:
+    **never the run pods' logs**, a run's output is test data), Grafana at
+    `/grafana` behind a Traefik **ForwardAuth on `/v1/auth/sso-check`**:
+    Grafana's `auth.proxy.header_name` must be in the Middleware's
+    `authResponseHeaders` (Traefik then removes a visitor's own copy).
+    Network policies: only Traefik reaches Grafana, so its ServiceMonitor is
+    off. `monitoring/oscar` (any Prometheus Operator, applied once the CRDs
+    and the operator are up): ServiceMonitor relabelled to the VPS's jobs
+    `oscar-server` / `osdm-simulator`, **`prometheus-rules.yaml` generated
+    from `OSCAR_Deploy/prometheus/alerts/` by `monitoring/generate-rules.js`**
+    (a VPS alert change regenerates it, or the test fails), cluster rules on
+    `namespace="oscar-runs", container="run"` (pinned to `jobSpec.js`), and
+    dashboards as ConfigMaps without hash (`OSCAR_Deploy/grafana/
+    kustomization.yaml` lists every VPS dashboard; a new one goes there).
+    The k3s CI applies both and runs `ci/check-monitoring.sh`; a run of the
+    smoke scenario lasts less than the 15 s scrape, so it checks the run
+    memory figures on a run-shaped pod of its own. OSCAR's namespace `oscar`
+    is now also written in the Alloy Role, `config.alloy`, the ServiceMonitor
+    and the ForwardAuth address. Pinned by `kubernetes-monitoring.test.js`.
+    **To ask Prometheus something from the machine, `promtool` inside its
+    container** (#1517): `kubectl -n monitoring exec
+    prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool
+    query instant http://localhost:9090 'up{job="oscar-server"}'`. The image
+    holds neither `curl` nor `wget`. The guide gives that line after the
+    monitoring is installed or updated, and `ci/check-monitoring.sh` runs it:
+    change both or neither. **A `/health` asked the second a rollout ends can
+    answer `no available server`, 503** (Traefik takes the new pod a moment
+    later): the guide's four such lines use `curl --retry 5 --retry-delay 3`,
+    which asks again on a 503 without `-f`.
+    **The ServiceMonitor reads `METRICS_TOKEN` from `oscar-metrics`** (#1479),
+    a Secret holding that one key, made by the guides from the server's
+    token in `oscar-secrets` (the two change together). kube-state-metrics
+    has every collector of its chart but `secrets` (a collector is a right
+    to list, cluster-wide: on a new chart version compare with its list),
+    and `grafana.rbac.namespaced` is true. `check-monitoring.sh` asks the
+    cluster with `kubectl auth can-i … --as` for every service account of
+    `monitoring`: only the operator may read OSCAR's Secrets (it builds
+    Prometheus's configuration, and its chart has no namespaced role).
+    **Alertmanager's Secret is never written by the server** (maintainer,
+    2026-11-09: a Kubernetes right for the internet-facing server was
+    refused). Admin → *Alerting* → *Apply* writes the VPS's file only. On a
+    cluster the administrator makes the Secret from Server Config with
+    `kubectl exec … node -e "console.log = console.error; …renderConfig()"`
+    (k3s guide 8a step 1; `db.js` prints to stdout on load, hence the
+    redirect). Since 1.11.494 `renderConfig()` routes the chart's Watchdog
+    and `info` alerts to a `null` receiver, as the example file does.
+  - **OSCAR on k3s from a backup** (1.11.494, k3s guide section 6a): the
+    recovery and the move from the VPS. The k3s overlay in the repository
+    names an older release than production: a restore sets `newTag` and
+    `RUN_IMAGE` to the backup's `release_tag` (`manifest.json`) or later, and
+    checks out the same tag, never an earlier one.
+  - Not tested on a real OpenShift yet.

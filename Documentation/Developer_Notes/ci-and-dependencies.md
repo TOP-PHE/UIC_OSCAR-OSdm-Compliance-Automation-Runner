@@ -1,0 +1,244 @@
+# CI, GitHub settings and dependencies
+
+The required checks and the events that start a workflow; Dependabot, `overrides` and combined dependency pull requests; the pinned Bruno CLI and base image; SonarCloud's app and its type check; the move to Express 5; the scans of the Kubernetes set-up and of the images. Code: `.github/workflows/`, `Oscar_Server/bruno-cli/`, the `package.json` files.
+
+- **CI required checks**, eight, as the protection of `main` answered on
+  2026-12-10 (the record is *OSCAR - GitHub and CI set-up*, § 2, with the
+  command to read them again in its § 10): `Lint, audit, test`, `Docker image
+  build`, `Container image scan (Trivy)`, `Validate Bruno collection`,
+  `Analyze (javascript-typescript)`, `Analyze (actions)` (required since a
+  day between 2026-11-22 and 2026-12-10), `Scan repo for secrets`,
+  `SonarCloud Code Analysis`; and the branch must be up to date. **GitHub
+  requires jobs of the workflows, by their names.** *SonarQube Quality Gate
+  check* is a step of the job `SonarCloud Code Analysis` (`sonar.yml`), not
+  a check: a red gate fails that step, so the job, and that is how the gate
+  holds a pull request (#460, 2026-07-02, cleared the accessibility and
+  duplication backlog that kept `main`'s gate red). Run and **not**
+  required: `label` (PR labeler), `CodeQL` (the results check), the
+  SonarQube Cloud App's own `SonarCloud Code Analysis`, and the Kubernetes
+  CI. Dependabot-triggered runs skip steps needing secrets (GitHub withholds
+  secrets from bot PRs) but still report the job green.
+- **No workflow is started by `pull_request_target`; a run that fails at
+  start-up shows nowhere on its pull request** (#1565, 2026-12-10). Since 2 December
+  2026 GitHub blocks that event by default in a public repository with no
+  Actions event policy of its own (brownouts on 9 and 16 November, 16:00 to
+  18:00 UTC). The path labeler was on it: thirty runs ended *Startup
+  failure*, with no job, so no check, red or green, on any pull request;
+  they only went unlabelled, for a week.
+  - **The API gives `startup_failure` and no reason.** The reason is an
+    annotation on the run's page, which is public: a fetch of
+    `…/actions/runs/<id>` reads it without signing in. Read it before
+    looking for a changed setting: here nothing had changed in the
+    repository, and the same runs had failed for ninety minutes on 9
+    November with another text ("a scheduled brownout").
+  - `labeler.yml` runs on `pull_request` now: no policy was made, GitHub's
+    protection stays whole. A pull request from a fork gets a read-only
+    token there, so its job is skipped (`if:`); Dependabot's pull requests
+    are labelled because the workflow asks for `pull-requests: write`
+    itself. On `pull_request` the workflow file and `.github/labeler.yml`
+    are the pull request's own, so a change to either is tried by its PR.
+  - **A workflow that needs the event needs a policy first** (*Settings →
+    Actions → Policies*, the maintainer's click, recorded in the set-up
+    page, § 6). `workflow-events.test.js` fails on a workflow started by it.
+  - **A label named in a configuration file must exist**: Dependabot does
+    not create one, it comments on each pull request (it did for `docker`).
+    `dependabot.yml` names `dependencies` and the path labeler's label for
+    the directory; the same test holds it. The labels are listed in the
+    set-up page, § 1: GitHub's settings are in no file.
+  - List such runs: `gh api "repos/<owner>/<repo>/actions/runs?status=startup_failure"`.
+- **An exact-version `overrides` entry is a ceiling, and will silently block
+  Dependabot** (2026-09-05, #492 follow-up). `Oscar_Server/package.json`
+  pinned `overrides: { "js-yaml": "4.2.0" }`; overrides outrank every
+  dependency's own range, so two high-severity js-yaml advisories (#7 merge-key
+  quadratic CPU, #18 `!!omap` quadratic CPU — patched in 4.3.0/4.3.1) could
+  not be cleared no matter what Dependabot opened. Now `^4.3.1`, which keeps
+  the original intent (one deduped js-yaml, floored at a patched version)
+  without re-freezing it. If an override must pin an exact version, comment
+  why, and revisit it whenever an advisory names that package. Symptom to
+  recognise: a Dependabot alert that stays open with no PR, or a PR that
+  changes nothing in the lockfile.
+- **The Bruno CLI and the base image are pinned** (#545, v1.11.222). The
+  CLI comes from `Oscar_Server/bruno-cli/package.json` + `package-lock.json`
+  (exact `@usebruno/cli`, 4.2.1 at that release), installed with `npm ci`
+  into `/opt/bruno-cli` by the Dockerfile and by `ci-collection.yml`, so CI
+  validates the collection against the engine production runs. Production
+  had moved from Bruno 3 to 4 at an unremarked rebuild; that is what this
+  stops. Things that will bite:
+  - **`/usr/local/bin/bru` is a symlink to `node_modules/.bin/bru`**, which
+    is itself one. Node resolves the chain to `bin/bru.js`, so its relative
+    requires work; `BRU_CMD` in `OSCAR_Deploy` names that path. Never `COPY`
+    the link out of a stage: `COPY` resolves it and copies only the shim.
+  - **The hand patches of #428/#532 are `overrides` now.** They failed with
+    `EOVERRIDE` before only because a global install has no root package and
+    axios was a *direct* dependency of the thing installed. Here the root's
+    one dependency is `@usebruno/cli`, so overriding its dependencies is
+    allowed. Keep them `^` floors. nanoid has none: 4.2.1 ships 3.3.18.
+  - **`rimraf` ^6.1.4 there, and `glob` ^14 in the server, are for
+    `minimatch` 11** (#1501, 1.11.605). The advisory on minimatch 7 to 10 is
+    fixed in 11 only, and **minimatch 11 does not work under a glob below
+    14** (the parts of a pattern are no longer regular expressions): override
+    the package that asks for glob, or glob, never minimatch alone. In
+    Bruno's tree `rimraf` is declared by two Google libraries and required by
+    no file. **To prove that a change in Bruno's tree touches no run:**
+    compare the two installed trees by file hash, delete from a copy of the
+    new one the packages that differ, and replay with that copy. In the
+    server both overrides are development only (Jest 30.5.2 asks glob `^13`,
+    test-exclude 7 `^10`): remove them when those packages follow.
+    `dependency-overrides.test.js` holds the floors, the range and "every
+    glob gets the minimatch it asks for". `npm install --package-lock-only
+    --before=<a week ago>` resolves a lockfile without the versions of the
+    last days. **A recording made in chunks no longer reads a stale
+    report** (#1507): a report is `replay/runs/<n>.json`, `<n>` the
+    scenario's place in that call of `record`, and `runOne()` removes it
+    before the run. A run of `bru` that writes no report is recorded as
+    `bru wrote no report` (run that scenario again); before, it was read as
+    the scenario an earlier chunk had recorded under the same number, and
+    showed as a difference. **`replay.js` is tested**
+    (`OSDM_Simulator/tests/replay.test.js`): its functions take their places
+    as a value (`placesOf(root)`; the command's own are `PLACES`), and the
+    test builds a small repository under the temporary folder, with a
+    stand-in for the Bruno CLI named by `REPLAY_BRU_JS`
+    (`tests/fixtures/replay-bru.js`: a report for the scenario asked, or
+    none). **A new path the script reads or writes goes in `placesOf()`**,
+    never from an argument or a variable of the environment, and a new line
+    of the script needs a test that runs it: SonarCloud counts it as new
+    code (one line no test ran failed the gate of #1504). **The two gaps
+    seen then are closed** (#1515). `compare` threw on a scenario recorded
+    as `{ error }` (no list of checks): it is now a difference of its own,
+    `did not run in the first|second recording: …`; in both recordings for
+    another reason, one difference; for the same reason none, but `compare`
+    then ends with a `Not compared:` line naming them (`ranInNeither()`),
+    after "the same" too: nothing was compared for them. `coverage`
+    recognised no file on Windows: **a file's address in V8's coverage is a
+    URL, with forward slashes on every system**, so the folder is looked for
+    as `/library-bruno/`, never with `path.sep`, and `lineCoverage()` hands
+    `read` the address, which the script opens through `fileURLToPath()`
+    (the address's own path starts with `/C:/` there). Not inside
+    `lineCoverage()`: on Windows `fileURLToPath()` refuses the made-up
+    addresses of `replay-lib.test.js`. No test of `replay.test.js` is
+    skipped on Windows.
+  - **`--ignore-scripts`**: the one install script in the tree today is
+    protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
+    `hasInstallScript` to the lockfile, read that script before deciding;
+    a missing native build fails at `bru --version` in the image build.
+  - **Both `FROM` lines carry a digest.** Docker Hub rate-limits shared IPs
+    (429); `mirror.gcr.io/v2/library/node/manifests/22-slim` and
+    `public.ecr.aws` give the same index digest without an account. Read the
+    index digest, not one platform's. **The simulator's
+    `deploy/docker-compose.yml` names the same digest** (pinned by
+    `OSDM_Simulator/tests/deploy.test.js`), and Dependabot's docker bump
+    changes the Dockerfile only: add the compose line in the same PR
+    (#969, 1.11.403).
+  - A new Bruno version is a server release (bump + `compatibility.json`),
+    even though no server code changes: it is the engine of every run.
+    **Prove it with the replay first**: record the `_38` scenarios with the
+    old and the new `bru.js` (`REPLAY_BRU_JS`), then `compare`. 4.4.0
+    (#1483, 1.11.611) gave the same recordings of the 221 `_38` scenarios as
+    4.3.0, and the same exit codes (`run-exit.test.js` reads them). 4.3.0
+    (#971, 1.11.404) gave the same 165 recordings as 4.2.1; nanoid is still
+    3.3.18 and js-yaml 4.3.2 in its tree.
+- **Several Dependabot npm PRs open at once: combine them** (2026-10-06, #547).
+  `main` requires a branch to be up to date before merging, and every npm
+  update touches `package-lock.json`, so five PRs mean five rounds of rebase
+  and CI. Dependabot rebases its npm PRs about three minutes after the
+  lockfile changes on `main`, and sometimes fails to ("tried to update this
+  pull request, but something went wrong"). Instead: cherry-pick Dependabot's
+  commits, unchanged, onto one branch from `main`, check `npm ci --dry-run`,
+  and open one PR. It runs the full CI, which Dependabot's own runs do not
+  (they skip the steps that need secrets), and Dependabot closes its PRs by
+  itself once the combined one is on `main`. A dependency-only merge does not deploy: it needs
+  a release entry of its own if it should ship (1.11.205 / 2026.230).
+- **SonarQube Cloud GitHub App is installed** (2026-07-02) — the repo was
+  previously wired via the CI-token upload path only (`SONAR_TOKEN` +
+  `sonarcloud-github-action`), which posts a plain pass/fail check but no PR
+  decoration. Installing the App at github.com/apps/sonarqubecloud (SonarCloud
+  rebranded from "SonarCloud" — the old `github.com/apps/sonarcloud` URL
+  404s) added a second, distinct `sonarqubecloud`-app check plus an actual
+  bot PR comment (Quality Gate verdict + issue/coverage summary). Both
+  integration paths now coexist and both need to stay green.
+- **SonarCloud type-checks our JavaScript, and one type can cost 20 minutes**
+  (#1064). With no tsconfig, SonarJS 14.3 builds a TypeScript 6 program over
+  the sources ("using default options") for its type-aware rules; without it
+  the JS sensor takes under a minute. TypeScript types an object literal of
+  spreads whose values are each `{}` or `{ key }` as every combination of
+  them: `checkProvider()` (simulator `config.js`) reached 21 such spreads and
+  the analysis of `main` went from 8 to 37 minutes, all of it charged to the
+  first file needing the type (`server.test.js`). Merge many optional parts
+  with `Object.assign(target, ...parts)`, not one spread literal. To find the
+  file that costs: run the scan with `-Dsonar.verbose=true` and take the time
+  between consecutive "Cache entry created … js:ast:" lines (the analyzer's
+  own "Analyzing file" lines arrive buffered, all at the end). On a PR only
+  the changed files are analysed, so the PR touching the first file to need
+  such a type pays for it. The scan step uses `sonarqube-scan-action`
+  (v8; the old `sonarcloud-github-action` was a deprecated wrapper around
+  it) and gets no `GITHUB_TOKEN`: the GitHub App decorates PRs.
+  **Four browser scripts are never analysed** (`public/nav.js`,
+  `public/js/banner.js`, `esc.js`, `findings.js`): SonarJS takes a file whose
+  first 2 KB hold a `/* … */` comment followed by `(function (` for a bundle.
+  `sonar.javascript.detectBundles=false` would analyse them (the minified
+  check that skips `osdmRequestSchemas.js` is separate), but it brings 16
+  `S9383` bugs (unhandled promises in `findings.js` and `nav.js`) into new
+  code, so they must be fixed first.
+- **Express 5 since 2026-09-05 (#492).** Arrived as a Dependabot bump —
+  express 4.22.2 → 5.2.1 — because express 4 pins `qs: ~6.15.1`, so qs
+  could not move to 6.16.0 without it. The whole migration was **one line**:
+  the SPA fallback in `src/server.js`. Express 5 ships path-to-regexp v8,
+  where a bare `'*'` route is a hard **parse error at require-time**
+  (`TypeError: Missing parameter name at index 1: *`) — it does not fail a
+  request, it fails `require('src/server.js')`, so `tests/unit/server.test.js`
+  died as "Test suite failed to run" with **0 failed tests**, and CI reported
+  `1343 passed` while silently never running that file's 30 tests. A suite
+  count that drops while the test count stays green is the signature.
+  - **Use `/{*splat}`, not `/*splat`.** The Express 5 migration guide's
+    headline suggestion, `/*splat`, is *not* equivalent to Express 4's
+    `'*'`: it matches every path **except** the root `/`. Only the braced
+    `/{*splat}` matches the root too. Both load without error.
+  - Nothing else needed changing — swept and verified: no other wildcard or
+    regex route paths, no `:param?` optionals, no `req.query` assignment, no
+    `req.param()`, no `res.send(<status>)`, no `res.redirect('back')`, no
+    `app.del()`, no `req.host`. All 21 `req.body` destructuring sites already
+    used `req.body || {}`, which matters because **Express 5 leaves
+    `req.body` `undefined`** (not `{}`) when there is no body or the
+    Content-Type doesn't match — verified empirically. The two unguarded
+    `req.body.<prop>` reads (`admin.js:756`, `auth.js:357`) sit behind
+    `express-validator` `validate([...])`, which 400s before the handler.
+  - Peer deps were already Express-5-ready at their existing pins:
+    express-rate-limit 8, express-validator 7, helmet 8, multer 2.3,
+    swagger-ui-express 5.
+  - **Touching the fallback line re-opened a dormant CodeQL alert.** The
+    handler's `fs.existsSync`/`res.sendFile` had always been there, but
+    CodeQL scopes to the PR's diff — editing line 573 made the whole handler
+    "changed code" and `js/missing-rate-limiting` fired high-severity. Same
+    trap as the coverage-push notes of `tests-and-code-quality.md`: a one-line edit can inherit an alert
+    for code you didn't write. Fixed per this repo's standing convention (a
+    real limiter, never a suppression) with a dedicated `spaShellLimiter` —
+    its own bucket, not `fileDownloadLimiter`'s, because the SPA shell is the
+    unauthenticated entry point for every navigation and must not consume the
+    report-download budget.
+- **The Kubernetes set-up is scanned in CI** (#1438, 1.11.585): Kubescape
+  (job `kubescape`) on `scans/render.sh`'s render of the overlays, `runs/`,
+  monitoring and the dispatcher's Jobs (`scans/run-pods.js`), kube-bench
+  (CIS k3s) at the end of the k3s job. **A finding fails unless
+  `OSCAR_Deploy/kubernetes/scans/accepted.json` accepts it with its reason**,
+  and an entry that no longer matches fails too (`scans/check-scans.js`, no
+  dependency). A new manifest, overlay or pod field is scanned with it: fix
+  the finding, or add an entry the maintainer agrees to. The dispatcher's
+  `RUN_POD_USER` names the run pods' uid:group (k3s: 1000:1000; empty on
+  OpenShift), and it removes Secrets by label, never lists them.
+- **Trivy scans every image we publish and every image we pin** (#1453,
+  1.11.590).
+  The required job *Container image scan (Trivy)* builds the three images
+  with `build-images.sh` (server, run, cluster) and scans each. The
+  Kubernetes CI's `kubescape` job runs `trivy config` on the same render and
+  on the three Dockerfiles (each in a folder `dockerfile-<name>`), through
+  `accepted.json`'s `trivy` list (check + `file`, `file:Kind/name`,
+  `Kind/name`). `scan-images.yml` scans weekly, one job per image, the
+  release's images on GHCR and every third-party image a deployment pins
+  (`OSCAR_Deploy/scans/images.js`: compose and Kubernetes `image:` lines,
+  Dockerfile FROMs, the kube-prometheus-stack chart rendered with helm),
+  with no credential, and on a PR changing the scan or a pinned image (not
+  `compatibility.json`: a release PR names images not yet published): **a new pinned image is scanned by itself, and must
+  name its digest** (`image-scans.test.js`). The weekly rule (maintainer,
+  2026-11-25): OSCAR's images fail on HIGH and CRITICAL, a third-party image
+  on CRITICAL only, its HIGH listed (upstream fixes them, we only move pins). **The promotion builds without
+  the cache**: from it, the `apt-get upgrade` layer was weeks old.

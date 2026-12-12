@@ -1,0 +1,134 @@
+# The pages
+
+`Oscar_Server/public/`: a page's script is a file, every image is served by OSCAR, a failed load is not "nothing there yet", and the action tables of Test Config (`Oscar_Server/public/js/scenarios.js`).
+
+- **In the browser, only a 404 means "nothing there yet"** (#534, v1.11.201).
+  Test Config read the datafile, the Test Framework and the test data with
+  `if (res.ok) use it`, and treated every other outcome as "none". A network
+  fault, a 429 from the read limiter or a 500 then looked like a new company,
+  and the scenario wizard saved a fresh file over the stored one: reproduced
+  on a throwaway server, 16 scenarios → 1 after a single injected 429. Rules
+  that came out of it:
+  - **Load through `loadForEdit(url, what)`** in `scenarios.js`. It returns
+    `loaded`, `none` (404), `signedOut` (401) or `failed` with a sentence the
+    page can show. Never write `if (res.ok) x = await res.json()` in front of
+    code that can save.
+  - **Check every load before replacing anything.** `refreshAllSections()`
+    throws on a failed load, before it touches `state` or `wizData`; all its
+    callers already show `e.message`. Keep that order when adding a read.
+  - **Anything that reads-then-writes must stop on `failed`**, as
+    `wizGenerateScenario()` now does. Since v1.11.219 the server also refuses
+    a save whose `If-Match` is not the current version (#540, the provider
+    entry of `providers-and-credentials.md`).
+  - **Page functions can be tested without a browser.**
+    `tests/unit/scenarios-load-guard.test.js` lifts the real functions out of
+    `scenarios.js` and runs them in a `vm` context with a fake `fetch` and
+    `document`. It only works for top-level functions laid out with `}` at
+    column 0, which is how the file is written.
+- **A click in Test Config is looked up in a table** (#1396, 1.11.573; M2,
+  third function). `CLICK_ACTIONS` in `scenarios.js` replaces the click
+  delegate's switch of 95 actions: an entry is one line that calls
+  (`'x': (el) => { … },`) or the name of a top-level `click<Action>(el, e)`
+  function, laid out as the others (`}` at column 0), so `loadFunction()` runs
+  one action alone. **A new click action is a line in the table**; the four
+  handlers tried first (`clickFwList` …) were written when the switch was at
+  Sonar's limit of cases and stay as they are. The delegate asks
+  `Object.hasOwn(CLICK_ACTIONS, action)`, **never `CLICK_ACTIONS[action]`
+  alone**: every object answers to `constructor` and `__proto__`. The change
+  (#1403) and input (#1405) delegates followed, next bullets. Tests that
+  pinned `case 'x':` of a
+  click pin the table's line; `ui-scripts.test.js` runs the real delegate
+  (its text inside `with (scope)`, every name it does not declare a
+  recorder). `refresh-sections` is in the table and drawn nowhere, as before.
+  **How a split of a page function was proved** (scratch files, kept in the
+  sessions' shared notes folder, not in the repository):
+  - `build-delegate.js` moves each case's code from the syntax tree (a
+    `break` that left the switch becomes `return`) and stops on what it
+    cannot move safely: a case that falls through, a name shared between two
+    cases; `tokens-delegate.js` then compares the tokens from the two files
+    alone, without the builder's manifest;
+  - `trace-delegate.js` runs the old and the new text of the delegate as
+    they are, in a scope where the page's functions and elements are
+    recorders and every answer (an element found or not, a confirmation, the
+    data) is drawn by a seeded generator: the same action and seed get the
+    same answers, so two versions that do the same leave the same lines.
+    The inspector's precise coverage says which new lines no click ran: **a
+    line reached in 2 cases of 50,000 was not checked**, so the draw was
+    tuned until every line ran often;
+  - one fault at a time, each in a process of its own (a fault can loop for
+    ever), with two unchanged copies as a control.
+- **A change in Test Config is looked up in a table too** (#1403, 1.11.574;
+  M2, fourth function). `CHANGE_ACTIONS` replaces the change delegate's switch
+  of 30 actions, with 15 top-level `change<Action>(el, e)` functions, as the
+  click's. **The handlers tried first are a list, `CHANGE_GROUPS`**: 13
+  functions `(action, el)` that answer `true` when the action was theirs,
+  tried in the list's order by `CHANGE_GROUPS.some((group) => group(action,
+  el))`; the first that takes the action ends the change, so **the order is
+  behaviour** (a test pins it) and **a handler of the list answers `true` or
+  `false`, nothing else**. Left as one line of `||` they alone put the
+  delegate over the limit of paths. **A new change action is a line in the
+  table; a new group with a handler of its own is a line in the list.** The
+  two families share the prefix `change`: a group is `(action, el)` and
+  returns a boolean, an action's function is `(el, e)`. The list is read when
+  the script loads: a harness that runs the page's text in a scope of
+  recorders must answer those 13 names at that moment (the test's recorder
+  does; `trace-delegate.js` answers with a function that asks the case's
+  world when called). What is drawn for another event than the click is in
+  `world-<event>.js` beside `trace-delegate.js` (the value of the element by
+  action, the passengers' families, the purchaser, the Test Framework).
+  **A `change` event sent by hand shows nothing in the page's HTML when the
+  handler only puts a value back in its field**: the browser pass hashes the
+  live `value` / `checked` of every field beside the HTML.
+- **An input in Test Config is looked up in a table too: no delegate of the
+  page is a switch any more** (#1405, 1.11.575; M2, fifth function).
+  `INPUT_ACTIONS` (29 actions), 17 functions `input<Action>`, and
+  `INPUT_GROUPS`, the 7 handlers tried first, two of them the change's own
+  (`changeExchange`, `changeNonTrip`). **Four actions share one function**
+  (`inputSetScenarioExpiryMaxWait`, the maximum waits of four expiry tests),
+  which reads which action it is run for: **the input delegate calls
+  `act(el, e, action)`**, the two others `act(el, e)`. `set-pax-input` is in
+  the table and drawn nowhere, as before. The maximum-wait fields are drawn by
+  `timerRow()` from an action's name given as a string, not a literal
+  `data-action="…"`: a test that asks whether an action is drawn looks for
+  the quoted name in the drawing code too. What the builder learnt: cases
+  that share their code need a name given to it; a case on several lines
+  whose last statement shares its line with `break;` (`doIt(); break;`)
+  is moved up to the statement (the first build kept the `break`, which the
+  syntax check caught at once). **SonarCloud types `expect(field.value)
+  .toBe(6)` as a bug (S5845) when the field was made with a text value**:
+  one such assertion failed the gate of #1404; compare as text. **Sonar's
+  cognitive complexity (S3776, 15) is not the lint's count of paths**:
+  `changeSetPax()` is 14 for the lint and 19 for Sonar, a code smell on
+  #1404 (the delegate it came out of was 172).
+- **A page carries no script of its own** (#1423, PR 1 = 1.11.582). The
+  code of a page is `public/js/<page>.js`, loaded by a `<script src>` where
+  its inline block stood (same moment, same globals); the menu is
+  `<div … id="oscar-nav" data-page="<page>">`, drawn by the last part of
+  `nav.js` (the admin page: `data-page="admin-" data-page-tab="users"`).
+  `page-scripts.test.js` refuses an inline script, an inline event handler
+  or a `javascript:` address in any page: **a new page script is a file**.
+  Tests that lift a page's functions read it through `pageSource()`
+  (`tests/helpers/page-source.js`), which puts the page's own file back in
+  place; a moved file's header says "moved out of the page unchanged
+  (#1423)", which is how the helper knows it. A moved file declares the
+  names it takes from `nav.js` / `esc.js` / `run-exit.js` in a
+  `/* global */` line. **PR 2 (1.11.583): `script-src 'self'`** (no
+  `'unsafe-inline'`), pinned by `server.test.js`; `style-src` keeps it (style
+  attributes). **Moving inline code into `.js` files wakes SonarCloud's typed
+  and taint rules** (it skipped them inside HTML): 109 findings in #1424, all
+  fixed there. A page's `const esc = window.esc` must come before any code
+  run at load that uses it (TDZ; only a browser shows it).
+- **Every image a page shows is served by OSCAR** (#805, 1.11.319). The
+  banner's UIC and OSDM logos were loaded from uic.org and broke on every page
+  when uic.org stopped serving them. They are `public/uic-logo.png` and
+  `public/osdm-logo.png` (the maintainer's files; the originals are in the
+  private repository), the content security policy's `imgSrc` is `'self'` and
+  `data:` only, and `page-images.test.js` fails on a page loading an image
+  from another site. **Since #807 (1.11.352) the banner is one script and one
+  stylesheet**: a page's `<header class="uic-banner">` starts with
+  `<script src="/js/banner.js"></script>` (it puts the logos in front of
+  itself, element by element; `nav.js` still draws the menu bar after it),
+  and `css/oscar-banner.css` is the page's first stylesheet. No page or other
+  stylesheet repeats a banner rule or a logo: `shared-banner.test.js`. A new
+  page copies that header, not the logos. The pages are measured by Sonar's
+  copy-paste detection again.

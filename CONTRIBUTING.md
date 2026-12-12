@@ -124,6 +124,11 @@ and stops on a finding. Nothing sets this up for you, and `git push
   `tests/unit/lint-config.test.js`, where a reviewer sees it.
 - **Comments**: prose-style, explain *why* (the code shows *what*).
   Architecture decisions worth preserving go into the file's top comment.
+- **Rules of an area**: before changing a part of OSCAR, read its note in
+  [`Documentation/Developer_Notes/`](Documentation/Developer_Notes/README.md):
+  the decisions already made there and the rules that came out of them. A
+  rule or lesson your change brings is a new entry of that note; then
+  `node Oscar_Server/scripts/developer-notes-index.js` (a test asks for it).
 - **Tests**: unit tests under `tests/unit/`, integration under
   `tests/integration/`. New modules need at least the happy path covered.
 

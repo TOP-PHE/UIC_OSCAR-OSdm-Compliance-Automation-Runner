@@ -1,0 +1,286 @@
+# The database and the server's one thread
+
+Migrations; what one caller may take of the thread and of the memory; how a run's warning lines are read; and what was measured of the cost of a run on the server's thread (log lines, results stored in slices, commits, checkpoints, statistics, indexes, kept statements). Code: `Oscar_Server/src/db/`, `Oscar_Server/src/worker/runLog.js`, `Oscar_Server/src/reports/structureResults.js`, `Oscar_Server/src/api/helpers/runWarnings.js`.
+
+- **A run's warning lines are read through `api/helpers/runWarnings.js`,
+  never from `run_events` directly** (#1383, 1.11.571). The log's writer
+  (`runLog.js` `writeLine()`) writes a line of level `warn` a second time in
+  `run_warning_lines` (`event_id` = the id of its `run_events` row, same
+  transaction, same stored text), and the runner sets `runs.warn_lines_kept`
+  in the statement that starts the run (migration 61, default 0).
+  `warningRowsOf(runIds, limit)` (500 runs a call at most) and
+  `warningRowsOfBatch(companyId, batchId, statuses, limit)` read a marked run
+  from that table, any other from its log, and merge by the log line's id:
+  the same rows and order as `… WHERE level = 'warn' … ORDER BY id LIMIT ?`,
+  which `run-warnings.test.js` holds against the old statements on drawn
+  data. **A new reader of warnings goes through the helper**, or it walks
+  whole logs again (1.9 s against 48 ms for 300 runs on the bench). **The
+  runs of before are not copied and `run_events` gets no index**: it is the
+  largest table (the #1295 rule). `FINISHED` in `batchFailures.js` is a
+  `Set`: a helper that takes it spreads it (`statuses.length` was undefined,
+  "column index out of range"; a scratch call with an array had passed).
+  **A file of the collection is parsed once per version by
+  `utils/keptJsonFile.js` `keptJson()`** (moved out of `catalogueSource.js`),
+  frozen, and the same object comes back while the file is the same:
+  `referenceStore.js` keeps a reference's version under its two objects, and
+  the references share the catalogue's parsed data file.
+- **One caller does not hold the thread or the memory** (#1462, 1.11.593).
+  Three places where a caller chose the size of the work:
+  - **A test request's answer is built in turns** (`inTurns()` in
+    `api-test-requests.js`: 15 ms of work, then `setImmediate`), so
+    `requestAnswer()` is async and every caller awaits it. **Its detail
+    comes by pages** (`TR.pageOf()`: `offset`, `limit` 100 by default, 200 at
+    most; `page.next` in the answer); verdicts and counts are always the
+    whole request's. JUnit lists every run and details the first
+    `TR.MAX_JUNIT_DETAIL` (`page.everyRun`). `resultsLimiter`: 20 a minute an
+    account. A new reader of results follows `page.next`
+    (`allResults()` in `OSCAR_API_TestTool`, the MCP tool's `limit` /
+    `offset`).
+  - **What is kept in memory has a size, not only a count**
+    (`utils/sizedCache.js`: entries and characters of JSON, a value over an
+    eighth of the room not kept). `runDetail.js` uses it (5,000 runs,
+    32 MB). A new cache of values of any size uses it too.
+  - **The place lookup reads no JSON per keystroke** (`utils/placesCache.js`):
+    `indexFor(companyId, cached_at, readJson)` parses once per version, keeps
+    four companies; the refresh calls `forget()` (two refreshes within one
+    second have the same `cached_at`). `createCollector()` bounds what a
+    refresh keeps (id 200, name 200, type 40, 8 MB of JSON). The search is
+    pinned to the former code on drawn lists: change both or neither.
+  - **A run's call with a body: the secret first** (`runSecretFirst()` in
+    `server.js`, ahead of `express.raw` / `express.json` on the internal
+    port). body-parser answers 413 only once the body it reads off has come:
+    a test cannot wait for it on a body that is announced and never sent.
+    `withRunLock()` (`runResults.js`) stores one file of a run at a time.
+  - Lowering a function under the complexity limit leaves an unused entry
+    in `eslint-suppressions.json`, and the lint then exits 2: run it with
+    `--prune-suppressions` and commit the file.
+- **Versioned SQLite migrations** (`db/db.js`): each migration is
+  `{version, name, up()}`, applied once, tracked in `schema_version`. **Never
+  edit an already-applied migration** — a column added inside one that already
+  ran silently never executes on deployed DBs (the #208 outage class; guarded
+  by `tests/unit/db-migrations.test.js`, which boots the real migration path
+  against throwaway DBs, including an "already-versioned DB missing a column"
+  regression scenario). Always add a *new* migration instead.
+- **What a run costs the server's one thread is measured** (#1205,
+  1.11.502): `oscar_run_work_seconds{work}`, `oscar_run_log_*`, the HTTP
+  metric's `listener` (`internal` = the run pods' calls), row *OSCAR's
+  thread* of *OSCAR · Overview*. A new piece of synchronous work done per
+  run gets its `timeRunWork()` kind. The first reading (15 runs, k3s):
+  log lines took half the thread and up to 85 %, requests waited up to
+  6.8 s. **Run log lines are written together since #1210 (1.11.503)**:
+  `logEvent()` queues them (`worker/runLog.js`, the only writer of
+  `run_events`, a test), one transaction every 200 ms; one INSERT a line
+  was one commit waiting for the disk, 1.8 ms against 0.07 measured. The
+  runner writes every status through `writeRunStatus()` (lines first),
+  `executeRun()` writes them in a `finally`, and the live log route calls
+  `flushRunLogs()` before it reads: **a new reader of a running run's
+  log does the same**. A batch that fails falls back to one line at a
+  time; inside a caller's transaction the lines join it (BEGIN stays
+  outside the `try`, so a ROLLBACK never undoes the caller's work).
+  **A run's results are stored in slices since #1214 (1.11.505)**: with
+  six providers at once they took 34 % of the thread, 2.2–3 s a run in one
+  block. `extractStructuredResults()` is `async`: the file is read off the
+  thread, `planOf()` decrypts, parses and plans in one block, then
+  `storeSlice()` stores requests for about `SLICE_MS` (20) per
+  transaction, `setImmediate` between slices; statements are prepared once
+  a run, and a failed slice calls `removeStored()` (all or nothing). Work
+  done in slices is timed with `metrics.runWorkClock(kind)` (each slice
+  added, the sum observed once), never `timeRunWork()` around an `await`,
+  which would count the waits. Proved identical to `main`'s rows on
+  synthetic results; tests pass `sliceMs: 0` for one request a slice.
+  With it the waits fell from 7.3 to 3.1 s at most, not below 1.6 s, so
+  `planOf()`'s block is timed apart since #1218 (1.11.506): kind
+  `results_read` (`timeRead`, observed only when `onFileRead` saw a file)
+  and `oscar_run_results_bytes`. If it is the block left, the next step
+  is a worker thread for the read and the rows, the inserts staying on
+  the main thread. It was not (2026.545: 16–21 ms a run), but storing
+  still took 1.8 s a run and requests waited 0.3–1 s: **each COMMIT of
+  `transaction()` is timed since #1221 (1.11.507)**,
+  `oscar_db_commit_seconds` (`timedCommit()`, the histogram required at
+  the first commit). Commit through `transaction()`: a test refuses a
+  COMMIT in any file but `db.js`. SQLite's default, FULL, made each
+  COMMIT wait for the disk: 7 ms each, 10–24 % of the thread during a
+  batch. **Since #1224 (1.11.508) the server's connection uses
+  `synchronous = NORMAL`** in WAL mode only (maintainer's decision: a
+  power loss can roll back the last transactions, never corrupt the
+  file); `OSCAR_DB_SYNCHRONOUS=FULL` keeps the old way, read before the
+  database is opened (a wrong value stops the start). The mode in use is
+  `oscar_db_synchronous`, set by `server.js`: a `PRAGMA synchronous` on a
+  connection of its own reads that connection's, not the server's.
+  With it (2026.547) a COMMIT's median fell from 7 to 0.7 ms, but requests
+  still waited 0.5–1 s and the GC explained a few of those only. A CPU
+  profile of the server during a batch (its inspector opened through
+  `kubectl exec`, on the test machine only) named the Dashboard's
+  `GET /v1/runs`: 14 s of 120, fixed by #1227 (1.11.509, the entry on
+  pages of runs in `runs-and-isolation.md`). **When the metrics stop explaining a wait, profile the
+  thread** before adding another metric.
+  The next profile (2026.548) showed COMMITs that checkpoint, 90–261 ms
+  each. **Since #1230 (1.11.510) a thread of its own checkpoints**:
+  `startCheckpointThread()` (`db.js`, called by `server.js` only, so
+  scripts and tests that load `db.js` keep SQLite's own checkpoints)
+  starts `checkpointWorker.js` (only `node:` modules), whose connection
+  runs `PRAGMA wal_checkpoint(PASSIVE)` every second. Only once it is
+  ready does the server's connection set `wal_autocheckpoint = 0`. A
+  thread that fails, ends or is silent for 60 s is given up for good
+  (`checkpointsInline()`): `wal_autocheckpoint = 1000` again, gauge
+  `oscar_db_checkpoint_thread` 0, and the log never grows without bound.
+  `OSCAR_DB_CHECKPOINTS=inline` keeps the old way. A wrong value stops
+  the start before the database opens. `stopCheckpointThread()` (tests)
+  lets the thread close its connection: Windows cannot remove a file
+  still open.
+  **The thread copies the log past a size or an age, not every second**
+  (#1294, 1.11.536, step 1 of the performance audit of 2026-11-17). With
+  `synchronous = NORMAL` SQLite still syncs the log to the disk at the
+  first write after a *complete* checkpoint (the log starts again), and
+  that write is the server's: a checkpoint a second was one disk sync a
+  second on the server's thread (about 200 COMMITs over 0.1 s per 5 min on
+  the test machine; reproduced: 1.32 ms against 0.026 ms). The worker
+  looks every second (`isDue()`): the log file larger than
+  `OSCAR_DB_CHECKPOINT_MB` (16) and written since the last checkpoint, a
+  last checkpoint older than `OSCAR_DB_CHECKPOINT_SECONDS` (30), or frames
+  the last one could not copy. The server's connection sets
+  `journal_size_limit` to that size (the file is cut back when the log
+  starts again, so its size says what it holds). Each look posts
+  `waiting` or `checkpoint`, which is also what the watchdog listens for;
+  gauge `oscar_db_wal_bytes`. **A test that counts checkpoints passes
+  `{ limitBytes: 0, maxWaitMs: 0 }`** (one at every look, as before).
+  **The checks are indexed by company, not by company and text** (#1295,
+  1.11.537, step 2 of that audit). `idx_run_assertions_key (company_id,
+  assertion_key)` gave each check of a run a page of its own: 860 pages of
+  log a run on 7.7 million checks, 94 with `idx_run_assertions_company
+  (company_id)`, which a deleted company's cascade needs (with none, the
+  whole table is read). The trend routes read by run
+  (`api/helpers/checkTrends.js`: the latest 500 finished runs, 10 a slice,
+  `runs_read` / `more_runs`); `purgeCompany()` deletes checks, requests
+  and suites through the runs (`THROUGH_RUNS`). **The swap is
+  `db/checkIndexes.js`**: migration 56 makes it only up to
+  `AT_START_MAX_CHECKS` (500,000, read as `MAX(id)`); a larger database
+  keeps the old index, warns at each start (`pendingText()`), and an
+  operator runs `node src/db/checkIndexes.js --apply` in the server's
+  container (one transaction, the old index first so the file does not
+  grow, sort files beside the database, refused with a run queued or
+  running). **Neither index is in `schema.sql`**: it runs at every start,
+  and making an index on a large table takes minutes (151 s for the old
+  one on the bench). So the server works with either index, and a test of
+  a statement on `run_assertions` must not assume which. An index to make
+  on a large table goes the same way: a guarded migration and a command,
+  never `schema.sql`. Still without an index by company: `run_requests`
+  (a deleted company's cascade reads it whole, as before).
+  **The command reads before it changes** (#1305, 1.11.538). Its first
+  run on a server (the test machine, 8.5 million checks) removed the old
+  index in 442 s and took a quarter of an hour in all, every write
+  failing meanwhile, silent until a part ended: a `DROP INDEX` reads every
+  page of the index in key order (about 700 pages a second on that disk),
+  under the write lock. Now two parts (`PARTS`), each its own change:
+  `readOldIndex()` / `readChecks()` read first as a reader, `doPart()`
+  looks for runs again, then changes. It says each step before it starts,
+  progress every 10 s, and writes to `check-indexes.log` beside the
+  database (Ctrl-C ends `kubectl exec`, not the command). **A duration
+  measured on the bench says nothing of a server's disk**: give none for
+  a server before one has run it. A long statement run by hand says what
+  it does before it starts, and reads outside the write lock what it can.
+  **The review of #1233** (2026-11-13) read the database access instead
+  of measuring one more round; its plan is #1234–#1243, in order.
+  **#1234 (1.11.511): slow statements are logged.** `all`/`get`/`run`
+  go through `timed()` once `server.js` calls `observeStatements({
+  seconds, slow, log })` (scripts and tests time nothing): histogram
+  `oscar_db_statement_seconds`, counter `oscar_db_slow_statements_total`,
+  and from `OSCAR_DB_SLOW_MS` (50) a warning `slow database statement`
+  with `ms`, `sql` (`sqlShape()`: one line, `?` lists shortened) and
+  `from` (`callerOf()`: the first frame outside `db.js`). **Never the
+  values**: a test passes a secret and looks for it. A metric or a log
+  line never stops a statement. *OSCAR · Logs* lists them.
+  **#1235 (1.11.513): the data file is read once per version.** The
+  runner's four checks share `runDatafile.forChecks(path)`: parsed once
+  per version of the file (`fileVersion()`: size, mtime and ctime in ns,
+  inode), **frozen** (a check that writes into it throws, so the checks
+  stay readers), and shared by the runs starting together (the promise is
+  kept). `GET /data` with a run's secret serves `runDatafile.runCopy()`,
+  keyed by company and `runCopyVersion()` (the file's version, the stored
+  framework and the TRAIN rows, hashed: a save re-encrypts, so any save
+  makes a new copy). 32 entries of each, least recent dropped. A new input
+  of the run's copy must go into `runCopyVersion()`. Metric
+  `oscar_run_datafile_reads_total{use, from}`. **A Grafana series put on
+  the right axis is matched by its legend's exact name, and a legend
+  never says "(right y-axis)"**: Grafana adds it, and a `byRegexp` matcher
+  was not applied (`run-work-metrics.test.js`).
+  **#1236 (1.11.514): the catalogue is read once per version.**
+  `collectionJson()` (`catalogueSource.js`) keeps each file of the
+  collection parsed and **frozen** while its `fileVersion()` is the same
+  (the collection is refreshed without a restart, so it is looked at each
+  call). The Run page's facets (`facetsFor()`), the coverage report and
+  the AI analysis read `catalogueEntries()`, never the simulator's data
+  file (1.7 MB, about 15 ms a call before). Every reader works on copies
+  (`catalogueDatafile()` clones): a new one that writes into what it is
+  given throws (`catalogue-source-kept.test.js`).
+  **#1246 (1.11.515): the latest run of each scenario asked.**
+  `latestRunStates(companyId, user, codes)` (`runCandidates.js`) is one
+  statement: the codes as one `json_each(?)` list, a correlated
+  `LIMIT 1` per code **`INDEXED BY idx_runs_company_scenario`**. Left to
+  itself the planner took `idx_runs_company_queued` (it gives the order),
+  which walks every run of the company for a code never run: when an
+  index gives the ORDER BY but not the equality, check the plan. The
+  failed checks of a finished run are counted once and kept (50,000 runs):
+  the runner stores them before the final status, and nothing else writes
+  `run_assertions`; a new writer of a finished run's checks must drop
+  that cache. `run-candidates-latest.test.js` compares with the old
+  reading on 400 drawn runs. **#1256 (1.11.516): read in slices.** After
+  a restart, the first count of a company (up to 500 runs, cold disk)
+  held the thread 1.1 to 1.6 s: both reads now go 50 runs / 100 codes a
+  slice (`inSlices()`) with `setImmediate` between, so `latestRunStates()`,
+  `facetsFor()`, the preview and the launch's `queueBatch()` are async. A call keeps its
+  own counts (another request may evict the cache between its slices).
+  **#1237 (1.11.517): SQLite's memory.** The server's connection sets
+  `cache_size` 64 MB, `mmap_size` 256 MB and `temp_store = MEMORY` before
+  the schema (SQLite's defaults: 2 MB, no map, files);
+  `OSCAR_DB_CACHE_MB` (2–1024), `OSCAR_DB_MMAP_MB` (0–2047: Node's SQLite
+  caps the map at `0x7fff0000`) and `OSCAR_DB_TEMP_STORE` (MEMORY/FILE),
+  read before the database opens. A PRAGMA takes no bound value: its text
+  holds a checked `Number`, never the setting's text (`db-memory.test.js`
+  counts two such PRAGMAs). `memorySettings()` reads what the connection
+  uses (a `:memory:` database has no `mmap_size` row) for the start-up
+  line and the gauges `oscar_db_memory_bytes{use}` / `oscar_db_temp_store`.
+  The checkpoint thread's connection keeps the defaults. To be measured on
+  the test machine (one batch with the three set to SQLite's defaults).
+  **#1238 (1.11.518): statistics.** The checkpoint thread runs
+  `PRAGMA optimize(0x10003)` (lists only), then each `ANALYZE "main"."t"`
+  alone (`analysis_limit` 1000, 250 ms pause), a minute after the start and
+  daily; `OSCAR_DB_OPTIMIZE=off` stops it. **The server's connection has a
+  busy timeout of 5 s** (`new DatabaseSync(…, { timeout })`; Node's
+  default 0 failed a write at once while another connection held the
+  lock). **Another connection's ANALYZE is not seen** once
+  `sqlite_stat1` exists (rows change, the schema does not), so
+  `onStatistics()` runs `ANALYZE sqlite_schema`; `EXPLAIN QUERY PLAN`
+  alone never looks at the schema version, so a plan test runs a real
+  query first. An error of the statistics never ends the thread.
+  **Off by default since #1269 (1.11.524)**: `analysis_limit` bounds the
+  sample only, each index is still read in full to count it (measured:
+  a limited ANALYZE as long as a walk of the index), under the write lock.
+  On the k3s test machine a minute after a restart (10 GB, cold), one
+  table took over 60 s: two sign-ins failed "database is locked" after
+  the 5 s busy timeout, and the watchdog gave the silent thread up. The
+  worker now posts `analyzing` before each ANALYZE and `watch()` does not
+  count that time (one error line past `staleMs`); `daily` stays a choice.
+  **Never run ANALYZE while the server serves writes on a large database.**
+  **#1239 (1.11.519): indexes.** `idx_runs_active` (partial, `status IN
+  ('QUEUED', 'RUNNING')`, in schema.sql and migration 55) serves the queue
+  panel; the query must keep that exact `IN` for SQLite to use it.
+  Migration 55 drops `idx_runs_company_id` and `idx_run_assertions_company
+  | _category | _domain`, **removed from schema.sql too** (schema.sql runs at
+  every start and would make them again). A new index is a cost on every
+  stored check: read the queries first (`db-indexes.test.js`).
+  `inferParentRequestId(plan, url, scenario)` looks in `plan.stored` (the
+  run's stored requests by scenario, last 30), no query.
+  **#1240 (1.11.520): a slice checks its time after each check.** A
+  request is stored in steps, `storeStep()`: `startRequest()` (its row,
+  its suite's when first), `storeNextCheck()`, then `finishRequest()`
+  with the last check (totals, suite totals when last); `plan.next` is the
+  request being stored. With `sliceMs` 0 a slice is one step. A reader may
+  see a request whose totals are not written yet while the run stores (its
+  status is still RUNNING). Histogram `oscar_results_slice_seconds`.
+  **#1241 (1.11.521): statements kept.** `all`/`get`/`run` go through
+  `statementFor(sql)` (a Map of 200, least recently used goes). **A test
+  that reads the statements a route runs through `jest.spyOn(db,
+  'prepare')` calls `keepStatements(false)`** in `beforeAll` (and `true`
+  after), or a repeated query never reaches `prepare`. `_key()` keeps the
+  key while `ENCRYPTION_KEY` is the same text.
