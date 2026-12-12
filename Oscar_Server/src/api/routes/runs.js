@@ -1443,8 +1443,15 @@ function shareTargetOf(runRow) {
   return { companyId: link.operator_id };
 }
 
+// One transaction for the runs given: a share and its audit line were two
+// commits a run (#221 review, P7), and a batch is shared whole or not at all.
 function shareRuns(req, runRows) {
   const results = [];
+  transaction(() => shareEach(req, runRows, results));
+  return results;
+}
+
+function shareEach(req, runRows, results) {
   for (const runRow of runRows) {
     const target = shareTargetOf(runRow);
     if (!target.companyId) { results.push({ id: runRow.id, shared: false, reason: target.detail }); continue; }
@@ -1456,17 +1463,18 @@ function shareRuns(req, runRows) {
     auditLog(req.user.id, runRow.company_id, req.user.email, `run_shared_with_operator:${runRow.id}:${target.companyId}`);
     results.push({ id: runRow.id, shared: true });
   }
-  return results;
 }
 
 function unshareRuns(req, runRows) {
   const results = [];
-  for (const runRow of runRows) {
-    const done = dbRun(`UPDATE run_share SET revoked_by = ?, revoked_at = datetime('now')
-                         WHERE run_id = ? AND revoked_at IS NULL`, [req.user.id, runRow.id]);
-    if (done?.changes) auditLog(req.user.id, runRow.company_id, req.user.email, `run_unshared_with_operator:${runRow.id}`);
-    results.push({ id: runRow.id, shared: false });
-  }
+  transaction(() => {
+    for (const runRow of runRows) {
+      const done = dbRun(`UPDATE run_share SET revoked_by = ?, revoked_at = datetime('now')
+                           WHERE run_id = ? AND revoked_at IS NULL`, [req.user.id, runRow.id]);
+      if (done?.changes) auditLog(req.user.id, runRow.company_id, req.user.email, `run_unshared_with_operator:${runRow.id}`);
+      results.push({ id: runRow.id, shared: false });
+    }
+  });
   return results;
 }
 
@@ -1494,9 +1502,21 @@ router.delete('/:id/share-with-operator', (req, res) => {
   return res.json({ ok: true, run: unshareRuns(req, [runRow])[0] });
 });
 
-// The whole batch, as far as the Test Manager may see it.
+// The whole batch, as far as the caller may see it. It is read through
+// runs(company_id, batch_id), the one index that names a batch: by `batch_id`
+// alone, every run of every company was read (#221 review, P7). The companies
+// are the family of the request's company (the distributor and its
+// providers): a member sees a run of no other, so the runs found are the
+// same, and canUserSeeRun() still decides run by run. `+queued_at` keeps the
+// planner on that index (#1227).
+const BATCH_RUNS_SQL = `SELECT id FROM runs
+                         WHERE company_id IN (SELECT id FROM companies WHERE id = ? OR parent_id = ?)
+                           AND batch_id = ?
+                         ORDER BY +queued_at ASC`;
+
 function batchRunsOf(req) {
-  return all('SELECT id FROM runs WHERE batch_id = ? ORDER BY queued_at ASC', [req.params.batchId])
+  const top = get('SELECT parent_id FROM companies WHERE id = ?', [req.companyId])?.parent_id || req.companyId;
+  return all(BATCH_RUNS_SQL, [top, top, req.params.batchId])
     .map((r) => canUserSeeRun(r.id, req.user)).filter(Boolean);
 }
 
@@ -1529,10 +1549,14 @@ router.post('/batch/:batchId/share', (req, res) => {
   // A tester's part of a batch is the runs they started (sharesRun()).
   const runs = seen.filter((runRow) => sharesRun(req.user, runRow));
   if (!runs.length) return res.status(403).json({ status: 403, title: 'Forbidden', detail: NOT_THEIR_RUN });
-  const results = runs.map((runRow) => {
-    if (!TERMINAL.has(runRow.status)) return { id: runRow.id, shared: false, reason: `Run is ${runRow.status}.` };
-    if (!runRow.shared_with_certifier_at) shareWithCertifier(req, runRow);
-    return { id: runRow.id, shared: true };
+  let results;
+  // One transaction for the batch (P7): shared whole, or not at all.
+  transaction(() => {
+    results = runs.map((runRow) => {
+      if (!TERMINAL.has(runRow.status)) return { id: runRow.id, shared: false, reason: `Run is ${runRow.status}.` };
+      if (!runRow.shared_with_certifier_at) shareWithCertifier(req, runRow);
+      return { id: runRow.id, shared: true };
+    });
   });
   return res.json({ shared: results.filter((r) => r.shared).length, runs: results });
 });
@@ -1546,7 +1570,9 @@ router.delete('/batch/:batchId/share', (req, res) => {
   if (!seen.length) return res.status(404).json({ status: 404, title: 'Batch not found.' });
   const runs = seen.filter((runRow) => sharesRun(req.user, runRow));
   if (!runs.length) return res.status(403).json({ status: 403, title: 'Forbidden', detail: NOT_THEIR_RUN });
-  for (const runRow of runs) if (runRow.shared_with_certifier_at) unshareWithCertifier(req, runRow);
+  transaction(() => {
+    for (const runRow of runs) if (runRow.shared_with_certifier_at) unshareWithCertifier(req, runRow);
+  });
   return res.json({ runs: runs.map((r) => ({ id: r.id, shared: false })) });
 });
 
@@ -1632,3 +1658,4 @@ router.delete('/:id', (req, res) => {
 module.exports = router;
 module.exports.forgetRunCounts = forgetRunCounts;
 module.exports.MAX_KEPT_RUN_COUNTS = MAX_KEPT_RUN_COUNTS;
+module.exports.BATCH_RUNS_SQL = BATCH_RUNS_SQL;

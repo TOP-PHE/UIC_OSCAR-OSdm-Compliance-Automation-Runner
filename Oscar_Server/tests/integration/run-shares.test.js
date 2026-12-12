@@ -312,4 +312,37 @@ describe('a whole batch', () => {
     expect((await readRun('TMO', 'run1')).status).toBe(404);
     expect((await readRun('TMO', 'run2')).status).toBe(404);
   });
+
+  // #221 review, P7: the runs of a call are written in one transaction. Whichever
+  // of the two finished runs is refused, the other is not shared: one of them is
+  // written first, so without the transaction one of the two cases would leave a share.
+  describe('is shared whole, or not at all', () => {
+    const batch = (verb) => request(app)[verb](`/v1/runs/batch/batch-${tag}/share-with-operator`).set(as('TMD'));
+    const refuse = (r) => {
+      for (const when of ['INSERT', 'UPDATE']) {
+        run(`CREATE TRIGGER refuse_${when.toLowerCase()}_${tag} BEFORE ${when} ON run_share
+              WHEN NEW.run_id = '${ids[r]}' BEGIN SELECT RAISE(ABORT, 'refused by the test'); END`);
+      }
+    };
+    const allow = () => { for (const when of ['insert', 'update']) run(`DROP TRIGGER IF EXISTS refuse_${when}_${tag}`); };
+    afterEach(allow);
+
+    test.each([['run1', 'run2'], ['run2', 'run1']])('a share refused at %s does not share %s', async (refused, other) => {
+      refuse(refused);
+      expect((await batch('post')).status).toBe(500);
+      expect((await readRun('TMO', other)).status).toBe(404);
+      expect((await readRun('TMO', refused)).status).toBe(404);
+    });
+
+    test.each([['run1', 'run2'], ['run2', 'run1']])('a revocation refused at %s leaves %s shared', async (refused, other) => {
+      expect((await batch('post')).body.shared).toBe(2);
+      refuse(refused);
+      expect((await batch('delete')).status).toBe(500);
+      expect((await readRun('TMO', other)).status).toBe(200);
+      expect((await readRun('TMO', refused)).status).toBe(200);
+      allow();
+      expect((await batch('delete')).status).toBe(200);
+      expect((await readRun('TMO', other)).status).toBe(404);
+    });
+  });
 });

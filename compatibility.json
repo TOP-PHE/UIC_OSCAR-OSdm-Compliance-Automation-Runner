@@ -4,6 +4,21 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.670",
+      "date": "2026-12-12",
+      "server": "1.11.622",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.622 with collection OTST_V2.0.289. current_release stays 2026.659; the release is made with other PRs.",
+        "Server 1.11.622 (#221 review, P7): sharing a batch. The four routes that share a batch or stop sharing it (with certifiers, with the company that operates a provider) read the runs of the batch by `batch_id` alone, which no index serves: every run of every company was read. They now read through runs(company_id, batch_id), over the family of the request's company (the distributor and its providers). A member sees a run of no other company, so the runs found are the same as before, whether the request names the provider or not; canUserSeeRun() still decides run by run.",
+        "Each run was two commits (the share, its audit line). A call is now one transaction: a batch is shared whole or not at all, and so is a revocation. Before, a call that failed partway left the runs before it shared.",
+        "Tests: batch-sharing.test.js, new (12 tests: the read's plan, who finds a batch, all or nothing for the certifier share), and four tests added to run-shares.test.js (all or nothing for the operator share, whichever run is refused). Nine faults, one at a time, in the changed code: each fails a test.",
+        "Not measured on production's data: the plan is read on the test database, and the order clause is the one #1227 found needed there."
+      ]
+    },
+    {
       "release": "2026.669",
       "date": "2026-12-12",
       "server": "1.11.621",

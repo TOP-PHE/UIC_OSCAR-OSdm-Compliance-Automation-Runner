@@ -565,3 +565,15 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   record that holds the machine's `PATH` differs between `npx jest` and
   `node jest.js` (record the machine's variables by name only).
   `runner.test.js` gained 34 tests for what the faults showed no test held.
+- **A batch is read through `runs(company_id, batch_id)`, and shared in one
+  transaction** (#221 review, P7, 1.11.622). No index names a batch alone: a
+  read by `batch_id` only reads every run of every company. The four routes
+  that share a batch (`batchRunsOf()` in `routes/runs.js`) read it over the
+  family of the request's company (the distributor and its providers, as
+  `waitingRunsOfCompany()` does), then `canUserSeeRun()` decides run by run:
+  a member sees a run of no other company, so a provider's batch is found
+  whether the request names the provider or not. `ORDER BY +queued_at`, as
+  for whole batches (#1227). **A new read of a batch names the company, or
+  the family**; `batch-sharing.test.js` reads the plan. A call's writes are
+  one `transaction()`: a share and its audit line were two commits a run, and
+  a call that failed partway left the runs before it shared.

@@ -405,6 +405,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - `js-yaml` is a devDependency and the override is `"$js-yaml"`.
   - Escaping is not the end of it: Bruno expands `{{...}}` in a value when a script reads it
 - `runSteps()` is split by stage
+- A batch is read through `runs(company_id, batch_id)`, and shared in one transaction
 
 ### `server-routes.md`: Rules for any server route
 
