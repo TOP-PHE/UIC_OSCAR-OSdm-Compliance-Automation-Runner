@@ -54,6 +54,11 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - Lowering a function under the complexity limit leaves an unused entry
     in `eslint-suppressions.json`, and the lint then exits 2: run it with
     `--prune-suppressions` and commit the file.
+  - **A queued run's place is found once for the list** (#221 review,
+    1.11.623): the two queue routes looked for each queued run in the list
+    of the queued runs, n looks of up to n steps. `utils/queuePlaces.js`
+    gives every place in one pass; a new list that numbers its rows does
+    the same (a `Map` built once, never `indexOf` per row).
 - **Versioned SQLite migrations** (`db/db.js`): each migration is
   `{version, name, up()}`, applied once, tracked in `schema_version`. **Never
   edit an already-applied migration** — a column added inside one that already

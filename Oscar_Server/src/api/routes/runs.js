@@ -49,6 +49,7 @@ const { asRunDocument, withInlineIcon } = require('../../utils/runDocument');
 const runner = require('../../worker/runner');
 const { flushRunLogs } = require('../../worker/runLog');
 const RF = require('../../utils/runFilters');
+const { queuePlaces } = require('../../utils/queuePlaces');
 const { facetsFor } = require('../helpers/runCandidates');
 const { launchReadiness, enqueueBatch, waitingRoomRefusal } = require('../helpers/runLaunch');
 
@@ -796,7 +797,7 @@ router.get('/queue-status', (req, res) => {
   `, [companyId]);
 
   const running = runs.filter(r => r.status === 'RUNNING');
-  const queued  = runs.filter(r => r.status === 'QUEUED');
+  const places  = queuePlaces(runs);
 
   return res.json({
     company_id:       companyId,
@@ -805,11 +806,11 @@ router.get('/queue-status', (req, res) => {
     slots_available:  Math.max(0, concurrentLimit - running.length),
     // A tester sees where the others' runs are in the queue, not what they
     // run nor who runs them (1.11.477).
-    runs: runs.map(r => queueEntry(r, req.user, queued)),
+    runs: runs.map(r => queueEntry(r, req.user, places)),
   });
 });
 
-function queueEntry(r, user, queued) {
+function queueEntry(r, user, places) {
   const mine = r.user_id === user.id;
   const told = mine || !isTester(user);
   return {
@@ -819,7 +820,7 @@ function queueEntry(r, user, queued) {
     batch_id:        told ? r.batch_id : null,
     user_email:      told ? r.user_email : null,
     is_current_user: mine,
-    position:        r.status === 'QUEUED' ? queued.indexOf(r) + 1 : null,
+    position:        places.get(r.id) ?? null,
     queued_at:       r.queued_at,
     started_at:      r.started_at,
   };
