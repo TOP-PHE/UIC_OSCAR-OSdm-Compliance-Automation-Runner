@@ -1,0 +1,377 @@
+# Accounts, sessions and who may read what
+
+How an account is made, signs in and keeps its session; two-factor authentication and the pauses of the sign-in; what an administrator may and may not do; the bootstrap route and the mail settings; and `canUserSeeRun()`, the one rule for reading a run. Code: `Oscar_Server/src/api/routes/auth.js` and `admin.js`, `Oscar_Server/src/api/middleware/auth.js`, `Oscar_Server/src/api/helpers/run-access.js`.
+
+- **Access is asked, checked twice, then given; no company list is public**
+  (1.11.465, maintainer decision 2026-11-05; replaces #449's dropdown).
+  `utils/accessRequests.js`, table `access_request` (migration 49, one open
+  request per e-mail): a visitor sends name, e-mail and the company *typed*
+  (`POST /v1/auth/register/request`, the same answer whatever exists; an
+  e-mail with an account gets nothing), confirms the e-mail by a click
+  (`/register/confirm`, no account, no password), an administrator places it
+  in a top-level company or refuses it (`/v1/admin/access-requests`), a Test
+  Manager of that company confirms it as tester or Test Manager, or refuses it
+  (`/v1/company/users/access-requests`). The account is made with an unusable
+  password and a `password_reset_tokens` link (72 h, `reset-password.html?
+  welcome=1`): nobody but its owner knows the password. **The administrator
+  alone creates only the first Test Manager** of a company with none, and only
+  with `first_test_manager: true`; it approves a user left `pending` by the
+  old flow only there too. Notices go through `sendAccessNotice()`, never
+  awaited: Manage Users' *Access Requests* card is the reliable signal.
+  A refused request is deleted (the audit log keeps it).
+  **The confirmation e-mail carries nothing typed** (1.11.480: it goes to an
+  address nobody confirmed); a confirmed request is not replaced
+  (`createRequest()` in `accessRequests.js`).
+  **The two public forms count their e-mails per address** (#1497, 1.11.604,
+  migration 68; maintainer 2026-11-30). A request that is not confirmed
+  **gives way** to what is typed now (before, a first request typed by
+  anyone held the address for a day): a new link, three e-mails a day per
+  address (`access_request.mails`, `mails_since`); past that nothing is
+  sent, but what is typed is kept and the last link stands for it, which is
+  why `register/check-token` answers the name too and the page shows it.
+  The reset form sends an address three e-mails an hour
+  (`users.reset_mails`, `resetLinkFor()`), and deletes only reset links
+  (`password_reset_tokens.welcome = 0`): **an invitation's link is never
+  undone by the form**, and a password chosen with either link deletes every
+  link of the account. **A new address is plain ASCII**
+  (`utils/emailAddress.js` `isPlainAddress()`, in the four validator chains
+  where an address comes in and in the administrator's e-mail change); the
+  sign-in and the reset form take any address, so an account made before
+  keeps working. A test of either form that sends more than five requests
+  sets `trust proxy` and an `X-Forwarded-For` per request: the forms' own
+  limit is per IP address.
+  **The administrator sees unconfirmed requests too** (1.11.469): greyed,
+  with their link's expiry (`link_expires_at`, never the token), refuse
+  only, and no e-mail to an address nobody confirmed.
+  **Invitations, not passwords** (1.11.466): `POST /v1/admin/users` and
+  `POST /v1/company/users` refuse a password and call `invite()`; an
+  administrator's invitation into a company with a Test Manager becomes an
+  assigned request (`placeInCompany()`, 202). **A first Test Manager only
+  into a new company** (`isNewCompany()`: no user, run, framework, Test
+  Data, finding or data file, **and no provider**, #1460: a provider is a
+  company of its own, with its own runs and files), for an invitation and
+  an access request:
+  otherwise the administrator could empty a company and bring in its own.
+  On a company account the administrator changes no e-mail, moves no one
+  into a company and names no Test Manager where one is
+  (`companyAccountRefusal()`, 409), and neither sets nor receives a
+  password (`reset-password` / `generate-reset-link` 403; `send-reset` mails
+  the owner). **The password and the e-mail of every account are its
+  owner's since 1.11.592** (#1460): `reset-password` answers 403 whatever
+  the role, an e-mail change 409 for a certifier or an administrator too,
+  and `generate-reset-link` only answers on a server with no mail server
+  configured (`isSmtpConfigured()`), for a platform account. A company
+  account is not made a certifier or an administrator (409: it would leave
+  its company's rules; the person is invited as one), and the owner of a
+  platform account is told when its role changes (`roleChangeNotice()`,
+  never awaited). A new admin route that acts on someone else's account
+  goes through `companyAccountRefusal()`, or says why it need not.
+  **A Test Manager changes no account's e-mail either** (1.11.472,
+  `PATCH /v1/company/users/:id` 409; the same e-mail passes). Certifiers, like administrators, belong to the platform
+  company (migration 50), named UIC since 1.11.467 (migration 51; slug
+  `platform-root` unchanged). **Two companies never share a name** (1.11.470,
+  `nameTaken()` in `admin.js`, any case; providers excluded; keeping one's own
+  name passes). `denyAdminAndCertifier`/`requireTestManager` live
+  once in `api/helpers/shared.js`.
+- **A browser's session is the httpOnly cookie alone** (#1466, 1.11.594).
+  - **The cookie's name and attributes are `utils/sessionCookie.js`**:
+    `__Host-oscar_session` in production (Secure, `Path=/`, no `Domain`: only
+    OSCAR's own host can set it), `oscar_session` elsewhere (plain http, where
+    a browser refuses the prefix). The earlier name is not read in
+    production. Read the cookie through `sessionTokenOf(req)`
+    (`middleware/auth.js`), set and clear it through `setSessionCookie()` /
+    `clearSessionCookie()` (`helpers/sessions.js`): never by name.
+  - **No page keeps or sends the session token.** `nav.js` removes a stored
+    `oscar_token` on every page; `authHeaders` in `admin.js` and
+    `scenarios.js` is empty. An answer that renews the session of a signed-in
+    user sets the cookie and carries no `token` (`renewedSession()` in
+    `me-mfa.js`); only the sign-in answers do, for tools. **A new route that
+    issues a session to a signed-in user does the same.**
+  - **A write names OSCAR's own origin, or none** (`middleware/sameOrigin.js`,
+    ahead of the body parsers): the `Origin` of a POST, PUT, PATCH or DELETE
+    must be the host asked (`Host`, `X-Forwarded-Host`), `APP_URL`'s, or one
+    of `ALLOWED_ORIGINS`; hosts are compared, not schemes. No `Origin` passes
+    (not a browser), unless `Sec-Fetch-Site: cross-site`. `SameSite=Strict`
+    does not stop a page of another host of the same domain: this does.
+  - **A form body is read by `POST /v1/api/oauth/token` only.** A new route
+    that takes a form mounts its own `express.urlencoded`.
+  - **A file a run wrote is served through `asRunDocument(res)`**
+    (`utils/runDocument.js`): `sandbox` in its policy, so an origin of its
+    own and no script. There `'self'` is no longer OSCAR: an HTML report must
+    hold what it shows. `withInlineIcon()` puts the one image the collection's
+    report loads (`/oscar-icon.svg`) in the document; a test fails when the
+    report writes another `<img>`.
+  - **To check pages in a browser** on a throwaway server: sign in through
+    the form (seed users with a real bcrypt hash), or in development set
+    `document.cookie = 'oscar_session=<a JWT signed with the stored secret>'`
+    and `localStorage.oscar_user`. Production mode works on
+    `http://localhost` (Chromium takes a `__Host-` cookie there). With
+    `MSYS_NO_PATHCONV=1`, curl writes to `nul`, not `/dev/null`.
+- **The session secret and the link tokens are not in the database in
+  clear; the two public forms answer first** (#1477, 1.11.598).
+  `utils/sessionSecret.js` keeps `JWT_SECRET` in `server_config` under
+  `colEncrypt()`: `load()` at start (`made` / `converted` from a clear value /
+  `replaced` when this `ENCRYPTION_KEY` cannot read it / `read`),
+  `replace(by)` for the rotation route. **A test or a script that needs the
+  secret reads `process.env.JWT_SECRET` in the server's process, never the
+  table.** `utils/linkTokens.js` `keptToken()` is the SHA-256 every writer
+  stores and every reader looks up for `password_reset_tokens.token` and
+  `access_request.token` (migration 64 converts the rows of before, by
+  length: a UUID has 36 characters, a hash 64). **A test reads a link where
+  the server hands it to the mailer** (`tests/helpers/sent-links.js`
+  `watchSentLinks()`: `AccessRequests.noticeActivated`,
+  `mailer.sendPasswordResetEmail`), never from the table. `POST
+  /v1/auth/register/request` and `/password-reset/request` call `res.json`
+  with the generic answer, then do everything in `afterAnswer()`
+  (`setImmediate`): the user lookup, the row, the mail. No 503 any more: a
+  mail that fails is logged, and an access request that was not sent is
+  dropped (`dropUnsent()`). Development with no mail server is the one
+  exception (`linkIsAnswered()`: the link is the answer). Tests wait with
+  `authRouter._afterAnswers()`. **The sign-in pause (#1421) is unchanged**:
+  its rules are the maintainer's (a reset is the only way to lift it).
+- **Small rules from the review's low findings** (#1482, 1.11.599):
+  - **A link in an e-mail is `linkTo(req, '/page.html')`** (`helpers/shared.js`):
+    `APP_URL`, never the request's host in production (no `APP_URL` there =
+    no link). `link-to.test.js` counts the `req.get('host')` left.
+  - **Every refusal of `GET /data/<name>` is 404**, a company's like a
+    provider's, on both ports.
+  - **A finding's `created_by` is the signed-in person**; a body's
+    `createdBy` is a source label, stored as "label (entered by e-mail)".
+  - **A shared run** (#901): a text field added to a route it reaches goes
+    through `sharedTextOf()` (checks and requests: `shownTexts()`), and the
+    distributor's name written into a file goes through `nameAs(name,
+    'html' | 'json')`.
+  - **A test request's answer reads what the account may still read**
+    (`batchesOf(row, user)`): no deleted run, a provider it was taken off is
+    `withdrawn` and makes the request `incomplete`.
+  - **`cleanTokenError()` masks every form of a saved secret**
+    (`secretForms()`: URL-encoded, base64, the Basic pair); any line that
+    quotes a token failure goes through `tokenErrorText()`.
+  - **A route that asks the account's password counts it in the sign-in
+    pause** (`passwordRefusal()` in `me-mfa.js`: `LoginLock.beginAttempt()`,
+    `finishAttempt()`, `tellOwner()`); never a bare `bcrypt.compare` there.
+- **A session follows the stored user** (1.11.455). `sessionUser()`
+  (`middleware/auth.js`) reads the user at each request: missing, not
+  `active`, another role or company than the token's, or a token signed
+  before `users.sessions_valid_after` (migration 46) is a 401. Any new code
+  that changes a password, role or company sets `END_SESSIONS_SQL` in the
+  same UPDATE. **A test token must stand for a stored user** with that role
+  and company, or the route answers 401.
+- **Two-factor authentication** (#1414; maintainer 2026-11-23: required for
+  administrators, offered to every other account, TOTP, no recovery codes:
+  another administrator resets it, a command on the server for the last
+  one; a QR code without dependency). **PR 1 (1.11.577)**:
+  `utils/totp.js` (RFC 6238, base32, `otpauth://`; `verifyCode()` takes one
+  step either side and never a step at or before `lastStep`) and
+  `utils/qrCode.js` (byte mode, level M, versions 1–40, SVG / `data:` URL),
+  pure, unused until PR 2. `qr-code.test.js` compares all 40 versions and 8
+  masks with segno through `tests/helpers/qr-reference.json`, made by
+  `scripts/qr-reference.py` (not run by CI; segno on `PYTHONPATH`). **segno
+  1.6.6 adds a 0x00 codeword when the stream ends on a byte boundary**
+  (`8 - length % 8` without `% 8`); the script puts that right, so regenerate
+  through it, never with plain segno. The auto-chosen mask is not compared:
+  encoders read penalty rule N3 differently.
+  **PR 2 (1.11.578): the flow.** `api/helpers/mfa.js`: after a right
+  password `/v1/auth/login` answers `{ mfa: 'verify' | 'setup', mfa_token }`
+  for an account with a factor or a role in `REQUIRED_ROLES`
+  (administrator); `/v1/auth/mfa/verify`, `/mfa/setup`, `/mfa/setup/confirm`
+  go on. **The challenge is signed with an HMAC of `JWT_SECRET`
+  (`oscar-mfa-challenge-v1`) under audience `oscar-mfa`**: never a session,
+  and a session never a challenge. Sessions are made by
+  `api/helpers/sessions.js` `issueSession()` only (moved out of
+  `routes/auth.js`); one that went through the factor carries `mfa: true`,
+  and **`sessionUser()` refuses a session without it when
+  `users.mfa_enabled_at` is set**. It is not checked by role on purpose: 34
+  test files sign administrator tokens without it. Migration 62 ended the
+  administrators' sessions instead, and the sign-in is the only path to one.
+  `checkCode()` reads the row again and keeps `mfa_last_step` (no code
+  twice). A malformed code does not count. **Wrong codes are paused under
+  the rules of the sign-in's pause** (#1493, 1.11.603, migration 67;
+  maintainer 2026-11-30): `checkAgainst()` reads and writes a state of
+  `utils/loginLock.js` (the tenth wrong code answers 429 with `lockedNow`,
+  doubling to 24 h, `Mfa.tellOwner()`). The count is the account's
+  (`users.mfa_failures…mfa_lock_level`), or the browser's own
+  (`known_browser.code_*`) **only when that browser signed in with a code**
+  (`browser.codeProved`, set by `issueSession(…, { mfa: true })`): a browser
+  known by a password or by a reset would otherwise give a fresh count of
+  codes to whoever can reset the password. For the same reason **a password
+  reset lifts no pause of the codes**, and the browser that carries a reset
+  keeps its row (`forget(address, { except })`). Only time or
+  `removeFactor()` lifts it (`forgetCodes()`; the CLI runs
+  `FORGET_BROWSER_CODES_SQL`). `checkCode()` and `confirmSetup()` take
+  `{ browser, nowMs }`. Pinned by `code-pause.test.js` (twelve mutations). `/v1/me/mfa` (+ `/setup` with the
+  password, `/confirm`, `DELETE` with password and code). Turning the factor
+  on or off ends the sessions and answers a new one. **A wrong password or
+  code answers 403, never 401** (nav.js signs out on 401). Admin
+  `POST /v1/admin/users/:id/mfa/reset` (audit `mfa_reset:<email>`, e-mail
+  `sendAccountNotice()`). `src/cli/reset-mfa.js` for the last administrator
+  opens the database alone (`utils/mfaReset.js` holds the SQL both use).
+  Pages: `public/js/mfa-setup.js` (DOM only, a QR used only when it is an
+  SVG `data:` URL of base64), the sign-in steps in `index.html`,
+  `account.html` (the e-mail in the menu bar), the *2FA* badge and *Reset
+  2FA* in `admin.html`. **Ending sessions works to the second**: a token
+  signed in the second they end stays valid, as for a password change. The
+  tests wait for the next second (`nextSecond()` in `two-factor.test.js`).
+  CI: `OSCAR_Deploy/kubernetes/ci/totp.sh` (RFC 6238 in bash) lets
+  `smoke.sh` set up the first administrator's factor (its secret goes in the
+  account file) and `check-monitoring.sh` sign in with it.
+  **The app's entry names the server** (#1418, 1.11.580): issuer
+  `OSCAR (<host>)` from `APP_URL` (`issuerFor()`; `OSCAR` alone without it
+  or for a host that is not a plain name, an IPv6 address holding colons).
+  `otpauthUri()` writes every value with `encodeURIComponent` (a space
+  `%20`, as the Key Uri Format's own example), never `URLSearchParams`'
+  `+`. Nothing is stored: an entry made before keeps the name `OSCAR`.
+- **The sign-in is locked per e-mail address** (#1421, 1.11.581; maintainer
+  2026-11-24): ten wrong passwords in 15 minutes lock it 15 minutes,
+  doubled within a 24-hour series, 24 hours at most; every password is
+  refused meanwhile, before bcrypt runs. Rules `utils/loginLock.js` (pure),
+  table `login_lock` (migration 63, SHA-256 of the address, `expires_at`)
+  in `api/helpers/loginLock.js`. **An address without an account is counted
+  the same way and must answer the same** (a test compares statuses, waits
+  and bodies): never answer from whether the account exists. An attempt is
+  counted at `beginAttempt()`, before the `await`, and taken back by
+  `finishAttempt(ok)`, so attempts in flight cannot pass the limit. Only a
+  password reset carried through lifts it (`clearLock()`).
+  **A browser that has signed in to the account has a count of its own**
+  (#1487, 1.11.600, migration 65; maintainer 2026-11-30, who keeps "no lift
+  by an administrator"). Cookie `__Host-oscar_browser`
+  (`utils/browserCookie.js`: one random token per account, five at most, 90
+  days from the last sign-in; no access), table `known_browser` (SHA-256 of
+  the token and of the address, and the count's own columns),
+  `api/helpers/knownBrowsers.js`. `issueSession()` keeps the browser
+  (`remember()`, which never throws), so a password alone never does when a
+  code is asked. **Every `beginAttempt()`, `finishAttempt()` and
+  `tellOwner()` takes `{ browser }`, what `KnownBrowsers.of(req, address)`
+  answered**, looked up before any account is read and the same way for an
+  address without one; a new route that asks the password does the same. A
+  reset calls `clearLock()`, `forget()`, then `remember()` for the browser
+  that carried it through. An account keeps twenty browsers, those that
+  never came back with their cookie going first (`trim()`). Pinned by
+  `known-browsers.test.js`: nine changes that each take a rule away fail it.
+- **An administrator manages companies, not their tests** (1.11.463,
+  maintainer decision). It creates, renames and deletes companies and users,
+  and never starts a run on a company (`POST /v1/runs` and `/preview` 403,
+  the runner refuses its queued runs, `credentialsFor()` has no fallback to
+  its own set) nor reads or changes `GET` / `PATCH /v1/company`. Its company
+  list names no endpoint. A new route that touches a company's test set-up
+  refuses administrators (`denyAdminAndCertifier()`). **Deleting a company
+  is `purgeCompany()`** (`utils/companyPurge.js`): every table with a
+  `company_id` column, read from the schema, plus the rows of its runs and
+  findings, provider links, pending registrations and data files; the
+  audit line is written under no company (a line naming a deleted company
+  is not kept). **A new slug renames the data files** (1.11.471,
+  `utils/datafileRename.js`, under the data file lock; old names renamed at
+  start by `alignDatafileNames()`).
+  **Deleting an account is `deleteUserAccount()`** (`utils/userDeletion.js`,
+  1.11.468), for the administrator and the Test Manager: its runs go by
+  cascade, so every table that cascade reaches needs an index on its key
+  (`run_assertions.suite_id` had none: the deletion held the server for
+  minutes, a 504). `user-deletion.test.js` fails on a new unindexed one.
+- **The mail server's settings are the server's environment's; no page
+  writes them** (#1363, 1.11.565, maintainer decision 2026-11-22: the mail
+  server is part of the deployment). `utils/mailSettings.js` (pure):
+  `MAIL_KEYS` are the six `SMTP_*`; once the environment names a mail server
+  (`SMTP_HOST`), `getConfig()` (`db.js`) answers each of them from the
+  environment, a missing one being its default, never the stored value. With
+  none in the environment, the values an earlier version saved from Server
+  Config are read as before (`stored`), so an upgrade stops no e-mail.
+  `PATCH /v1/admin/config` looks at a mail key before anything is stored or
+  removed: sent as it is shown (a page from before sends every field) it
+  asks for nothing, else it is refused and audited
+  (`config_mail_change_refused`). `GET` marks them `read_only` and gives
+  `server_info.mail_source` / `mail_replaced` / `mail_warnings`; the page
+  draws them with ids `cfg-shown-<KEY>`, which `saveConfig()` does not
+  collect. **A save answers `configView()`, the view a read gives**: never
+  build that answer from `getConfig()` directly (a sensitive value is
+  masked in one place, `shownValue()`). A first start copies no mail setting
+  of the environment into the database. **An `.env` may still hold the mail
+  server of a first installation**: `replacedByEnvironment()` names the saved
+  settings it replaces (start line, page), names only. A new setting that
+  decides where OSCAR sends something belongs to the environment the same
+  way; `mail-settings.test.js` lists the files of `src/` that write
+  `server_config`, and a new writer fails it.
+- **The bootstrap route creates the first administrator only** (#1365,
+  1.11.566). `POST /v1/auth/bootstrap/platform-user` is the one route that
+  makes an account with a password sent, on the word of
+  `PLATFORM_BOOTSTRAP_TOKEN`. Once an *active* administrator exists
+  (`utils/bootstrapToken.js` `administratorExists()`, the status
+  `sessionUser()` asks) it answers 409 and creates nobody, for a certifier
+  too; with none it works, which is the way back in for an installation
+  locked out. The order is fixed and tested: the token (401), then the
+  administrator rule, then the body. A refusal is audited
+  (`bootstrap_refused:administrator_exists`). A token still set is said at
+  each start and on Server Config (`server_info.bootstrap_token_set`). The
+  guides had promised this behaviour for months while the code answered for
+  as long as the token was set: **a guide that states what a route refuses
+  needs a test of that refusal**. Tests that need an administrator insert the
+  row; only `auth-routes.test.js` and the kind CI's `smoke.sh` call the route.
+- **`canUserSeeRun()` is the only run-visibility rule — route every new
+  run-scoped read through it** (`src/api/helpers/run-access.js`, v1.10.0/#60,
+  enforced everywhere as of v1.11.194). It returns the run row or `null`;
+  `null` means answer **404**, never 403 — several run id spaces are guessable
+  (`run_requests.id` is a plain `AUTOINCREMENT` integer), so a 403 confirms
+  existence and makes enumeration worth doing. Policy: administrator → always
+  `null` (operations role, no test-data read); `certification_user` → only runs
+  with `shared_with_certifier_at` set (the company-wide
+  `share_reports_with_certifier` toggle was removed in v1.11.15 and is dead
+  schema); tester/test_manager → own company; unknown role → fail closed.
+  **A tester's runs are theirs** (1.11.477, maintainer decision 2026-11-06):
+  a tester reads their own runs and the Test Managers', never a colleague
+  tester's (`testerReads()`); lists and aggregates that read runs by company
+  add `runScopeSql(user, alias)` (trends, comparisons, coverage, the Run
+  page's last-run facets); the queue gives a colleague's run its place only.
+  A tester shares their own runs with certifiers (`sharesWithCertifiers()`),
+  and only those: **reading is not sharing** (#1458, 1.11.591). A tester
+  reads the Test Managers' and API accounts' runs, so the four certifier
+  sharing routes also ask `sharesRun(user, runRow)` (a Test Manager, or the
+  run's own tester): 403 for a run read but not theirs, and a batch is cut
+  to their own runs. A new action on a run a tester may only read needs the
+  same question.
+  **A whole batch is shared with certifiers** (#1041, 1.11.436):
+  `POST`/`DELETE /v1/runs/batch/:batchId/share` over `batchRunsOf()` (each
+  run through `canUserSeeRun()`), finished runs only, an earlier share kept,
+  one audit event per run (`shareWithCertifier()`, shared with the per-run
+  route); the Dashboard's `batchCertifierAction()` asks first.
+  **The failure mode to watch for is a second copy of the policy.** `reports.js`
+  grew its own — five handlers branching on `isPlatformRole()` or on the literal
+  string `'certification_user'` — and each one was a bypass: findings S1/S4 of
+  the 2026-09-05 external assessment, fixed in v1.11.194 (PR-01). A literal role
+  comparison in a data-read path is the smell; `isPlatformRole()` is for
+  *routing* decisions (which query shape to run), never for *authorisation*.
+  Note that `canUserSeeRun` returns `SELECT *`, so project the row before
+  returning it or the response silently widens.
+  **A run shared with another company is read through `canUserReadRun()`,
+  never `canUserSeeRun()`** (#901, PR 1 = 1.11.370). A distributor's Test
+  Manager links a provider to the company that operates it
+  (`provider_operator`, migration 41; `PUT /v1/company/providers/:id/operator`),
+  **naming it by its link code, never chosen in a list** (#1491, 1.11.602,
+  migration 66, maintainer 2026-11-30): `companies.link_code`
+  (`utils/linkCode.js`: twelve characters of a thirty-character alphabet,
+  `XXXX-XXXX-XXXX`, made at its first read by `linkCodeOf()`), read by the
+  company's own Test Managers at `GET /v1/company/providers/link-code`, and
+  typed by the distributor's (`readLinkCode()`: case, spaces and dashes not
+  looked at). **No route lists the companies of OSCAR**, as no page does
+  since 1.11.465: a new feature that names another company asks for
+  something that company gave. A company's answer is built field by field
+  (`safeCompany()`, `providerView()`), so the code is in no other answer;
+  that company's Test Manager accepts (`/v1/company/run-share-links`), then
+  runs are shared one by one or by batch (`run_share`,
+  `/v1/runs/:id/share-with-operator`). `canUserReadRun()` (`run-access.js`) is
+  `canUserSeeRun()` or a share that counts (`helpers/run-shares.js`
+  `sharedViewOf()`: not revoked, link to that company accepted, sharer still an
+  active Test Manager of the distributor, reader an active Test Manager of that
+  company). **Only read routes call it**: `canUserSeeRun()` also guards
+  delete, cancel, certifier sharing and compare, so widening it would let the
+  other company change the distributor's runs (a mutation test checks it). A
+  run read through a share carries a non-enumerable `sharedView`; the route
+  then shows `sharedRunRow()` and passes every text through
+  `replaceEmails()` (`utils/sharedRunView.js`): the distributor's users are
+  named by the distributor, never by e-mail. A new read route a shared run
+  should reach does both; any other keeps `canUserSeeRun()`.
+  **The pages (PR 2, 1.11.371):** Providers ("Operated by", and the
+  acceptance card for the other side), Dashboard (`operatorShareFor()`,
+  `batchOperatorAction()`, every action ending `-operator`; the "Shared with
+  your company" list), run page (`showSharedNote()`, no certifier share on a
+  shared run). The links and the shared list are read with `X-Provider-Id: ''`:
+  they belong to the own company whatever is selected. Re-linking the same
+  company keeps its acceptance. Pinned by `run-share-pages.test.js`.

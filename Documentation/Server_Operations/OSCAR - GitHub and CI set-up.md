@@ -247,7 +247,7 @@ uses it.** Recorded on 2026-12-10 (#1565).
   and the labeler's labels.
 - **Several Dependabot npm PRs at once:** they are combined into one PR
   (cherry-picked unchanged) rather than rebased one after another
-  (`CLAUDE.md`, § 2).
+  (`Documentation/Developer_Notes/ci-and-dependencies.md`).
 - **CodeQL**, **Gitleaks** and **Trivy**, as required checks (§ 2). CodeQL
   reads the JavaScript and the workflow files, and both analyses are
   required; its results check, `CodeQL`, is not.
