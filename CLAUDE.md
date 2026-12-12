@@ -226,6 +226,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   - The fulfilments a refund offer or an exchange offer lists are looked at by `offerFulfillments.js`
   - A name taken from a module is one it exports
   - To know whether a name is there at a step
+- A request a script routes to is a request that exists
 
 ### `coverage-findings-and-ai.md`: The coverage report, test findings and the AI analysis
 
