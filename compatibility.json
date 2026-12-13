@@ -4,6 +4,21 @@
   "current_release": "2026.678",
   "releases": [
     {
+      "release": "2026.679",
+      "date": "2026-12-13",
+      "server": "1.11.631",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.631 with collection OTST_V2.0.289. current_release stays 2026.678; the release is made with other PRs.",
+        "Server 1.11.631 (#221): the Dashboard says how far the download of a batch's reports is, and says so when it fails. The file comes as it is made and can take minutes on a slow or mobile link. The button said Zipping until the end, the list drawn again (every 3 seconds while a run is active) put it back as if nothing was on its way, and a link that went silent left the page waiting without end. The button now says how much has arrived of about how much, keeps saying so when the list is drawn again, and a second click starts nothing. A download from which nothing arrives for 60 seconds is given up, with a message that stays until it is closed and a button that says Retry; a link that is cut says so the same way. Nothing is saved that is not the whole file: the page looks at the end of what it received.",
+        "The server says about how large the file will be in a new header of GET /v1/runs/batch/{batchId}/reports.zip, X-Archive-Size-Estimate: what the reports take where they are kept, asked off the thread. It is for the label: the answer still has no Content-Length and the file is the one of before. The API's description names it. oscarToast() in nav.js can keep a message until it is closed and answers its element; no other message changes. New page module js/batch-download.js. A news entry tells testers. No migration, no setting.",
+        "Tried in Chromium through nginx with the guide's configuration and a relay that slows, silences or cuts the link, on a batch of 120 runs (61 MB): the progress, a second click and a list drawn again on a slow link, the saved file identical to the one curl receives; a link silent after 20 MB given up after 65 seconds, its message still there 14 seconds later, then a retry that saves the whole file and removes the message; a link cut after 20 MB told at once. Not tried on production, on a phone or on a real mobile link.",
+        "Tests: batch-download.test.js (new, 29 tests), dashboard-batch-download.test.js (new, 22 tests), batch-reports-stream.test.js (26 tests, 5 new). 101 faults put one at a time in the changed code: 95 seen, a test added for each of the six others."
+      ]
+    },
+    {
       "release": "2026.678",
       "date": "2026-12-13",
       "server": "1.11.630",

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-13-batch-reports-download-progress",
+    "date": "December 13, 2026",
+    "tag": "Improvement",
+    "title": "Downloading a batch's reports: the Dashboard now says how far it is",
+    "summary": "The Reports button of a batch shows how much has arrived, and a download that stops is given up with a message instead of waiting without end.",
+    "content": "On the Dashboard, the Reports button of a batch downloads every report of the batch as one ZIP file. For a large batch on a slow or mobile connection this can take minutes, and the button only said \"Zipping…\". When the connection went silent, the page went on waiting.\n\nThe button now shows how much has arrived, of about how much, for example \"22 / 59 MB\". If nothing arrives for 60 seconds, or the connection is cut, the download is given up: a message says so and stays until you close it, and the button becomes \"Retry\". Nothing is saved that is not the complete file.\n\nAction: none. If a download stops, press Retry, on a steadier connection if you can."
+  },
+  {
     "id": "2026-12-13-refund-exchange-offer-fulfilments",
     "date": "December 13, 2026",
     "tag": "Improvement",

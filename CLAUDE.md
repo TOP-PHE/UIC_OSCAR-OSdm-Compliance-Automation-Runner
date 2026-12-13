@@ -369,6 +369,14 @@ What a company's Test Framework declares and how that reaches a run: the golden 
 - An input in Test Config is looked up in a table too: no delegate of the page is a switch any more
 - A page carries no script of its own
 - Every image a page shows is served by OSCAR
+- A download the page receives itself says how far it is, gives up when nothing arrives, and saves nothing that is not whole
+  - A proxy closes a download its client stopped reading, and the browser does not always see it
+  - `fetch()` gives a file cut short as a file
+  - What a button says while it works is kept beside the list, not on the button
+  - `oscarToast(message, kind, { stay: true })` stays until it is closed
+  - The size shown is the server's `X-Archive-Size-Estimate`
+  - A page module in one wrapper is written as `journey-planner.js` is
+  - To try a link that goes silent or is cut
 
 ### `providers-and-credentials.md`: Providers, the OSDM endpoint and a tester's credentials
 
