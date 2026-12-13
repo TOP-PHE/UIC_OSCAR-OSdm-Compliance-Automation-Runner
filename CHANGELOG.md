@@ -411,7 +411,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A shared run's requests name the distributor wherever a request is answered** (#221, server 1.11.630, listed as 2026.678 without moving `current_release`). A run shared with the company that operates the provider is read with the distributor's people named by the distributor, never by e-mail (#901); the API's description says so of every read of a run.
+- **A shared run's requests name the distributor wherever a request is answered** (#221, server 1.11.630, 2026.678). A run shared with the company that operates the provider is read with the distributor's people named by the distributor, never by e-mail (#901); the API's description says so of every read of a run.
   - **Now** a request's name and address are answered that way in the four places that answer them: its line in the checks of a run, as before; its line in the list of a run's requests (`GET /v1/runs/{id}/requests`); the request read by itself (`GET /v1/runs/{id}/requests/{reqId}`); and there the request it follows and those that follow it.
   - **For the run's own company nothing changes**: the two routes answer what they answered, byte for byte. Compared here with `main`'s code and this one on 160 lists, 584 requests and 40 refusals of a database of the measure (25 MB of answers).
   - **Tests:** `run-shares.test.js`, 6 new. The list under each filter, and a request with those around it, read as the company shared with and as the distributor: the two reads differ by the run's texts only, and by each text kept of a request (bodies, headers, context). Then every read a shared run has is asked as both companies: none answers an address of the distributor's people to the company shared with. The list of those reads is held to the routes that admit a shared run, so a read added later is added to the test or fails it. The stored reports of a shared run are read through their route in a test for the first time.
@@ -1079,6 +1079,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [server-1.11.630] — 2026-12-13
+
+Release 2026.678 (`current_release`). Servers 1.11.627 to 1.11.630, listed since 2026.675, are released with it. Collection unchanged at OTST_V2.0.289, simulator unchanged at 0.82.0.
+
+**Release 2026.678 (`current_release`)**, with everything merged since 2026.674, four changes of the server from the #221 code review:
+- 1.11.627 (2026.675, PR #1589): the checks of a run are read without the bodies of its requests, and nothing is decrypted for them;
+- 1.11.628 (2026.676, PR #1590): a launch reads its data file once per version of the file, off the server's thread;
+- 1.11.629 (2026.677, PR #1591): the reports of a batch are sent as the archive is made, one report in memory at a time;
+- 1.11.630 (PR #1592): a shared run's requests name the distributor wherever a request is answered.
+- No change without version since 2026.674.
+
+Their entries are under *[Unreleased]* above: the first three under *Changed*, the last under *Fixed*.
+
+**What to do with this release.**
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.678`; `server-v1.11.630` exists already. No other such run waits. The simulator does not move: nothing of it is installed again.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The collection does not move.
+- **At the start:** no migration, no setting.
+- **After it, to try once:** the Dashboard's download of every report of a batch. Its answer no longer says its size, and it was tried here without the production proxy in front. With the guide's nginx configuration nothing is to change; the file is the one of before.
+- **Monitoring:** `oscar_run_datafile_reads_total` has a third value of `use`, `launch`. A panel that adds the values up reads more; one that names `checks` or `copy` is unchanged.
+- **Nothing to do for:** the checks of a run, a launch and its preview, a shared run's requests: the answers are the same for the run's own company, and the pages are unchanged.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*. Nothing is particular to this release.
+
+#### How it was checked
+- **Each PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar).
+- **Against `main`'s answers**, on a database of the measure: the same checks of a run but the members left out, the same preview, the same archive byte for byte, and for an own run the same lists and requests byte for byte.
+- **By faults**: in each PR, faults put in the changed code one at a time, each failing a test (one test added in each of the last three for a fault none saw), with unchanged controls before and after.
+- **Not verified:** nothing was measured on production's data or disk; the download of a batch's reports was not tried behind the production proxy; no shared run of production was read.
+- **This PR:** the lint and the whole Jest suite.
 
 ---
 
