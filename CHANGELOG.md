@@ -67,7 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The Dashboard says how far the download of a batch's reports is, and says so when it fails** (#221; server 1.11.631, listed as 2026.679). "⬇ Reports" on a batch downloads every report as one ZIP, which comes as it is made and can take minutes on a slow or mobile link. The button said "Zipping…" until the end, with nothing to tell a download that advances from one that stopped. The list drawn again (every 3 seconds while a run is active) put the button back as if nothing was on its way. And a link that went silent left the page waiting without end.
+- **The Dashboard says how far the download of a batch's reports is, and says so when it fails** (#221; server 1.11.631, 2026.679). "⬇ Reports" on a batch downloads every report as one ZIP, which comes as it is made and can take minutes on a slow or mobile link. The button said "Zipping…" until the end, with nothing to tell a download that advances from one that stopped. The list drawn again (every 3 seconds while a run is active) put the button back as if nothing was on its way. And a link that went silent left the page waiting without end.
   - **Now the button says how much has arrived**, of about how much: "⏳ 22 / 59 MB". It keeps saying so when the list is drawn again, and a second click starts nothing.
   - **A download from which nothing arrives for 60 seconds is given up**, with a message that stays until it is closed: "The download stopped: nothing arrived for 60 seconds (20 / 59 MB received). Nothing was saved. The connection may be slow or unstable: try again." The button becomes "⚠ Retry" and keeps the reason as its title. A link that is cut says so the same way.
   - **Nothing is saved that is not the whole file.** The page looks at the end of what it received: a ZIP ends with its directory. A file cut short, whether the cut was told or not, is not offered as a download.
@@ -1093,6 +1093,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [server-1.11.631] — 2026-12-13
+
+Release 2026.679 (`current_release`). Server 1.11.631, listed since PR #1594, is released with it. Collection unchanged at OTST_V2.0.289, simulator unchanged at 0.82.0.
+
+**Release 2026.679 (`current_release`)**, with the one change merged since 2026.678:
+- 1.11.631 (PR #1594): the Dashboard says how far the download of a batch's reports is, and says so when it fails.
+- No change without version since 2026.678.
+
+Its entry is the first under *Changed* in *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.679`; `server-v1.11.631` exists already. No other such run waits. The simulator does not move: nothing of it is installed again.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The collection does not move.
+- **At the start:** no migration, no setting.
+- **The proxy:** nothing to change. The answer's new header, `X-Archive-Size-Estimate`, passes as any other.
+- **After it, to try once:** on the Dashboard, "⬇ Reports" on a large batch. Load the page again first: a tab opened before the release keeps the page of before. The button says how much has arrived ("⏳ 22 / 59 MB"), then the file is saved. A download that stops says so after 60 seconds, in a message that stays, and the button becomes "⚠ Retry".
+- **Nothing to do for:** the other pages and every other message: they are unchanged. The file of a batch's reports is the one of before.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*. Nothing is particular to this release.
+
+#### How it was checked
+- **The PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar with no new finding).
+- **In a browser** (Chromium, through nginx with the guide's configuration and a relay that slows, silences or cuts the link), on a batch of 120 runs (61 MB): the progress on a slow link and the saved file identical to the one curl receives; a link gone silent given up after 65 seconds, then a retry that saves the whole file; a link that is cut told at once.
+- **By faults**: 101 faults put in the changed code one at a time, with unchanged controls before and after; 95 failed a test, and a test was added for each of the six others.
+- **Not verified:** on production, on a phone, or on a real mobile link. This release is the first try of the button there.
+- **This PR:** the lint and the whole Jest suite.
 
 ---
 

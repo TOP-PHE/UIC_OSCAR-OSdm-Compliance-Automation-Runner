@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.678",
+  "current_release": "2026.679",
   "releases": [
     {
       "release": "2026.679",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Listed, not current: server 1.11.631 with collection OTST_V2.0.289. current_release stays 2026.678; the release is made with other PRs.",
+        "Release 2026.679 (current_release): the one change merged since 2026.678. Server 1.11.631, this entry (PR #1594): the Dashboard says how far the download of a batch's reports is, and says so when it fails. Collection unchanged at OTST_V2.0.289, simulator unchanged at 0.82.0. No migration, no setting. One page changed, the Dashboard.",
         "Server 1.11.631 (#221): the Dashboard says how far the download of a batch's reports is, and says so when it fails. The file comes as it is made and can take minutes on a slow or mobile link. The button said Zipping until the end, the list drawn again (every 3 seconds while a run is active) put it back as if nothing was on its way, and a link that went silent left the page waiting without end. The button now says how much has arrived of about how much, keeps saying so when the list is drawn again, and a second click starts nothing. A download from which nothing arrives for 60 seconds is given up, with a message that stays until it is closed and a button that says Retry; a link that is cut says so the same way. Nothing is saved that is not the whole file: the page looks at the end of what it received.",
         "The server says about how large the file will be in a new header of GET /v1/runs/batch/{batchId}/reports.zip, X-Archive-Size-Estimate: what the reports take where they are kept, asked off the thread. It is for the label: the answer still has no Content-Length and the file is the one of before. The API's description names it. oscarToast() in nav.js can keep a message until it is closed and answers its element; no other message changes. New page module js/batch-download.js. A news entry tells testers. No migration, no setting.",
         "Tried in Chromium through nginx with the guide's configuration and a relay that slows, silences or cuts the link, on a batch of 120 runs (61 MB): the progress, a second click and a list drawn again on a slow link, the saved file identical to the one curl receives; a link silent after 20 MB given up after 65 seconds, its message still there 14 seconds later, then a retry that saves the whole file and removes the message; a link cut after 20 MB told at once. Not tried on production, on a phone or on a real mobile link.",
