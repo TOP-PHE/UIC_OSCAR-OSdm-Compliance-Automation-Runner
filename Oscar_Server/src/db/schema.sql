@@ -152,7 +152,13 @@ CREATE TABLE IF NOT EXISTS runs (
 -- (migration 54: by queue date, by batch, by scenario); (company_id) alone was
 -- a prefix of them and went in migration 55 (#1239).
 CREATE INDEX IF NOT EXISTS idx_runs_status ON runs(status);
-CREATE INDEX IF NOT EXISTS idx_runs_user_id ON runs(user_id);
+-- The runs a user launched, by queue date: a Company API account reads its own
+-- newest first (GET /v1/api/runs), and with (user_id) alone every run of the
+-- account was read and sorted at each call (#221 review). id and status ride
+-- along: the page and its total are read from the index alone. (user_id)
+-- alone was a prefix of it and went in migration 69, which also counts this
+-- index on a database that holds statistics.
+CREATE INDEX IF NOT EXISTS idx_runs_user_queued ON runs(user_id, queued_at, id, status);
 -- The runs queued or running, by company and queue date: the Dashboard's queue
 -- panel asks for them every 3 s, and a walk of every run of the company took
 -- 35 ms on 96,000 runs (#1239). A partial index holds those few runs only.

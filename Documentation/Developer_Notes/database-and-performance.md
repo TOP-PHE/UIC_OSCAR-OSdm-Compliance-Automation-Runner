@@ -127,6 +127,49 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   by `tests/unit/db-migrations.test.js`, which boots the real migration path
   against throwaway DBs, including an "already-versioned DB missing a column"
   regression scenario). Always add a *new* migration instead.
+- **An index a migration makes is counted in the same step when the
+  database holds statistics** (#221 review; migration 69, 1.11.632).
+  `ANALYZE` is off by default since #1269, but a database analysed once
+  keeps `sqlite_stat1`. An index made after that has no row there, and
+  SQLite takes an index it knows nothing of for one that finds a handful of
+  rows: statements that have nothing to do with it leave their own index for
+  it. Tried on 180,000 runs with statistics and one new index of `runs` not
+  counted: 14 of 19 statements of the Dashboard, the coverage report, the
+  check trends and the API changed plan; a Test Manager's page of runs
+  became a scan of `users`, a search by user and a sort. Counted, only the
+  statements the index is for change. `countedIfStatistics(indexName,
+  table)` in `db.js`, called right after the `CREATE INDEX`: where
+  `sqlite_stat1` holds rows of that table it runs `ANALYZE <index>`, that
+  index alone (31 ms on that bench), and no other statistic moves; a
+  database with no statistics, or with none of that table, gets none, and
+  so every index is still guessed alike there. **A migration that makes an
+  index calls it.** It reads one index, before the server answers anything:
+  it is no licence to `ANALYZE` a table or the database at start.
+  `db-indexes.test.js` puts a database back as it was before migration 69,
+  without statistics, with them, and with statistics of other tables only,
+  then runs the real migration.
+- **The runs of a user are read by date through `idx_runs_user_queued`**
+  (#221 review; migration 69, 1.11.632): `runs(user_id, queued_at, id,
+  status)`, the mirror of `idx_runs_company_queued`, made by `schema.sql`
+  and by the migration. It replaces `idx_runs_user_id`: `(user_id)` alone is
+  its first column, so `runs` holds as many indexes as before, and
+  `schema.sql` no longer makes the old one (it runs at every start, before
+  the migrations). What it is for: `GET /v1/api/runs` of a Company API
+  account read every run of the account and sorted them at each call.
+  Account of 30,000 runs among 180,000: a page 11 ms to 0.05, the total
+  5 ms to 3 (both read in the index alone), the whole call 24-27 ms to
+  8-10; `GET /v1/api/queue` of an account 7.7 ms to 3.6. `api.js` is not
+  changed: its statements were already written for such an index. Read
+  through it too: a tester's own page of runs on the Dashboard (same rows,
+  same order; 6.4 ms to 0.1 for a tester with 20 runs, unchanged for one
+  with many). Not helped: a filter on one scenario code, which it does not
+  hold. Without `status` the total and a page far in the list read the
+  table (5 to 7 ms, 19 ms). **Its cost** is one more index entry of four
+  columns at each write of a run in `runs`: 0.2 ms to 0.3 for a run's three
+  writes on the bench, which says nothing of a server's disk. Made in 0.2 s
+  on 180,000 runs, 1.5 s on a million. `api-account-runs-list.test.js` holds
+  every page, the total and the filters to the runs as written, and each
+  statement to one search of the index.
 - **What a run costs the server's one thread is measured** (#1205,
   1.11.502): `oscar_run_work_seconds{work}`, `oscar_run_log_*`, the HTTP
   metric's `listener` (`internal` = the run pods' calls), row *OSCAR's

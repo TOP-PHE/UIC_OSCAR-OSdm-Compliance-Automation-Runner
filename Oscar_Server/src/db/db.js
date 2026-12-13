@@ -1494,7 +1494,38 @@ const MIGRATIONS = [
       add('access_request', 'mails_since');
       add('password_reset_tokens', 'welcome');
   }},
+  { version: 69, name: 'runs-of-a-user-by-date', up: () => {
+      // #221 review. A Company API account reads the runs it launched, newest
+      // first (GET /v1/api/runs): with (user_id) alone every run of the
+      // account was read and sorted at each call. This index gives them in
+      // date order; id and status ride along, so the page and its total are
+      // read from the index alone, as idx_runs_company_queued (migration 54)
+      // does for a company. schema.sql makes it at start; here for a database
+      // already there, which needs the two steps below as well.
+      db.exec('CREATE INDEX IF NOT EXISTS idx_runs_user_queued ON runs(user_id, queued_at, id, status)');
+      countedIfStatistics('idx_runs_user_queued', 'runs');
+      // (user_id) alone is a prefix of it, which also serves the look from
+      // users when one is deleted. schema.sql no longer makes it.
+      db.exec('DROP INDEX IF EXISTS idx_runs_user_id');
+  }},
 ];
+
+// An index a migration makes on a table whose statistics the database holds
+// (sqlite_stat1: an ANALYZE ran on it once) is counted in the same step.
+// SQLite knows nothing of an index made since, takes it for one that finds a
+// handful of rows, and other statements leave their own index for it: with
+// idx_runs_user_queued left uncounted, the Dashboard's page of a company read
+// every run of every user and sorted them. A database without statistics
+// gets none here: every index is then guessed alike. One index is read, not
+// the table, and before the server answers anything; it is no licence to
+// ANALYZE a large table at start. Both names are the migration's own text.
+function countedIfStatistics(indexName, table) {
+  const kept = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_stat1'").get();
+  if (!kept) return false;
+  if (!db.prepare('SELECT 1 AS x FROM sqlite_stat1 WHERE tbl = ? LIMIT 1').get(table)) return false;
+  db.exec(`ANALYZE ${indexName}`);
+  return true;
+}
 
 // Tolerant ALTER wrapper: SQLite throws on a duplicate column, which is
 // expected when a column from an earlier loose-migration era is already

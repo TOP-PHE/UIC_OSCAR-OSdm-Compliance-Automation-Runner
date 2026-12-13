@@ -299,6 +299,8 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A batch's reports are sent as the archive is made
 - A read of a run's requests names its columns, and none stored after the bodies unless it needs it
 - Versioned SQLite migrations
+- An index a migration makes is counted in the same step when the database holds statistics
+- The runs of a user are read by date through `idx_runs_user_queued`
 - What a run costs the server's one thread is measured
 
 ### `deployment.md`: Deployment and operations
