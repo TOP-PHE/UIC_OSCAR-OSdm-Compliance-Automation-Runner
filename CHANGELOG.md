@@ -1025,6 +1025,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.626] / [collection-OTST_V2.0.289] — 2026-12-13
+
+Release 2026.674 (`current_release`). Server 1.11.626: a news entry, no other change. Collection OTST_V2.0.289 and servers 1.11.617 to 1.11.625, listed since 2026.660, are released with it. Simulator unchanged at 0.82.0.
+
+**Release 2026.674 (`current_release`)**, with everything merged since 2026.659, the work of the #221 code review:
+- Collection:
+  - OTST_V2.0.284 (2026.660, PR #1570): one rule says whether two references name the same stop place (the section *[collection-OTST_V2.0.284]* below);
+  - OTST_V2.0.285 (2026.661, PR #1571): three pieces of library code that could not run are removed (the section *[collection-OTST_V2.0.285]* below);
+  - OTST_V2.0.286 (2026.665, PR #1575): one list of credential headers in the three places that write them (the section *[collection-OTST_V2.0.286]* below);
+  - OTST_V2.0.287 (2026.667, PR #1578): the library's modules require what they use; 3 names are shared through the global object, from 32;
+  - OTST_V2.0.288 (2026.668, PR #1579): an answer's warnings and problems are looked at wherever a booking, a refund offer or an exchange operation is read;
+  - OTST_V2.0.289, with server 1.11.621 (2026.669, PR #1580): the fulfilments a refund offer or an exchange offer lists are looked at, and what is found is sorted by what it rests on.
+- Server:
+  - 1.11.617 (2026.662, PR #1572): the sign-out has a rate limit of its own;
+  - 1.11.618 (2026.663, PR #1573): one stop place key on the server;
+  - 1.11.619 (2026.664, PR #1574): one bounded reading of an answer whose size OSCAR does not choose;
+  - 1.11.620 (2026.666, PR #1576): a coverage report reads a finished run once, in turns;
+  - 1.11.622 (2026.670, PR #1584): sharing a batch reads its runs through an index, in one transaction;
+  - 1.11.623 (2026.671, PR #1585): a queued run's place in the queue is found in one pass;
+  - 1.11.624 (2026.672, PR #1586): every read of one batch goes through its index, whatever the database's statistics;
+  - 1.11.625 (2026.673, PR #1587): a server setting is read with a kept statement;
+  - 1.11.626, this section: a news entry.
+- Without version:
+  - the developer's tools: one command for what CI runs, the Node version said once, editor settings, a pre-push hook (PR #1577);
+  - developer notes by area, and a short `CLAUDE.md` (PR #1581);
+  - a test holds every request a script routes to (PR #1582);
+  - the simulator loads its provider profiles in a stated order, the same as before; no simulator version (PR #1583).
+
+Their entries are under *[Unreleased]* above and in the three collection sections below.
+
+**What to do with this release.**
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run (tags `server-v1.11.626` and `release-2026.674`). No other such run waits. The simulator does not move: nothing of it is installed again.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The VPS's checkout moves to collection OTST_V2.0.289.
+- **At the start:** no migration, no setting.
+- **After it, to read:** the first refund and exchange runs at a real provider. Two looks are new in a run, and both have run on the simulator only:
+  - an answer's warnings and problems, listed wherever a booking, a refund offer or an exchange operation is read (OTST_V2.0.288): their lines in the run's log, and one check per list that is not empty;
+  - the fulfilments a refund offer or an exchange offer lists (OTST_V2.0.289): three checks for what OSDM requires, and WARNING lines for what OSDM leaves open, each ending with what it rests on.
+- **Nothing to do for:** the sign-out's rate limit (300 a minute an address, its own counter), the coverage report, the reads of a batch and of the queue: the answers are the same.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*. Nothing is particular to this release.
+
+### Server 1.11.626
+
+#### Added
+- **A news entry, "Refund and exchange offers: the fulfilments they list are now checked"**, for testers. The two looks a run now makes change what a report shows, and no entry said so: the pull requests that added them wrote none. It says where the fulfilments of a refund offer and of an exchange offer are looked at (the refund's 10, 11 and 13, the exchange's 10, 11 and 12), the three checks that fail, what is a warning and that each warning line ends with what it rests on, that an answer's warnings and problems are listed at every read, and that these checks have run on the simulator and not yet on a provider's system. A news entry is a file the server serves (`public/news/index.json`), hence the server version.
+
+#### How it was checked
+- **Each PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar; the kind and k3s deployments where a PR touched the deployment or the start of a run).
+- **On the simulator**, for each change of what a run loads: the 242 scenarios replayed before and after (`OSDM_Simulator/scripts/replay.js`, in chunks). The recordings are the same check by check for OTST_V2.0.284, 285, 287 and 288; OTST_V2.0.289 adds 642 checks over 50 scenarios, all passed, with the same failed checks and the same warnings as before. OTST_V2.0.286 was not replayed: the script it changes is started after a run, and was compared on the 30 raw runs kept from a replay.
+- **By faults**: in each PR, faults put in the changed code one at a time, each failing a test, with unchanged controls before and after.
+- **Not verified:** nothing of this release has run at a real provider, and nothing was measured on production's data.
+- **This PR:** the lint and the whole Jest suite.
+
+---
+
 ## [collection-OTST_V2.0.286] — 2026-12-11
 
 One list of credential headers in the three places that write them (M5 of the #221 review). Collection only: the server is unchanged (1.11.619; its only change is a test). Listed in `compatibility.json` (2026.665) without moving `current_release`: released with other PRs.

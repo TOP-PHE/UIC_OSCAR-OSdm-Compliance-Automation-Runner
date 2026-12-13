@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-13-refund-exchange-offer-fulfilments",
+    "date": "December 13, 2026",
+    "tag": "Improvement",
+    "title": "Refund and exchange offers: the fulfilments they list are now checked",
+    "summary": "When a provider answers a refund or an exchange request, OSCAR now looks at the fulfilments the offer lists: three checks for what OSDM requires, and warnings for what OSDM leaves open.",
+    "content": "A refund offer and an exchange offer list the fulfilments they refund or replace: OSDM requires at least one. OSCAR read these offers without looking at that list. It now does, at steps 10, 11 and 13 of a refund and at steps 10, 11 and 12 of an exchange.\n\nThree checks fail when the answer does not hold what OSDM requires, or contradicts the booking: a fulfilment without id, status, bookingRef or createdOn; a status that is not one of OSDM's fulfilment statuses; a booking part the fulfilment names that is no part of the booking.\n\nWhat OSDM leaves open is a warning, never a failure, and each warning line ends with what it rests on, for you to judge: a fulfilment of another booking; a status other than the one OSCAR expects at that step; a fulfilment that names no booking part; a creation time that does not read as a date and time, or lies in the future.\n\nOSCAR also lists the warnings and problems an answer carries wherever a booking, a refund offer or an exchange is read, as it already did for offers and when the booking is created: one line each in the run's log, and one check that every entry has a code and a title or a detail. An answer that carries none gets no check.\n\nThese checks have run on the OSDM simulator and not yet on a provider's system. If one of them looks wrong for your system, record it in Test Findings & Open Points.\n\nNo action is required. Refund and exchange scenarios show more checks after this update."
+  },
+  {
     "id": "2026-12-09-simulator-osdm-3-11",
     "date": "December 9, 2026",
     "tag": "New Feature",
