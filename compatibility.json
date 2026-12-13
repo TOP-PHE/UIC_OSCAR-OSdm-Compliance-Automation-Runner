@@ -4,6 +4,21 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.672",
+      "date": "2026-12-13",
+      "server": "1.11.624",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.624 with collection OTST_V2.0.289. current_release stays 2026.659; the release is made with other PRs.",
+        "Server 1.11.624 (#221 review, seen beside P7): every read of one batch. Four routes read the runs of one batch: the API's GET /v1/api/batches/:batchId and GET /v1/api/runs with batch_id, the Dashboard's GET /v1/runs/batch/:batchId and its reports.zip. Their statements named the company or the account and left the index to SQLite: on a database without statistics (OSCAR does not refresh them by default since 1.11.524) it took the index that gives the order, or the one on the user, and read every run of the company or of the account to find the batch's. They now read through runs(company_id, batch_id) with or without statistics: the order is asked of the column's value, and an account's read names its company's family and its user by value.",
+        "The answers are the same: the same runs in the same order, canUserSeeRun() deciding run by run as before; two runs queued in the same second come by id, as they did. One count moves: the total of the API's run list filtered by a batch no longer counts a run of the account in a company that is neither its own nor one of its providers, which no route writes and which was never listed.",
+        "Measured here on a database made by the real migrations, 60,000 runs in a company and a batch of 100: 3 to 9 ms a call before and under 0.1 ms after, without statistics; 0.06 ms both ways with statistics. A small gain; not measured on production's data. Seen, not changed: a page of an account's runs without a batch sorts all the account's runs at each call.",
+        "Tests: batch-reads.test.js, new (23: for each route the plan of the statement it runs, the answers against the statements before on drawn data, who reads what). 25 faults, one at a time, in the changed code: each fails a test."
+      ]
+    },
+    {
       "release": "2026.671",
       "date": "2026-12-12",
       "server": "1.11.623",

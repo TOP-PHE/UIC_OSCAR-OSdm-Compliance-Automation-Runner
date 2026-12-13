@@ -71,6 +71,30 @@ function callerScope(req, alias = 'r') {
   return { sql: `${alias}.company_id = ?`, params: [req.user.keyCompanyId] };
 }
 
+// What the caller reads of ONE batch: the runs callerScope() gives, written so
+// that the read goes through runs(company_id, batch_id), the only index that
+// names a batch (#221 review). An account's runs are in its company or in one
+// of its providers, and canUserSeeRun() refuses a run of any other company, so
+// naming that family leaves none out. `+user_id` is not a typo: without it,
+// SQLite reads all the account's runs through the index on the user.
+function batchScope(req, alias = 'r') {
+  if (!req.apiAccount) return callerScope(req, alias);
+  const company = req.apiAccount.companyId;
+  return {
+    sql: `${alias}.company_id IN (SELECT id FROM companies WHERE id = ? OR parent_id = ?) AND +${alias}.user_id = ?`,
+    params: [company, company, req.apiAccount.id],
+  };
+}
+
+// How GET /runs reads: in date order through the index that gives it, or, when
+// the request names a batch, the batch through its index and sorted after
+// (`+`: by the column itself, SQLite walks the company's runs in date order to
+// find the batch's). Same rows, same order.
+function listRead(req, batchId) {
+  if (batchId === null) return { scope: callerScope(req), byDate: 'r.queued_at' };
+  return { scope: batchScope(req), byDate: '+r.queued_at' };
+}
+
 // GET /key for a Company API account: the account, its company and providers, its token's scopes.
 function accountAnswer(req, res) {
   const row = get(`SELECT a.name, a.created_at, c.id AS company_id, c.name AS company_name
@@ -182,7 +206,7 @@ router.get('/runs', read, (req, res) => {
   const scenario = textParam(req.query.scenario_code, 'scenario_code');
   if (scenario.error) return badRequest(res, scenario.error);
 
-  const scope = callerScope(req);
+  const { scope, byDate } = listRead(req, batch.value);
   const where = [scope.sql, `r.status NOT IN (${[...HIDDEN_STATUSES].map(() => '?').join(', ')})`];
   const params = [...scope.params, ...HIDDEN_STATUSES];
   if (status.value !== null) { where.push('r.status = ?'); params.push(status.value); }
@@ -192,7 +216,7 @@ router.get('/runs', read, (req, res) => {
 
   const total = get(`SELECT COUNT(*) AS n FROM runs r WHERE ${clause}`, params);
   const rows = all(
-    `SELECT r.id FROM runs r WHERE ${clause} ORDER BY r.queued_at DESC, r.id ASC LIMIT ? OFFSET ?`,
+    `SELECT r.id FROM runs r WHERE ${clause} ORDER BY ${byDate} DESC, r.id ASC LIMIT ? OFFSET ?`,
     [...params, limit, offset],
   );
   const runs = [];
@@ -275,9 +299,9 @@ router.get('/runs/:id/assertions', read, (req, res) => {
 router.get('/batches/:batchId', read, (req, res) => {
   const batchId = req.params.batchId;
   if (batchId.length > MAX_TEXT) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'No such batch.' });
-  const scope = callerScope(req, 'runs');
-  const rows = all(`SELECT id FROM runs WHERE batch_id = ? AND ${scope.sql} ORDER BY queued_at ASC, id ASC`,
-    [batchId, ...scope.params]);
+  const scope = batchScope(req, 'runs');
+  const rows = all(`SELECT id FROM runs WHERE ${scope.sql} AND runs.batch_id = ? ORDER BY +runs.queued_at ASC, runs.id ASC`,
+    [...scope.params, batchId]);
   const runs = [];
   for (const { id } of rows) {
     const run = visibleRun(id, req);

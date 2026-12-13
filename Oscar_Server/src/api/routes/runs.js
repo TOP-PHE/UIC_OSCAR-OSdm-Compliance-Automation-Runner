@@ -914,10 +914,14 @@ router.get('/batch/:batchId', (req, res) => {
     : 'WHERE batch_id = ?';
   const params = companyId ? [req.params.batchId, companyId] : [req.params.batchId];
 
+  // `+queued_at`: sorted after the batch is read through runs(company_id,
+  // batch_id). By the column itself, SQLite walks the company's runs in date
+  // order to find the batch's (#1227, #221 review). The id breaks a tie, as
+  // that walk did.
   const allBatchRuns = all(`
     SELECT id, status, scenario_code, queued_at, started_at, completed_at, exit_code
     FROM runs ${batchFilter}
-    ORDER BY queued_at ASC
+    ORDER BY +queued_at ASC, id ASC
   `, params);
   // S4: companyId is caller-supplied for platform roles (?company_id=), and
   // this listing had no per-run share predicate — so a certifier could read
@@ -960,7 +964,7 @@ router.get('/batch/:batchId/reports.zip', bulkDownloadLimiter, (req, res) => {
 
   const batchRuns = all(
     `SELECT id, scenario_code, env_name_used, queued_at, started_at
-       FROM runs WHERE batch_id = ? AND company_id = ? ORDER BY queued_at ASC`,
+       FROM runs WHERE batch_id = ? AND company_id = ? ORDER BY +queued_at ASC, id ASC`,   // `+`: see GET /batch/:batchId
     [req.params.batchId, companyId]
   );
   // S4: the ZIP had no share predicate, so a platform caller supplying
