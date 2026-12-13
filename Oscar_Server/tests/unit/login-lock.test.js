@@ -256,17 +256,20 @@ describe('wrong passwords typed a few at a time', () => {
   test('three days of nine wrong passwords a quarter of an hour: 136 are compared, where 2,592 were', () => {
     const end = T0 + 3 * 24 * HOUR;
     let state = L.emptyState();
+    let typed = 0;
     let compared = 0;
     for (let window = T0; window < end; window += 15 * 60) {
       for (let i = 0; i < 9; i++) {
+        typed += 1;
         const started = L.begin(state, window + i);
         if (started.refused) continue;
         compared += 1;
         state = L.finish(started.state, window + i, false).state;
       }
     }
+    // Nine a quarter of an hour never reached the pause after ten: each was compared.
+    expect(typed).toBe(2592);
     expect(compared).toBe(136);
-    expect(3 * 24 * 4 * 9).toBe(2592);
   });
 });
 

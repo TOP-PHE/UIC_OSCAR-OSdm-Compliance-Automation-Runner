@@ -132,7 +132,8 @@ const ownCount = (browser) => Boolean(browser?.codeProved);
 
 // The account's own count, in the order of L.STATE_KEYS.
 const ACCOUNT_COLUMNS = ['mfa_failures', 'mfa_failures_since', 'mfa_locked_until', 'mfa_lock_level', 'mfa_slow_failures', 'mfa_slow_last', 'mfa_slow_told_at'];
-const WRITE_ACCOUNT_SQL = `UPDATE users SET ${ACCOUNT_COLUMNS.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`;
+const ACCOUNT_ASSIGNMENTS = ACCOUNT_COLUMNS.map((column) => `${column} = ?`).join(', ');
+const WRITE_ACCOUNT_SQL = `UPDATE users SET ${ACCOUNT_ASSIGNMENTS} WHERE id = ?`;
 
 function codeStateOf(row, browser) {
   if (ownCount(browser)) return KnownBrowsers.codeStateOf(browser.id);

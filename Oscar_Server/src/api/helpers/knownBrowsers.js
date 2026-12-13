@@ -117,7 +117,8 @@ function remember(req, res, normalizedEmail, now = nowSeconds(), { codeProved = 
 const PASSWORD_COLUMNS = ['failures', 'failures_since', 'locked_until', 'lock_level', 'slow_failures', 'slow_last', 'slow_told_at'];
 const CODE_COLUMNS = PASSWORD_COLUMNS.map((column) => `code_${column}`);
 const readSql = (columns) => `SELECT ${columns.join(', ')} FROM known_browser WHERE token_hash = ?`;
-const writeSql = (columns) => `UPDATE known_browser SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE token_hash = ?`;
+const assignments = (columns) => columns.map((column) => `${column} = ?`).join(', ');
+const writeSql = (columns) => `UPDATE known_browser SET ${assignments(columns)} WHERE token_hash = ?`;
 const emptiedSql = (columns) => columns.map((column) => `${column} = 0`).join(', ');
 const READ_PASSWORDS_SQL = readSql(PASSWORD_COLUMNS);
 const WRITE_PASSWORDS_SQL = writeSql(PASSWORD_COLUMNS);
