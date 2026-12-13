@@ -4,6 +4,21 @@
   "current_release": "2026.674",
   "releases": [
     {
+      "release": "2026.677",
+      "date": "2026-12-13",
+      "server": "1.11.629",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.629 with collection OTST_V2.0.289. current_release stays 2026.674; the release is made with other PRs.",
+        "Server 1.11.629 (#221 review, P6): the reports of a batch are sent as the archive is made. GET /v1/runs/batch/{batchId}/reports.zip, the Dashboard's download of every report, read and decrypted every report of the batch on the server's thread, kept them all in memory, then built the archive in one block beside them. A report is now read off the thread, put in the archive and sent before the next is read (helpers/batchReports.js; zipWriter() in utils/zip.js gives an entry at a time). The server waits for a client that reads slowly and reads nothing more for one that went away. The CRC-32 of a report is zlib's where it was a table in JavaScript.",
+        "The file is the one of before, byte for byte: the same entries under the same names in the same order; a report that is missing, damaged or outside the artifacts folder is left out as before, and a batch with no report that can be read is 404 as before. What changes for a client: the answer has no Content-Length, since the size is not known when the file starts (the Dashboard does not read it). An archive the ZIP format cannot hold (65,535 entries, 4 GB) is still 500 when the first report cannot go in; once the file has started the connection is cut and the download fails, never a file closed without its reports, and it is logged.",
+        "Measured here over HTTP, main then the branch, twice. A batch of 100 runs (200 reports, 49 MB): the server's thread held 230 to 260 ms before, 5 to 35 after; the first byte after 240 to 300 ms before, 5 to 60 after; 107 to 112 MB of buffers at the highest before, 13 to 32 after. A batch of 300 runs (147 MB): 620 to 720 ms held before, 7 to 28 after; 180 to 316 MB before, 14 to 29 after. The download itself is not faster (0.9 to 1.1 s for 300 runs before, 1.1 to 1.2 after). The client of the measure ran in the server's process. Nothing was measured on production.",
+        "Tests: batch-reports-stream.test.js (new, 21 tests: the file against the former writer's byte for byte; no length; every report read off the thread once; what is left out; a report sent before the next is read; the wait for a slow client; a client that goes away at four moments; an archive the format cannot hold, before and after the first byte). zip.test.js holds the writer to the former one, kept as tests/helpers/zip-reference.js, with its limits and the two CRC-32. Forty-one faults one at a time: forty seen, a test added for the forty-first. The route's function left runs.js for a module of its own: one function less in the lint's record of those over the limits."
+      ]
+    },
+    {
       "release": "2026.676",
       "date": "2026-12-13",
       "server": "1.11.628",

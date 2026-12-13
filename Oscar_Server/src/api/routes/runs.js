@@ -52,6 +52,7 @@ const RF = require('../../utils/runFilters');
 const { queuePlaces } = require('../../utils/queuePlaces');
 const { facetsFor } = require('../helpers/runCandidates');
 const { launchReadiness, launchDatafile, enqueueBatch, waitingRoomRefusal } = require('../helpers/runLaunch');
+const { sendBatchReports } = require('../helpers/batchReports');
 
 const router = express.Router();
 router.use(requireAuth, enforceTenant);
@@ -86,15 +87,6 @@ const STALE_RUN_MS = 15 * 60 * 1000; // 15 minutes
 // Paris-local — making a run that started minutes ago look 1–2h old and
 // wrongly flagging it stale (auto-cancelled on delete). Append 'Z' when the
 // string carries no TZ marker so it parses as UTC regardless of container TZ.
-// Strip leading and trailing '-' and '.' in one pass each.
-function trimDashDot(s) {
-  let start = 0;
-  let end = s.length;
-  while (start < end && (s[start] === '-' || s[start] === '.')) start++;
-  while (end > start && (s[end - 1] === '-' || s[end - 1] === '.')) end--;
-  return s.slice(start, end);
-}
-
 function parseUtcTs(s) {
   if (!s) return Number.NaN;
   if (String(s).endsWith('Z') || /[+-]\d\d:?\d\d$/.test(s)) return new Date(s).getTime();
@@ -949,7 +941,8 @@ router.get('/batch/:batchId', (req, res) => {
 // ── GET /v1/runs/batch/:batchId/reports.zip (#405) ───────────────────────────
 // One-click bulk download: every run's artifacts in a batch, bundled into one
 // ZIP named {sandbox}_{date}_batch-{shortid}.zip. Strictly company-scoped; each
-// artifact is decrypted at-rest and added under a scenario-named entry.
+// artifact is decrypted at-rest and added under a scenario-named entry. The
+// file is sent as it is made, a report at a time (helpers/batchReports.js).
 const bulkDownloadLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
@@ -957,7 +950,7 @@ const bulkDownloadLimiter = rateLimit({
   legacyHeaders: false,
   message: { status: 429, title: 'Too Many Requests', detail: 'Too many bulk downloads in a short window — please wait a moment.' }
 });
-router.get('/batch/:batchId/reports.zip', bulkDownloadLimiter, (req, res) => {
+router.get('/batch/:batchId/reports.zip', bulkDownloadLimiter, async (req, res) => {
   const companyId = scopedCompanyId(req);
   if (!companyId) {
     return res.status(403).json({ status: 403, title: 'Forbidden', detail: 'A company context is required to download batch reports.' });
@@ -975,48 +968,7 @@ router.get('/batch/:batchId/reports.zip', bulkDownloadLimiter, (req, res) => {
   const runs = batchRuns.filter(r => canUserSeeRun(r.id, req.user));
   if (!runs.length) return res.status(404).json({ status: 404, title: 'Batch not found.' });
 
-  const { decryptFromFile } = require('../../utils/at-rest');
-  const { buildZip }        = require('../../utils/zip');
-  const SAFE_ARTIFACTS_DIR  = path.resolve(__dirname, '../../../data/artifacts');
-  const sanitize = s => trimDashDot(String(s || '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-{2,}/g, '-'));
-
-  const entries = [];
-  const used = new Set();
-  for (const r of runs) {
-    const arts = all(`SELECT id, type, filename, path FROM run_artifacts WHERE run_id = ?`, [r.id]);
-    for (const a of arts) {
-      const safePath = path.resolve(a.path || '');
-      if (!safePath.startsWith(SAFE_ARTIFACTS_DIR + path.sep) || !fs.existsSync(safePath)) continue;
-      let plaintext;
-      try { plaintext = decryptFromFile(safePath); } catch (_e) { continue; }   // skip an unreadable artifact, keep the rest
-      const scenario = sanitize(r.scenario_code) || ('run-' + String(r.id).slice(0, 8));
-      const ext = (a.filename?.match(/\.([A-Za-z0-9]+)$/) || [])[1] || (a.type === 'html_report' ? 'html' : 'json');
-      let name = `${scenario}.${ext}`;
-      if (used.has(name)) {
-        const short = String(r.id).slice(0, 8);
-        let n = 1;
-        do { name = `${scenario}_${short}${n > 1 ? '_' + n : ''}.${ext}`; n++; } while (used.has(name));
-      }
-      used.add(name);
-      entries.push({ name, data: plaintext });
-    }
-  }
-  if (!entries.length) {
-    return res.status(404).json({ status: 404, title: 'No reports', detail: 'No downloadable artifacts found for this batch yet.' });
-  }
-
-  const sandbox = sanitize((runs[0].env_name_used || 'sandbox').replace(/^OTST[_-]?/i, '').replace(/[_-]?Env$/i, '')) || 'sandbox';
-  const date    = String(runs[0].started_at || runs[0].queued_at || '').slice(0, 10) || 'run';
-  const zipName = `${sandbox}_${date}_batch-${String(req.params.batchId).slice(0, 8)}.zip`;
-
-  let zip;
-  try { zip = buildZip(entries); }
-  catch (_e) { return res.status(500).json({ status: 500, title: 'Zip failed', detail: 'Could not build the report archive.' }); }
-
-  res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
-  res.setHeader('Content-Length', String(zip.length));
-  return res.end(zip);
+  return sendBatchReports(res, runs, req.params.batchId);
 });
 
 // ── GET /v1/runs/:id ──────────────────────────────────────────────────────────

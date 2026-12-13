@@ -16,20 +16,26 @@
  * HTML reports + JSON results for one run-batch. STORE mode keeps the format
  * trivially valid: each entry is its bytes verbatim, preceded by a local
  * header, followed by a central directory and an end-of-central-directory
- * record. No ZIP64 (sizes are well under 4 GB), no streaming (a batch's
- * artifacts comfortably fit in memory).
+ * record. No ZIP64: 65,535 entries and 4 GB at most.
  *
  *   buildZip([{ name, data }, ...]) -> Buffer   (a complete .zip)
+ *   zipWriter() -> { entry(name, data), end(), entries }
+ *       the same archive written entry by entry: entry() gives the bytes of
+ *       one entry to send now, end() the directory that closes the archive.
+ *       A batch's reports are sent this way (#221 review, P6): one report in
+ *       memory at a time, where the whole archive was held twice.
  *
  * `name` is the in-archive path (forward slashes), `data` a Buffer or string.
  */
 
 const zlib = require('node:zlib');
 
-// ── CRC-32 (IEEE 802.3), self-contained so we don't depend on a particular
-// Node build exposing zlib.crc32. Table computed once, lazily. ───────────────
+// ── CRC-32 (IEEE 802.3) ──────────────────────────────────────────────────────
+// zlib's, where this Node has it (22.2 and later): native code, about fifty
+// times the table below. The table stays for a Node without it, and a test
+// holds the two to the same value.
 let _crcTable = null;
-function _crc32(buf) {
+function tableCrc32(buf) {
   if (!_crcTable) {
     _crcTable = new Int32Array(256);
     for (let n = 0; n < 256; n++) {
@@ -43,23 +49,48 @@ function _crc32(buf) {
   return (crc ^ -1) >>> 0;
 }
 
+const crc32 = typeof zlib.crc32 === 'function' ? (buf) => zlib.crc32(buf) : tableCrc32;
+
 const SIG_LOCAL   = 0x04034b50;
 const SIG_CENTRAL = 0x02014b50;
 const SIG_END     = 0x06054b50;
 const DOS_TIME = 0;        // 00:00:00 — fixed, avoids timezone ambiguity
 const DOS_DATE = 0x0021;   // 1980-01-01 (the DOS epoch); day/month must be >= 1
 
-function buildZip(entries) {
-  if (!Array.isArray(entries)) throw new TypeError('buildZip expects an array of {name, data}');
-  const parts = [];     // local headers + data, in order
-  const central = [];   // central-directory records
-  let offset = 0;       // running offset of the next local header
+// What an archive without ZIP64 holds: its counts are 16 bits, its sizes and
+// offsets 32.
+const MAX_ENTRIES = 0xFFFF;
+const MAX_BYTES = 0xFFFFFFFF;
 
-  for (const e of entries) {
-    const nameBuf = Buffer.from(String(e.name), 'utf8');
-    const data    = Buffer.isBuffer(e.data) ? e.data : Buffer.from(String(e.data ?? ''), 'utf8');
-    const crc     = _crc32(data);
+/**
+ * An archive written entry by entry. `entry(name, data)` gives the buffers of
+ * one entry, to send or keep in that order: its local header, its name, its
+ * data (the caller's buffer itself, not a copy). `end()` gives the central
+ * directory and the end record, and closes the writer. Of an entry the writer
+ * keeps its directory record only (46 bytes and the name).
+ *
+ * entry() throws a RangeError, before anything is counted, for an entry the
+ * format cannot hold: the 65,536th, a name over 65,535 bytes, or one that
+ * would end past 4 GB. What was written until then is still closed by end().
+ * `maxBytes` lowers the size an archive may reach (never raises it).
+ */
+function zipWriter({ maxBytes = MAX_BYTES } = {}) {
+  const room = Math.min(maxBytes, MAX_BYTES);
+  const central = [];   // central-directory records
+  let offset = 0;       // offset of the next local header
+  let count = 0;
+  let closed = false;
+
+  function entry(name, content) {
+    if (closed) throw new Error('the archive is closed');
+    const nameBuf = Buffer.from(String(name), 'utf8');
+    const data    = Buffer.isBuffer(content) ? content : Buffer.from(String(content ?? ''), 'utf8');
     const size    = data.length;
+    if (count >= MAX_ENTRIES) throw new RangeError(`a ZIP holds ${MAX_ENTRIES} entries at most`);
+    if (nameBuf.length > 0xFFFF) throw new RangeError('entry name too long for a ZIP');
+    // The directory that follows must start within 4 GB too.
+    if (offset + 30 + nameBuf.length + size > room) throw new RangeError('a ZIP holds 4 GB at most');
+    const crc = crc32(data);
 
     const local = Buffer.alloc(30);
     local.writeUInt32LE(SIG_LOCAL, 0);
@@ -73,7 +104,6 @@ function buildZip(entries) {
     local.writeUInt32LE(size, 22);         // uncompressed size
     local.writeUInt16LE(nameBuf.length, 26);
     local.writeUInt16LE(0, 28);            // extra-field length
-    parts.push(local, nameBuf, data);
 
     const cd = Buffer.alloc(46);
     cd.writeUInt32LE(SIG_CENTRAL, 0);
@@ -95,24 +125,37 @@ function buildZip(entries) {
     cd.writeUInt32LE(offset, 42);          // relative offset of local header
     central.push(cd, nameBuf);
 
-    offset += local.length + nameBuf.length + data.length;
+    offset += local.length + nameBuf.length + size;
+    count += 1;
+    return [local, nameBuf, data];
   }
 
-  const centralBuf  = Buffer.concat(central);
-  const centralSize = centralBuf.length;
-  const centralOff  = offset;
+  function end() {
+    if (closed) throw new Error('the archive is closed');
+    closed = true;
+    const centralBuf = Buffer.concat(central);
+    const record = Buffer.alloc(22);
+    record.writeUInt32LE(SIG_END, 0);
+    record.writeUInt16LE(0, 4);                 // this disk number
+    record.writeUInt16LE(0, 6);                 // disk with central dir start
+    record.writeUInt16LE(count, 8);             // central-dir records on this disk
+    record.writeUInt16LE(count, 10);            // total central-dir records
+    record.writeUInt32LE(centralBuf.length, 12);
+    record.writeUInt32LE(offset, 16);           // where the central directory starts
+    record.writeUInt16LE(0, 20);                // .zip comment length
+    return Buffer.concat([centralBuf, record]);
+  }
 
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(SIG_END, 0);
-  end.writeUInt16LE(0, 4);                 // this disk number
-  end.writeUInt16LE(0, 6);                 // disk with central dir start
-  end.writeUInt16LE(entries.length, 8);    // central-dir records on this disk
-  end.writeUInt16LE(entries.length, 10);   // total central-dir records
-  end.writeUInt32LE(centralSize, 12);
-  end.writeUInt32LE(centralOff, 16);
-  end.writeUInt16LE(0, 20);                // .zip comment length
+  return { entry, end, get entries() { return count; } };
+}
 
-  return Buffer.concat([...parts, centralBuf, end]);
+function buildZip(entries) {
+  if (!Array.isArray(entries)) throw new TypeError('buildZip expects an array of {name, data}');
+  const writer = zipWriter();
+  const parts = [];
+  for (const e of entries) parts.push(...writer.entry(e.name, e.data));
+  parts.push(writer.end());
+  return Buffer.concat(parts);
 }
 
 // ── Reading one entry (#827) ──────────────────────────────────────────────────
@@ -180,4 +223,4 @@ function readZipEntry(buf, name, { maxBytes = 10 * 1024 * 1024 } = {}) {
   }
 }
 
-module.exports = { buildZip, readZipEntry, ZipError };
+module.exports = { buildZip, zipWriter, readZipEntry, ZipError, crc32, tableCrc32, MAX_ENTRIES };

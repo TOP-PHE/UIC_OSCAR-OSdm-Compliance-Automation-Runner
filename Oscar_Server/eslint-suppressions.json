@@ -151,7 +151,7 @@
   },
   "src/api/routes/runs.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "src/db/checkIndexes.js": {
