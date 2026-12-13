@@ -227,14 +227,18 @@ describe('GET /v1/runs: no query reads a whole table (#1227)', () => {
   const planOf = (sql) => D.db.prepare(`EXPLAIN QUERY PLAN ${sql}`)
     .all(...Array.from(sql.matchAll(/\?/g), () => null)).map(r => r.detail);
 
+  // A tester's page asks for one user's runs. Since migration 69 they are read
+  // by date through the index on the user (#221 review); before it, the
+  // company's index read the company's runs to find the tester's.
   test.each([
-    ['a Test Manager', () => token('test_manager', managerId)],
-    ['a tester', () => token('company_user', testerId)],
-  ])('%s\'s list reads its page and batches through the indexes, and counts by run', async (_who, tok) => {
+    ['a Test Manager', () => token('test_manager', managerId), /idx_runs_company_queued \(company_id=\?\)/],
+    ['a tester', () => token('company_user', testerId), /idx_runs_user_queued \(user_id=\?\)/],
+  ])('%s\'s list reads its page and batches through the indexes, and counts by run', async (_who, tok, byDate) => {
     const queries = await queriesOf('limit=2&whole_batches=1', tok());
     const page = queries.find(sql => /LIMIT \? OFFSET \?/.test(sql));
     const batches = queries.find(sql => /r\.batch_id IN/.test(sql));
-    expect(planOf(page).join('\n')).toMatch(/idx_runs_company_queued/);
+    expect(planOf(page).join('\n')).toMatch(byDate);
+    expect(planOf(page).join('\n')).not.toMatch(/TEMP B-TREE/);
     expect(planOf(batches).join('\n')).toMatch(/idx_runs_company_batch/);
     for (const sql of queries) {
       for (const step of planOf(sql)) {

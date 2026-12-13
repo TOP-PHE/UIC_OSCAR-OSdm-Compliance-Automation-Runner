@@ -15,8 +15,9 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   it.** A rate limit on a route says how often it is called, not how much is
   waiting: the two are different limits. The count is `INDEXED BY
   idx_runs_active` with that index's exact `status IN ('QUEUED',
-  'RUNNING')`: left to itself SQLite takes `idx_runs_user_id` and walks the
-  account's whole history.
+  'RUNNING')`: left to itself SQLite takes `idx_runs_user_queued` (the
+  index on a run's user; `idx_runs_user_id` before migration 69) and walks
+  the account's whole history.
   **A company has a ceiling too** (#1489, 1.11.601): the third argument,
   `waitingRoomRefusal(userId, wanted, companyId)`, adds the runs waiting
   for the company's family (the distributor and its providers,

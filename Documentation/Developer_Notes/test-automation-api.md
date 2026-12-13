@@ -102,7 +102,8 @@
   session nor a session as it. `/v1/api` uses `requireApiCaller`
   (`middleware/apiCaller.js`: an `oscar_` key goes to `requireApiKey`) and
   `needScope('runs:read')`; `callerScope()` in `api.js` reads an
-  account's own runs. Suspension sets `sessions_valid_after`: tokens issued
+  account's own runs, by date through `idx_runs_user_queued` (migration 69,
+  1.11.632; `database-and-performance.md`). Suspension sets `sessions_valid_after`: tokens issued
   before it stay dead after a resume. **Every refusal on `/v1/api` keeps the
   key's text** ("Missing, invalid, expired or revoked API key."), pinned by
   `api-keys.test.js`. **PR 3 (1.11.558): test requests.**
