@@ -78,6 +78,27 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     launch, of a preview and of a test request. **Measure the whole route
     before sizing a gain**: the read was a tenth of a preview (110 to 150 ms
     on 1,541 scenarios, the facets of `runFilters.js`; P8, open).
+  - **A batch's reports are sent as the archive is made** (#221 review, P6;
+    1.11.629; `helpers/batchReports.js`). `GET
+    /v1/runs/batch/:batchId/reports.zip` read and decrypted every report on
+    the thread, kept them all and built the archive in one block beside
+    them: for 100 runs (49 MB) the thread was held 240 ms and 110 MB of
+    buffers were taken; for 300 runs, 700 ms and up to 316 MB (now 7 to 35
+    ms and under 32 MB for both). A report is now read off the thread, put in the
+    archive and sent before the next is read: `zipWriter()` in
+    `utils/zip.js` gives one entry's bytes (`entry()`), then the directory
+    (`end()`). The server waits for a client that reads slowly (`send()`:
+    `drain`, or `close`) and reads nothing more for one that went away. The
+    file is the one of before, byte for byte
+    (`tests/helpers/zip-reference.js` keeps the former writer), without a
+    `Content-Length`. **Once a file has started, nothing but the file can be
+    answered**: what the format cannot hold (65,535 entries, 4 GB) is 500
+    before the first byte and cuts the connection after it, never an archive
+    closed without its reports. **A test that waits for a file read waits
+    for what it looks at, not for turns of the loop** (`until()` in
+    `batch-reports-stream.test.js`): thirty `setImmediate` were not always
+    enough for a read of 1 KB. A function taken out of a file leaves the
+    lint's record one short: `npm run lint:baseline`.
 - **A read of a run's requests names its columns, and none stored after the
   bodies unless it needs it** (#221 review, P9; 1.11.627). `run_requests`
   holds a request's two bodies, its two sets of headers and its context,

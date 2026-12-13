@@ -67,6 +67,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The reports of a batch are sent as the archive is made** (#221 review, P6; server 1.11.629, listed as 2026.677). The Dashboard's "download every report" asks `GET /v1/runs/batch/{batchId}/reports.zip`. The route read and decrypted every report of the batch on the server's thread, kept them all in memory, then built the archive in one block beside them: the thread was held for the whole of it, and the archive was in memory twice.
+  - **Now** a report is read off the thread, put in the archive and sent before the next is read (`helpers/batchReports.js`; `zipWriter()` in `utils/zip.js` gives an entry at a time). The server waits for a client that reads slowly, and reads nothing more for one that went away. The CRC-32 of a report is zlib's, native, where it was a table in JavaScript.
+  - **The file is the one of before, byte for byte**: the same entries under the same names in the same order. A report that is missing, damaged or outside the artifacts folder is left out as before, and a batch with no report that can be read is 404 as before.
+  - **What changes for a client:** the answer has no `Content-Length`, since the size of the archive is not known when it starts. The Dashboard does not read it.
+  - **An archive the ZIP format cannot hold** (65,535 entries, 4 GB) was 500 once everything had been read. It is still 500 when the first report cannot go in; past that the file has started, so the connection is cut and the download fails, never a file closed without its reports. It is logged.
+  - **Measured here**, over HTTP, `main` then the branch, twice, on a batch of 100 runs (200 reports, 49 MB) and one of 300 runs (600 reports, 147 MB):
+
+    | One download | 100 runs, before | 100 runs, after | 300 runs, before | 300 runs, after |
+    |---|---|---|---|---|
+    | The longest the server's thread was held | 230 to 260 ms | 5 to 35 ms | 620 to 720 ms | 7 to 28 ms |
+    | The first byte | after 240 to 300 ms | after 5 to 60 ms | after 620 to 760 ms | after 14 to 51 ms |
+    | Memory taken at the highest (buffers) | 107 to 112 MB | 13 to 32 MB | 180 to 316 MB | 14 to 29 MB |
+    | The whole download | 340 to 460 ms | 370 to 510 ms | 0.9 to 1.1 s | 1.1 to 1.2 s |
+
+    The download itself is not faster, and a little slower here: what changes is that the server answers others meanwhile, and holds one report at a time whatever the size of the batch. The client of the measure ran in the server's process, so the memory after includes what it read. Nothing was measured on production.
+  - **Tests:** `batch-reports-stream.test.js` (new, 21 tests): the file against the former writer's, byte for byte, with names taken twice, odd scenario codes and a report of 3 MB; its type and name, no length; every report read off the thread, once; what is left out and the 404; over a stand-in for the answer, a report sent before the next is read, the wait for a slow client, a client that goes away at four moments, and an archive the format cannot hold, before and after the first byte, the latter over HTTP too. `zip.test.js` holds the writer to the former one (kept as `tests/helpers/zip-reference.js`) on drawn lists, its limits, and zlib's CRC-32 to the table's. Forty-one faults put one at a time in the three changed files: forty seen, and a test added for the forty-first.
+  - **Also:** the route's function left `runs.js` for a module of its own, which takes one function off the lint's record of those over the limits.
 - **A launch reads its data file once per version of the file** (#221 review, P2; server 1.11.628, listed as 2026.676). Three places read, decrypted and parsed a company's data file on the server's thread each time they were asked: a launch from the Run page (`POST /v1/runs`), its preview at each click of a filter (`POST /v1/runs/preview`), and a test request of the API (`POST /v1/api/test-requests`) once for each provider it names, up to twenty. The runner then read the same file again when the first run started.
   - **Now** they share the copy the runner's checks already kept (`utils/runDatafile.js`, #1235): read off the thread, parsed once per version of the file, frozen. A save writes a new version, which the next launch reads. `launchDatafile()` in `helpers/runLaunch.js` is the one place that asks for it, and `launchReadiness()` is async.
   - **What a launch answers does not change**: the same runs, and the same refusals word for word (an unreadable data file, a missing one, a provider that is not ready through the API).

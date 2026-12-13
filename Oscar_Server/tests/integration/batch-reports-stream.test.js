@@ -1,0 +1,453 @@
+// Copyright [2026] [International Union of Railways (UIC)]
+//
+//    Licensed under the Apache License, Version 2.0 (the "License");
+//    you may not use this file except in compliance with the License.
+//    You may obtain a copy of the License at
+//        http://www.apache.org/licenses/LICENSE-2.0
+
+'use strict';
+
+/**
+ * batch-reports-stream.test.js — the reports of a batch are sent as the
+ * archive is made (#221 review, P6).
+ *
+ * GET /v1/runs/batch/:batchId/reports.zip read and decrypted every report on
+ * the server's thread, kept them all and built the archive beside them in one
+ * block. A report is now read off the thread, put in the archive and sent
+ * before the next is read. Held here:
+ *
+ *   - the file is the one of before, byte for byte (the former writer is kept
+ *     as tests/helpers/zip-reference.js), under the name and type of before,
+ *     and without a Content-Length;
+ *   - what is skipped is what was skipped, and no report is 404 as before;
+ *   - nothing of a report is read on the thread;
+ *   - one report at a time: a report is sent before the next is read, the
+ *     reading waits for a client that reads slowly and stops for one that
+ *     went away;
+ *   - an archive the format cannot hold is 500 when nothing was sent, and
+ *     cuts the connection once the file has started.
+ *
+ * batch-reports-zip.test.js (#405) keeps who may ask.
+ */
+
+process.env.JWT_SECRET = 'test-jwt-secret-for-batch-reports-stream';
+
+const { EventEmitter } = require('node:events');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const jwt = require('jsonwebtoken');
+const request = require('supertest');
+const { buildAppWithRoute } = require('../helpers/test-app');
+const { referenceZip } = require('../helpers/zip-reference');
+const { run } = require('../../src/db/db');
+const atRest = require('../../src/utils/at-rest');
+const zipFile = require('../../src/utils/zip');
+const logger = require('../../src/utils/logger');
+const { sendBatchReports, archiveName, entryName } = require('../../src/api/helpers/batchReports');
+
+const app = buildAppWithRoute('/v1/runs', '../../src/api/routes/runs');
+
+const ARTIFACTS_DIR = path.resolve(__dirname, '../../data/artifacts');
+const companyId = crypto.randomUUID();
+const tmId = crypto.randomUUID();
+const tag = companyId.slice(0, 8);
+const auth = `Bearer ${jwt.sign({ sub: tmId, email: `tm-${tag}@brs.test`, companyId, role: 'test_manager' },
+  process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })}`;
+const dirs = [];
+const batches = [];
+const artifactPaths = new Set();
+let minute = 0;
+
+/** A run of `batch`, queued after the ones made before it. */
+function makeRun(batch, scenario, extra = {}) {
+  const id = extra.id || crypto.randomUUID();
+  minute += 1;
+  const at = (m) => `2026-06-02 10:${String(m).padStart(2, '0')}:00`;
+  run(`INSERT INTO runs (id, company_id, user_id, status, env_name_used, batch_id, scenario_code, queued_at, started_at)
+       VALUES (?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?)`,
+  [id, companyId, tmId, 'env' in extra ? extra.env : 'OTST_brs-sandbox_Env', batch, scenario, at(minute), 'started' in extra ? extra.started : at(minute)]);
+  return { id, scenario_code: scenario };
+}
+
+/** An artifact of a run, encrypted as a run's are: { file, data }. */
+function makeArtifact(runId, type, filename, content, { store = true } = {}) {
+  const dir = path.join(ARTIFACTS_DIR, runId);
+  fs.mkdirSync(dir, { recursive: true });
+  dirs.push(dir);
+  const file = path.join(dir, filename);
+  const data = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+  if (store) fs.writeFileSync(file, atRest.encryptBuffer(data));
+  run('INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?,?,?,?,?)', [crypto.randomUUID(), runId, type, filename, file]);
+  artifactPaths.add(file);
+  return { file, data };
+}
+
+function newBatch() {
+  const id = crypto.randomUUID();
+  batches.push(id);
+  return id;
+}
+
+// supertest's collector for a body that is not text.
+function asBuffer(req) {
+  return req.buffer().parse((res, cb) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => cb(null, Buffer.concat(chunks)));
+  });
+}
+const download = (batch) => asBuffer(request(app).get(`/v1/runs/batch/${batch}/reports.zip`).set('Authorization', auth));
+
+/** The directory of an archive: [{ name, size }], in its order. */
+function namesOf(zip) {
+  const end = zip.length - 22;
+  let at = zip.readUInt32LE(end + 16);
+  const out = [];
+  for (let i = 0; i < zip.readUInt16LE(end + 10); i += 1) {
+    const nameLength = zip.readUInt16LE(at + 28);
+    out.push({ name: zip.toString('utf8', at + 46, at + 46 + nameLength), size: zip.readUInt32LE(at + 24) });
+    at += 46 + nameLength;
+  }
+  return out;
+}
+
+beforeAll(() => {
+  run(`INSERT INTO companies (id, name, slug) VALUES (?, 'BRS Co', ?)`, [companyId, `brs-${tag}`]);
+  run(`INSERT INTO users (id, company_id, email, password_hash, role) VALUES (?, ?, ?, 'x', 'test_manager')`, [tmId, companyId, `tm-${tag}@brs.test`]);
+});
+
+afterAll(() => {
+  const safe = (sql, p) => { try { run(sql, p); } catch { /* ignore */ } };
+  for (const batch of batches) {
+    safe('DELETE FROM run_artifacts WHERE run_id IN (SELECT id FROM runs WHERE batch_id = ?)', [batch]);
+    safe('DELETE FROM runs WHERE batch_id = ?', [batch]);
+  }
+  safe('DELETE FROM users WHERE company_id = ?', [companyId]);
+  safe('DELETE FROM companies WHERE id = ?', [companyId]);
+  for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+describe('the file a download gives', () => {
+  const batch = newBatch();
+  const expected = [];
+  let res;
+
+  beforeAll(async () => {
+    // In the batch's order. The names are the scenario's, the extension the
+    // file's, else the type's; a name already taken gets the run's id.
+    const a = makeRun(batch, 'OTST_SALE_A');
+    expected.push({ name: 'OTST_SALE_A.json', data: makeArtifact(a.id, 'json_results', '.bru_results.json', JSON.stringify({ scenario: 'A', pass: 10 })).data });
+    expected.push({ name: 'OTST_SALE_A.html', data: makeArtifact(a.id, 'html_report', 'report_OTST_SALE_A.html', '<html>A ö✓</html>').data });
+    // Larger than what a socket takes at once: the answer waits for the client.
+    const b = makeRun(batch, 'OTST_SALE_B');
+    expected.push({ name: 'OTST_SALE_B.html', data: makeArtifact(b.id, 'html_report', 'report.html', crypto.randomBytes(3 * 1024 * 1024)).data });
+    // The same scenario run again in the batch.
+    const again = makeRun(batch, 'OTST_SALE_A');
+    expected.push({ name: `OTST_SALE_A_${again.id.slice(0, 8)}.json`, data: makeArtifact(again.id, 'json_results', '.bru_results.json', '{"again":true}').data });
+    expected.push({ name: `OTST_SALE_A_${again.id.slice(0, 8)}.html`, data: makeArtifact(again.id, 'html_report', 'r.html', '<html>again</html>').data });
+    expected.push({ name: `OTST_SALE_A_${again.id.slice(0, 8)}_2.html`, data: makeArtifact(again.id, 'html_report', 'second.html', '<html>second</html>').data });
+    // A code that is not a file name, files without an extension, an empty file.
+    const odd = makeRun(batch, '../Sale 1ADT: "é"');
+    expected.push({ name: 'Sale-1ADT.html', data: makeArtifact(odd.id, 'html_report', 'report', '<html>odd</html>').data });
+    expected.push({ name: 'Sale-1ADT.json', data: makeArtifact(odd.id, 'json_results', 'results', '').data });
+    // A run without a scenario is named after itself.
+    const unnamed = makeRun(batch, '--');
+    expected.push({ name: `run-${unnamed.id.slice(0, 8)}.txt`, data: makeArtifact(unnamed.id, 'log', 'run.txt', 'a log').data });
+    res = await download(batch);
+  });
+
+  test('is the archive of before, byte for byte', () => {
+    expect(res.status).toBe(200);
+    expect(namesOf(res.body)).toEqual(expected.map((e) => ({ name: e.name, size: e.data.length })));
+    expect(res.body.equals(referenceZip(expected))).toBe(true);
+  });
+
+  test('has the type and the name of before, and no length', () => {
+    expect(res.headers['content-type']).toBe('application/zip');
+    expect(res.headers['content-disposition']).toBe(`attachment; filename="brs-sandbox_2026-06-02_batch-${batch.slice(0, 8)}.zip"`);
+    expect(res.headers['content-length']).toBeUndefined();
+    expect(res.headers['transfer-encoding']).toBe('chunked');
+  });
+
+  test('is the same asked again', async () => {
+    expect((await download(batch)).body.equals(res.body)).toBe(true);
+  });
+
+  test('is read off the thread: once per report, and never synchronously', async () => {
+    const off = jest.spyOn(fs.promises, 'readFile');
+    const on = jest.spyOn(fs, 'readFileSync');
+    const exists = jest.spyOn(fs, 'existsSync');
+    await download(batch);
+    const count = (spy) => spy.mock.calls.filter(([file]) => artifactPaths.has(file)).length;
+    expect(count(off)).toBe(expected.length);
+    expect(count(on)).toBe(0);
+    expect(count(exists)).toBe(0);
+  });
+});
+
+describe('the name of the file', () => {
+  const batchId = 'abcdef01-2345-4678-9abc-def012345678';
+  test.each([
+    ['the sandbox of the first run, without OTST_ and _Env', { env_name_used: 'OTST_sbb-int_Env', started_at: '2026-05-24 09:00:00' }, 'sbb-int_2026-05-24_batch-abcdef01.zip'],
+    ['the day it was queued when it never started', { env_name_used: 'otst-Paxone-env', started_at: null, queued_at: '2026-05-23 23:59:59' }, 'Paxone_2026-05-23_batch-abcdef01.zip'],
+    ['no environment, no date', { env_name_used: null, started_at: null, queued_at: null }, 'sandbox_run_batch-abcdef01.zip'],
+    ['an environment that is no file name', { env_name_used: 'OTST_"../x y"_Env', started_at: '2026-01-02' }, 'x-y_2026-01-02_batch-abcdef01.zip'],
+    ['an environment of dashes only', { env_name_used: '---', started_at: '2026-01-02' }, 'sandbox_2026-01-02_batch-abcdef01.zip'],
+  ])('%s', (_name, first, expected) => {
+    expect(archiveName([first, { env_name_used: 'OTST_other_Env', started_at: '2030-01-01' }], batchId)).toBe(expected);
+  });
+
+  test('an entry: the scenario, the file\'s extension or the type\'s, and the run when the name is taken', () => {
+    const used = new Set();
+    const one = { id: '11112222-aaaa-4bbb-8ccc-ddddeeeeffff', scenario_code: 'OTST_X' };
+    expect(entryName(one, { filename: 'report.HTML', type: 'html_report' }, used)).toBe('OTST_X.HTML');
+    expect(entryName(one, { filename: 'no-extension', type: 'html_report' }, used)).toBe('OTST_X.html');
+    expect(entryName(one, { filename: null, type: 'json_results' }, used)).toBe('OTST_X.json');
+    expect(entryName(one, { filename: 'again.json', type: 'json_results' }, used)).toBe('OTST_X_11112222.json');
+    expect(entryName(one, { filename: 'third.json', type: 'json_results' }, used)).toBe('OTST_X_11112222_2.json');
+    expect(entryName(one, { filename: 'fourth.json', type: 'json_results' }, used)).toBe('OTST_X_11112222_3.json');
+    expect([...used]).toEqual(['OTST_X.HTML', 'OTST_X.html', 'OTST_X.json', 'OTST_X_11112222.json', 'OTST_X_11112222_2.json', 'OTST_X_11112222_3.json']);
+  });
+});
+
+describe('what is skipped', () => {
+  test('a report that is missing, damaged or outside the artifacts folder is left out, the others kept under their names', async () => {
+    const batch = newBatch();
+    const a = makeRun(batch, 'OTST_SKIP');
+    makeArtifact(a.id, 'json_results', 'missing.json', '{}', { store: false });
+    const damaged = makeArtifact(a.id, 'html_report', 'damaged.html', '<html>damaged</html>');
+    const whole = fs.readFileSync(damaged.file);
+    fs.writeFileSync(damaged.file, whole.subarray(0, whole.length - 5));
+    const outside = path.resolve(__dirname, '../../package.json');
+    run('INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?,?,?,?,?)', [crypto.randomUUID(), a.id, 'json_results', 'package.json', outside]);
+    run('INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?,?,?,?,?)', [crypto.randomUUID(), a.id, 'json_results', 'nowhere.json', '']);
+    const kept = makeArtifact(a.id, 'json_results', 'kept.json', '{"kept":true}');
+    const html = makeArtifact(a.id, 'html_report', 'kept.html', '<html>kept</html>');
+
+    const read = jest.spyOn(fs.promises, 'readFile');
+    const res = await download(batch);
+    expect(res.status).toBe(200);
+    // A name is taken by a report that is read, never by one left out.
+    expect(res.body.equals(referenceZip([{ name: 'OTST_SKIP.json', data: kept.data }, { name: 'OTST_SKIP.html', data: html.data }]))).toBe(true);
+    // What is outside the artifacts folder is not opened at all.
+    expect(read.mock.calls.map(([file]) => file)).not.toContain(outside);
+  });
+
+  test('no report that can be read: 404, as before', async () => {
+    const empty = newBatch();
+    makeRun(empty, 'OTST_NO_REPORT');
+    const unreadable = newBatch();
+    const a = makeRun(unreadable, 'OTST_UNREADABLE');
+    makeArtifact(a.id, 'json_results', 'gone.json', '{}', { store: false });
+    for (const batch of [empty, unreadable]) {
+      const res = await request(app).get(`/v1/runs/batch/${batch}/reports.zip`).set('Authorization', auth);
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ status: 404, title: 'No reports', detail: 'No downloadable artifacts found for this batch yet.' });
+      expect(res.headers['content-type']).toMatch(/json/);
+      expect(res.headers['content-disposition']).toBeUndefined();
+    }
+  });
+});
+
+// A stand-in for the answer: what the server writes to it, and when.
+function fakeAnswer({ takes = () => true } = {}) {
+  const res = new EventEmitter();
+  Object.assign(res, {
+    log: [], headers: {}, code: null, body: null, ended: false, destroyed: false, headersSent: false,
+    status(code) { res.code = code; return res; },
+    setHeader(name, value) { res.headers[name] = value; },
+    json(body) { res.body = body; res.headersSent = true; res.ended = true; return res; },
+    write(chunk) {
+      if (res.destroyed || res.ended) throw new Error('write after the end');
+      res.headersSent = true;
+      res.log.push(`write ${chunk.length}`);
+      return takes(res.log.filter((l) => l.startsWith('write')).length);
+    },
+    end(chunk) {
+      if (res.ended) throw new Error('ended twice');
+      res.headersSent = true;
+      res.log.push(`end ${chunk ? chunk.length : 0}`);
+      res.ended = true;
+      return res;
+    },
+    destroy() { res.destroyed = true; res.log.push('destroy'); res.emit('close'); return res; },
+  });
+  return res;
+}
+// Waits for what the server does next (a read of a file takes the time it
+// takes), then leaves it the time to do more than it should.
+async function until(condition, what) {
+  const deadline = Date.now() + 5000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`never happened: ${what}`);
+    await new Promise((r) => setTimeout(r, 2));
+  }
+}
+const andAfter = () => new Promise((r) => setTimeout(r, 60));
+
+describe('one report at a time', () => {
+  const batch = newBatch();
+  const runs = [];
+  const sizes = [];
+
+  beforeAll(() => {
+    for (let i = 0; i < 4; i += 1) {
+      const r = makeRun(batch, `OTST_ORDER_${i}`);
+      runs.push({ id: r.id, scenario_code: r.scenario_code, env_name_used: 'OTST_brs_Env', queued_at: null, started_at: '2026-06-02 10:00:00' });
+      sizes.push(makeArtifact(r.id, 'html_report', 'report.html', crypto.randomBytes(1000 + i)).data.length);
+    }
+  });
+
+  // Each read of a report is noted in the answer's own log, between its writes.
+  function watchReads(res) {
+    const real = atRest.decryptFromFileAsync;
+    return jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+      res.log.push('read');
+      return real(file);
+    });
+  }
+
+  test('a report is sent before the next is read, and the directory closes the file', async () => {
+    const res = fakeAnswer();
+    watchReads(res);
+    await sendBatchReports(res, runs, batch);
+    const entry = (i) => ['read', 'write 30', `write ${'OTST_ORDER_0.html'.length}`, `write ${sizes[i]}`];
+    expect(res.log).toEqual([...entry(0), ...entry(1), ...entry(2), ...entry(3), `end ${4 * (46 + 'OTST_ORDER_0.html'.length) + 22}`]);
+    expect(res.code).toBe(200);
+    expect(res.headers).toEqual({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="brs_2026-06-02_batch-${batch.slice(0, 8)}.zip"` });
+  });
+
+  test('a client that reads slowly: nothing more is read until it has taken what was sent', async () => {
+    // The answer's buffer is full after the fifth write: inside the second report.
+    const res = fakeAnswer({ takes: (written) => written !== 5 });
+    watchReads(res);
+    const done = sendBatchReports(res, runs, batch);
+    await until(() => res.log.length >= 7, 'the fifth write');
+    await andAfter();
+    expect(res.log.filter((l) => l === 'read')).toHaveLength(2);
+    expect(res.log).toHaveLength(7);            // read, 3 writes, read, 2 writes
+    expect(res.ended).toBe(false);
+    res.emit('drain');
+    await done;
+    expect(res.log.filter((l) => l === 'read')).toHaveLength(4);
+    expect(res.ended).toBe(true);
+    expect(res.listenerCount('drain') + res.listenerCount('close')).toBe(0);
+  });
+
+  test('a client that went away while the server waited for it: nothing more is read or written', async () => {
+    const res = fakeAnswer({ takes: (written) => written !== 2 });
+    watchReads(res);
+    const done = sendBatchReports(res, runs, batch);
+    await until(() => res.log.length >= 3, 'the second write');
+    await andAfter();
+    const waiting = [...res.log];
+    expect(waiting).toHaveLength(3);            // read, 2 writes
+    res.destroyed = true;
+    res.emit('close');
+    await expect(done).resolves.toBeUndefined();
+    expect(res.log).toEqual(waiting);
+    expect(res.log.filter((l) => l === 'read')).toHaveLength(1);
+    expect(res.ended).toBe(false);
+    expect(res.listenerCount('drain') + res.listenerCount('close')).toBe(0);
+  });
+
+  test('a client that went away while the last report was sent: the file is not closed for it', async () => {
+    // The answer's buffer is full at the last write of the last report.
+    const res = fakeAnswer({ takes: (written) => written !== 12 });
+    watchReads(res);
+    const done = sendBatchReports(res, runs, batch);
+    await until(() => res.log.length >= 16, 'the last write');
+    res.destroyed = true;
+    res.emit('close');
+    await expect(done).resolves.toBeUndefined();
+    expect(res.log).toHaveLength(16);           // four times a read and three writes, and no end
+    expect(res.ended).toBe(false);
+  });
+
+  test('a client that went away between two reports: the next is not read', async () => {
+    const res = fakeAnswer();
+    const real = atRest.decryptFromFileAsync;
+    jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+      res.log.push('read');
+      const data = await real(file);
+      if (res.log.filter((l) => l === 'read').length === 2) res.destroyed = true;   // gone while the second was read
+      return data;
+    });
+    await expect(sendBatchReports(res, runs, batch)).resolves.toBeUndefined();
+    expect(res.log.filter((l) => l === 'read')).toHaveLength(2);
+    expect(res.log.filter((l) => l.startsWith('write'))).toHaveLength(3);   // the first report only
+    expect(res.ended).toBe(false);
+  });
+
+  test('a client that went away before anything was read: nothing is read', async () => {
+    const res = fakeAnswer();
+    res.destroyed = true;
+    const read = watchReads(res);
+    await expect(sendBatchReports(res, runs, batch)).resolves.toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+    expect(res.log).toEqual([]);
+    expect(res.body).toBeNull();
+  });
+
+  // A writer that refuses its `refusedAt`-th entry, as the format's limits do.
+  function writerRefusing(refusedAt) {
+    const real = zipFile.zipWriter;
+    return jest.spyOn(zipFile, 'zipWriter').mockImplementation(() => {
+      const writer = real();
+      return {
+        entry(name, data) {
+          if (writer.entries + 1 === refusedAt) throw new RangeError('a ZIP holds 4 GB at most');
+          return writer.entry(name, data);
+        },
+        end: () => writer.end(),
+        get entries() { return writer.entries; },
+      };
+    });
+  }
+
+  test('the first report cannot go in an archive: 500 as before, and nothing of a file', async () => {
+    writerRefusing(1);
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = fakeAnswer();
+    watchReads(res);
+    await sendBatchReports(res, runs, batch);
+    expect(res.code).toBe(500);
+    expect(res.body).toEqual({ status: 500, title: 'Zip failed', detail: 'Could not build the report archive.' });
+    expect(res.log).toEqual(['read']);
+    expect(res.headers).toEqual({});
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test('a later report cannot go in: the connection is cut, so the download fails, and it is logged', async () => {
+    writerRefusing(3);
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = fakeAnswer();
+    watchReads(res);
+    await expect(sendBatchReports(res, runs, batch)).resolves.toBeUndefined();
+    expect(res.log.filter((l) => l === 'read')).toHaveLength(3);
+    expect(res.log.filter((l) => l.startsWith('write'))).toHaveLength(6);
+    expect(res.log.at(-1)).toBe('destroy');
+    // Never closed as a whole archive that misses reports, and no second answer.
+    expect(res.ended).toBe(false);
+    expect(res.body).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toEqual({ err: 'a ZIP holds 4 GB at most', entries: 2 });
+  });
+
+  test('over HTTP: a batch whose archive is cut gives the client a download that fails, not a file', async () => {
+    writerRefusing(2);
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const server = app.listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/v1/runs/batch/${batch}/reports.zip`, { headers: { Authorization: auth } });
+      expect(res.status).toBe(200);
+      await expect(res.arrayBuffer()).rejects.toThrow();
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});

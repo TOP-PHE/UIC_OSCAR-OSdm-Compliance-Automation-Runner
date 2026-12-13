@@ -78,11 +78,11 @@ module.exports = {
   },
   '/v1/runs/batch/{batchId}/reports.zip': {
     get: { tags: runs, summary: 'Every report of a batch in one ZIP file', security: bearer,
-      description: 'application/zip, one entry per stored artifact of each run of the batch in the request\'s company that the caller may see, named after its scenario. Limited to 30 downloads a minute.',
+      description: 'application/zip, one entry per stored artifact of each run of the batch in the request\'s company that the caller may see, named after its scenario. The file is sent as it is made, a report at a time, without a Content-Length. An archive the ZIP format cannot hold (65,535 entries, 4 GB) is cut: the download fails. Limited to 30 downloads a minute.',
       parameters: [batchId],
       responses: { 200: { description: 'The ZIP file', content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } } },
         403: { description: 'No company context' }, 404: { description: 'No run of the batch the caller may see, or no report yet' },
-        429: { description: 'Too many downloads' }, 500: { description: 'The archive could not be built' } } },
+        429: { description: 'Too many downloads' }, 500: { description: 'The first report could not be put in an archive' } } },
   },
   '/v1/runs/batch/{batchId}/share': shareOps('with certifiers', false,
     ['Share the finished runs of a batch with certifiers (#1041)', 'Revoke certifier access to every run of a batch (#1041)'],
