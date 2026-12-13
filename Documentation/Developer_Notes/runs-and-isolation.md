@@ -597,3 +597,54 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   0.06 ms both ways. Seen, left: a page of an account's runs *without* a
   batch sorts all the account's runs at each call (10 ms for 30,000), with
   or without statistics.
+- **A line of a run's output is logged once it is whole, and a known
+  deviation's line is one the run's company declares** (#221 review,
+  1.11.637). A process's output comes in pieces that end anywhere, in a line
+  or in a character. `worker/outputLines.js` `lineFeeder(onLine)` reads one
+  stream: a line is given when its line end has come, what follows a piece's
+  last line end waits for the next piece, and `end()` gives a last line that
+  had no line end. `followOutput()` has one reader a stream and returns the
+  function `runProcess()` calls when the process has closed or was lost;
+  `runMergeReport()` reads alike, one log line a line. So a line's level,
+  what `maskRunSecrets()` masks in it and what is read in it (the run's
+  intrusion tag, a 401, a known deviation) are those of the line the process
+  wrote. **A new reader of a process's output takes a `lineFeeder` a stream
+  and ends it when the process has ended; it never splits a piece.**
+  - **A line holds `MAX_LINE_CHARS`** (64 KB, a pipe's piece: a line that
+    came whole before comes whole). One longer is given at that length and
+    its rest is left out, to its line end: what follows the cut is never read
+    as a line's start, and an output without a line end keeps no more than
+    that in memory. A line is stored at 4,000 characters anyway
+    (`logEvent()`).
+  - **A character is decoded once whole, where bytes become text**: a
+    `StringDecoder` a stream in the feeder, in the runner agent
+    (`runner-agent/agent.js`), in the dispatcher's read of a pod's log
+    (`run-dispatcher/dispatcher.js`, one decoder a read, since a read of the
+    log starts at a line's start) and in a kept pod's sender
+    (`run-pod/outputSender.js`, since #1309). Never `chunk.toString()` on a
+    piece of a stream.
+  - **A known deviation's line is one the run's company declares**
+    (`utils/knownDeviationLines.js`). The readers of a run's warnings count a
+    known deviation as applied from its line (`knownDeviationOf()`: the
+    coverage's *Passed with deviation*, a run's detail, the API's
+    `passed_with_deviation`), and a run's output is also made of what the
+    provider answered. The Bruno CLI writes a script's `console.log` as it
+    is, each of its lines at a line's start (tried with the pinned CLI). So
+    `followOutput()` passes each line through `knownDeviationLines(declared)`
+    before it is stored. A line holding the mark is a known deviation only
+    when it begins with the mark, names its step as a request is named (no
+    folder, 200 characters at most), and that step with that status is a
+    deviation the run's company declares (`buildProjection()` of the run's
+    company, asked once a run, at the first such line). It is then stored
+    written again by `knownDeviationLine()`, with the declared note. Any
+    other line holding the mark is stored with `[WARNING] Known deviation
+    (not declared): ` in its place: a warning of the run, which
+    `knownDeviationOf()` does not read. A finding taken out of the runs while
+    a run goes on gives that line too.
+  - **The server's comparison and its line are the collection's.** The step
+    is compared as `_normStep()` compares it in `loopback.js`, and the line is
+    written as `noteKnownDeviation()` writes it:
+    `known-deviation-lines.test.js` holds both to the collection, on a table
+    of steps. **A line the server reads back from a run's log is checked
+    against what the server knows before it is stored, or carries the run's
+    tag** (as `[INTRUSION]` lines do, `utils/intrusion.js`).

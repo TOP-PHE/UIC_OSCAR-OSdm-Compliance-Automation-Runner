@@ -4,6 +4,21 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.685",
+      "date": "2026-12-13",
+      "server": "1.11.637",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.637 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.637 (#221 review): a line of a run's output is logged once it is whole. The output comes in pieces that end anywhere; a line cut by the end of a piece waits for its end, a last line without a line end is logged when the process has ended, and a character cut by the end of a piece is decoded once whole (in the runner, the runner agent and the dispatcher's read of a pod's log). mergeReport.js's output is one log line a line.",
+        "A line holds 64 KB at most: one longer is logged at that length and its rest is left out (a line was already stored at 4,000 characters).",
+        "A known deviation's line of a run's log is one the run's company declares (a finding played in the runs, same step, same status): it is stored with the declared note. Any other line of the output that names a known deviation is stored as [WARNING] Known deviation (not declared): an ordinary warning, not counted as an applied deviation by the coverage, a run's detail or the API's passed_with_deviation. Runs stored before are read as they were.",
+        "Documentation: Tester User Guide (its PDF follows at the next release), Developer Notes (runs-and-isolation.md, coverage-findings-and-ai.md). Tests: output-lines.test.js and known-deviation-lines.test.js, new; runner.test.js, run-dispatcher.test.js and runner-agent.test.js. No collection change: Bruno_Collection/VERSION stays OTST_V2.0.289."
+      ]
+    },
+    {
       "release": "2026.684",
       "date": "2026-12-13",
       "server": "1.11.636",

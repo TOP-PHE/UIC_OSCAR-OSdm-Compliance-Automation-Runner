@@ -44,8 +44,16 @@ if (mode === 'sleep-started' || mode === 'exit-started') {
   const started = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'inherit' });
   console.log('started=' + started.pid);
 }
+// "cut": a character written in two pieces, some time apart, on each stream.
+const cutIn = (fd) => {
+  const bytes = Buffer.from('prix : 12 € payé\\n', 'utf8');
+  const at = bytes.indexOf(0xe2) + 1;
+  require('node:fs').writeSync(fd, bytes.subarray(0, at));
+  setTimeout(() => require('node:fs').writeSync(fd, bytes.subarray(at)), 150);
+};
 if (mode === 'sleep' || mode === 'sleep-started') setTimeout(() => {}, 60000);
 else if (mode === 'exit-started') setTimeout(() => process.exit(0), 200);
+else if (mode === 'cut') { cutIn(1); cutIn(2); setTimeout(() => process.exit(0), 400); }
 else process.exit(3);
 `, { mode: 0o755 });
 
@@ -104,6 +112,15 @@ describe('the agent starts a run\'s processes', () => {
     expect(res.out).toContain('enc=none');
     expect(res.out).toContain('other=none');
     expect(res.err).toContain('to stderr');
+  });
+
+  test('a character cut by the end of a piece of output is sent once whole', async () => {
+    const res = await runRemote({ kind: 'bru', args: ['cut'], cwd: runFolder(), env: {} });
+    expect(res.error).toBeUndefined();
+    expect(res.code).toBe(0);
+    expect(res.out).toContain('prix : 12 € payé\n');
+    expect(res.err).toContain('prix : 12 € payé\n');
+    expect(res.out + res.err).not.toContain('\ufffd');
   });
 
   test('merge: the collection\'s mergeReport.js of the run folder, with its arguments', async () => {

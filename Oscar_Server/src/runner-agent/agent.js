@@ -36,6 +36,7 @@
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
+const { StringDecoder } = require('node:string_decoder');
 const P = require('./protocol');
 const { launchLocal } = require('../worker/launcher');
 const { childBaseEnv } = require('../worker/childEnv');
@@ -120,8 +121,14 @@ function createAgent({ token, workspacesDir, maxProcesses = 60, log = console, s
       }
       running.add(child);
       send({ t: 'started' });
-      child.stdout.on('data', (c) => send({ t: 'out', d: c.toString('utf8') }));
-      child.stderr.on('data', (c) => send({ t: 'err', d: c.toString('utf8') }));
+      // A piece of output may end inside a character: it is sent once whole.
+      const textOf = { out: new StringDecoder('utf8'), err: new StringDecoder('utf8') };
+      const pass = (t, piece) => {
+        const d = textOf[t].write(piece);
+        if (d !== '') send({ t, d });
+      };
+      child.stdout.on('data', (c) => pass('out', c));
+      child.stderr.on('data', (c) => pass('err', c));
       child.on('error', (err) => {
         running.delete(child);
         send({ t: 'refused', reason: `process error: ${String(err.message).slice(0, 200)}` });

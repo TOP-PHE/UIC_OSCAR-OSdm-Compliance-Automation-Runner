@@ -41,6 +41,7 @@ const {
 const { listRunResults, readRunResult, removeRunResults } = require('../utils/runResults');
 const metrics = require('../utils/metrics');
 const { queueRunLogLine, flushRunLogs } = require('./runLog');
+const { lineFeeder } = require('./outputLines');
 const log = require('../utils/logger').child({ module: 'runner' });
 const { resolveAccessToken, dropCachedToken } = require('./access-token');
 const { credentialsFor } = require('../utils/testerCredentials');
@@ -251,6 +252,8 @@ const STACK_FRAME_WITH_PARENS = /^\s*at\s+(?:\S[^\s(]*\(|\S+\s+\().*:\d+:\d+\)\s
 // "(", written so the pattern cannot backtrack over that whitespace.
 const OFFER_OPTIONS_MARK = '🧭';
 const { onIntrusionLine, newIntrusionTag, INTRUSION_MARK, endpointSuspension } = require('../utils/intrusion');
+const { knownDeviationLines } = require('../utils/knownDeviationLines');
+const { buildProjection } = require('../utils/knownDeviationProjection');
 
 const FOLDER_REQUEST_ROW = /^([^()\\/]+)[\\/]([^()]*[^()\s]|\s)\s+\(([^)]+)\)/;
 
@@ -964,10 +967,15 @@ function runMergeReport(runId, envName, runCwd) {
       resolve(1);
       return;
     }
-    proc.stdout.on('data', c => logEvent(runId, 'stdout', c.toString().trim()));
-    proc.stderr.on('data', c => logEvent(runId, 'stderr', c.toString().trim()));
-    proc.on('close', code => resolve(code ?? 0));
-    proc.on('error', err  => { logEvent(runId, 'error', err.message); resolve(1); });
+    // Line by line, each once it is whole (worker/outputLines.js).
+    const lineTo = level => lineFeeder(line => { if (line.trim()) logEvent(runId, level, line.trimEnd()); });
+    const out = lineTo('stdout');
+    const err = lineTo('stderr');
+    const endOutput = () => { out.end(); err.end(); };
+    proc.stdout.on('data', c => out.write(c));
+    proc.stderr.on('data', c => err.write(c));
+    proc.on('close', code => { endOutput(); resolve(code ?? 0); });
+    proc.on('error', error => { endOutput(); logEvent(runId, 'error', error.message); resolve(1); });
   });
 }
 
@@ -1561,9 +1569,10 @@ function runProcess(run) {
     const silence = watchSilence(run);
     const stopIdleWatch = silence.stop;
     const stopTokenWatchdog = armTokenWatchdog(run);
-    followOutput(run, proc, { heard: silence.heard, firstLineSeen });
+    const endOutput = followOutput(run, proc, { heard: silence.heard, firstLineSeen });
 
     proc.on('close', code => {
+      endOutput();
       runTimeline.mark(runId, 'exit');
       clearTimeout(timeout);
       stopIdleWatch();
@@ -1575,6 +1584,7 @@ function runProcess(run) {
       resolve(code ?? 1);
     });
     proc.on('error', err => {
+      endOutput();
       runTimeline.mark(runId, 'exit');
       clearTimeout(timeout);
       stopIdleWatch();
@@ -1735,7 +1745,8 @@ function armTokenWatchdog({ runId, companyId, runRow, userRow, effectiveUserId }
 }
 
 // The process's output: each line logged at the level its words give (else
-// its stream's), and looked at for what the end of the run must say.
+// its stream's), and looked at for what the end of the run must say. Returns
+// the function to call once the process has ended.
 function followOutput(run, proc, { heard, firstLineSeen }) {
   const { runId, scenarioOverride, runRow, podMode, intrusionTag, seen } = run;
   const logParser = new LogParser();
@@ -1749,18 +1760,23 @@ function followOutput(run, proc, { heard, firstLineSeen }) {
     logParser.currentScenario = runRow.scenario_code;
   }
 
-  const logLines = (chunk, streamFallback) => {
-    const lines = chunk.toString().split('\n');
-    lines.forEach(line => {
-      if (!line.trim()) return;
-      const meta = logParser.parse(line);
-      const level = inferLevel(line, streamFallback);
-      logEvent(runId, level, line, meta);
-      onIntrusionLine(line, runRow, undefined, intrusionTag);
-      if (AUTH_401_PATTERN.test(line))    seen.authError = true;
-      if (TOKEN_FORMAT_PATTERN.test(line)) seen.tokenFormat = true;
-    });
+  // A known deviation's line is one the run's company declares
+  // (utils/knownDeviationLines.js): asked once, at the first such line.
+  const storedLine = knownDeviationLines(() => buildProjection(runRow?.company_id));
+  const logLine = (written, streamFallback) => {
+    if (!written.trim()) return;
+    const line = storedLine(written);
+    const meta = logParser.parse(line);
+    const level = inferLevel(line, streamFallback);
+    logEvent(runId, level, line, meta);
+    onIntrusionLine(line, runRow, undefined, intrusionTag);
+    if (AUTH_401_PATTERN.test(line))    seen.authError = true;
+    if (TOKEN_FORMAT_PATTERN.test(line)) seen.tokenFormat = true;
   };
+  // Each stream is read line by line, a line once it is whole
+  // (worker/outputLines.js): a piece of output ends anywhere.
+  const out = lineFeeder(line => logLine(line, 'info'));
+  const err = lineFeeder(line => logLine(line, 'error'));
 
   proc.stdout.on('data', chunk => {
     heard();
@@ -1769,12 +1785,14 @@ function followOutput(run, proc, { heard, firstLineSeen }) {
     // words come on stderr: only the pod's line disarms #1336's limit.
     if (podMode) runTimeline.mark(runId, 'output');
     firstLineSeen();
-    logLines(chunk, 'info');
+    out.write(chunk);
   });
   proc.stderr.on('data', chunk => {
     heard();
-    logLines(chunk, 'error');
+    err.write(chunk);
   });
+  // A last line without a line end is logged when the process has ended.
+  return () => { out.end(); err.end(); };
 }
 
 // The end of a run: its files put away, its results stored, its final status

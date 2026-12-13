@@ -52,6 +52,8 @@ const { notSupportedAllowed, positionView } = require('./pointPositions');
 const MARK = '[WARNING] Known deviation (documented): ';
 const RETURNED = ' returned HTTP ';
 const NOTE_END = '. Not counted as a failure';
+const LINE_END = `${NOTE_END}; surfaced for visibility.`;
+const NO_NOTE = 'declared in the provider baseline';
 const MAX_NOTE = 300;
 const MAX_OBSERVED = 500;
 const MAX_POINTS = 500;
@@ -93,6 +95,15 @@ function knownDeviationOf(line) {
   const end = found < 0 ? tail.length : found;
   const note = tail.startsWith(' — ') ? tail.slice(3, end).trim() : '';
   return { step: rest.slice(0, cut).trim(), status: Number(digits), note: note.slice(0, MAX_NOTE) };
+}
+
+/**
+ * The log line of a known deviation, as loopback.js noteKnownDeviation()
+ * writes it: what knownDeviationOf() reads back. On one line.
+ */
+function knownDeviationLine({ step, status, note }) {
+  const said = String(note ?? '').replace(/\s+/g, ' ').trim() || NO_NOTE;
+  return `${MARK}${step}${RETURNED}${status} — ${said}${LINE_END}`;
 }
 
 const deviationKey = (dev) => `kd:${S.stepKey(dev.step)}#${dev.status}`;
@@ -299,6 +310,6 @@ function pointsOf(seen, { links = new Map(), findings = [], capabilities = [], l
 }
 
 module.exports = {
-  knownDeviationOf, knownDeviationsOf, deviationKey, isAcceptedFinding, keyOfCheck, linkFailures, pointsOf,
+  KNOWN_DEVIATION_MARK: MARK, knownDeviationOf, knownDeviationLine, knownDeviationsOf, deviationKey, isAcceptedFinding, keyOfCheck, linkFailures, pointsOf,
   observedText, plainCheck, pointId, KIND_ORDER, MAX_POINTS, MAX_OBSERVED,
 };

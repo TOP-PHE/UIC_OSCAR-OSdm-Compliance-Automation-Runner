@@ -261,6 +261,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
 Known deviations and the findings suggested from runs; the AI analysis of results; the coverage of what the framework declares, by function and by capability, with its points, positions and published reports; and how a report reads its runs. Code: `Oscar_Server/src/utils/frameworkCoverage.js`, `capabilityCoverage.js`, `findingSuggestions.js` and `aiAnalysis.js`, `Oscar_Server/src/api/routes/company-coverage.js` and `company-findings.js`.
 
 - Known-deviation baseline (#398).
+  - A known deviation's line is one the run's company declares
   - Suggested from runs
 - AI analysis of results
 - Coverage of what the framework declares
@@ -449,6 +450,11 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - Escaping is not the end of it: Bruno expands `{{...}}` in a value when a script reads it
 - `runSteps()` is split by stage
 - A batch is read through `runs(company_id, batch_id)`, and shared in one transaction
+- A line of a run's output is logged once it is whole, and a known deviation's line is one the run's company declares
+  - A line holds `MAX_LINE_CHARS`
+  - A character is decoded once whole, where bytes become text
+  - A known deviation's line is one the run's company declares
+  - The server's comparison and its line are the collection's.
 
 ### `server-routes.md`: Rules for any server route
 

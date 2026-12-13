@@ -55,6 +55,7 @@
 
 const fs = require('node:fs');
 const net = require('node:net');
+const { StringDecoder } = require('node:string_decoder');
 const P = require('../runner-agent/protocol');
 const { SERVER_SECRETS } = require('../runner-agent/agent');
 const J = require('./jobSpec');
@@ -379,12 +380,18 @@ function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryM
   async function followToTheEnd(run, k, podName, send) {
     let lastOutputAt = Date.now();
     let sinceTime = null;
-    const onData = (chunk) => {
-      lastOutputAt = Date.now();
-      send({ t: 'out', d: chunk.toString('utf8') });
+    // A piece of the log may end inside a character: it is sent once whole.
+    // Each read of the log starts at a line's start, so with its own decoder.
+    const reader = () => {
+      const decoder = new StringDecoder('utf8');
+      return (chunk) => {
+        lastOutputAt = Date.now();
+        const d = decoder.write(chunk);
+        if (d !== '') send({ t: 'out', d });
+      };
     };
     for (let reads = 1; ; reads += 1) {
-      const cut = await followLog(k, podName, sinceTime, onData);
+      const cut = await followLog(k, podName, sinceTime, reader());
       if (run.stopped) return { code: EXIT_STOPPED };
       const ended = await exitOf(k, run.name, podName, { pollMs });
       if (!ended.running && !cut) return endedWith(ended, send, run);
