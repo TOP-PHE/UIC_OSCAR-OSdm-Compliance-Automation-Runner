@@ -193,7 +193,11 @@ describe('sharing runs', () => {
     const req = res.body.suites[0].requests[0];
     expect(req.request_name).toBe(`05 for ${distributorName}`);
     expect(req.http_url).toBe(`https://provider.example/osdm/bookings?contact=${distributorName}`);
-    expect(req.request_body).toBe(`{"email":"${distributorName}"}`);
+    // The line holds no body: the request read by itself gives it, named alike.
+    expect(req).not.toHaveProperty('request_body');
+    const one = await request(app).get(`/v1/runs/${ids.run1}/requests/${req.id}`).set(as('TMO'));
+    expect(one.status).toBe(200);
+    expect(one.body.request.request_body).toBe(`{"email":"${distributorName}"}`);
     expect(req.assertions).toHaveLength(1);
     expect(req.assertions[0]).toMatchObject({
       assertion_key: `02|05|purchaser of ${distributorName}`, assertion_name: `the purchaser is ${distributorName}`,

@@ -102,7 +102,7 @@ module.exports = {
       queryParam('search', 'Only lines holding this text (case ignored)'),
     ] }),
   '/v1/runs/{id}/assertions': runRead('The checks of a run, by suite and request',
-    '{ run_id, summary: { total, passed, failed }, by_category, by_domain, suites: [{ …, requests: [{ …, request_body, request_headers, response_body, response_headers, context, assertions }] }] }; bodies and headers as stored for the run.',
+    '{ run_id, summary: { total, passed, failed }, by_category, by_domain, suites: [{ …, requests: [{ id, suite_id, request_name, http_method, http_url, http_status, duration_ms, total, passed, failed, result, vendor_capability, …, assertions }] }] }. A request is its line and its checks: its bodies, headers and context are read one request at a time (`/v1/runs/{id}/requests/{reqId}`).',
     { ok: 'The checks', parameters: [
       queryParam('status', 'passed or failed: only those checks', { type: 'string', enum: ['passed', 'failed'] }),
       queryParam('category', 'Only checks of this category'),

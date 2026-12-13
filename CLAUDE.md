@@ -295,6 +295,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - The place lookup reads no JSON per keystroke
   - A run's call with a body: the secret first
   - A queued run's place is found once for the list
+- A read of a run's requests names its columns, and none stored after the bodies unless it needs it
 - Versioned SQLite migrations
 - What a run costs the server's one thread is measured
 

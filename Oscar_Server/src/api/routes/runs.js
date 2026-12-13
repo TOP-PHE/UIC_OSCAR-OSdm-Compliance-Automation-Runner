@@ -1084,6 +1084,17 @@ router.get('/:id/logs', (req, res) => {
   return res.json({ run_id: req.params.id, status: runRow.status, events: filtered, has_more: hasMore });
 });
 
+// A request's line in the checks of a run: what the run page shows of it, and
+// none of its bodies, headers or context, which GET /:id/requests/:reqId
+// gives one request at a time (#221 review, P9). These are the columns SQLite
+// stores before the bodies. A column stored after them (parent_request_id)
+// costs the walk of every page the bodies fill, and is not asked here.
+const REQUEST_LINE_COLUMNS = [
+  'id', 'suite_id', 'run_id', 'company_id', 'request_name', 'http_method', 'http_url', 'http_status',
+  'duration_ms', 'total', 'passed', 'failed', 'result', 'created_at', 'vendor_capability',
+];
+const REQUEST_LINES_SQL = `SELECT ${REQUEST_LINE_COLUMNS.join(', ')} FROM run_requests WHERE suite_id = ? ORDER BY id ASC`;
+
 // ── GET /v1/runs/:id/assertions ──────────────────────────────────────────────
 // Returns structured assertion results in a 3-level hierarchy: suites → requests → assertions.
 // Supports filtering by status, category, domain, and suite.
@@ -1101,13 +1112,10 @@ router.get('/:id/assertions', (req, res) => {
   suiteSql += ' ORDER BY id ASC';
   const suites = all(suiteSql, suiteParams);
 
-  // Build nested response.
-  // Phase 2 of issue #60 (v1.11.0): HTTP body + header columns are
-  // encrypted at rest. colDecrypt() handles both new (encrypted) and
-  // legacy plaintext rows transparently — we apply it to every output
-  // request row so the UI/Report Builder gets readable content.
+  // Build nested response: each request's line and its checks. Nothing here
+  // is encrypted at rest, so nothing is decrypted.
   const result = suites.map(s => {
-    const requests = all('SELECT * FROM run_requests WHERE suite_id = ? ORDER BY id ASC', [s.id]);
+    const requests = all(REQUEST_LINES_SQL, [s.id]);
 
     const enrichedRequests = requests.map(r => {
       let assertSql = 'SELECT * FROM run_assertions WHERE request_id = ?';
@@ -1118,15 +1126,7 @@ router.get('/:id/assertions', (req, res) => {
       if (domain) { assertSql += ' AND domain = ?'; assertParams.push(domain); }
       assertSql += ' ORDER BY id ASC';
       const assertions = all(assertSql, assertParams).map((a) => shownTexts(a, CHECK_TEXTS, shown));
-      return {
-        ...shownTexts(r, REQUEST_TEXTS, shown),
-        request_body:     shown(colDecrypt(r.request_body)),
-        request_headers:  shown(colDecrypt(r.request_headers)),
-        response_body:    shown(colDecrypt(r.response_body)),
-        response_headers: shown(colDecrypt(r.response_headers)),
-        context:          shown(colDecrypt(r.context)),
-        assertions
-      };
+      return { ...shownTexts(r, REQUEST_TEXTS, shown), assertions };
     });
 
     return { ...s, requests: enrichedRequests };
@@ -1664,3 +1664,4 @@ module.exports = router;
 module.exports.forgetRunCounts = forgetRunCounts;
 module.exports.MAX_KEPT_RUN_COUNTS = MAX_KEPT_RUN_COUNTS;
 module.exports.BATCH_RUNS_SQL = BATCH_RUNS_SQL;
+module.exports.REQUEST_LINE_COLUMNS = REQUEST_LINE_COLUMNS;
