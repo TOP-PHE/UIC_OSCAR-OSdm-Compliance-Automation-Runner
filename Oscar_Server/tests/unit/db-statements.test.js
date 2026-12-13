@@ -92,6 +92,63 @@ describe('statements prepared once (#1241)', () => {
   });
 });
 
+// #221 review: getConfig() prepared its statement at each call, and the queue
+// asks for its settings at each of its turns. It reads through get() now.
+describe('a server setting is read through the kept statement', () => {
+  const CONFIG_SQL = 'SELECT value FROM server_config WHERE key = ?';
+  const store = (key, value) => run(`INSERT INTO server_config (key, value) VALUES (?, ?)
+                                     ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [key, value]);
+  afterEach(() => {
+    D.observeStatements(null);
+    run("DELETE FROM server_config WHERE key LIKE 'KEPT_SETTING_%'");
+    delete process.env.KEPT_SETTING_A;
+  });
+
+  test('any number of reads, of any settings, prepare one statement', () => {
+    store('KEPT_SETTING_A', 'a');
+    keepStatements(true);
+    const prepared = preparesOf(() => {
+      expect(D.getConfig('KEPT_SETTING_A', 'default')).toBe('a');
+      expect(D.getConfig('KEPT_SETTING_B', 'default')).toBe('default');
+      expect(D.getConfig('KEPT_SETTING_A', 'default')).toBe('a');
+    });
+    expect(prepared).toEqual([CONFIG_SQL]);
+  });
+
+  test('the value is never kept: a change, then a removal, is read at the next call', () => {
+    store('KEPT_SETTING_A', 'first');
+    expect(D.getConfig('KEPT_SETTING_A', 'default')).toBe('first');
+    store('KEPT_SETTING_A', 'second');
+    expect(D.getConfig('KEPT_SETTING_A', 'default')).toBe('second');
+    run("DELETE FROM server_config WHERE key = 'KEPT_SETTING_A'");
+    process.env.KEPT_SETTING_A = 'from the environment';
+    expect(D.getConfig('KEPT_SETTING_A', 'default')).toBe('from the environment');
+    delete process.env.KEPT_SETTING_A;
+    expect(D.getConfig('KEPT_SETTING_A', 'default')).toBe('default');
+  });
+
+  test('a stored empty text is the setting\'s value, not a reason to look further', () => {
+    store('KEPT_SETTING_A', '');
+    process.env.KEPT_SETTING_A = 'from the environment';
+    expect(D.getConfig('KEPT_SETTING_A', 'default')).toBe('');
+  });
+
+  test('it is timed as any other read: one observation a call', () => {
+    store('KEPT_SETTING_A', 'a');
+    const seen = [];
+    D.observeStatements({ seconds: { observe: (s) => seen.push(s) } });
+    D.getConfig('KEPT_SETTING_A', 'default');
+    D.getConfig('KEPT_SETTING_B', 'default');
+    expect(seen).toHaveLength(2);
+    for (const s of seen) expect(s).toBeGreaterThanOrEqual(0);
+  });
+
+  test('with the keeping turned off, each read prepares, as before', () => {
+    keepStatements(false);
+    expect(preparesOf(() => { D.getConfig('KEPT_SETTING_A', 'd'); D.getConfig('KEPT_SETTING_A', 'd'); })).toEqual([CONFIG_SQL, CONFIG_SQL]);
+  });
+});
+
 describe('the encryption key read once (#1241)', () => {
   const KEY_A = 'a'.repeat(64);
   const KEY_B = 'b'.repeat(64);

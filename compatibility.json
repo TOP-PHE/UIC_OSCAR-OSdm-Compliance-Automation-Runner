@@ -4,6 +4,20 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.673",
+      "date": "2026-12-13",
+      "server": "1.11.625",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.625 with collection OTST_V2.0.289. current_release stays 2026.659; the release is made with other PRs.",
+        "Server 1.11.625 (#221 review, left open from the 17 November plan): getConfig(). A server setting was read with a statement prepared again at each call, and the queue asks for its settings at each of its turns. It is read through get() now, as every other read: the statement is kept (#1241), and the read is timed and logged when slow (#1234). The value is never kept: a change in Server Config is read at the next call. The answers are the same.",
+        "Measured here: 5.0 microseconds a read before, 1.7 after (2.2 once the server observes its statements). A gain of microseconds, as the review said.",
+        "Tests: db-statements.test.js, five more (one statement for any number of reads; a change, a removal and an empty stored value read at the next call; one observation a read; each read prepares when the keeping is off). Seven faults, one at a time: each fails a test."
+      ]
+    },
+    {
       "release": "2026.672",
       "date": "2026-12-13",
       "server": "1.11.624",

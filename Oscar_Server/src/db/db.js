@@ -1786,11 +1786,18 @@ function colDecrypt(stored) {
 // when the environment names a mail server, each of them is the
 // environment's, and what server_config holds for them is not read. The
 // environment is read at each call, as the stored values are.
+//
+// The stored value is read through get(), as every other read (#221 review):
+// its statement is kept (#1241) where it was prepared again at each call, and
+// the queue asks at each of its turns; a slow read is logged (#1234). The
+// value itself is never kept: a change in Server Config is read at the next call.
+const CONFIG_SQL = 'SELECT value FROM server_config WHERE key = ?';
+
 function getConfig(key, defaultValue) {
   if (mailSettings.isMailKey(key) && mailSettings.fromEnvironment()) {
     return mailSettings.environmentValue(key) ?? defaultValue;
   }
-  const row = db.prepare('SELECT value FROM server_config WHERE key = ?').get(key);
+  const row = get(CONFIG_SQL, [key]);
   return row ? row.value : (process.env[key] || defaultValue);
 }
 
