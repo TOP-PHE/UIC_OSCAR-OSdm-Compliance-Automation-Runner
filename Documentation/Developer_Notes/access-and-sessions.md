@@ -141,6 +141,14 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     through `sharedTextOf()` (checks and requests: `shownTexts()`), and the
     distributor's name written into a file goes through `nameAs(name,
     'html' | 'json')`.
+    **A request's name and address are answered in four places**, each
+    through `shownTexts(row, REQUEST_TEXTS, shown)` (1.11.630): its line in
+    the checks, its line in the list of requests, the request read by
+    itself, and there the request it follows and those that follow it.
+    `run-shares.test.js` holds `READS`, the reads a shared run has, to the
+    routes of `runs.js` that call `readableRun()`, and asks each as both
+    companies: **a read added there is added to `READS`**, with what is
+    asked of it, and a text added to a read is seeded with an address.
   - **A test request's answer reads what the account may still read**
     (`batchesOf(row, user)`): no deleted run, a provider it was taken off is
     `withdrawn` and makes the request `incomplete`.
