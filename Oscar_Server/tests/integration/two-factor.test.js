@@ -38,7 +38,8 @@ const PASSWORD = 'Two-Factor-Pwd-1';
 const PLATFORM = randomUUID();
 const COMPANY = randomUUID();
 
-function addUser(role, companyId = role === 'administrator' ? PLATFORM : COMPANY) {
+const PLATFORM_ROLES = new Set(['administrator', 'certification_user']);
+function addUser(role, companyId = PLATFORM_ROLES.has(role) ? PLATFORM : COMPANY) {
   const id = randomUUID();
   const email = `${role}-${id.slice(0, 8)}@two-factor.example`;
   run('INSERT INTO users (id, company_id, email, password_hash, role) VALUES (?, ?, ?, ?, ?)',
@@ -153,6 +154,46 @@ describe('an administrator without a second factor', () => {
       .send({ password: PASSWORD, code: codeAt(secret, 1) });
     expect(off.status).toBe(403);
     expect(row(admin.id).mfa_enabled_at).toBeTruthy();
+  });
+});
+
+// Maintainer 2026-12-10: a certifier's factor is required, as an administrator's.
+describe('a certifier', () => {
+  test('without a second factor gets no session from the password: the sign-in asks to set one up', async () => {
+    const certifier = addUser('certification_user');
+    const res = await signIn(certifier);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ mfa: 'setup', mfa_token: expect.any(String) });
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(events(certifier.id, 'login_success')).toBe(0);
+  });
+
+  test('sets it up at the sign-in, signs in with a code from then on, and cannot turn it off', async () => {
+    const certifier = addUser('certification_user');
+    const { secret, token } = await setUpAdministrator(certifier);
+    expect(jwt.decode(token).mfa).toBe(true);
+    expect((await meMfa(token)).body).toMatchObject({ enabled: true, required: true });
+    const again = await signIn(certifier);
+    expect(again.body).toEqual({ mfa: 'verify', mfa_token: expect.any(String) });
+    const off = await request(app).delete('/v1/me/mfa').set('Authorization', `Bearer ${token}`)
+      .send({ password: PASSWORD, code: codeAt(secret, 1) });
+    expect(off.status).toBe(403);
+    expect(off.body.detail).toMatch(/administrator or a certifier must keep/);
+    expect(row(certifier.id).mfa_enabled_at).toBeTruthy();
+  });
+
+  test('whose factor an administrator reset sets one up again at the next sign-in', async () => {
+    const admin = addUser('administrator');
+    const certifier = addUser('certification_user');
+    await setUpAdministrator(certifier);
+    expect((await request(app).post(`/v1/admin/users/${certifier.id}/mfa/reset`).set('Authorization', `Bearer ${sessionOf(admin)}`)).status).toBe(200);
+    expect((await signIn(certifier)).body).toEqual({ mfa: 'setup', mfa_token: expect.any(String) });
+  });
+
+  test('the two roles of the platform are the required ones, and no other', () => {
+    const Mfa = require('../../src/api/helpers/mfa');
+    expect([...Mfa.REQUIRED_ROLES].sort((a, b) => a.localeCompare(b))).toEqual(['administrator', 'certification_user']);
+    expect(['test_manager', 'company_user', 'api_client'].map(Mfa.isRequired)).toEqual([false, false, false]);
   });
 });
 

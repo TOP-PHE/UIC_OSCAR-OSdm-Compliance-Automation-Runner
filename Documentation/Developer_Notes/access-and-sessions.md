@@ -166,7 +166,9 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   same UPDATE. **A test token must stand for a stored user** with that role
   and company, or the route answers 401.
 - **Two-factor authentication** (#1414; maintainer 2026-11-23: required for
-  administrators, offered to every other account, TOTP, no recovery codes:
+  administrators, and for certifiers since 1.11.633 (maintainer 2026-12-10,
+  see the entry on what is another administrator's to do), offered to every
+  other account, TOTP, no recovery codes:
   another administrator resets it, a command on the server for the last
   one; a QR code without dependency). **PR 1 (1.11.577)**:
   `utils/totp.js` (RFC 6238, base32, `otpauth://`; `verifyCode()` takes one
@@ -182,7 +184,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   **PR 2 (1.11.578): the flow.** `api/helpers/mfa.js`: after a right
   password `/v1/auth/login` answers `{ mfa: 'verify' | 'setup', mfa_token }`
   for an account with a factor or a role in `REQUIRED_ROLES`
-  (administrator); `/v1/auth/mfa/verify`, `/mfa/setup`, `/mfa/setup/confirm`
+  (administrator, certifier); `/v1/auth/mfa/verify`, `/mfa/setup`, `/mfa/setup/confirm`
   go on. **The challenge is signed with an HMAC of `JWT_SECRET`
   (`oscar-mfa-challenge-v1`) under audience `oscar-mfa`**: never a session,
   and a session never a challenge. Sessions are made by
@@ -275,6 +277,49 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   cascade, so every table that cascade reaches needs an index on its key
   (`run_assertions.suite_id` had none: the deletion held the server for
   minutes, a 504). `user-deletion.test.js` fails on a new unindexed one.
+- **An administrator acts on other accounts, never on its own; a company
+  keeps its Test Manager, and a provider is its distributor's** (#221
+  review, 1.11.633).
+  - **Its own role and its own second factor are another administrator's**:
+    `PATCH /v1/admin/users/:id` answers 409 for a role other than its own
+    (`OWN_ROLE`; the same role, which the page sends, passes), `POST
+    …/mfa/reset` 409 on its own id (`OWN_FACTOR`), as `DELETE` already
+    answered 400. A new admin route that acts on an account asks the same
+    question: is it the administrator's own.
+  - **An administrator or a certifier is placed in no company**
+    (`companyAccountRefusal()`: a `company_id` other than its own, with or
+    without `role`, is 409). The page offers a company for a tester or a
+    Test Manager only.
+  - **A company's only active Test Manager keeps the role**
+    (`isOnlyTestManager()`, 409), as `company-users.js` holds a company's
+    own Test Managers to. Deleting that account stays possible (the person
+    has left, and nobody else can), and the company is then told: every
+    active account of the company and the address deleted
+    (`onlyTestManagerDeletedNotice()`), and again when the administrator
+    names one of its users, or approves a Test Manager left `pending`
+    (`namedTestManagerNotice()`). Both go through `tellCompany()`, never
+    awaited; a company with no account left is told nothing. **A new admin
+    route that makes someone a company's Test Manager tells the company the
+    same way.**
+  - **The audit line says what changed**: `user_role_changed:<e-mail>:<role
+    before>:<role after>` (under no company, as `user_updated` is), and
+    `user_deleted:<e-mail>:<role>`, with `:only_test_manager` where it was;
+    `user_approved:<e-mail>:<role>`. A new line about an account names it by its address: an id says
+    nothing once the account is gone.
+  - **A provider is not a company of `PATCH` / `DELETE
+    /v1/admin/companies/:id`** (`TOP_COMPANY_SQL`, 404), as it is not one of
+    the list: its distributor's Test Managers rename it
+    (`company-providers.js`), and deleting one is not built.
+  - **A certifier's second factor is required** (maintainer 2026-12-10):
+    `REQUIRED_ROLES` in `mfa.js` holds the two roles of the platform.
+    Migration 70 ends the sessions of the certifiers who have no factor;
+    one whose factor is on keeps its sessions. `sessionUser()` still does
+    not check by role (the two-factor entry says why): **a role added to
+    `REQUIRED_ROLES` needs its migration**, or the sessions open before go
+    on without a factor until they expire.
+  - Pinned by `admin-account-rules.test.js`, the certifier's block of
+    `two-factor.test.js` and migration 70's test in `db-migrations.test.js`:
+    32 changes that each take a rule away fail one of them.
 - **The mail server's settings are the server's environment's; no page
   writes them** (#1363, 1.11.565, maintainer decision 2026-11-22: the mail
   server is part of the deployment). `utils/mailSettings.js` (pure):

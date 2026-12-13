@@ -741,8 +741,14 @@ Once you log in as **administrator**, the top navigation exposes a set of admin-
 `/admin.html?tab=users` and `?tab=companies`. Create, rename, reassign, soft-delete users and companies. Notable details:
 
 - **Reset password** for any user: *Send reset e-mail* sends the account's owner a link, and the owner chooses the password. An administrator sets no password and changes no e-mail, for any account (1.11.592, #1460; a company account's since 1.11.466). *Reset Link*, for a certifier's or an administrator's account, hands the link to you instead, but only on a server with no mail server configured (the first days of an installation, issue #15): where OSCAR sends e-mail it is refused. A company account is not made a certifier or an administrator: invite the person as one. The owner of a platform account is told by e-mail when its role changes.
+- **What is another's to do** (server 1.11.633):
+  - **Your own role and your own second factor**: another administrator changes the one and resets the other (*Reset 2FA* on your own line is refused; for the last administrator, the command of 13.5).
+  - **A certifier or an administrator belongs to the UIC**: no company is chosen for it, and the page offers none.
+  - **A company's only Test Manager keeps the role**: they name another Test Manager first, from their own *Manage Users*. Where the person has left, delete the account, then name one of the company's users Test Manager: the company's accounts, and the address deleted, are told by e-mail what you did, and the company is told who was named.
+  - **A provider** is its distributor's Test Managers' (their *Providers* page): the company list does not show it, and renaming or deleting it from here is refused.
+  - The audit log names the account and both roles for a change of role, and the role an account had when it is deleted.
 - **Privacy toggle** on each company (`share_reports_with_certifier`) controls whether `certification_user` accounts can see that company's runs. Default = on, matching legacy behaviour.
-- **2FA badge and Reset 2FA** (server 1.11.578): a badge marks the accounts whose two-factor authentication is on; *Reset 2FA* removes it (a lost phone), see 13.5.
+- **2FA badge and Reset 2FA** (server 1.11.578): a badge marks the accounts whose two-factor authentication is on; *Reset 2FA* removes it (a lost phone), see 13.5. Not your own: another administrator resets it (server 1.11.633).
 - **The two public forms** (server 1.11.604, #1497; maintainer's decision of 2026-11-30):
   - **E-mails per address.** *Forgot password?* sends one address three e-mails an hour at most, whatever IP addresses ask (the form's own limit is five requests an hour per IP address); past that nothing is sent and the last link sent stays valid. A request for access sends one address three confirmation e-mails a day at most.
   - **An invitation is not undone by the form**: the link of the invitation stays valid next to a reset link, until a password is chosen with either. *Send reset e-mail*, here or on a company's *Manage Users*, still replaces every link of the account.
@@ -795,11 +801,11 @@ Full setup notes: [`metrics-and-monitoring.md`](metrics-and-monitoring.md).
 
 ### 13.5 Two-factor authentication (server 1.11.578, #1414)
 
-**Every administrator signs in with a second factor**: the password, then the six-digit code of an authenticator app (Google or Microsoft Authenticator, 1Password and the like, TOTP as RFC 6238 defines it). Every other account may turn it on from *My account* (the e-mail at the right of the menu bar).
+**Every administrator and, since server 1.11.633, every certifier signs in with a second factor**: the password, then the six-digit code of an authenticator app (Google or Microsoft Authenticator, 1Password and the like, TOTP as RFC 6238 defines it). Every other account may turn it on from *My account* (the e-mail at the right of the menu bar).
 
-- **The first sign-in after the update** (and the first sign-in of a new administrator) asks to set it up: scan the QR code with the app, or type the key shown under it, then type the first code. Have the phone at hand. The update ends the administrators' sessions open before it, so each administrator meets this page at the next sign-in.
+- **The first sign-in after the update** (and the first sign-in of a new administrator) asks to set it up: scan the QR code with the app, or type the key shown under it, then type the first code. Have the phone at hand. The update ends the administrators' sessions open before it, so each administrator meets this page at the next sign-in. **Certifiers meet it after the update to 1.11.633** (maintainer's decision of 2026-12-10): it ends the sessions of the certifiers who have no second factor yet, and a certifier invited later sets it up at the first sign-in. Tell your certifiers before the update, so that they have a phone at hand.
 - **The app's entry names the server** (server 1.11.580, #1418): `OSCAR (oscar.uic.org)`, the host of `APP_URL`, so that the entries of a production server and of a test server are told apart. A server without `APP_URL` names it `OSCAR`. An entry added before 1.11.580 keeps the name `OSCAR`: rename it in the app (its codes do not change), or turn the factor off and on again to get the new name.
-- **A lost phone:** another administrator opens *Manage Users* and clicks *Reset 2FA* on the account. The account is signed out everywhere and its owner receives an e-mail; at the next sign-in an administrator sets up a new factor. There are no recovery codes, by decision.
+- **A lost phone:** another administrator opens *Manage Users* and clicks *Reset 2FA* on the account. The account is signed out everywhere and its owner receives an e-mail; at the next sign-in an administrator or a certifier sets up a new factor. There are no recovery codes, by decision. An administrator does not reset their own factor (server 1.11.633): another administrator does, as for a lost phone.
 - **No other administrator can do it** (the last one lost their phone): from a shell on the server, with the account's e-mail.
 
   VPS (Docker):

@@ -1508,6 +1508,14 @@ const MIGRATIONS = [
       // users when one is deleted. schema.sql no longer makes it.
       db.exec('DROP INDEX IF EXISTS idx_runs_user_id');
   }},
+  { version: 70, name: 'two-factor-for-certifiers', up: () => {
+      // Certifiers must have a second factor from now on, as administrators
+      // since migration 62 (maintainer 2026-12-10; api/helpers/mfa.js). The
+      // sessions of a certifier who has none end, so the next sign-in sets
+      // it up; one whose factor is on signed in with a code already.
+      db.exec(`UPDATE users SET sessions_valid_after = CAST(strftime('%s','now') AS INTEGER)
+                WHERE role = 'certification_user' AND mfa_enabled_at IS NULL`);
+  }},
 ];
 
 // An index a migration makes on a table whose statistics the database holds

@@ -141,15 +141,16 @@ function companyOptions(selectedId) {
   return none + allCompanies.map(c => `<option value="${esc(c.id)}" ${c.id===selectedId?'selected':''}>${esc(c.name)}</option>`).join('');
 }
 
-// Returns either an editable <select> (Tester or Certifier) or a read-only label (Administrator).
+// Returns either an editable <select> (Tester, Test Manager) or a read-only label (Administrator,
+// Certifier: both belong to the UIC, and the server places neither in a company).
 // For test managers the company is implicit (their own) — we render the company name as static text.
 function companyCellHtml(u) {
   if (isTestMgr) {
     return `<span style="color:#78909c;font-size:12px;font-style:italic">${esc(u.company_name || '')}</span>`;
   }
-  // Company-bound roles (Tester, Test Manager) and Certifier get an editable
-  // company select so an admin can keep or change the company (issue #128).
-  if (u.role === 'company_user' || u.role === 'certification_user' || u.role === 'test_manager') {
+  // Company-bound roles (Tester, Test Manager) get a company select, which
+  // keeps the company across a change of role (issue #128).
+  if (u.role === 'company_user' || u.role === 'test_manager') {
     return `<select id="company-${esc(u.id)}">${companyOptions(u.company_id)}</select>`;
   }
   return `<span style="color:#78909c;font-size:12px;font-style:italic">${esc(u.company_name || 'Platform')}</span>`;
@@ -163,15 +164,15 @@ function onRoleChange(userId) {
   if (!cell) return;
   // Test managers manage only their own company's users — no company reassignment.
   if (isTestMgr) return;
-  if (role === 'company_user' || role === 'certification_user' || role === 'test_manager') {
-    // Tester, Test Manager and Certifier are assigned to a company. Preserve the
+  if (role === 'company_user' || role === 'test_manager') {
+    // Tester and Test Manager are assigned to a company. Preserve the
     // user's current company across the role change (issue #128) — preselect it.
     const current = roleEl.dataset.companyId || '';
     // esc(userId) — userId originates from a data-* DOM attribute; escape it
     // before it reaches innerHTML (CodeQL js/xss-through-dom, defence-in-depth).
     cell.innerHTML = `<select id="company-${esc(userId)}">${companyOptions(current)}</select>`;
   } else {
-    // Administrator always belongs to the platform
+    // Administrator and Certifier always belong to the platform
     cell.innerHTML = `<span style="color:#78909c;font-size:12px;font-style:italic">Platform</span>`;
   }
 }
@@ -368,10 +369,11 @@ async function saveUser(userId) {
 }
 
 // A lost phone (#1414): the account's second factor goes and every session
-// of the account ends; the owner is told by e-mail. An administrator sets up
-// a new one at the next sign-in.
+// of the account ends; the owner is told by e-mail. An administrator or a
+// certifier sets up a new one at the next sign-in. The server refuses it on
+// one's own account.
 async function resetMfa(userId, email) {
-  if (!confirm(`Reset the two-factor authentication of ${email}? The account is signed out everywhere; an administrator sets up a new factor at the next sign-in.`)) return;
+  if (!confirm(`Reset the two-factor authentication of ${email}? The account is signed out everywhere; an administrator or a certifier sets up a new factor at the next sign-in.`)) return;
   const res = await fetch(`/v1/admin/users/${userId}/mfa/reset`, { method: 'POST', headers: authHeaders });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { showMsg(data.detail || data.title || 'The second factor was not reset.', false); return; }

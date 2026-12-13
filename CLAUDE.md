@@ -92,6 +92,13 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
 - Two-factor authentication
 - The sign-in is locked per e-mail address
 - An administrator manages companies, not their tests
+- An administrator acts on other accounts, never on its own; a company keeps its Test Manager, and a provider is its distributor's
+  - Its own role and its own second factor are another administrator's
+  - An administrator or a certifier is placed in no company
+  - A company's only active Test Manager keeps the role
+  - The audit line says what changed
+  - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
+  - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
 - The bootstrap route creates the first administrator only
 - `canUserSeeRun()` is the only run-visibility rule — route every new run-scoped read through it

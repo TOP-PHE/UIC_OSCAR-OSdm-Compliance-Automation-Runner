@@ -375,8 +375,8 @@ Since server 1.11.578 (#1414) you can protect your account with a second
 factor: after your password, OSCAR asks for the six-digit code of an
 authenticator app on your phone (Google or Microsoft Authenticator,
 1Password…). Someone who learns your password still cannot sign in as you.
-It is required for OSCAR's administrators, and your choice for every other
-account.
+It is required for OSCAR's administrators and, since server 1.11.633, for
+certifiers; it is your choice for every other account.
 
 - **Turn it on:** click your e-mail at the right of the menu bar (*My
   account*), type your password, scan the QR code with the app (or type the

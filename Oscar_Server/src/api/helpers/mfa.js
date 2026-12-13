@@ -13,7 +13,9 @@
  * Maintainer's decisions (2026-11-23): required for administrators, offered
  * to every other account; a code of an authenticator app (utils/totp.js);
  * no recovery codes: another administrator resets it, and a command on the
- * server does it for the last one (src/cli/reset-mfa.js).
+ * server does it for the last one (src/cli/reset-mfa.js). Required for
+ * certifiers too (2026-12-10): the two roles of the platform, which read or
+ * manage more than one company.
  *
  * After a right password the sign-in answers a challenge instead of a
  * session when the account has a factor ('verify') or must set one up
@@ -51,7 +53,7 @@ const { REMOVE_FACTOR_SQL } = require('../../utils/mfaReset');
 const { sendAccountNotice } = require('../../utils/mailer');
 const log = require('../../utils/logger').child({ module: 'mfa' });
 
-const REQUIRED_ROLES = new Set(['administrator']);
+const REQUIRED_ROLES = new Set(['administrator', 'certification_user']);
 // The pause's numbers are the sign-in's (utils/loginLock.js).
 const MAX_FAILURES = L.MAX_FAILURES;
 const FAILURE_WINDOW_SECONDS = L.WINDOW_SECONDS;

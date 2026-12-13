@@ -75,7 +75,8 @@ yearly to remove inactive admins.
 
 **Access mechanism:** OSCAR e-mail and password, then the code of an
 authenticator app (TOTP, RFC 6238), required for every administrator since
-server 1.11.578 (#1414). A lost phone is reset by another administrator
+server 1.11.578 (#1414) and for every certifier since server 1.11.633. A
+lost phone is reset by another administrator, never by its owner
 (*Manage Users* → *Reset 2FA*, audited, the owner told by e-mail), or, for
 the last administrator, by `node src/cli/reset-mfa.js <e-mail>` run in
 OSCAR's container by the Tier A operator (*OSCAR - Server Admin Guide*,
