@@ -201,11 +201,12 @@ const dbSlowStatements = new promClient.Counter({
 });
 
 // The data file as the runs read it (#1235, utils/runDatafile.js): for the
-// runner's checks or for the run's copy (`use`), read from the file now or
-// kept in memory since (`from`). Mostly `memory` in a batch.
+// runner's checks, for the run's copy or for a launch and its preview
+// (`use`), read from the file now or kept in memory since (`from`). Mostly
+// `memory` in a batch.
 const runDatafileReads = new promClient.Counter({
   name: 'oscar_run_datafile_reads_total',
-  help: "The data file read for a run's checks or its copy, from the file or kept in memory",
+  help: "The data file read for a run's checks, its copy or a launch, from the file or kept in memory",
   labelNames: ['use', 'from'],
   registers: [register]
 });

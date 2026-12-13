@@ -15,7 +15,10 @@
  *   launchReadiness(userId, companyId) — what a launch needs there, or why it
  *     cannot start: endpoint suspended, endpoint or credentials or data file
  *     missing, data file unreadable. The answers are those POST /v1/runs has
- *     always given.
+ *     always given. Async: the data file is read off the thread.
+ *   launchDatafile(path) — the data file of a launch or of its preview:
+ *     parsed once per version of the file, frozen, the copy the runner's
+ *     checks read (#221 review, P2).
  *   waitingRoomRefusal(userId, wanted, companyId) — the ceiling on the runs
  *     one person or one Company API account has queued or running (#1369),
  *     then the ceiling on those of the company and its providers (#1489):
@@ -31,6 +34,8 @@ const queue = require('../../worker/queue');
 const { credentialsFor } = require('../../utils/testerCredentials');
 const { endpointSuspension } = require('../../utils/intrusion');
 const RF = require('../../utils/runFilters');
+const runDatafile = require('../../utils/runDatafile');
+const metrics = require('../../utils/metrics');
 
 const SUSPENDED_ENDPOINT = Object.freeze({ status: 409, title: 'Conflict', endpoint_suspended: true,
   detail: 'The OSDM endpoint is suspended: an answer meant to attack OSCAR was detected during a run. A Test Manager resumes it on the API Config page once the provider is checked.' });
@@ -143,10 +148,26 @@ function concurrentLimitOf(companyId) {
 }
 
 /**
+ * The data file at `path` for a launch or its preview. A launch read,
+ * decrypted and parsed the file each time it was asked, on the server's
+ * thread, and a test request of the API did so once per provider; the runner
+ * then read it again at the first run's start. This is the runner's copy
+ * (utils/runDatafile.js): read once per version of the file, shared, and
+ * FROZEN. A launch only reads its data file: whatever writes into what this
+ * gives throws. Rejects as the read or the parse would.
+ */
+async function launchDatafile(path) {
+  const { value, from } = await runDatafile.forChecks(path);
+  try { metrics.runDatafileReads.inc({ use: 'launch', from }); } catch { /* a metric never stops a launch */ }
+  return value;
+}
+
+/**
  * What a launch of `userId` in `companyId` needs, or why it cannot start:
  * { company, credentials, datafile, concurrentLimit } or { refusal: [status, body] }.
+ * `datafile` is frozen (launchDatafile).
  */
-function launchReadiness(userId, companyId) {
+async function launchReadiness(userId, companyId) {
   const company = get('SELECT * FROM companies WHERE id = ?', [companyId]);
   if (!company) return { refusal: [404, { status: 404, title: 'Company not found.' }] };
   // An endpoint suspended after an intrusion attempt takes no run (utils/intrusion.js).
@@ -163,12 +184,11 @@ function launchReadiness(userId, companyId) {
     return { refusal: [400, { status: 400, title: 'Bad Request', detail: `Cannot start run — missing: ${missing.join(', ')}.`, missing }] };
   }
 
-  // v1.11.5: the data file on disk is AES-256-GCM encrypted (OSCAR1 envelope);
-  // decryptFromFile handles both it and legacy plaintext.
+  // The data file on disk is AES-256-GCM encrypted (OSCAR1 envelope), or
+  // legacy plaintext: the read handles both.
   let datafile;
   try {
-    const { decryptFromFile } = require('../../utils/at-rest');
-    datafile = JSON.parse(decryptFromFile(company.datafile_path).toString('utf8'));
+    datafile = await launchDatafile(company.datafile_path);
   } catch (err) {
     return { refusal: [400, { status: 400, title: 'Bad Request', detail: 'Could not parse data file: ' + err.message }] };
   }
@@ -213,7 +233,7 @@ function enqueueBatch({ companyId, userId, company, credentials, codes, concurre
 }
 
 module.exports = {
-  launchReadiness, enqueueBatch, missingCredentials, concurrentLimitOf,
+  launchReadiness, launchDatafile, enqueueBatch, missingCredentials, concurrentLimitOf,
   waitingRoomRefusal, waitingRunsOf, waitingRunsCeiling, WAITING_RUNS_DEFAULT,
   waitingRunsOfCompany, companyWaitingRunsCeiling, COMPANY_WAITING_RUNS_DEFAULT,
 };

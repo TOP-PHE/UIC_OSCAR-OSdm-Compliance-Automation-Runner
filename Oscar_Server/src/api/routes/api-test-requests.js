@@ -239,13 +239,14 @@ async function codesFor(request, companyId, datafile, seen, user) {
 async function plansFor(request, req) {
   const account = req.apiAccount;
   const plans = [];
-  // One provider at a time, on purpose: each decrypts its data file and reads its
-  // runs' facets in slices (#1256); all at once would hold the server's thread longer.
+  // One provider at a time, on purpose: each reads its data file (once per
+  // version of the file, helpers/runLaunch.js) and its runs' facets in slices
+  // (#1256); all at once would hold the server's thread longer.
   for (const companyId of request.providers) {
     if (!canUseCompany(req.user, companyId)) {
       return { refusal: [404, { status: 404, title: 'Not Found', detail: `Unknown company or provider, or one this account is not given: ${companyId}. GET /v1/api/key lists the ones it may test.`, provider: companyId }] };
     }
-    const ready = launchReadiness(account.id, companyId);
+    const ready = await launchReadiness(account.id, companyId);
     if (ready.refusal) return { refusal: providerRefusal(companyId, ready.refusal) };
     // The company's shared scenarios and the old ones without an owner, never a tester's own.
     const seen = visibleCodes(ready.datafile, req.user.email).filter(c => typeof c === 'string' && c !== '');
