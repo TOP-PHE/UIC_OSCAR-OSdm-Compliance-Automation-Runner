@@ -78,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Documentation:** the API document (`/v1/docs`), *Server Admin Guide* 13.1 and 13.5, *Security Operations Policy*, *Tester User Guide* 2.5 (its PDF follows at the next release), and an entry of `Documentation/Developer_Notes/access-and-sessions.md`.
   - **Tests:** `admin-account-rules.test.js`, new (16 tests); a certifier's sign-in, set-up and reset, and the command's answer for each role, in `two-factor.test.js`; migration 70 in `db-migrations.test.js`. 33 changes that each take one rule away were tried one at a time: each fails a test.
 
-- **The runs of a Company API account are read by date through an index** (#221 review; server 1.11.632, listed as 2026.680). `GET /v1/api/runs` of an account read every run of the account and sorted them at each call, on the server's one thread: the only index on a run's user held the user alone. Migration 69 makes `idx_runs_user_queued` on `runs(user_id, queued_at, id, status)`, the mirror of the index a company's runs are read through, and `schema.sql` makes it too. It replaces `idx_runs_user_id`, whose column it starts with, so the table holds as many indexes as before. `api.js` is not changed. **The answers are the same**: the same total, the same runs in the same order, for every page and filter tried.
+- **The runs of a Company API account are read by date through an index** (#221 review; server 1.11.632, 2026.680). `GET /v1/api/runs` of an account read every run of the account and sorted them at each call, on the server's one thread: the only index on a run's user held the user alone. Migration 69 makes `idx_runs_user_queued` on `runs(user_id, queued_at, id, status)`, the mirror of the index a company's runs are read through, and `schema.sql` makes it too. It replaces `idx_runs_user_id`, whose column it starts with, so the table holds as many indexes as before. `api.js` is not changed. **The answers are the same**: the same total, the same runs in the same order, for every page and filter tried.
   - **Read through it too:** a tester's own page of runs on the Dashboard, and the queue of an account (`GET /v1/api/queue`). Not helped: a filter on one scenario code, which the index does not hold.
   - **An index a migration makes is counted in the same step when the database holds statistics.** A database analysed once keeps `sqlite_stat1`, though OSCAR no longer refreshes it by default. An index made later has no row there, SQLite takes it for one that finds a handful of rows, and statements that have nothing to do with it leave their own index for it. Tried here with statistics and the new index not counted: 14 of 19 statements of the Dashboard, the coverage report, the check trends and the API changed plan. The migration calls `countedIfStatistics()` right after it makes the index: where the statistics hold rows of `runs`, that one index is counted (`ANALYZE` of the index alone) and no other statistic moves; a database without statistics, or with none of `runs`, gets none. The rule, for any later migration that makes an index, is an entry of `Documentation/Developer_Notes/database-and-performance.md`.
   - **Measured here**, on a database made by the real migrations, 180,000 runs and an account of 30,000: a page of 50 goes from 11 ms to 0.05 ms, the total from 5 ms to 3 ms, the whole call through the router from 24-27 ms to 8-10 ms; the queue of an account from 7.7 ms to 3.6 ms; the own page of a tester with 20 runs from 6.4 ms to 0.1 ms. **Its cost:** the three writes of a run in `runs` go from 0.2 ms to 0.3 ms. The index is made in 0.2 s on 180,000 runs and 1.5 s on a million, once, at the first start of this version. These are a bench's durations and say nothing of a server's disk; nothing was measured on production's data, and whether its database holds statistics is not known: the migration handles both.
@@ -1109,6 +1109,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [server-1.11.632] — 2026-12-13
+
+Release 2026.680 (`current_release`). Server 1.11.632, listed since PR #1597, is released with it. Collection unchanged at OTST_V2.0.289, simulator unchanged at 0.82.0.
+
+**Release 2026.680 (`current_release`)**, with the one change merged since 2026.679:
+- 1.11.632 (PR #1597): the runs of a Company API account are read by date through an index.
+- No change without version since 2026.679.
+
+Its entry is the first under *Changed* in *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.680`; `server-v1.11.632` exists already. No other such run waits. The simulator does not move: nothing of it is installed again.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The collection does not move.
+- **At the start:** migration 69, once. It makes an index on `runs`, counts it where the database holds statistics, and drops the index it replaces. Nothing to do. On a bench it took 0.2 s for 180,000 runs and 1.5 s for a million; the server answers after it.
+- **After it, to read once:** the start's log names the migration. `sudo docker logs oscar 2>&1 | grep "migration v69"` answers `[db] migration v69 "runs-of-a-user-by-date" applied`.
+- **No setting, no page changed, nothing for the proxy.**
+- **Nothing to do for:** the clients of the API. The list of an account's runs answers the same total and the same runs in the same order.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*. Nothing is particular to this release; the migration runs at its first start there too.
+
+#### How it was checked
+- **The PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar with no new finding).
+- **By the real migration**, on a database put back as it was before it: without statistics, with them, with statistics of other tables only, and started a second time. On a bench of 180,000 runs, in four states of the statistics, only the statements the index is for change the way they read.
+- **By the answers**: every page of an account's list against the runs as written, the total and the filters; on the bench, the same totals and the same rows in the same order before and after.
+- **By faults**: 19 faults put in `schema.sql` and the migration one at a time, with unchanged controls before and after; each failed a test.
+- **Not verified:** on production's data or disk. Whether its database holds statistics is not known; the migration handles both. The durations above are a bench's.
+- **This PR:** the lint and the whole Jest suite.
 
 ---
 
