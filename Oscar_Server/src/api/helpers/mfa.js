@@ -38,6 +38,10 @@
  * elsewhere do not keep its owner out. A password reset lifts nothing here:
  * only time, or a reset of the factor, does. The routes add a limit per
  * address.
+ *
+ * Wrong codes typed a few at a time make a series under those rules too
+ * (maintainer 2026-12-10): the owner is told at the 20th, a wrong one 3
+ * hours later pauses the codes, a right one ends the series.
  */
 
 const crypto = require('node:crypto');
@@ -48,6 +52,7 @@ const T = require('../../utils/totp');
 const L = require('../../utils/loginLock');
 const B = require('../../utils/browserCookie');
 const KnownBrowsers = require('./knownBrowsers');
+const { appUrl } = require('./loginLock');
 const { qrDataUrl } = require('../../utils/qrCode');
 const { REMOVE_FACTOR_SQL, REQUIRED_ROLES: REQUIRED_ROLE_LIST } = require('../../utils/mfaReset');
 const { sendAccountNotice } = require('../../utils/mailer');
@@ -125,14 +130,14 @@ function readChallenge(token, purpose) {
 // other request goes on the account's, in the users row.
 const ownCount = (browser) => Boolean(browser?.codeProved);
 
+// The account's own count, in the order of L.STATE_KEYS.
+const ACCOUNT_COLUMNS = ['mfa_failures', 'mfa_failures_since', 'mfa_locked_until', 'mfa_lock_level', 'mfa_slow_failures', 'mfa_slow_last', 'mfa_slow_told_at'];
+const ACCOUNT_ASSIGNMENTS = ACCOUNT_COLUMNS.map((column) => `${column} = ?`).join(', ');
+const WRITE_ACCOUNT_SQL = `UPDATE users SET ${ACCOUNT_ASSIGNMENTS} WHERE id = ?`;
+
 function codeStateOf(row, browser) {
   if (ownCount(browser)) return KnownBrowsers.codeStateOf(browser.id);
-  return {
-    failures: Number(row.mfa_failures) || 0,
-    failuresSince: Number(row.mfa_failures_since) || 0,
-    lockedUntil: Number(row.mfa_locked_until) || 0,
-    lockLevel: Number(row.mfa_lock_level) || 0,
-  };
+  return L.stateFromRow(row, ACCOUNT_COLUMNS);
 }
 
 function saveCodeState(row, browser, state) {
@@ -140,18 +145,21 @@ function saveCodeState(row, browser, state) {
     KnownBrowsers.saveCodeState(browser.id, state);
     return;
   }
-  run('UPDATE users SET mfa_failures = ?, mfa_failures_since = ?, mfa_locked_until = ?, mfa_lock_level = ? WHERE id = ?',
-    [state.failures, state.failuresSince || null, state.lockedUntil, state.lockLevel, row.id]);
+  const values = L.valuesOf(state);
+  values[1] = values[1] || null;   // mfa_failures_since holds no 0 (migration 62)
+  run(WRITE_ACCOUNT_SQL, [...values, row.id]);
 }
 
 /**
  * Checks a code against a secret kept in `column`: { ok: true, step } or
  * { ok: false, reason } with reason 'locked' (and retryAfter, seconds),
  * 'format', 'wrong' or 'replay'. A wrong or replayed code is counted; a code
- * that is not six digits is not. The tenth wrong code of the window starts a
- * pause: it answers 'locked' with `lockedNow`, the pause's length. Nothing
- * is awaited between the read and the write: two requests never count from
- * the same state.
+ * that is not six digits is not. The wrong code that starts a pause (the
+ * tenth of the window, or one of a series typed a few at a time that went on
+ * after its owner was told) answers 'locked' with `lockedNow`, the pause's
+ * length; the one its owner is told of answers `toldNow`. Nothing is awaited
+ * between the read and the write: two requests never count from the same
+ * state.
  */
 function checkAgainst(row, column, code, nowMs, lastStep, browser) {
   const now = Math.floor(nowMs / 1000);
@@ -161,15 +169,17 @@ function checkAgainst(row, column, code, nowMs, lastStep, browser) {
   const secret = T.base32Decode(decrypt(row[column]) || '');
   const result = T.verifyCode(secret, code, nowMs, lastStep);
   if (result.ok) {
-    // A right code clears the count; a pause that ended, and its series, stay.
-    saveCodeState(row, browser, { ...state, failures: 0, failuresSince: 0 });
+    // A right code clears the count and ends a series typed a few at a
+    // time; a pause that ended, and its series of pauses, stay.
+    saveCodeState(row, browser, L.finish(state, now, true).state);
     return result;
   }
   if (result.reason === 'format') return result;
   const counted = L.begin(state, now).state;
-  const { lockedNow, state: after } = L.finish(counted, now, false);
+  const { lockedNow, toldNow, state: after } = L.finish(counted, now, false);
   saveCodeState(row, browser, after);
-  return lockedNow ? { ok: false, reason: 'locked', retryAfter: lockedNow, lockedNow } : result;
+  if (lockedNow) return { ok: false, reason: 'locked', retryAfter: lockedNow, lockedNow };
+  return toldNow ? { ...result, toldNow } : result;
 }
 
 /**
@@ -227,13 +237,15 @@ function removeFactor(userId) {
 
 const KNOWN_DAYS = Math.round(B.MAX_AGE_SECONDS / 86_400);
 
-// What the pause covers, for the owner's e-mail.
+// What the pause covers, for the owner's e-mail. A pause follows ten wrong
+// codes in a quarter of an hour, or a series typed a few at a time that went
+// on after its owner was told.
 function pausedLine(browser, seconds, until) {
   const wait = `for ${L.durationText(seconds)}, until ${until} UTC`;
   if (ownCount(browser)) {
-    return `Several wrong two-factor codes were typed for your account in a short time, after its password, from a browser that had signed in to it before, so OSCAR refuses every code from that browser ${wait}.`;
+    return `Too many wrong two-factor codes were typed for your account, after its password, from a browser that had signed in to it before, so OSCAR refuses every code from that browser ${wait}.`;
   }
-  return `Several wrong two-factor codes were typed for your account in a short time, after its password, so OSCAR refuses every code for it ${wait}. A browser that signed in to your account with a code in the last ${KNOWN_DAYS} days is not paused: you can still sign in from it.`;
+  return `Too many wrong two-factor codes were typed for your account, after its password, so OSCAR refuses every code for it ${wait}. A browser that signed in to your account with a code in the last ${KNOWN_DAYS} days is not paused: you can still sign in from it.`;
 }
 
 /**
@@ -242,8 +254,6 @@ function pausedLine(browser, seconds, until) {
  * `browser` is what KnownBrowsers.of() answered for the request, or null.
  */
 function tellOwner(user, seconds, { browser = null } = {}) {
-  let appUrl = process.env.APP_URL || 'http://localhost:3001';
-  while (appUrl.endsWith('/')) appUrl = appUrl.slice(0, -1);
   const until = new Date(Date.now() + seconds * 1000).toISOString().replace('T', ' ').slice(0, 16);
   sendAccountNotice({
     to: user.email,
@@ -252,8 +262,56 @@ function tellOwner(user, seconds, { browser = null } = {}) {
     lines: [pausedLine(browser, seconds, until),
       'If it was you, wait: the pause ends by itself. If your codes are refused although you type them as your app shows them, check that the clock of your phone is set automatically.',
       'If it was not you, someone knows your password: reset it from the sign-in page now. The pause of the codes stays until its end; a new password does not lift it.'],
-    url: `${appUrl}/forgot-password.html`,
+    url: `${appUrl()}/forgot-password.html`,
   }).catch(err => log.warn({ err: err.message }, 'Code pause notice not sent'));
+}
+
+// What a series typed a few at a time leads to, for the owner's e-mail.
+function seriesLines(browser) {
+  const after = L.durationText(L.SLOW_LOCK_AFTER_SECONDS);
+  if (ownCount(browser)) {
+    return [
+      `${L.SLOW_FAILURES} wrong two-factor codes have been typed for your account, after its password, from a browser that had signed in to it before, a few at a time, with no right one between them.`,
+      `Nothing is paused yet. A wrong code typed from that browser ${after} from now, or later, pauses the codes from it: 15 minutes at first, longer each time it goes on.`,
+    ];
+  }
+  return [
+    `${L.SLOW_FAILURES} wrong two-factor codes have been typed for your account, after its password, a few at a time, with no right one between them.`,
+    `Nothing is paused yet. A wrong code typed ${after} from now, or later, pauses the codes of your account: 15 minutes at first, longer each time it goes on. A browser that signed in to your account with a code in the last ${KNOWN_DAYS} days is not paused by it.`,
+  ];
+}
+
+/**
+ * The e-mail to the owner of an account for which wrong codes are typed a
+ * few at a time (utils/loginLock.js: the 20th of a series), never awaited.
+ * Once a series; `browser` is what KnownBrowsers.of() answered, or null.
+ */
+function tellOwnerOfSeries(user, { browser = null } = {}) {
+  sendAccountNotice({
+    to: user.email,
+    subject: 'OSCAR — wrong two-factor codes for your account',
+    heading: 'Wrong two-factor codes were typed for your account',
+    lines: [...seriesLines(browser),
+      'If it was you, check that the clock of your phone is set automatically: a right code ends the count, and so does a day without a wrong one.',
+      'If it was not you, someone knows your password: reset it from the sign-in page now. The count of the codes stays; a new password does not end it.'],
+    url: `${appUrl()}/forgot-password.html`,
+  }).catch(err => log.warn({ err: err.message }, 'Notice of a series of wrong codes not sent'));
+}
+
+/**
+ * What a refused code makes known, the same wherever it was typed: the pause
+ * it started, or the series typed a few at a time it belongs to. `log(event)`
+ * writes the authentication log's line; the owner gets the e-mail.
+ */
+function tellOf(result, user, { browser = null, log: logEvent }) {
+  if (result.lockedNow) {
+    logEvent(`mfa_locked:${result.lockedNow}s`);
+    tellOwner(user, result.lockedNow, { browser });
+  }
+  if (result.toldNow) {
+    logEvent('mfa_wrong_series');
+    tellOwnerOfSeries(user, { browser });
+  }
 }
 
 /** The refusal of a code, as a route answers it: [status, detail, headers]. */
@@ -269,6 +327,6 @@ function refusalOf(result) {
 
 module.exports = {
   isRequired, isOn, stepAfterPassword, stateOf, signChallenge, readChallenge,
-  checkCode, startSetup, confirmSetup, removeFactor, refusalOf, tellOwner,
+  checkCode, startSetup, confirmSetup, removeFactor, refusalOf, tellOf, tellOwner, tellOwnerOfSeries,
   MAX_FAILURES, FAILURE_WINDOW_SECONDS, CHALLENGE_SECONDS, REQUIRED_ROLES,
 };

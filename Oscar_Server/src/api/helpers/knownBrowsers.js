@@ -12,7 +12,8 @@
  * `known_browser`: the SHA-256 of the token the browser's cookie holds, the
  * SHA-256 of the account's address (as `login_lock` keeps it), and the
  * browser's own counts for that account: of wrong passwords (#1421) and of
- * wrong two-factor codes (#1493). The cookie is utils/browserCookie.js.
+ * wrong two-factor codes (#1493), each with its series typed a few at a
+ * time. The cookie is utils/browserCookie.js.
  *
  * A browser is known for an account from a completed sign-in (handing out a
  * session, api/helpers/sessions.js) or from a password reset it carried
@@ -29,7 +30,7 @@
 
 const { get, all, run } = require('../../db/db');
 const { parseCookies } = require('../middleware/auth');
-const { keyOf, emptyState } = require('../../utils/loginLock');
+const { keyOf, stateFromRow, valuesOf } = require('../../utils/loginLock');
 const { FORGET_BROWSER_CODES_SQL } = require('../../utils/mfaReset');
 const B = require('../../utils/browserCookie');
 const log = require('../../utils/logger').child({ module: 'known-browsers' });
@@ -111,6 +112,20 @@ function remember(req, res, normalizedEmail, now = nowSeconds(), { codeProved = 
   }
 }
 
+// A browser's two counts, each in the columns utils/loginLock.js names
+// (L.STATE_KEYS, in that order): of wrong passwords, and of wrong codes.
+const PASSWORD_COLUMNS = ['failures', 'failures_since', 'locked_until', 'lock_level', 'slow_failures', 'slow_last', 'slow_told_at'];
+const CODE_COLUMNS = PASSWORD_COLUMNS.map((column) => `code_${column}`);
+const readSql = (columns) => `SELECT ${columns.join(', ')} FROM known_browser WHERE token_hash = ?`;
+const assignments = (columns) => columns.map((column) => `${column} = ?`).join(', ');
+const writeSql = (columns) => `UPDATE known_browser SET ${assignments(columns)} WHERE token_hash = ?`;
+const emptiedSql = (columns) => columns.map((column) => `${column} = 0`).join(', ');
+const READ_PASSWORDS_SQL = readSql(PASSWORD_COLUMNS);
+const WRITE_PASSWORDS_SQL = writeSql(PASSWORD_COLUMNS);
+const READ_CODES_SQL = readSql(CODE_COLUMNS);
+const WRITE_CODES_SQL = writeSql(CODE_COLUMNS);
+const EMPTY_PASSWORDS_SQL = `UPDATE known_browser SET ${emptiedSql(PASSWORD_COLUMNS)} WHERE token_hash = ?`;
+
 /**
  * The account's browsers are forgotten (a password reset): each is unknown
  * again. `except` (what of() answered for the browser that carries the reset
@@ -124,7 +139,7 @@ function forget(normalizedEmail, { except = null } = {}) {
     return;
   }
   run('DELETE FROM known_browser WHERE email_hash = ? AND token_hash <> ?', [emailKey, except.id]);
-  run('UPDATE known_browser SET failures = 0, failures_since = 0, locked_until = 0, lock_level = 0 WHERE token_hash = ?', [except.id]);
+  run(EMPTY_PASSWORDS_SQL, [except.id]);
 }
 
 /** The account's factor is gone: what its browsers keep of its codes goes with it. */
@@ -132,41 +147,24 @@ function forgetCodes(normalizedEmail) {
   run(FORGET_BROWSER_CODES_SQL, [keyOf(String(normalizedEmail).toLowerCase())]);
 }
 
-// A count as utils/loginLock.js reads it, from the four columns named.
-function stateFrom(row, columns) {
-  if (!row) return emptyState();
-  const [failures, since, until, level] = columns;
-  return {
-    failures: Number(row[failures]) || 0,
-    failuresSince: Number(row[since]) || 0,
-    lockedUntil: Number(row[until]) || 0,
-    lockLevel: Number(row[level]) || 0,
-  };
-}
-
-const PASSWORD_COLUMNS = ['failures', 'failures_since', 'locked_until', 'lock_level'];
-const CODE_COLUMNS = ['code_failures', 'code_failures_since', 'code_locked_until', 'code_lock_level'];
-
 /** A known browser's own count of wrong passwords (the shape of utils/loginLock.js). */
 function lockStateOf(id) {
-  return stateFrom(get('SELECT failures, failures_since, locked_until, lock_level FROM known_browser WHERE token_hash = ?', [id]), PASSWORD_COLUMNS);
+  return stateFromRow(get(READ_PASSWORDS_SQL, [id]), PASSWORD_COLUMNS);
 }
 
 /** Writes it; a browser forgotten meanwhile has no row, and nothing is written. */
 function saveLockState(id, state) {
-  run(`UPDATE known_browser SET failures = ?, failures_since = ?, locked_until = ?, lock_level = ?
-       WHERE token_hash = ?`, [state.failures, state.failuresSince, state.lockedUntil, state.lockLevel, id]);
+  run(WRITE_PASSWORDS_SQL, [...valuesOf(state), id]);
 }
 
 /** A known browser's own count of wrong two-factor codes (#1493), in the same shape. */
 function codeStateOf(id) {
-  return stateFrom(get('SELECT code_failures, code_failures_since, code_locked_until, code_lock_level FROM known_browser WHERE token_hash = ?', [id]), CODE_COLUMNS);
+  return stateFromRow(get(READ_CODES_SQL, [id]), CODE_COLUMNS);
 }
 
 /** Writes it; a browser forgotten meanwhile has no row, and nothing is written. */
 function saveCodeState(id, state) {
-  run(`UPDATE known_browser SET code_failures = ?, code_failures_since = ?, code_locked_until = ?, code_lock_level = ?
-       WHERE token_hash = ?`, [state.failures, state.failuresSince, state.lockedUntil, state.lockLevel, id]);
+  run(WRITE_CODES_SQL, [...valuesOf(state), id]);
 }
 
 /** Removes the browsers whose 90 days have passed. */

@@ -33,6 +33,10 @@ const REMOVE_FACTOR_SET = [
   // #1493: the pause of the account's codes and its place in a series go too.
   'mfa_locked_until = 0',
   'mfa_lock_level = 0',
+  // …and what the account keeps of wrong codes typed a few at a time.
+  'mfa_slow_failures = 0',
+  'mfa_slow_last = 0',
+  'mfa_slow_told_at = 0',
   "sessions_valid_after = CAST(strftime('%s','now') AS INTEGER)",
 ].join(', ');
 
@@ -43,7 +47,8 @@ const REMOVE_FACTOR_SQL = `UPDATE users SET ${REMOVE_FACTOR_SET} WHERE id = ?`;
 // once signed in with a code of that factor. The rows are found by the
 // SHA-256 of the account's address, as the sign-in's pause keeps it.
 const FORGET_BROWSER_CODES_SQL = `UPDATE known_browser
-  SET code_failures = 0, code_failures_since = 0, code_locked_until = 0, code_lock_level = 0, code_proved_at = 0
+  SET code_failures = 0, code_failures_since = 0, code_locked_until = 0, code_lock_level = 0,
+      code_slow_failures = 0, code_slow_last = 0, code_slow_told_at = 0, code_proved_at = 0
   WHERE email_hash = ?`;
 
 /** The key of the account's browsers: its address as the sign-in reads it. */

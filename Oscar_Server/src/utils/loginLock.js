@@ -21,6 +21,17 @@
  *   never tell which addresses have one;
  * - a password reset carried through lifts it (the helper deletes the state).
  *
+ * Wrong passwords typed a few at a time are counted too (maintainer
+ * 2026-12-10: an e-mail to the owner first, then a lock if it goes on for a
+ * few hours). They make a series, which a right password ends, and which
+ * ends by itself after 24 hours without a wrong one:
+ * - the 20th wrong password of a series tells the owner (`toldNow`), once;
+ * - a wrong password 3 hours or more after that locks the address, under
+ *   the lock's own rules above (15 minutes, doubled…), and so does each
+ *   wrong password that follows a lock of the series: one guess a lock.
+ * The series outlives its locks: the 24 hours count from the end of the
+ * last one.
+ *
  * An attempt is counted as wrong when it starts (`begin`) and taken back when
  * its password proves right (`finish`): attempts sent together cannot pass
  * the limit while their passwords are being checked.
@@ -42,10 +53,38 @@ const WINDOW_SECONDS = 15 * 60;
 const FIRST_LOCK_SECONDS = 15 * 60;
 const MAX_LOCK_SECONDS = 24 * 60 * 60;
 const SERIES_SECONDS = 24 * 60 * 60;   // a lock this soon after the last one ended doubles
+// Wrong passwords a few at a time (the slow series).
+const SLOW_FAILURES = 20;                      // the owner is told at this one
+const SLOW_LOCK_AFTER_SECONDS = 3 * 60 * 60;   // still going this long after: locked
+const SLOW_IDLE_SECONDS = 24 * 60 * 60;        // without a wrong one this long, the series ends
 
 /** The state of an address never seen, or whose state has expired. */
 function emptyState() {
-  return { failures: 0, failuresSince: 0, lockedUntil: 0, lockLevel: 0 };
+  return { failures: 0, failuresSince: 0, lockedUntil: 0, lockLevel: 0, slowFailures: 0, slowLast: 0, slowToldAt: 0 };
+}
+
+const NO_SERIES = Object.freeze({ slowFailures: 0, slowLast: 0, slowToldAt: 0 });
+
+/** The members of a state, in the order every store names its columns. */
+const STATE_KEYS = Object.freeze(Object.keys(emptyState()));
+
+/** The state kept in `row`, whose columns are named in that order; an empty one without a row. */
+function stateFromRow(row, columns) {
+  if (!row) return emptyState();
+  return Object.fromEntries(STATE_KEYS.map((key, i) => [key, Number(row[columns[i]]) || 0]));
+}
+
+/** A state's values in that order, for a statement that writes them. */
+function valuesOf(state) {
+  return STATE_KEYS.map((key) => Number(state[key]) || 0);
+}
+
+/** The slow series of a state: as kept while it is going, else none. */
+function seriesOf(state, now) {
+  const last = Math.max(Number(state.slowLast) || 0, Number(state.lockedUntil) || 0);
+  const going = (Number(state.slowLast) || 0) > 0 && now - last < SLOW_IDLE_SECONDS;
+  if (!going) return NO_SERIES;
+  return { slowFailures: Number(state.slowFailures) || 0, slowLast: state.slowLast, slowToldAt: Number(state.slowToldAt) || 0 };
 }
 
 /** How long the `level`-th lock of a series lasts: 15 minutes, doubled each time, 24 hours at most. */
@@ -76,24 +115,48 @@ function begin(state, now) {
   if (failures >= MAX_FAILURES) {
     return { refused: Math.max(1, since + WINDOW_SECONDS - now), state };
   }
-  return { refused: 0, state: { ...state, failures: failures + 1, failuresSince: since } };
+  const series = seriesOf(state, now);
+  return {
+    refused: 0,
+    state: {
+      ...state, failures: failures + 1, failuresSince: since,
+      slowFailures: series.slowFailures + 1, slowLast: now, slowToldAt: series.slowToldAt,
+    },
+  };
 }
 
 /**
- * An attempt ends: { lockedNow: seconds, state }. A right password clears the
- * count (the lock, and the series it belongs to, stay). A wrong one stays
- * counted, and the tenth of the window locks the address: lockedNow is then
- * the lock's length.
+ * An attempt ends: { lockedNow: seconds, toldNow, state }. A right password
+ * clears the count and ends the slow series (the lock, and the series of
+ * locks it belongs to, stay). A wrong one stays counted. The tenth of the
+ * window locks the address, and so does a wrong one of a slow series the
+ * owner was told of 3 hours ago or more: lockedNow is then the lock's
+ * length. The 20th wrong one of a slow series answers toldNow, once.
  */
 function finish(state, now, ok) {
-  if (ok) return { lockedNow: 0, state: { ...state, failures: 0, failuresSince: 0 } };
-  if (state.failures < MAX_FAILURES || lockedFor(state, now)) return { lockedNow: 0, state };
+  if (ok) return { lockedNow: 0, toldNow: false, state: { ...state, failures: 0, failuresSince: 0, ...NO_SERIES } };
+  if (lockedFor(state, now)) return { lockedNow: 0, toldNow: false, state };
+  const told = Number(state.slowToldAt) || 0;
+  const slowDue = told > 0 && now - told >= SLOW_LOCK_AFTER_SECONDS;
+  if (state.failures >= MAX_FAILURES || slowDue) return locked(state, now);
+  if (!told && (Number(state.slowFailures) || 0) >= SLOW_FAILURES) {
+    return { lockedNow: 0, toldNow: true, state: { ...state, slowToldAt: now } };
+  }
+  return { lockedNow: 0, toldNow: false, state };
+}
+
+// The lock a wrong password starts now; the slow series is kept through it.
+function locked(state, now) {
   const inSeries = state.lockedUntil > 0 && now - state.lockedUntil < SERIES_SECONDS;
   const level = inSeries ? state.lockLevel + 1 : 1;
   const seconds = lockSecondsFor(level);
   return {
     lockedNow: seconds,
-    state: { failures: 0, failuresSince: 0, lockedUntil: now + seconds, lockLevel: level },
+    toldNow: false,
+    state: {
+      failures: 0, failuresSince: 0, lockedUntil: now + seconds, lockLevel: level,
+      slowFailures: Number(state.slowFailures) || 0, slowLast: Number(state.slowLast) || 0, slowToldAt: Number(state.slowToldAt) || 0,
+    },
   };
 }
 
@@ -101,7 +164,8 @@ function finish(state, now, ok) {
 function expiresAt(state) {
   const windowEnd = state.failuresSince ? state.failuresSince + WINDOW_SECONDS : 0;
   const seriesEnd = state.lockedUntil ? state.lockedUntil + SERIES_SECONDS : 0;
-  return Math.max(windowEnd, seriesEnd);
+  const slowEnd = state.slowLast ? Math.max(state.slowLast, state.lockedUntil || 0) + SLOW_IDLE_SECONDS : 0;
+  return Math.max(windowEnd, seriesEnd, slowEnd);
 }
 
 /** A wait in words for an answer or an e-mail: "15 minutes", "1 minute", "4 hours". */
@@ -114,5 +178,7 @@ function durationText(seconds) {
 
 module.exports = {
   keyOf, emptyState, lockSecondsFor, lockedFor, begin, finish, expiresAt, durationText,
+  STATE_KEYS, stateFromRow, valuesOf,
   MAX_FAILURES, WINDOW_SECONDS, FIRST_LOCK_SECONDS, MAX_LOCK_SECONDS, SERIES_SECONDS,
+  SLOW_FAILURES, SLOW_LOCK_AFTER_SECONDS, SLOW_IDLE_SECONDS,
 };

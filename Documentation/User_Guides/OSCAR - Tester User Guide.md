@@ -398,6 +398,9 @@ certifiers; it is your choice for every other account.
     automatically, then wait for the end of the pause.
   - If you typed no code, someone knows your password: reset it (2.6). A new
     password does not shorten the pause of the codes.
+  - Wrong codes typed a few at a time are counted too (server 1.11.634), as
+    wrong passwords are (2.6): an e-mail at the 20th since your last right
+    code, then a pause if wrong codes are still typed 3 hours later.
 
 ### 2.6 When sign-in is paused
 
@@ -416,6 +419,14 @@ with your password and your code as before. A new computer, a private
 window or a browser whose cookies were erased is not known: the pause
 applies there. Ten wrong passwords typed in your own browser pause that
 browser only.
+
+**A few at a time** (server 1.11.634). OSCAR also counts the wrong
+passwords typed since your last right one, however slowly they come. At
+the 20th you receive an e-mail; nothing is paused. If a wrong password is
+typed 3 hours after that e-mail, or later, sign-in is paused as above, and
+again after each wrong password that follows. Signing in with the right
+password ends the count, and so do a new password, or a day without a
+wrong one.
 
 - **To sign in at once:** *Forgot password?* on the sign-in page. Setting a
   new password from the link lifts the pause, and the browser you set it

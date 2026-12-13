@@ -167,10 +167,13 @@ describe('the rules, on the account\'s count', () => {
     let now = 0;
     const lengths = [];
     for (let pause = 0; pause < 9; pause++) {
-      let last;
-      for (let i = 0; i < 10; i++) last = check(user, wrongAt(user.secret, at(now + i)), now + i);
+      // Ten wrong codes pause; once the series has gone on 3 hours after its
+      // owner was told, one does (utils/loginLock.js).
+      let last = {};
+      let typed = 0;
+      for (; !last.lockedNow; typed++) last = check(user, wrongAt(user.secret, at(now + typed)), now + typed);
       lengths.push(last.lockedNow);
-      now += 10 + last.lockedNow + 1;   // the next series starts a second after the pause's end
+      now += typed + last.lockedNow + 1;   // the next wrong codes start a second after the pause's end
     }
     expect(lengths).toEqual([900, 1800, 3600, 7200, 14400, 28800, 57600, 86400, 86400]);
     expect(lengths.at(-1)).toBe(L.MAX_LOCK_SECONDS);

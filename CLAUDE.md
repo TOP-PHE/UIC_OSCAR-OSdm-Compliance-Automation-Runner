@@ -91,6 +91,12 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
 - A session follows the stored user
 - Two-factor authentication
 - The sign-in is locked per e-mail address
+- Wrong passwords and codes typed a few at a time make a series: its owner is told at the 20th, and a wrong one 3 hours later pauses the count
+  - A state has seven members, and every store reads and writes it through `stateFromRow(row, columns)` and `valuesOf(state)`
+  - `finish()` answers `toldNow` beside `lockedNow`, and each route that counts acts on both.
+  - The 20th is answered as any wrong one, with or without an account
+  - A row of `login_lock` lasts as long as its series
+  - What ends a count ends its series
 - An administrator manages companies, not their tests
 - An administrator acts on other accounts, never on its own; a company keeps its Test Manager, and a provider is its distributor's
   - Its own role and its own second factor are another administrator's

@@ -352,6 +352,47 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
     }
   });
 
+  // Maintainer 2026-12-10: every count of the sign-in keeps a series typed a
+  // few at a time beside its own four numbers. The counts and pauses going
+  // on stay as they were, and their series starts empty.
+  test('every count of the sign-in gets its series, and keeps what it held (migration 71)', () => {
+    const SERIES = ['slow_failures', 'slow_last', 'slow_told_at'];
+    const added = [
+      ...SERIES.map(c => ['login_lock', c]), ...SERIES.map(c => ['known_browser', c]),
+      ...SERIES.map(c => ['known_browser', `code_${c}`]), ...SERIES.map(c => ['users', `mfa_${c}`])];
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    {
+      const d = new DatabaseSync(dbFile);
+      for (const [table, column] of added) d.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+      d.exec(`DELETE FROM schema_version WHERE version >= 71;
+              INSERT INTO companies (id, name, slug) VALUES ('mig71-co', 'Mig 71', 'mig-71');
+              INSERT INTO users (id, company_id, email, password_hash, role, mfa_failures, mfa_failures_since, mfa_locked_until, mfa_lock_level)
+                VALUES ('mig71-user', 'mig71-co', 'user@mig71.example', 'x', 'company_user', 4, 100, 4102444800, 2);
+              INSERT INTO login_lock (email_hash, failures, failures_since, locked_until, lock_level, expires_at)
+                VALUES ('mig71-address', 3, 100, 4102444800, 2, 4102531200);
+              INSERT INTO known_browser (token_hash, email_hash, created_at, last_used_at, expires_at, failures, code_failures, code_lock_level)
+                VALUES ('mig71-browser', 'mig71-address', 1, 1, 4102444800, 5, 6, 1);`);
+      d.close();
+    }
+    for (const [table, column] of added) expect(columnsOf(dbFile, table)).not.toContain(column);
+    bootDbAgainst(dbFile);
+    for (const [table, column] of added) expect(columnsOf(dbFile, table)).toContain(column);
+    const d = new DatabaseSync(dbFile);
+    try {
+      expect({ ...d.prepare("SELECT * FROM login_lock WHERE email_hash = 'mig71-address'").get() }).toEqual({
+        email_hash: 'mig71-address', failures: 3, failures_since: 100, locked_until: 4102444800, lock_level: 2, expires_at: 4102531200,
+        slow_failures: 0, slow_last: 0, slow_told_at: 0 });
+      expect({ ...d.prepare("SELECT failures, code_failures, code_lock_level, slow_failures, slow_last, slow_told_at, code_slow_failures, code_slow_last, code_slow_told_at FROM known_browser WHERE token_hash = 'mig71-browser'").get() })
+        .toEqual({ failures: 5, code_failures: 6, code_lock_level: 1, slow_failures: 0, slow_last: 0, slow_told_at: 0, code_slow_failures: 0, code_slow_last: 0, code_slow_told_at: 0 });
+      expect({ ...d.prepare("SELECT mfa_failures, mfa_failures_since, mfa_locked_until, mfa_lock_level, mfa_slow_failures, mfa_slow_last, mfa_slow_told_at FROM users WHERE id = 'mig71-user'").get() })
+        .toEqual({ mfa_failures: 4, mfa_failures_since: 100, mfa_locked_until: 4102444800, mfa_lock_level: 2, mfa_slow_failures: 0, mfa_slow_last: 0, mfa_slow_told_at: 0 });
+      expect(d.prepare('SELECT 1 AS x FROM schema_version WHERE version = 71').get()).toEqual({ x: 1 });
+    } finally {
+      d.close();
+    }
+  });
+
   // #1477: the tokens of the links sent by e-mail are kept as their SHA-256.
   // The rows stored before are converted, and a row already converted stays.
   test('link tokens stored in clear are kept as their SHA-256, once (migration 64)', () => {
@@ -415,7 +456,9 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
       d.close();
     }
     bootDbAgainst(dbFile);
-    expect(columnsOf(dbFile, 'login_lock')).toEqual(['email_hash', 'failures', 'failures_since', 'locked_until', 'lock_level', 'expires_at']);
+    // Migration 71 then adds what a count keeps of wrong passwords typed a few at a time.
+    expect(columnsOf(dbFile, 'login_lock')).toEqual(['email_hash', 'failures', 'failures_since', 'locked_until', 'lock_level', 'expires_at',
+      'slow_failures', 'slow_last', 'slow_told_at']);
     const d = new DatabaseSync(dbFile);
     try {
       const indexes = d.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'login_lock'").all().map(r => r.name);
@@ -442,7 +485,9 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
     expect(columnsOf(dbFile, 'known_browser')).toEqual([
       'token_hash', 'email_hash', 'created_at', 'last_used_at', 'expires_at',
       'failures', 'failures_since', 'locked_until', 'lock_level',
-      'code_proved_at', 'code_failures', 'code_failures_since', 'code_locked_until', 'code_lock_level']);
+      'code_proved_at', 'code_failures', 'code_failures_since', 'code_locked_until', 'code_lock_level',
+      // Migration 71: the series typed a few at a time, of passwords and of codes.
+      'slow_failures', 'slow_last', 'slow_told_at', 'code_slow_failures', 'code_slow_last', 'code_slow_told_at']);
     const d = new DatabaseSync(dbFile);
     try {
       const indexes = d.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'known_browser'").all().map(r => r.name);

@@ -51,13 +51,11 @@ const code = v.body('code').isString().withMessage('code is required').isLength(
 const userRow = id => get('SELECT * FROM users WHERE id = ?', [id]);
 const problem = (res, status, detail, headers = {}) => res.status(status).set(headers).json({
   status, title: { 400: 'Bad Request', 403: 'Forbidden', 409: 'Conflict', 429: 'Too Many Requests' }[status], detail });
-// A code refused. The tenth wrong one of the window starts a pause of the
-// codes (#1493): the owner is told once, as at the sign-in.
+// A code refused. The wrong one that starts a pause of the codes (#1493), or
+// the one of a series typed a few at a time, tells the owner, as at the
+// sign-in.
 const refuse = (req, res, row, result, browser) => {
-  if (result.lockedNow) {
-    logUserEvent(req, row, `mfa_locked:${result.lockedNow}s`);
-    Mfa.tellOwner(row, result.lockedNow, { browser });
-  }
+  Mfa.tellOf(result, row, { browser, log: (event) => logUserEvent(req, row, event) });
   const [status, detail, headers] = Mfa.refusalOf(result);
   return problem(res, status, detail, headers);
 };
@@ -80,12 +78,16 @@ async function passwordRefusal(req, res, row) {
   const wait = LoginLock.beginAttempt(address, { browser });
   if (wait) return LoginLock.lockedAnswer(res, wait);
   const right = await bcrypt.compare(req.body.password, row.password_hash);
-  const locked = LoginLock.finishAttempt(address, right, { browser });
+  const { lockedNow, toldNow } = LoginLock.finishAttempt(address, right, { browser });
   if (right) return null;
-  if (!locked) return problem(res, 403, 'That password is not right.');
-  logUserEvent(req, row, `login_locked:${locked}s`);
-  LoginLock.tellOwner(row, locked, { browser });
-  return LoginLock.lockedAnswer(res, locked);
+  if (toldNow) {
+    logUserEvent(req, row, 'login_wrong_series');
+    LoginLock.tellOwnerOfSeries(row, { browser });
+  }
+  if (!lockedNow) return problem(res, 403, 'That password is not right.');
+  logUserEvent(req, row, `login_locked:${lockedNow}s`);
+  LoginLock.tellOwner(row, lockedNow, { browser });
+  return LoginLock.lockedAnswer(res, lockedNow);
 }
 
 router.post('/setup', limiter, requireAuth, validate([password]), async (req, res) => {
