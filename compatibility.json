@@ -1,8 +1,22 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.659",
+  "current_release": "2026.674",
   "releases": [
+    {
+      "release": "2026.674",
+      "date": "2026-12-13",
+      "server": "1.11.626",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Release 2026.674 (current_release): everything merged since 2026.659, the work of the #221 code review. Collection OTST_V2.0.284 to 289 (2026.660, 661, 665, 667, 668, 669): one rule for the same stop place, code that could not run removed, one list of credential headers, the library's modules require what they use, and two looks a run now makes: an answer's warnings and problems wherever a booking, a refund offer or an exchange is read, and the fulfilments a refund offer or an exchange offer lists. Server 1.11.617 to 1.11.625 (2026.662 to 664, 666, 669 to 673): the sign-out's own rate limit, one stop place key, one bounded reading of an answer, the coverage report read once and in turns, the reads of a batch and of the queue, a server setting read with a kept statement. Server 1.11.626, this entry: a news entry.",
+        "Server 1.11.626: a news entry for testers, 'Refund and exchange offers: the fulfilments they list are now checked'. It says what a run now checks in a refund offer and an exchange offer (three checks for what OSDM requires, warnings for what OSDM leaves open, each ending with what it rests on), that an answer's warnings and problems are listed at every read, and that these checks have run on the simulator only. No other change of the server.",
+        "For an operator: no migration, no new setting. The simulator stays at 0.82.0 (its change of #1583 has no version and nothing is reinstalled). Without version since 2026.659: the developer's tools (#1577), the developer notes by area (#1581), a test of the requests a script routes to (#1582).",
+        "To read after the release: the first refund and exchange runs at a real provider. The two looks of OTST_V2.0.288 and 289 were replayed on the simulator (242 scenarios; 642 more checks, all passed, and the same failed checks and warnings as before) and have never read a real provider's refund or exchange offer."
+      ]
+    },
     {
       "release": "2026.673",
       "date": "2026-12-13",
