@@ -139,7 +139,10 @@ function sharedTextOf(runRow, kind) {
 }
 
 // The texts of a check and of its request that a run's data may have filled:
-// in a shared run they are rewritten as the bodies are.
+// in a shared run they are rewritten as the bodies are. A request's name and
+// address are answered in four places, and rewritten in each: its line in the
+// checks, its line in the list of requests, the request read by itself, and
+// there the request it follows and those that follow it.
 const CHECK_TEXTS = ['assertion_key', 'assertion_name', 'error_msg', 'expected_value', 'actual_value'];
 const REQUEST_TEXTS = ['http_url', 'request_name'];
 function shownTexts(row, keys, shown) {
@@ -1166,7 +1169,8 @@ router.get('/:id/requests', (req, res) => {
   }
   sql += ' ORDER BY rq.id ASC';
 
-  const requests = all(sql, params);
+  const shown = sharedTextOf(runRow);
+  const requests = all(sql, params).map((r) => shownTexts(r, REQUEST_TEXTS, shown));
   return res.json({
     run_id: req.params.id,
     total: requests.length,
@@ -1231,10 +1235,13 @@ router.get('/:id/requests/:reqId', (req, res) => {
     [reqRow.id, req.params.id]
   );
 
+  // The request's own name and address, and those of the requests around it,
+  // as its bodies above. A request that follows none keeps `parent` as it is.
+  const named = (row) => row && shownTexts(row, REQUEST_TEXTS, shown);
   return res.json({
-    request: reqRow,
-    parent,
-    children
+    request: named(reqRow),
+    parent: named(parent),
+    children: children.map(named)
   });
 });
 

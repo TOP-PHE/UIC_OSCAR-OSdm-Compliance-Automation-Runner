@@ -20,12 +20,15 @@
 
 process.env.JWT_SECRET = 'test-jwt-secret-for-run-shares';
 
+const fs      = require('node:fs');
+const path    = require('node:path');
 const express = require('express');
 const jwt     = require('jsonwebtoken');
 const request = require('supertest');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { run, get, colEncrypt } = require('../../src/db/db');
 const { newLinkCode } = require('../../src/utils/linkCode');
+const atRest = require('../../src/utils/at-rest');
 
 const app = express();
 app.use(express.json());
@@ -37,6 +40,18 @@ app.use((err, req, res, _next) => res.status(500).json({ status: 500, detail: er
 const tag = uuidv4().slice(0, 8);
 const ids = {};
 for (const k of ['D', 'P', 'O', 'X', 'TMD', 'TD', 'TMO', 'TO', 'TMX', 'CERT', 'run1', 'run2', 'run3', 'run4']) ids[k] = uuidv4();
+// The requests of run1, by the place each has in the run.
+const seeded = {};
+// The texts kept of a request, naming `one` and `other`: its bodies, headers
+// and context, in the order of the columns.
+const keptTexts = (one, other) => ({
+  request_body: `{"purchaser":"${one}"}`,
+  request_headers: `{"x-contact":"${other}"}`,
+  response_body: `{"detail":"no booking of ${one} for ${other}"}`,
+  response_headers: `{"location":"https://provider.example/osdm/bookings?contact=${one}"}`,
+  context: `{"tester":"${other}"}`,
+});
+const ARTIFACTS_DIR = path.resolve(__dirname, '../../data/artifacts');
 
 const users = {
   TMD:  { company: 'D', role: 'test_manager' },
@@ -86,9 +101,37 @@ beforeAll(() => {
        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
   [requestId, suite, ids.run1, ids.P, `02|05|purchaser of ${emailOf('TD')}`, `the purchaser is ${emailOf('TD')}`,
     `expected ${emailOf('TMD')} to equal x`, emailOf('TMD'), emailOf('TD').toUpperCase()]);
+  // A request that follows the first: its name and address name two people,
+  // and so does each text kept of it. Two requests follow it: one with no
+  // address, one whose name and address name a person again.
+  seeded.first = requestId;
+  seeded.next = run(`INSERT INTO run_requests (suite_id, run_id, company_id, request_name, http_method, http_url, http_status, parent_request_id,
+                       request_body, request_headers, response_body, response_headers, context)
+                     VALUES (?, ?, ?, ?, 'GET', ?, 500, ?, ?, ?, ?, ?, ?)`,
+  [suite, ids.run1, ids.P, `06 by ${emailOf('TMD').toUpperCase()}`,
+    `https://provider.example/osdm/bookings/b1?for=${emailOf('TD')}&by=${emailOf('TMD')}`, requestId,
+    ...Object.values(keptTexts(emailOf('TD'), emailOf('TMD').toUpperCase())).map((text) => colEncrypt(text))]).lastInsertRowid;
+  seeded.last = run(`INSERT INTO run_requests (suite_id, run_id, company_id, request_name, http_method, http_status, parent_request_id)
+                     VALUES (?, ?, ?, '07 GET Booking', 'GET', 200, ?)`, [suite, ids.run1, ids.P, seeded.next]).lastInsertRowid;
+  seeded.also = run(`INSERT INTO run_requests (suite_id, run_id, company_id, request_name, http_method, http_url, http_status, parent_request_id)
+                     VALUES (?, ?, ?, ?, 'POST', ?, 200, ?)`,
+  [suite, ids.run1, ids.P, `08 for ${emailOf('TD')}`, `https://provider.example/osdm/bookings/b1/refund-offers?by=${emailOf('TMD').toUpperCase()}`,
+    seeded.next]).lastInsertRowid;
+  // Its two stored reports, encrypted as a run's are.
+  const dir = path.join(ARTIFACTS_DIR, ids.run1);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [type, filename, content] of [
+    ['html_report', 'report.html', `<p>run by ${emailOf('TD')}</p>`],
+    ['json_results', 'results.json', `{"by":"${emailOf('TMD').toUpperCase()}"}`],
+  ]) {
+    const file = path.join(dir, filename);
+    fs.writeFileSync(file, atRest.encryptBuffer(Buffer.from(content, 'utf8')));
+    run('INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?,?,?,?,?)', [uuidv4(), ids.run1, type, filename, file]);
+  }
 });
 
 afterAll(() => {
+  fs.rmSync(path.join(ARTIFACTS_DIR, ids.run1), { recursive: true, force: true });
   run('DELETE FROM run_share WHERE company_id IN (?, ?)', [ids.O, ids.X]);
   run('DELETE FROM provider_operator WHERE provider_id = ?', [ids.P]);
   run('DELETE FROM runs WHERE id IN (?, ?, ?, ?)', [ids.run1, ids.run2, ids.run3, ids.run4]);
@@ -210,6 +253,173 @@ describe('sharing runs', () => {
     expect(own.status).toBe(200);
     expect(own.body.suites[0].requests[0].assertions[0].assertion_name).toBe(`the purchaser is ${emailOf('TD')}`);
     expect(own.body.suites[0].requests[0].http_url).toContain(emailOf('TD'));
+  });
+
+  // A request's line in the list, and a request read by itself with the one it
+  // follows and those that follow it, are named as its line in the checks is.
+  describe('the requests of the run', () => {
+    const texts = ({ id, request_name, http_url }) => ({ id, request_name, http_url });
+    const rest = ({ request_name: _name, http_url: _url, ...others }) => others;
+    const bookings = 'https://provider.example/osdm/bookings';
+    const named = () => [
+      { id: seeded.first, request_name: `05 for ${distributorName}`, http_url: `${bookings}?contact=${distributorName}` },
+      { id: seeded.next, request_name: `06 by ${distributorName}`, http_url: `${bookings}/b1?for=${distributorName}&by=${distributorName}` },
+      { id: seeded.last, request_name: '07 GET Booking', http_url: null },
+      { id: seeded.also, request_name: `08 for ${distributorName}`, http_url: `${bookings}/b1/refund-offers?by=${distributorName}` },
+    ];
+    const asStored = () => [
+      { id: seeded.first, request_name: `05 for ${emailOf('TD')}`, http_url: `${bookings}?contact=${emailOf('TD')}` },
+      { id: seeded.next, request_name: `06 by ${emailOf('TMD').toUpperCase()}`, http_url: `${bookings}/b1?for=${emailOf('TD')}&by=${emailOf('TMD')}` },
+      { id: seeded.last, request_name: '07 GET Booking', http_url: null },
+      { id: seeded.also, request_name: `08 for ${emailOf('TD')}`, http_url: `${bookings}/b1/refund-offers?by=${emailOf('TMD').toUpperCase()}` },
+    ];
+    const list = (who, query = '') => {
+      const asked = request(app).get(`/v1/runs/${ids.run1}/requests${query}`).set(as(who));
+      return who === 'TMD' ? asked.set('X-Provider-Id', ids.P) : asked;
+    };
+    const one = (who, id) => {
+      const asked = request(app).get(`/v1/runs/${ids.run1}/requests/${id}`).set(as(who));
+      return who === 'TMD' ? asked.set('X-Provider-Id', ids.P) : asked;
+    };
+
+    test('the list names the distributor, whatever is asked of it, and nothing else of a line differs', async () => {
+      const shared = await list('TMO');
+      expect(shared.status).toBe(200);
+      expect(shared.body.requests.map(texts)).toEqual(named());
+      expect(JSON.stringify(shared.body).toLowerCase()).not.toContain('@share.example');
+      // Each filter gives its lines named alike: the first request has no
+      // status, the second answered 500, the two others 200.
+      expect((await list('TMO', '?status_filter=failed')).body.requests.map(texts)).toEqual(named().slice(0, 2));
+      expect((await list('TMO', '?status_filter=non2xx')).body.requests.map(texts)).toEqual(named().slice(0, 2));
+      expect((await list('TMO', '?scenario=none')).body.requests).toEqual([]);
+
+      // The distributor reads its own run as it is stored, and the two reads
+      // differ by those two texts only.
+      const own = await list('TMD');
+      expect(own.status).toBe(200);
+      expect(own.body.requests.map(texts)).toEqual(asStored());
+      expect(shared.body.requests.map(rest)).toEqual(own.body.requests.map(rest));
+      expect({ ...shared.body, requests: null }).toEqual({ ...own.body, requests: null });
+      // A line is what the API describes, for both: no member less.
+      for (const line of [...shared.body.requests, ...own.body.requests]) {
+        expect(Object.keys(line)).toEqual(['id', 'suite_id', 'scenario_name', 'suite_name', 'request_name', 'http_method', 'http_url',
+          'http_status', 'duration_ms', 'parent_request_id', 'passed', 'failed', 'has_request_body', 'has_response_body']);
+      }
+      expect(shared.body.requests.map((r) => [r.parent_request_id, r.http_status, r.has_request_body, r.has_response_body])).toEqual([
+        [null, null, 1, 0], [seeded.first, 500, 1, 1], [seeded.next, 200, 0, 0], [seeded.next, 200, 0, 0],
+      ]);
+    });
+
+    test('a request, the one it follows and those that follow it name the distributor', async () => {
+      const [first, next, last, also] = named();
+      const middle = await one('TMO', seeded.next);
+      expect(middle.status).toBe(200);
+      expect(texts(middle.body.request)).toEqual(next);
+      expect(texts(middle.body.parent)).toEqual(first);
+      expect(middle.body.children.map(texts)).toEqual([last, also]);
+      // Each text kept of it, as its name and address.
+      expect(middle.body.request).toMatchObject(keptTexts(distributorName, distributorName));
+      expect(JSON.stringify(middle.body).toLowerCase()).not.toContain('@share.example');
+
+      // The first follows none and is followed by the second; the last has
+      // no address and is followed by none.
+      const start = await one('TMO', seeded.first);
+      expect(texts(start.body.request)).toEqual(first);
+      expect(start.body.request.request_body).toBe(`{"email":"${distributorName}"}`);
+      expect(start.body.parent).toBeNull();
+      expect(start.body.children.map(texts)).toEqual([next]);
+      expect(JSON.stringify(start.body).toLowerCase()).not.toContain('@share.example');
+      for (const [id, line] of [[seeded.last, last], [seeded.also, also]]) {
+        const end = await one('TMO', id);
+        expect(texts(end.body.request)).toEqual(line);
+        expect(texts(end.body.parent)).toEqual(next);
+        expect(end.body.children).toEqual([]);
+        expect(JSON.stringify(end.body).toLowerCase()).not.toContain('@share.example');
+      }
+    });
+
+    test('the distributor reads each of them as it is stored, and the two reads differ by the texts of the run only', async () => {
+      const [first, next, last, also] = asStored();
+      const own = await one('TMD', seeded.next);
+      expect(own.status).toBe(200);
+      expect(texts(own.body.request)).toEqual(next);
+      expect(texts(own.body.parent)).toEqual(first);
+      expect(own.body.children.map(texts)).toEqual([last, also]);
+      expect(own.body.request).toMatchObject(keptTexts(emailOf('TD'), emailOf('TMD').toUpperCase()));
+      const start = await one('TMD', seeded.first);
+      expect(start.body.parent).toBeNull();
+      expect(start.body.request.request_body).toBe(`{"email":"${emailOf('TMD')}"}`);
+
+      // Without its name, its address and the texts kept of it, a request is
+      // the same for both.
+      const shared = await one('TMO', seeded.next);
+      const kept = Object.keys(keptTexts());
+      const bare = (row) => Object.fromEntries(Object.entries(rest(row)).filter(([key]) => !kept.includes(key)));
+      expect(bare(shared.body.request)).toEqual(bare(own.body.request));
+      expect(bare(own.body.request)).toMatchObject({ id: seeded.next, run_id: ids.run1, http_method: 'GET', http_status: 500, parent_request_id: seeded.first });
+      expect(rest(shared.body.parent)).toEqual(rest(own.body.parent));
+      expect(shared.body.children.map(rest)).toEqual(own.body.children.map(rest));
+      expect(Object.keys(shared.body)).toEqual(Object.keys(own.body));
+      expect(Object.keys(shared.body.request)).toEqual(Object.keys(own.body.request));
+    });
+
+    test('a request of another run, or one that does not exist, is 404 for both', async () => {
+      for (const who of ['TMO', 'TMD']) {
+        expect((await one(who, 999999999)).status).toBe(404);
+      }
+    });
+  });
+
+  // The reads a shared run has, as the routes are written, and what is asked
+  // of each here. A read added to the routes is added to both, or this fails.
+  const READS = {
+    '/:id': [''],
+    '/:id/logs': ['/logs', `/logs?search=${encodeURIComponent('share.example')}`, '/logs?category=system'],
+    '/:id/assertions': ['/assertions', '/assertions?status=failed', '/assertions?suite=02-Common%20Requests'],
+    '/:id/requests': ['/requests', '/requests?status_filter=failed', '/requests?status_filter=non2xx'],
+    '/:id/requests/:reqId': () => [seeded.first, seeded.next, seeded.last, seeded.also].map((id) => `/requests/${id}`),
+    '/:id/artifacts': ['/artifacts'],
+    '/:id/artifacts/:aid': (files) => files.map((f) => `/artifacts/${f.id}`),
+  };
+
+  test('these are the reads a shared run has', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../../src/api/routes/runs.js'), 'utf8');
+    // A call of the read rule, not the line that defines it.
+    const reached = source.split(/\nrouter\./).slice(1).filter((route) => /(?<!function )readableRun\(req\)/.test(route));
+    expect(reached).toHaveLength(Object.keys(READS).length);
+    expect(reached.map((route) => /^(\w+)\('([^']+)'/.exec(route).slice(1, 3).join(' ')))
+      .toEqual(Object.keys(READS).map((route) => `get ${route}`));
+  });
+
+  test('none of them answers an address of the distributor\'s people, and each answers them to the distributor', async () => {
+    const read = (who, what) => {
+      const asked = request(app).get(`/v1/runs/${ids.run1}${what}`).set(as(who));
+      return who === 'TMD' ? asked.set('X-Provider-Id', ids.P) : asked;
+    };
+    const held = (res) => `${res.text ?? ''}${JSON.stringify(res.body ?? '')}`.toLowerCase().includes('@share.example');
+    const files = (await read('TMO', '/artifacts')).body.artifacts;
+    expect(files.map((f) => f.type).sort()).toEqual(['html_report', 'json_results']);
+
+    const answers = [];
+    for (const [route, asked] of Object.entries(READS)) {
+      for (const what of typeof asked === 'function' ? asked(files) : asked) {
+        const shared = await read('TMO', what);
+        const own = await read('TMD', what);
+        answers.push({ route, what, shared: shared.status, own: own.status, sharedHolds: held(shared), ownHolds: held(own) });
+      }
+    }
+    // Every read answers both; none holds an address for the company shared with.
+    expect(answers.filter((a) => a.shared !== 200 || a.own !== 200 || a.sharedHolds)).toEqual([]);
+    // The addresses are in what the run stored: the distributor reads them in
+    // each kind of read but the list of reports, which holds file names only.
+    const holding = new Set(answers.filter((a) => a.ownHolds).map((a) => a.route));
+    expect([...holding]).toEqual(Object.keys(READS).filter((route) => route !== '/:id/artifacts'));
+
+    // The reports themselves, word for word.
+    const text = async (who, type) => (await read(who, `/artifacts/${files.find((f) => f.type === type).id}`)).text;
+    expect(await text('TMO', 'html_report')).toBe(`<p>run by ${distributorName}</p>`);
+    expect(await text('TMO', 'json_results')).toBe(`{"by":"${distributorName}"}`);
+    expect(await text('TMD', 'html_report')).toBe(`<p>run by ${emailOf('TD')}</p>`);
   });
 
   test('the distributor still sees its own run as it is', async () => {
