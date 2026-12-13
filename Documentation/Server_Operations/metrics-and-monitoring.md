@@ -238,11 +238,14 @@ work is measured where it runs:
     `OSCAR_DB_SLOW_MS` (50 by default) or more. Each of those is also
     logged (below);
 - `oscar_run_datafile_reads_total{use, from}`, a counter (from 1.11.513,
-  #1235): the data file read for a run's checks (`use="checks"`) or its copy
-  (`use="copy"`), from the file now (`from="file"`) or kept in memory since
+  #1235): the data file read for a run's checks (`use="checks"`), its copy
+  (`use="copy"`) or, from 1.11.628, a launch or its preview
+  (`use="launch"`), from the file now (`from="file"`) or kept in memory since
   (`from="memory"`). In a batch it is mostly `memory`: a run's copy is made
   once per version of the data file, the Test Framework and the Test Data,
-  and `datafile_copy` then takes about a millisecond.
+  and `datafile_copy` then takes about a millisecond. A launch and the
+  runner's checks share one copy: after a launch, the checks of its first
+  run count as `memory`.
 
 The row *OSCAR's thread* of *OSCAR · Overview* reads them:
 

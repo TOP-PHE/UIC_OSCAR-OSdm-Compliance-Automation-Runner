@@ -51,7 +51,7 @@ const { flushRunLogs } = require('../../worker/runLog');
 const RF = require('../../utils/runFilters');
 const { queuePlaces } = require('../../utils/queuePlaces');
 const { facetsFor } = require('../helpers/runCandidates');
-const { launchReadiness, enqueueBatch, waitingRoomRefusal } = require('../helpers/runLaunch');
+const { launchReadiness, launchDatafile, enqueueBatch, waitingRoomRefusal } = require('../helpers/runLaunch');
 
 const router = express.Router();
 router.use(requireAuth, enforceTenant);
@@ -246,10 +246,11 @@ router.post('/preview', runPreviewLimiter, async (req, res) => {
   if (!company.datafile_path || !fs.existsSync(company.datafile_path)) {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'No data file: set one up in Test Config.' });
   }
+  // The copy kept per version of the file, frozen (helpers/runLaunch.js): a
+  // preview is asked at each click of a filter, and only reads it.
   let datafile;
   try {
-    const { decryptFromFile } = require('../../utils/at-rest');
-    datafile = JSON.parse(decryptFromFile(company.datafile_path).toString('utf8'));
+    datafile = await launchDatafile(company.datafile_path);
   } catch (err) {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'Could not parse data file: ' + err.message });
   }
@@ -295,13 +296,13 @@ async function queueBatch(req, res, { company, targetCompanyId, user, datafile, 
 }
 
 // ── POST /v1/runs ─────────────────────────────────────────────────────────────
-router.post('/', runSubmitLimiter, (req, res) => {
+router.post('/', runSubmitLimiter, async (req, res) => {
   const launch = launchCompany(req);
   if (launch.refusal) return res.status(launch.refusal[0]).json(launch.refusal[1]);
   const { company, targetCompanyId } = launch;
   // Endpoint suspended, endpoint, credentials or data file missing, data file
   // unreadable: the same answers as always, now in helpers/runLaunch.js.
-  const ready = launchReadiness(req.user.id, targetCompanyId);
+  const ready = await launchReadiness(req.user.id, targetCompanyId);
   if (ready.refusal) return res.status(ready.refusal[0]).json(ready.refusal[1]);
   const { credentials: user, datafile, concurrentLimit } = ready;
 

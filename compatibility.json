@@ -4,6 +4,21 @@
   "current_release": "2026.674",
   "releases": [
     {
+      "release": "2026.676",
+      "date": "2026-12-13",
+      "server": "1.11.628",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.628 with collection OTST_V2.0.289. current_release stays 2026.674; the release is made with other PRs.",
+        "Server 1.11.628 (#221 review, P2): a launch reads its data file once per version of the file. A launch from the Run page (POST /v1/runs), its preview at each click of a filter (POST /v1/runs/preview) and a test request of the API (POST /v1/api/test-requests), once for each provider it names, read, decrypted and parsed the company's data file on the server's thread each time; the runner then read the same file again when the first run started. They now share the copy the runner's checks already kept (utils/runDatafile.js, #1235): read off the thread, parsed once per version of the file, frozen. A save writes a new version, which the next launch reads. launchDatafile() in helpers/runLaunch.js is the one place that asks for it; launchReadiness() is async.",
+        "What a launch answers does not change: the same runs, and the same refusals word for word (an unreadable data file, a missing one, a provider that is not ready through the API). A launch only reads its data file: the copy is frozen and every file of the server is strict, so code of a launch that wrote into it would throw. Counted as oscar_run_datafile_reads_total{use=\"launch\"}.",
+        "Measured here, twice, on the files alone. The simulator's data file (1.8 MB of JSON, 1,541 scenarios): 9 to 13 ms each time before; 18 to 21 ms the first time for a version, then under 0.1 ms. A 5 MB file: 22 to 24 ms each time before; 29 to 31 ms the first time, then under 0.1 ms. The simulator's twenty times in a row: 190 to 217 ms before, 15 to 16 after. The first read of a version costs about 7 ms more than a read did (the freeze): it is the read the runner no longer makes at the first run's start. A click of a filter on the Run page does not change: the preview takes 110 to 150 ms on that file with or without the read, the sorting of the scenarios by their filters being ten times the read (P8, left open). Nothing was measured on production.",
+        "Tests: launch-datafile.test.js (new, 22 tests: the file as stored and frozen; one read per version, off the thread, whoever asks, and none by the runner's checks after; a save read at the next launch; the refusals of before word for word; a launch, a preview and a test request over two providers counted read by read, each on the kept copy itself; a metric that throws stops nothing). Nineteen faults one at a time: eighteen seen, a test added for the nineteenth. The preview's 42 answers under fourteen selections on the simulator's file are the same with main's code and with this one."
+      ]
+    },
+    {
       "release": "2026.675",
       "date": "2026-12-13",
       "server": "1.11.627",

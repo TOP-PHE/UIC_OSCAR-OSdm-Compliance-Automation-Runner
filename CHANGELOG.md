@@ -67,6 +67,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A launch reads its data file once per version of the file** (#221 review, P2; server 1.11.628, listed as 2026.676). Three places read, decrypted and parsed a company's data file on the server's thread each time they were asked: a launch from the Run page (`POST /v1/runs`), its preview at each click of a filter (`POST /v1/runs/preview`), and a test request of the API (`POST /v1/api/test-requests`) once for each provider it names, up to twenty. The runner then read the same file again when the first run started.
+  - **Now** they share the copy the runner's checks already kept (`utils/runDatafile.js`, #1235): read off the thread, parsed once per version of the file, frozen. A save writes a new version, which the next launch reads. `launchDatafile()` in `helpers/runLaunch.js` is the one place that asks for it, and `launchReadiness()` is async.
+  - **What a launch answers does not change**: the same runs, and the same refusals word for word (an unreadable data file, a missing one, a provider that is not ready through the API).
+  - **A launch only reads its data file.** The copy is frozen, and every file of the server is strict: code of a launch that wrote into it would throw. The whole suite passes with it.
+  - **Measured here**, twice, on the files alone:
+
+    | The data file | Before, each time | Now |
+    |---|---|---|
+    | The simulator's (1.8 MB of JSON, 1,541 scenarios) | 9 to 13 ms | 18 to 21 ms the first time for a version, then under 0.1 ms |
+    | A 5 MB file (4,591 scenarios) | 22 to 24 ms | 29 to 31 ms the first time for a version, then under 0.1 ms |
+    | The simulator's, twenty times in a row | 190 to 217 ms | 15 to 16 ms |
+
+    The first read of a version costs more than a read cost before: freezing the copy is about 7 ms. It is the read the runner made at the first run's start, which it no longer makes. Nothing was measured on production.
+  - **What this does not change:** a click of a filter on the Run page. On the simulator's 1,541 scenarios and 1,936 runs, the preview takes 110 to 150 ms with or without the read: sorting the scenarios by their filters costs ten times what reading the file did (P8 of the review, left open).
+  - **Compared:** the preview's 42 answers under fourteen selections on that file, `main`'s code then the branch's, twice: the same, byte for byte.
+  - **Counted** as `oscar_run_datafile_reads_total{use="launch"}`, from the file or from memory; the monitoring page says so.
+  - **Tests:** `launch-datafile.test.js`, 22 tests: the file as stored and frozen at every depth; one read per version, off the thread, whoever asks, and the runner's checks then read none; a save read at the next launch; the refusals of before, word for word; a launch, a preview and a test request over two providers counted read by read, each working on the kept copy itself; a metric that throws stops nothing; after all of it, each kept copy is still the stored file. Nineteen faults put one at a time in the three changed files: eighteen seen, and a test added for the nineteenth.
 - **The checks of a run are read without its bodies** (#221 review, P9; server 1.11.627, listed as 2026.675). The run page asks `GET /v1/runs/{id}/assertions` for each request's line and its checks. The route read every column of every request of the run and decrypted its two bodies, its two sets of headers and its context to put them in the answer, where the page read none of them.
   - **Now** a request is its line and its checks. The route asks the line's columns by name (`REQUEST_LINE_COLUMNS` in `runs.js`) and decrypts nothing. A request's bodies, headers and context are read one request at a time, as before: `GET /v1/runs/{id}/requests/{reqId}`.
   - **What the answer no longer holds of a request:** `request_body`, `request_headers`, `response_body`, `response_headers`, `context` and `parent_request_id`. Everything else is the answer of before, whatever the filter asked. No page read them from this route, and an API key does not reach it (a key works under `/v1/api` only, whose answers hold no body).

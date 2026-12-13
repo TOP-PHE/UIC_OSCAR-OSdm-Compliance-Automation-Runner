@@ -59,6 +59,25 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     of the queued runs, n looks of up to n steps. `utils/queuePlaces.js`
     gives every place in one pass; a new list that numbers its rows does
     the same (a `Map` built once, never `indexOf` per row).
+  - **A launch reads its data file through `launchDatafile()`** (#221 review,
+    P2; 1.11.628; `helpers/runLaunch.js`). `POST /v1/runs`, its preview at
+    each click of a filter, and each provider of a test request of the API
+    read, decrypted and parsed the company's data file on the thread, each
+    time; the runner read it again at the first run's start. They share the
+    runner's copy now (`runDatafile.forChecks()`): read once per version of
+    the file, **frozen**. A launch only reads its data file: every file of
+    `src/` is strict, so code of that path that writes into it throws.
+    `launchReadiness()` is async and every caller awaits it; its refusals
+    are word for word those of before. The simulator's data file (1.8 MB of
+    JSON): 9 to 13 ms at each launch before; 18 to 21 ms the first time for
+    a version (the freeze costs about 7 ms), then under 0.1 ms. Twenty reads
+    in a row: about 200 ms before, 16 after. Counted as
+    `oscar_run_datafile_reads_total{use="launch"}`. A new reader of the data
+    file on the launch path asks `launchDatafile()`, never
+    `decryptFromFile()`; `launch-datafile.test.js` counts the reads of a
+    launch, of a preview and of a test request. **Measure the whole route
+    before sizing a gain**: the read was a tenth of a preview (110 to 150 ms
+    on 1,541 scenarios, the facets of `runFilters.js`; P8, open).
 - **A read of a run's requests names its columns, and none stored after the
   bodies unless it needs it** (#221 review, P9; 1.11.627). `run_requests`
   holds a request's two bodies, its two sets of headers and its context,
