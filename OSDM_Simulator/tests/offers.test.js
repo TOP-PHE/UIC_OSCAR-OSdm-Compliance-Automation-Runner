@@ -11,6 +11,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { HttpError } = require('../src/http');
 const { buildOfferCollection } = require('../src/osdm/offers');
+const { reservationKind } = require('../src/osdm/reservations');
 const { loadAllProviders, offerRequest } = require('./helpers');
 
 const providers = loadAllProviders();
@@ -466,4 +467,25 @@ test('a reservation per leg whose train has one, for all passengers together, ma
 test('no reservation on a searched InterCity, nor on a provider without reservations', () => {
   assert.ok(build(offerRequest(), 'gamma').offers.every((o) => o.reservationOfferParts === undefined && o.admissionOfferParts.every((a) => a.reservations === undefined)));
   assert.ok(build(threeLegs()).offers.every((o) => o.reservationOfferParts === undefined));
+});
+
+test('a train category has the reservation the profile gives it under that name, and no other', () => {
+  const gamma = providers.get('gamma');
+  const legOf = (shortName) => ({ timedLeg: { service: { productCategory: { shortName } } } });
+  assert.equal(reservationKind(legOf('SC'), gamma), 'MANDATORY');
+  assert.equal(reservationKind(legOf('EC'), gamma), 'OPTIONAL');
+  assert.equal(reservationKind(legOf('R'), gamma), null);
+  assert.equal(reservationKind({ timedLeg: { service: {} } }, gamma), null);
+  assert.equal(reservationKind(legOf('SC'), providers.get('plain')), null);
+  // A name every object answers to is a category like any other the profile does not name.
+  for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) assert.equal(reservationKind(legOf(name), gamma), null, name);
+  // In a request, where a category is kept up to 10 characters.
+  for (const name of ['__proto__', 'toString', 'valueOf']) {
+    const request = threeLegs();
+    for (const leg of request.tripSpecifications[0].legs) leg.timedLeg.service.productCategory = { name, shortName: name };
+    const response = build(request, 'gamma');
+    assert.deepEqual(response.trips[0].legs.map((l) => l.timedLeg.service.productCategory.shortName), [name, name, name], 'the category asked is kept');
+    assert.ok(response.offers.length > 0, name);
+    assert.ok(response.offers.every((o) => o.reservationOfferParts === undefined && o.admissionOfferParts.every((a) => a.reservations === undefined)), name);
+  }
 });

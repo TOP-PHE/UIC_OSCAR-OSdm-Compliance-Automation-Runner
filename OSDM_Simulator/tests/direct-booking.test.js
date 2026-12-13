@@ -17,6 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { checkProvider } = require('../src/config');
 const { SECRETS, PROVIDERS_DIR, loadAllProviders, startSimulator, tokenFor, call } = require('./helpers');
+const { createStore, charsOf } = require('../src/store');
 
 const providers = loadAllProviders();
 const zeta = providers.get('zeta');
@@ -157,6 +158,30 @@ test('a regional train ticket on a trip, booked without an offer, then refunded 
   const refund = await call(sim.base, token, 'POST', `/zeta/bookings/${booking.id}/refund-offers`, { fulfillmentIds: (await call(sim.base, token, 'GET', `/zeta/bookings/${booking.id}`)).body.booking.fulfillments.map((f) => f.id) });
   assert.equal(refund.status, 200, JSON.stringify(refund.body));
   assert.equal(refund.body.refundOffers[0].refundableAmount.amount, spec.price.amount);
+});
+
+test('an offer made for a direct booking is counted with the trip and the passengers it is remembered with', async () => {
+  const kept = createStore({ limits: { offer: 100, trip: 100, booking: 100, fulfillment: 100, idempotency: 100 }, ttlMs: 3600000 });
+  const puts = [];
+  const counting = {
+    ...kept,
+    put(kind, scope, id, value, chars) {
+      puts.push({ kind, value, chars });
+      kept.put(kind, scope, id, value, chars);
+    },
+  };
+  const other = await startSimulator({ store: counting });
+  try {
+    const res = await call(other.base, await tokenFor(other.base, 'zeta', SECRETS.zeta[0]), 'POST', '/zeta/bookings', directBody([await regional()]));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const made = puts.filter((p) => p.kind === 'offer');
+    assert.equal(made.length, 1);
+    const [{ value, chars }] = made;
+    assert.equal(value.trips.length, 1);
+    assert.ok(Math.abs(chars - (charsOf(value.offer) + charsOf(value.trips) + charsOf(value.passengers))) < 1, `${chars} counted`);
+  } finally {
+    await other.close();
+  }
 });
 
 test('a direct booking may go with offers asked first', async () => {

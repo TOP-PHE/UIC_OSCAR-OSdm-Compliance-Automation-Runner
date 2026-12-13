@@ -418,7 +418,11 @@
       that names it (`bookingChars()` in `app.js`). **Hidden state on a
       booking (a `Symbol`) is not in its JSON text**: count it there
       (`exchanges.keptChars()`) and bound it by number (64 exchange offers,
-      100 refund offers).
+      100 refund offers). **An offer is counted for what is remembered, not
+      for what was answered** (0.83.0, `rememberOffers()` in `app.js`): its
+      own size and its share of the trips and passengers it is remembered
+      with. The offers remembered are not always the offers answered (a
+      request option answered without offers, offers asked by product).
     - An idempotent answer is kept as text (`{ fingerprint, text }`).
     - **A request's work is bounded where it is built**: an offer request by
       240 passenger legs (`checkPassengerLegs()`); a new list read from a
@@ -433,8 +437,16 @@
       counted by `callerKey()` (`addresses.js`: IPv6 by /64); a full table
       drops its first entry, it never refuses a new caller.
     - `SIM_ADMIN_ADDRESSES` (optional) keeps `/admin` to the OSCAR servers.
+    - **The administration key is read before the refusals of its address**
+      (0.83.0, `authenticate()` in `admin.js`): the right key is always
+      answered, since an address may be several callers'. A key that is
+      missing or wrong gets `429` past ten refusals, neither counted nor
+      written. The key is 32 random bytes: the count keeps the audit short,
+      it is not what protects the key.
     - A name given by a caller or an administrator never indexes a plain
-      object: `Object.create(null)` or a `Map` (`stats.js`).
+      object: `Object.create(null)` or a `Map` (`stats.js`); a profile's own
+      table, read from JSON, is asked with `Object.hasOwn()` first
+      (`reservationKind()`, 0.83.0).
     - Measured: the objects kept take up to twice their JSON text, and the
       container has 256 MB: do not raise the two store defaults together
       without measuring (`node --max-old-space-size=128`).
