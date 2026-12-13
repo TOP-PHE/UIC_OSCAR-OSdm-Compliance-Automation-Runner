@@ -67,6 +67,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The archive of a batch's reports asks again what its route checked; what is kept of the data files has a size; a pod copies its results as the file they are** (#221 review, server 1.11.639). Four rules, each small.
+  - **The archive of a batch's reports** (`GET /v1/runs/batch/{batchId}/reports.zip`) takes the time its reader takes.
+    - The caller's right to each run is asked again before each report is read, as a request made at that moment would be answered. A run no longer the caller's to read, or a session that has ended, cuts the connection once the file has started: the download fails, it does not end as an archive that misses reports.
+    - A reader that takes nothing of what waits for it for a minute is no longer waited for. A reader that takes some, however slowly, is.
+    - One account is sent two archives at a time. A third is `429` with `Retry-After: 30`, and says so.
+  - **What is kept in memory of the data files has a size**, as the run details have: 48 MB of data file text for the parsed files and for the runs' copies each, besides the count of 32 (`utils/runDatafile.js`, `utils/sizedCache.js`). A data file over 6 MB is not kept: it is read at each use.
+  - **In a run's pod and in a kept pod, Bruno's results are copied for `mergeReport.js` from the file itself**, never from what a link names, and written as a new file (`copyPlainFile()`, `run-pod/runPod.js`). Results that are not a plain file are not copied, `mergeReport.js` is not run for that run, and the pod's log says why.
+  - **Admin → OSDM Simulator**: the text shown when the simulator answers `429` says what simulator 0.83.0 does: a wrong key is refused for 15 minutes after ten, the right key is answered.
+  - Documentation: Developer Notes (`database-and-performance.md`, `runs-and-isolation.md`, `simulator.md`), the API's description of the archive.
+
 - **A run's results file is read in parts, and a large file of a run is written and read a part at a time** (#221 review, server 1.11.638). A results file is as large as the provider's answers, up to the 100 MB of a run's file. It was decrypted and parsed whole, in one block of the server's thread: about a second for a file of that size on one machine, with the file in memory several times over.
   - **Stored as before, read in slices.** The file is decrypted a part at a time, its entries are found by their bytes and each is parsed alone, in slices of about 20 ms like the storing: other requests are served between two slices. The rows stored are the same (proved on the file the pinned CLI writes and on 300 files drawn at random). A file up to 1 MB is parsed whole as before, in one piece of about a slice. Above it, finding the entries adds about 40 % to the read's time on the thread (measured: 2.7 MB, 14 ms in one block before, 20 ms in pieces now; 62 MB, 0.7 s either way, in pieces of 30 ms at most instead of one block).
   - **What is in memory** is the file once, with the entries kept parsed up to 8 MB of it; past that an entry is parsed again when it is stored. The results files of all the runs in memory together hold 256 MB at most: past it, the runs that end wait their turn.

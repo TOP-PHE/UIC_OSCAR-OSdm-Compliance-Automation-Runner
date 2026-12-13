@@ -326,6 +326,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A queued run's place is found once for the list
   - A launch reads its data file through `launchDatafile()`
   - A batch's reports are sent as the archive is made
+  - An answer that lasts as long as its reader asks again what its route checked, cuts a reader that takes nothing, and is counted per account
 - A read of a run's requests names its columns, and none stored after the bodies unless it needs it
 - Versioned SQLite migrations
 - An index a migration makes is counted in the same step when the database holds statistics
@@ -461,6 +462,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - A character is decoded once whole, where bytes become text
   - A known deviation's line is one the run's company declares
   - The server's comparison and its line are the collection's.
+- In a run's pod too, a file the run's processes wrote is read as the file it is, and copied as a new file
 
 ### `server-routes.md`: Rules for any server route
 

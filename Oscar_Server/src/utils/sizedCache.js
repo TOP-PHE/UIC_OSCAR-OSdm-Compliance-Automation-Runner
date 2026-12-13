@@ -40,9 +40,12 @@ function createSizedCache({ maxEntries, maxChars }) {
       return entry.value;
     },
     has: (key) => kept.has(key),
-    /** Keeps `value`; answers false when it is too large to keep. */
-    set(key, value) {
-      const size = JSON.stringify(value).length;
+    /**
+     * Keeps `value`; answers false when it is too large to keep. `size`: the
+     * characters it is counted for, from a caller that knows them without
+     * writing its JSON (a file it has just parsed).
+     */
+    set(key, value, size = JSON.stringify(value).length) {
       drop(key);
       if (size > maxChars / 8) return false;
       kept.set(key, { value, size });

@@ -21,7 +21,7 @@
  * be (the bytes its reports take where they are kept), for a page to say how
  * far a download is: nothing may be decided on it.
  *
- *   sendBatchReports(res, runs, batchId)
+ *   sendBatchReports(res, runs, batchId, { mayRead, idleMs })
  *     `runs`: the runs of the batch the caller may see, in the batch's order
  *     ({ id, scenario_code, env_name_used, queued_at, started_at }). The
  *     route has checked who asks. Answers 404 when no report can be read,
@@ -30,6 +30,16 @@
  * Nothing is answered once the file has started but the file: an entry the
  * format cannot hold (the 65,536th, or past 4 GB) cuts the connection, so the
  * download fails where it would have ended as an archive missing reports.
+ *
+ * A file takes the time its reader takes, so what the route checked when the
+ * request came is not checked once (#221 review):
+ *   - `mayRead(run)` is asked before each report is read: the caller's right
+ *     to the run, as it is then. A run it may no longer read is left out
+ *     while nothing was sent, and cuts the connection once the file started.
+ *   - A reader that takes nothing of what waits for it for `idleMs` is no
+ *     longer waited for: the connection is cut.
+ *   - archivePlace(account) gives one account ARCHIVES_AT_ONCE files at a
+ *     time: each holds a report in memory while its reader takes it.
  */
 
 const fs = require('node:fs');
@@ -42,6 +52,30 @@ const logger = require('../../utils/logger');
 const ARTIFACTS_DIR = path.resolve(__dirname, '../../../data/artifacts');
 // Read by the Dashboard under the same name (public/js/batch-download.js).
 const SIZE_HEADER = 'X-Archive-Size-Estimate';
+// How long a reader may take nothing of what waits for it.
+const IDLE_MS = 60 * 1000;
+// The files one account is sent at a time.
+const ARCHIVES_AT_ONCE = 2;
+const beingSent = new Map();   // account → the files it is being sent
+
+/**
+ * A place among the files `account` is being sent: the function that gives
+ * it back (once, however often it is called), or null when the account has
+ * ARCHIVES_AT_ONCE already.
+ */
+function archivePlace(account) {
+  const held = beingSent.get(account) || 0;
+  if (held >= ARCHIVES_AT_ONCE) return null;
+  beingSent.set(account, held + 1);
+  let given = false;
+  return () => {
+    if (given) return;
+    given = true;
+    const left = beingSent.get(account) - 1;
+    if (left > 0) beingSent.set(account, left);
+    else beingSent.delete(account);
+  };
+}
 
 // No leading or trailing dash or dot. A loop, not a regex: a quantifier at
 // both ends of an alternation is super-linear on a run of dashes.
@@ -113,19 +147,43 @@ async function storedBytes(listed) {
 }
 
 /**
+ * Resolves once the answer's buffer is empty again, or the client has gone.
+ * Every `idleMs` what still waits is looked at: when no less waits than at
+ * the look before, the reader took nothing and the connection is cut.
+ */
+function readerTook(res, idleMs) {
+  return new Promise((resolve) => {
+    let waiting = res.writableLength;
+    const timer = setInterval(() => {
+      const now = res.writableLength;
+      if (now < waiting) {
+        waiting = now;
+        return;
+      }
+      logger.warn({ waiting: now, idleMs }, 'a batch\'s reports archive was cut: its reader took nothing');
+      res.destroy();
+    }, idleMs);
+    const done = () => {
+      clearInterval(timer);
+      res.off('drain', done);
+      res.off('close', done);
+      resolve();
+    };
+    res.once('drain', done);
+    res.once('close', done);
+  });
+}
+
+/**
  * Writes `parts` to the answer, waiting while its buffer is full: an archive
  * is not held in memory for a client that reads slowly. false once the client
  * has gone.
  */
-async function send(res, parts) {
+async function send(res, parts, idleMs) {
   for (const part of parts) {
     if (res.destroyed) return false;
     if (res.write(part)) continue;
-    await new Promise((resolve) => {
-      const done = () => { res.off('drain', done); res.off('close', done); resolve(); };
-      res.once('drain', done);
-      res.once('close', done);
-    });
+    await readerTook(res, idleMs);
   }
   return !res.destroyed;
 }
@@ -135,7 +193,7 @@ function refuse(res, status, title, detail) {
 }
 
 /** One more report in the archive: false when the file cannot go on (answered or cut here). */
-async function addEntry(res, zip, name, data, { fileName, about }) {
+async function addEntry(res, zip, name, data, { fileName, about, idleMs }) {
   let parts;
   try {
     parts = zip.entry(name, data);
@@ -154,19 +212,38 @@ async function addEntry(res, zip, name, data, { fileName, about }) {
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     if (about > 0) res.setHeader(SIZE_HEADER, String(about));
   }
-  return send(res, parts);
+  return send(res, parts, idleMs);
 }
 
-async function sendBatchReports(res, runs, batchId) {
+/**
+ * Whether the next report, of `run`, is read. A run the caller may no longer
+ * read is left out while nothing was sent; once the file has started it cuts
+ * the connection, so the download fails where it would have ended as an
+ * archive missing reports.
+ */
+function stillRead(res, run, mayRead) {
+  if (mayRead(run)) return true;
+  if (res.headersSent) {
+    logger.warn({ runId: run.id }, 'a batch\'s reports archive was cut: a run of it is no longer the caller\'s to read');
+    res.destroy();
+  }
+  return false;
+}
+
+async function sendBatchReports(res, runs, batchId, { mayRead = () => true, idleMs = IDLE_MS } = {}) {
   const zip = zipFile.zipWriter();
   const used = new Set();
   // The reports are listed first: the answer says about how large it will be.
   const listed = runs.flatMap((run) => all('SELECT id, type, filename, path FROM run_artifacts WHERE run_id = ?', [run.id])
     .map((artifact) => ({ run, artifact })));
-  const head = { fileName: archiveName(runs, batchId), about: await storedBytes(listed) };
+  const head = { fileName: archiveName(runs, batchId), about: await storedBytes(listed), idleMs };
   for (const { run, artifact } of listed) {
     // The client went away: read nothing more for it.
     if (res.destroyed) return undefined;
+    if (!stillRead(res, run, mayRead)) {
+      if (res.destroyed) return undefined;
+      continue;
+    }
     const data = await readArtifact(artifact);
     if (data === null) continue;
     if (!(await addEntry(res, zip, entryName(run, artifact, used), data, head))) return undefined;
@@ -175,4 +252,4 @@ async function sendBatchReports(res, runs, batchId) {
   return res.end(zip.end());
 }
 
-module.exports = { sendBatchReports, archiveName, entryName, SIZE_HEADER };
+module.exports = { sendBatchReports, archivePlace, archiveName, entryName, SIZE_HEADER, IDLE_MS, ARCHIVES_AT_ONCE };

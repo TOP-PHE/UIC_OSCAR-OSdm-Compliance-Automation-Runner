@@ -606,7 +606,7 @@ function runCopyAnswer(company, filePath, decryptFromFile) {
     kept = metrics.timeRunWork('datafile_copy', () => runDatafile.runCopy(company.id, runCopyVersion(company.id, filePath), () => {
       const body = withTripCalendars(withFrameworkWarnings(withListedSystemInfo(decryptFromFile(filePath), company.id), company.id), company.id);
       return { body, holdsTemplates: runCopyHoldsTemplates(body) };
-    }));
+    }, (copy) => copy.body.length));
   } catch (err) {
     return { status: 500, text: 'Decryption failed: ' + err.message };
   }

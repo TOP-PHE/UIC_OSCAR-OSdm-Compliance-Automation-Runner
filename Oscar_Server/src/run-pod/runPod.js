@@ -208,29 +208,101 @@ function runProcess(command, args, { cwd, env, stdio, log, onOutput, deadlineMs 
 const NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
 const NONBLOCK = fs.constants.O_NONBLOCK || 0;
 
+// Whether the file opened is the one under its name, where the open itself
+// could not refuse a link.
+async function isTheFileNamed(file, st) {
+  const named = await fs.promises.lstat(file);
+  return !named.isSymbolicLink() && named.ino === st.ino;
+}
+
 /**
- * A result file's content, read once from the file opened (never followed as
- * a link, never waited on as a pipe), or { why } it is not sent.
+ * A file of the run opened for reading: the file itself, never followed as a
+ * link, never waited on as a pipe. { handle, st }, which the caller closes,
+ * or { why } it is not read.
  */
-async function readPlainFile(file) {
+async function openPlainFile(file) {
   let handle;
   try {
     handle = await fs.promises.open(file, fs.constants.O_RDONLY | NOFOLLOW | NONBLOCK);
   } catch (err) {
     return { why: err.code === 'ELOOP' ? 'not a plain file' : err.code || err.message };
   }
+  let plain = false;
   try {
     const st = await handle.stat();
-    if (!st.isFile()) return { why: 'not a plain file' };
-    if (!NOFOLLOW) {
-      const named = await fs.promises.lstat(file);
-      if (named.isSymbolicLink() || named.ino !== st.ino) return { why: 'not a plain file' };
-    }
-    if (st.size === 0 || st.size > MAX_RESULT_BYTES) return { why: `${st.size} bytes` };
-    return { content: await handle.readFile() };
+    plain = st.isFile() && (NOFOLLOW !== 0 || await isTheFileNamed(file, st));
+    return plain ? { handle, st } : { why: 'not a plain file' };
   } finally {
-    await handle.close();
+    if (!plain) await handle.close();
   }
+}
+
+/**
+ * A result file's content, read once from the file opened (openPlainFile),
+ * or { why } it is not sent.
+ */
+async function readPlainFile(file) {
+  const opened = await openPlainFile(file);
+  if (opened.why) return opened;
+  try {
+    const { size } = opened.st;
+    if (size === 0 || size > MAX_RESULT_BYTES) return { why: `${size} bytes` };
+    return { content: await opened.handle.readFile() };
+  } finally {
+    await opened.handle.close();
+  }
+}
+
+// A copy is read and written this much at a time.
+const COPY_BYTES = 1024 * 1024;
+
+// Writes what `source` still holds to `target`, a part at a time.
+async function copyParts(source, target) {
+  const part = Buffer.allocUnsafe(COPY_BYTES);
+  for (;;) {
+    const { bytesRead } = await source.read(part, 0, part.length, null);
+    if (bytesRead === 0) return;
+    let written = 0;
+    while (written < bytesRead) {
+      written += (await target.write(part, written, bytesRead - written, null)).bytesWritten;
+    }
+  }
+}
+
+/**
+ * Copies a file of the run under another name: read from the file opened
+ * (openPlainFile), written as a new file. What was under the new name is
+ * removed first, never written through. { copied: true }, or { why } it was
+ * not copied.
+ */
+async function copyPlainFile(from, to) {
+  const opened = await openPlainFile(from);
+  if (opened.why) return opened;
+  try {
+    await fs.promises.rm(to, { force: true, recursive: true });
+    const target = await fs.promises.open(to, 'wx', 0o600);
+    try {
+      await copyParts(opened.handle, target);
+    } finally {
+      await target.close();
+    }
+    return { copied: true };
+  } finally {
+    await opened.handle.close();
+  }
+}
+
+/**
+ * Bruno's results under the name mergeReport.js reads, when that script is
+ * there: true when it can be run. A run that left no results is not a word in
+ * the log; results that are not a plain file are.
+ */
+async function resultsForMerge(workDir, runId, log, tag = '[run-pod]') {
+  if (!fs.existsSync(path.join(workDir, 'library-bruno', 'mergeReport.js'))) return false;
+  const reports = path.join(workDir, L.REPORTS_DIR);
+  const { copied, why } = await copyPlainFile(path.join(reports, L.bruResultsName(runId)), path.join(reports, L.MERGE_RESULTS_NAME));
+  if (!copied && why !== 'ENOENT') log(`${tag} mergeReport.js not run: the results are not read (${why})`);
+  return copied === true;
 }
 
 /**
@@ -390,11 +462,8 @@ async function runPod({
     { cwd: workDir, env: childEnv(env, RUN_CREDENTIALS), stdio, log });
 
   // mergeReport.js: Bruno's results under the name it reads, and none of the run's credentials.
-  const results = path.join(workDir, L.REPORTS_DIR, L.bruResultsName(runId));
   const merge = path.join(workDir, 'library-bruno', 'mergeReport.js');
-  const copied = fs.existsSync(merge)
-    && await ignoreMissing(fs.promises.copyFile(results, path.join(workDir, L.REPORTS_DIR, L.MERGE_RESULTS_NAME)).then(() => true));
-  if (copied) {
+  if (await resultsForMerge(workDir, runId, log)) {
     const mergeCode = await runProcess(node, [merge, envName], { cwd: workDir, env: childEnv(env), stdio, log });
     if (mergeCode !== 0) log(`[run-pod] mergeReport.js ended with ${mergeCode}`);
   }
@@ -406,6 +475,7 @@ async function runPod({
 
 module.exports = {
   runPod, runInputs, childEnv, reasonOf, prepareWork, runProcess, sendResults, ignoreMissing, defaultSleep,
+  openPlainFile, readPlainFile, copyPlainFile, copyParts, resultsForMerge,
   tcpConnect, hostAndPort, waitForServer,
   RUN_CREDENTIALS, BASE_ENV, RETRY_DELAYS_MS, DEADLINE_CODE, KILL_GRACE_MS,
   NOT_CONNECTED, CONNECT_RETRY_DELAYS_MS, CONNECT_TIMEOUT_MS,

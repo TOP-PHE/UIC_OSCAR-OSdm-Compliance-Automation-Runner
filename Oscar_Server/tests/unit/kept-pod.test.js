@@ -422,3 +422,23 @@ describe('cleaning between two runs', () => {
     expect(await emptyFolder(path.join(root, 'not-there'))).toBe(true);
   });
 });
+
+describe('Bruno\'s results under the name mergeReport.js reads, in a kept pod', () => {
+  test('results left as a link: mergeReport.js is not run for that run, nothing of the file named is sent, and the next run has its own', async () => {
+    const outside = path.join(root, 'outside-the-run.json');
+    fs.writeFileSync(outside, '{"outside":"of the run"}');
+    try { fs.symlinkSync(outside, path.join(root, 'probe-link'), 'file'); } catch { return; }   // Windows without Developer Mode; CI runs it
+    const a = runAnswer({ resultsLinkTo: outside });
+    const b = runAnswer();
+    script = [a.answer, b.answer, { status: 200, json: { action: 'stop', reason: 'batch-done' } }];
+    const pod = await startPod();
+    expect(pod.code).toBe(0);
+    const outputOf = ({ runId }) => calls.filter((c) => c.url === `/v1/runs/${runId}/output`)
+      .flatMap((c) => JSON.parse(c.body).parts).filter(([stream]) => stream === 'out').map(([, text]) => text).join('');
+    expect(outputOf(a.run)).not.toContain('merge output');
+    expect(outputOf(b.run)).toContain('merge output');
+    expect(pod.lines.filter((l) => l.includes('mergeReport.js not run'))).toEqual(['[kept-pod] mergeReport.js not run: the results are not read (not a plain file)']);
+    expect(calls.some((c) => c.body.includes('of the run'))).toBe(false);
+    expect(fs.readFileSync(outside, 'utf8')).toBe('{"outside":"of the run"}');
+  });
+});

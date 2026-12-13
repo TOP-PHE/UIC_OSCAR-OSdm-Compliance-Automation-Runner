@@ -4,6 +4,21 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.687",
+      "date": "2026-12-13",
+      "server": "1.11.639",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.639 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.639 (#221 review): the archive of a batch's reports takes the time its reader takes. The caller's right to each run is asked again before each report is read, as a request made at that moment would be answered: a run no longer the caller's, or a session that ended, cuts the download. A reader that takes nothing for a minute is cut. One account is sent two archives at a time; a third is 429 with Retry-After.",
+        "What is kept in memory of the data files has a size: 48 MB of data file text for the parsed files and for the runs' copies each, besides the count of 32. A data file over 6 MB is read at each use.",
+        "In a run's pod and in a kept pod, Bruno's results are copied for mergeReport.js from the file itself, never from what a link names, and as a new file; results that are not a plain file are not copied and the pod's log says so.",
+        "Admin, OSDM Simulator: the text shown when the simulator answers 429 says what simulator 0.83.0 does (a wrong key is refused for 15 minutes after ten, the right key is answered)."
+      ]
+    },
+    {
       "release": "2026.686",
       "date": "2026-12-13",
       "server": "1.11.638",
