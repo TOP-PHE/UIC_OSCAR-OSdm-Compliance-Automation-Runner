@@ -577,3 +577,22 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   the family**; `batch-sharing.test.js` reads the plan. A call's writes are
   one `transaction()`: a share and its audit line were two commits a run, and
   a call that failed partway left the runs before it shared.
+  **Every other read of one batch is held to the same** (1.11.624): the
+  API's `GET /v1/api/batches/:id` and its run list with `batch_id`,
+  `GET /v1/runs/batch/:id` and its `reports.zip`. **Naming the company is
+  not enough: the plan follows the database's statistics.** Without any
+  (they are not refreshed by default since #1269), `company_id = ? AND
+  batch_id = ? ORDER BY queued_at` is read through the index that gives the
+  order, every run of the company, and a statement that also says
+  `user_id = ?` through the index on the user, every run of the account;
+  with statistics SQLite takes the batch's index by itself. So a read of a
+  batch sorts by `+queued_at`, then by `id` (what the walk in date order
+  gave two runs queued together), and an account's read names its company's
+  family and `+user_id` (`batchScope()` in `routes/api.js`): an account's
+  runs are in its company or one of its providers, and `canUserSeeRun()`
+  refuses any other. `batch-reads.test.js` reads the plan of the statement
+  each route runs. Measured on 60,000 runs of a company, a batch of 100:
+  3 to 9 ms a call before, under 0.1 ms after; with statistics, the same
+  0.06 ms both ways. Seen, left: a page of an account's runs *without* a
+  batch sorts all the account's runs at each call (10 ms for 30,000), with
+  or without statistics.
