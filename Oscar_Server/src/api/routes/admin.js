@@ -32,6 +32,7 @@ const { ALLOWED_ROLES, PLATFORM_SLUG, resolveRole, ensurePlatformCompany, auditL
 const { membershipChanged } = require('../helpers/provider-access');
 const { validate, v } = require('../middleware/validate');
 const { sendTestEmail, sendAiAccessNotice, sendAccountNotice, isSmtpConfigured } = require('../../utils/mailer');
+const { isDeveloperMode } = require('../../utils/serverMode');
 const Mfa = require('../helpers/mfa');
 const AiAccess = require('../../utils/aiAccess');
 const { readBackupStatus } = require('../../utils/backupStatus');
@@ -543,9 +544,9 @@ router.post('/users/:id/generate-reset-link', (req, res) => {
     return res.status(403).json({ status: 403, title: 'Forbidden',
       detail: 'This server sends e-mail: send the account\'s owner a reset e-mail instead. A link is handed over only where no mail server is configured.' });
   }
-  // In production the link is built from APP_URL only: the Host header is
-  // the client's to write.
-  if (!process.env.APP_URL && process.env.NODE_ENV === 'production') {
+  // The link is built from APP_URL only: the Host header is the client's to
+  // write. A developer's server alone names itself as the request does.
+  if (!process.env.APP_URL && !isDeveloperMode()) {
     return res.status(503).json({ status: 503, title: 'Service Unavailable', detail: 'APP_URL is not set on the server: the reset link cannot be built.' });
   }
 
@@ -1173,7 +1174,8 @@ router.patch('/config', (req, res) => {
   const mailRefused = [];
 
   for (const [key, rawValue] of Object.entries(body)) {
-    const schema = CONFIG_SCHEMA[key];
+    // A setting is a name the schema holds itself, never one it inherits.
+    const schema = Object.hasOwn(CONFIG_SCHEMA, key) ? CONFIG_SCHEMA[key] : null;
     if (!schema) {
       errors.push(`Unknown config key: ${key}`);
       continue;

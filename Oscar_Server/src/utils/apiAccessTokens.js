@@ -26,6 +26,7 @@
 
 const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
+const { isDeveloperMode } = require('./serverMode');
 
 const LIFETIME_S = 15 * 60;
 const AUDIENCE = 'oscar-api';
@@ -51,10 +52,10 @@ function scopesOf(value) {
 }
 
 /**
- * OSCAR's own address, as clients name it in an assertion's aud: APP_URL in
- * production (else null: the token endpoint answers 503, as the reset link
- * does), the request's own address elsewhere. The Host header is the
- * client's to write, so production never reads it.
+ * OSCAR's own address, as clients name it in an assertion's aud: APP_URL
+ * (else null: the token endpoint answers 503, as the reset link does). The
+ * Host header is the client's to write, so only a developer's server
+ * (utils/serverMode.js) reads the address from the request.
  */
 function oscarBase(req, env = process.env) {
   if (env.APP_URL) {
@@ -62,7 +63,7 @@ function oscarBase(req, env = process.env) {
     while (base.endsWith('/')) base = base.slice(0, -1);
     return base;
   }
-  if (env.NODE_ENV === 'production') return null;
+  if (!isDeveloperMode(env)) return null;
   return `${req.protocol}://${req.get('host')}`;
 }
 

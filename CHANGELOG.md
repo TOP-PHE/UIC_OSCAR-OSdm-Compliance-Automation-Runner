@@ -67,6 +67,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A developer's server is one whose `NODE_ENV` says so; the container images say `production`** (#221 review; server 1.11.635, listed as 2026.683).
+  - **A developer's server** is one whose `NODE_ENV` is `development` (or `test`, which Jest sets). It alone answers and logs a link when no mail server is configured (access request, password reset), and it alone reads OSCAR's address from the request when `APP_URL` is not set (the links, the administrator's reset link, the address a Company API account names at `POST /v1/api/oauth/token`).
+  - **Every other server sends its links by e-mail only and builds them from `APP_URL` only**: production, and a server whose `NODE_ENV` is not set. Without a mail server nothing is sent and the public forms answer their usual message; without `APP_URL` the administrator's reset link and the API's token endpoint answer 503.
+  - **Both images set `NODE_ENV=production`** (`Oscar_Server/Dockerfile`, `OSCAR_Deploy/kubernetes/Dockerfile.bundle`), as the compose file and the Kubernetes settings already did for the containers they start: a container started by hand is a production server. `/health` answers on `http://localhost` and `http://127.0.0.1` as before.
+  - **A start whose `NODE_ENV` names neither mode says so** in one line of the log.
+  - **For a developer: write `NODE_ENV=development` in `.env`** (`.env.example` has the line) to go on reading the links in the page and in the log without a mail server. Nothing changes for a server started with `NODE_ENV=production`.
+  - **Unchanged, to decide at review:** the HTTPS redirect, the secure cookies, the refusal of every origin without `ALLOWED_ORIGINS` and the JSON log lines are still production's alone. Giving them to a server whose `NODE_ENV` is not set would close `http://localhost` to a server started without it.
+  - **The key of the second factor's challenges needs the session secret**: without `JWT_SECRET` no challenge is signed or read. The server does not start without it; this is for a script that loads the helper alone.
+  - **`PATCH /v1/admin/config` takes the names a read lists and no other**: `constructor`, `toString` and the other names every object has are refused as unknown keys, named in `errors`.
+  - **Documentation:** the API document (`/v1/docs`), *Server Admin Guide* 3.2 and 7, *Solution Architecture* 14.11.7, `.env.example`, and an entry of `Documentation/Developer_Notes/access-and-sessions.md` (a line in `deployment.md`).
+  - **Tests:** `server-mode.test.js` and `developer-links.test.js`, new; `link-to.test.js`, `api-oauth.test.js`, `two-factor.test.js`, `admin-routes.test.js`. 32 changes that each take one rule away were tried one at a time: each fails a test.
+
 - **Wrong passwords and wrong two-factor codes typed a few at a time are counted: the owner is told by e-mail, then the count is paused if it goes on** (#221 review; server 1.11.634, listed as 2026.682; maintainer's decision of 2026-12-10).
   - **A series** is the wrong passwords typed for an address since the last right one, however far apart. A right password ends it; so do a password reset carried through, or 24 hours without a wrong password, counted from the end of the series' last pause.
   - **The 20th wrong password of a series tells the owner by e-mail**, once a series. Nothing is paused, and the answer is that of any wrong password.

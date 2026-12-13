@@ -17,6 +17,7 @@ const { randomUUID: uuidv4 } = require('node:crypto');
 const { get, all, run } = require('../../db/db');
 const { stripTrailingSlashes } = require('../../utils/osdm-client');
 const { normalizeRole } = require('../middleware/auth');
+const { isDeveloperMode } = require('../../utils/serverMode');
 
 // ── Constants ────────────────────────────────────────────────────────────────
 const ALLOWED_ROLES = new Set(['administrator', 'certification_user', 'test_manager', 'company_user']);
@@ -163,17 +164,17 @@ function familyEndpointClash(companyId, parentId, endpoint) {
 
 /**
  * The address of a page of this server, for a link in an e-mail: built from
- * APP_URL. In production the Host header is the client's to write, so it is
- * never a link's: with no APP_URL there, the answer is undefined and the
- * e-mail goes without its link. Outside production a server with no APP_URL
- * (a developer's) names itself as the request does.
+ * APP_URL. The Host header is the client's to write, so it is never a
+ * link's: with no APP_URL, the answer is undefined and the e-mail goes
+ * without its link. Only a developer's server (utils/serverMode.js:
+ * NODE_ENV says `development` or `test`) names itself as the request does.
  */
 function linkTo(req, pagePath) {
   // The slashes at its end go, in a loop: no pattern to backtrack.
   let set = String(process.env.APP_URL || '');
   while (set.endsWith('/')) set = set.slice(0, -1);
   if (set) return `${set}${pagePath}`;
-  if (process.env.NODE_ENV === 'production') return undefined;
+  if (!isDeveloperMode()) return undefined;
   return `${req.protocol}://${req.get('host')}${pagePath}`;
 }
 

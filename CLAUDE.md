@@ -106,6 +106,14 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
+- A developer's server is one whose `NODE_ENV` says so; the images say `production`
+  - A link is answered, or written in the log, instead of sent
+  - OSCAR's address is read from the request
+  - `ENV NODE_ENV=production` is in every image
+  - A developer sets `NODE_ENV=development`
+  - What `production` alone decides is unchanged
+  - The key of the second factor's challenges needs the session secret
+  - A setting of `PATCH /v1/admin/config` is a name `CONFIG_SCHEMA` has of its own
 - The bootstrap route creates the first administrator only
 - `canUserSeeRun()` is the only run-visibility rule — route every new run-scoped read through it
 
@@ -325,6 +333,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
 - Text answers are compressed by the proxy, never by OSCAR
 - No container mounts the Docker socket
 - The VPS's `oscar` and `oscar-runner` containers are read-only
+- Both images say `NODE_ENV=production`
 - Deploy:
 - Kubernetes and OpenShift: one pod
   - `replicas: 1` and `Recreate`, never more

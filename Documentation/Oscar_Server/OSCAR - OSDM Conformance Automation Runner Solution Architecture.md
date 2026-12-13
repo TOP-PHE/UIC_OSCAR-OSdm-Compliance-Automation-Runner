@@ -1032,9 +1032,9 @@ Required environment variables:
 | `SMTP_PASS` | SMTP authentication password / app password |
 | `SMTP_FROM` | Sender display name and address (e.g. `OSCAR Platform <noreply@trackonpath.com>`) |
 
-**Development mode:** If SMTP variables are not set and `NODE_ENV` is not `production`, the server prints the verification URL to the console instead of sending an email, and returns it directly in the API response. This allows local testing without an SMTP server.
+**A developer's server** (`NODE_ENV=development`, or `test` under Jest; server 1.11.635): if SMTP variables are not set, the server writes the verification URL in its log instead of sending an e-mail, and returns it in the API response. This allows local testing without an SMTP server.
 
-**Production mode:** If SMTP variables are not set and `NODE_ENV=production`, the registration endpoint returns `503 Service Unavailable`.
+**Any other server** (`NODE_ENV=production`, which the container images set, or a `NODE_ENV` that is not set): a link is sent by e-mail only. Without SMTP variables nothing is sent, the public forms answer their usual message, and the server's log says that the e-mail was not sent, without the link.
 
 #### 14.11.8 Security Notes
 

@@ -26,6 +26,7 @@ const { randomUUID: uuidv4 } = crypto;
 const { get, run, transaction } = require('../../db/db');
 const { requireAuth, normalizeRole, sessionTokenOf, END_SESSIONS_SQL } = require('../middleware/auth');
 const { sendVerificationEmail, sendPasswordResetEmail, isSmtpConfigured } = require('../../utils/mailer');
+const { isDeveloperMode } = require('../../utils/serverMode');
 const AccessRequests = require('../../utils/accessRequests');
 const { keptToken } = require('../../utils/linkTokens');
 const { isApiAccountRole } = require('../../utils/apiAccounts');
@@ -123,9 +124,10 @@ const GENERIC_REQUEST_ANSWER = 'If your request can be handled, you will receive
 // status and the time it takes are the same for every address: none of them
 // says whether the address has an account, or what the mail server did.
 //
-// The one exception is development with no mail server, where the link is
-// the answer (the mailer refuses that in production).
-const linkIsAnswered = () => !isSmtpConfigured() && process.env.NODE_ENV !== 'production';
+// The one exception is a developer's server with no mail server, where the
+// link is the answer: a server whose NODE_ENV says `development` or `test`
+// (utils/serverMode.js), never one whose NODE_ENV is not set.
+const linkIsAnswered = () => !isSmtpConfigured() && isDeveloperMode();
 let workGoingOn = 0;
 let waitingForNone = [];
 function afterAnswer(what, work) {

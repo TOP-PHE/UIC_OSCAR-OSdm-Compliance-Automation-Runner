@@ -13,13 +13,16 @@
  * Requires env vars: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM
  * Optional:          SMTP_SECURE (default false — uses STARTTLS on port 587)
  *
- * If SMTP is not configured and NODE_ENV !== 'production', the verification
- * URL is printed to the console instead (useful for local development).
+ * If SMTP is not configured, only a developer's server (utils/serverMode.js:
+ * NODE_ENV says `development` or `test`) goes on without sending: the link
+ * is written to its log instead. Any other server refuses, as production
+ * does.
  */
 
 const nodemailer = require('nodemailer');
 const { getConfig } = require('../db/db');
 const log = require('./logger').child({ module: 'mailer' });
+const { isDeveloperMode } = require('./serverMode');
 const { smtpSends } = require('./metrics');
 
 function isSmtpConfigured() {
@@ -43,7 +46,7 @@ function createTransport() {
 // someone's choosing from OSCAR's address.
 async function sendVerificationEmail({ to, verificationUrl }) {
   if (!isSmtpConfigured()) {
-    if (process.env.NODE_ENV === 'production') {
+    if (!isDeveloperMode()) {
       throw new Error('SMTP is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS in oscar-server.env');
     }
     // Development fallback — print link to console
@@ -137,7 +140,7 @@ function escHtml(s) {
  */
 async function sendPendingApprovalEmail({ to, applicantEmail, companyName, reviewUrl }) {
   if (!isSmtpConfigured()) {
-    if (process.env.NODE_ENV === 'production') {
+    if (!isDeveloperMode()) {
       throw new Error('SMTP is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS in oscar-server.env');
     }
     log.warn({ to, applicantEmail, reviewUrl }, 'DEV MODE — SMTP not configured. Pending-approval notification not sent.');
@@ -313,7 +316,7 @@ You can safely delete this message.
  */
 async function sendPasswordResetEmail({ to, resetUrl }) {
   if (!isSmtpConfigured()) {
-    if (process.env.NODE_ENV === 'production') {
+    if (!isDeveloperMode()) {
       throw new Error('SMTP is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS in oscar-server.env');
     }
     log.warn({ resetUrl }, 'DEV MODE — SMTP not configured. Password-reset link returned to caller.');
@@ -421,7 +424,7 @@ async function sendAccountNotice({ to, subject, heading, lines, url }) {
 // A short notice: a heading, a few lines of text and an optional link.
 async function sendNotice(kind, { to, subject, heading, lines, url }) {
   if (!isSmtpConfigured()) {
-    if (process.env.NODE_ENV === 'production') {
+    if (!isDeveloperMode()) {
       throw new Error('SMTP is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS in oscar-server.env');
     }
     log.warn({ to, subject, kind }, 'DEV MODE — SMTP not configured. Notice not sent.');

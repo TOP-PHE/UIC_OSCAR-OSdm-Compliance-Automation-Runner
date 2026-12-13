@@ -114,7 +114,8 @@ function credentialsSet(c) {
 }
 
 // What a client needs to ask a token: its id and the token endpoint (null
-// when APP_URL is not set in production: the endpoint then answers 503).
+// when APP_URL is not set on a server that is not a developer's: the endpoint
+// then answers 503).
 function signInOf(req, accountId) {
   const base = Tokens.oscarBase(req);
   const active = get('SELECT COUNT(*) AS n FROM api_account_key WHERE user_id = ? AND revoked_at IS NULL', [accountId]).n;
