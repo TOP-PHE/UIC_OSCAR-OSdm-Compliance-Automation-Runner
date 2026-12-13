@@ -1516,6 +1516,24 @@ const MIGRATIONS = [
       db.exec(`UPDATE users SET sessions_valid_after = CAST(strftime('%s','now') AS INTEGER)
                 WHERE role = 'certification_user' AND mfa_enabled_at IS NULL`);
   }},
+  { version: 71, name: 'wrong-attempts-a-few-at-a-time', up: () => {
+      // Maintainer 2026-12-10: wrong passwords, and wrong two-factor codes,
+      // typed a few at a time make a series (utils/loginLock.js): its owner
+      // is told at the 20th, and it pauses the count when it goes on. Every
+      // count of the sign-in keeps the series' three numbers beside its own
+      // four: how many, the time of the last one, and when its owner was
+      // told. Times are seconds; 0 is "none".
+      const SERIES = ['slow_failures', 'slow_last', 'slow_told_at'];
+      const columns = [
+        ...SERIES.map((column) => ['login_lock', column]),              // an address, for every browser not known
+        ...SERIES.map((column) => ['known_browser', column]),           // a known browser's passwords
+        ...SERIES.map((column) => ['known_browser', `code_${column}`]), // a known browser's codes
+        ...SERIES.map((column) => ['users', `mfa_${column}`]),          // an account's codes
+      ];
+      for (const [table, column] of columns) {
+        _safeAlter(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`);
+      }
+  }},
 ];
 
 // An index a migration makes on a table whose statistics the database holds

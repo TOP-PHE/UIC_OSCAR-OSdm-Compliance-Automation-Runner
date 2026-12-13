@@ -19,6 +19,10 @@
  * browser by api/helpers/knownBrowsers.js. An attempt goes on the count of
  * the browser it comes from (`browser`, what KnownBrowsers.of() answered, or
  * null); a pause of one count pauses no other.
+ *
+ * Each count keeps, beside its quarter of an hour, the series of wrong
+ * passwords typed a few at a time (maintainer 2026-12-10): `finishAttempt()`
+ * says when its owner is to be told, and `tellOwnerOfSeries()` writes to them.
  */
 
 const { get, run } = require('../../db/db');
@@ -34,24 +38,18 @@ let lastPrune = 0;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const { keyOf } = L;
 
-function addressStateOf(key) {
-  const row = get('SELECT failures, failures_since, locked_until, lock_level FROM login_lock WHERE email_hash = ?', [key]);
-  if (!row) return L.emptyState();
-  return {
-    failures: Number(row.failures) || 0,
-    failuresSince: Number(row.failures_since) || 0,
-    lockedUntil: Number(row.locked_until) || 0,
-    lockLevel: Number(row.lock_level) || 0,
-  };
-}
+// The columns of a count, in the order of L.STATE_KEYS.
+const COLUMNS = ['failures', 'failures_since', 'locked_until', 'lock_level', 'slow_failures', 'slow_last', 'slow_told_at'];
+const READ_SQL = `SELECT ${COLUMNS.join(', ')} FROM login_lock WHERE email_hash = ?`;
+const WRITE_SQL = `INSERT INTO login_lock (email_hash, ${COLUMNS.join(', ')}, expires_at)
+  VALUES (?, ${COLUMNS.map(() => '?').join(', ')}, ?)
+  ON CONFLICT(email_hash) DO UPDATE SET ${COLUMNS.map((column) => `${column} = excluded.${column}`).join(', ')},
+    expires_at = excluded.expires_at`;
+
+const addressStateOf = (key) => L.stateFromRow(get(READ_SQL, [key]), COLUMNS);
 
 function saveAddressState(key, state) {
-  run(`INSERT INTO login_lock (email_hash, failures, failures_since, locked_until, lock_level, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(email_hash) DO UPDATE SET failures = excluded.failures,
-         failures_since = excluded.failures_since, locked_until = excluded.locked_until,
-         lock_level = excluded.lock_level, expires_at = excluded.expires_at`,
-  [key, state.failures, state.failuresSince, state.lockedUntil, state.lockLevel, L.expiresAt(state)]);
+  run(WRITE_SQL, [key, ...L.valuesOf(state), L.expiresAt(state)]);
 }
 
 // The count an attempt goes on: the known browser's own, else the address's.
@@ -85,13 +83,15 @@ function beginAttempt(normalizedEmail, { browser = null, now = nowSeconds() } = 
 }
 
 /**
- * The attempt ended, its password right (`ok`) or not: answers the length of
- * the lock this attempt started (seconds), else 0.
+ * The attempt ended, its password right (`ok`) or not: answers
+ * { lockedNow, toldNow }, the length of the lock this attempt started
+ * (seconds, else 0), and whether it is the wrong password of a series typed
+ * a few at a time that its owner is told of (once a series).
  */
 function finishAttempt(normalizedEmail, ok, { browser = null, now = nowSeconds() } = {}) {
-  const { lockedNow, state } = L.finish(stateOf(normalizedEmail, browser), now, ok);
+  const { lockedNow, toldNow, state } = L.finish(stateOf(normalizedEmail, browser), now, ok);
   save(normalizedEmail, browser, state);
-  return lockedNow;
+  return { lockedNow, toldNow };
 }
 
 /**
@@ -114,25 +114,32 @@ function lockedAnswer(res, seconds) {
 
 const KNOWN_DAYS = Math.round(B.MAX_AGE_SECONDS / 86_400);
 
-// What the pause covers, for the owner's e-mail.
+// What the pause covers, for the owner's e-mail. A pause follows ten wrong
+// passwords in a quarter of an hour, or a series typed a few at a time that
+// went on after its owner was told.
 function pausedLine(browser, seconds, until) {
   const wait = `for ${L.durationText(seconds)}, until ${until} UTC`;
   if (browser) {
-    return `Several wrong passwords were typed for your account in a short time, from a browser that had signed in to it before, so OSCAR refuses every password from that browser ${wait}.`;
+    return `Too many wrong passwords were typed for your account from a browser that had signed in to it before, so OSCAR refuses every password from that browser ${wait}.`;
   }
-  return `Several wrong passwords were typed for your account in a short time, so OSCAR refuses every password for it ${wait}. A browser that signed in to your account in the last ${KNOWN_DAYS} days is not paused: you can still sign in from it.`;
+  return `Too many wrong passwords were typed for your account, so OSCAR refuses every password for it ${wait}. A browser that signed in to your account in the last ${KNOWN_DAYS} days is not paused: you can still sign in from it.`;
+}
+
+/** The server's address for a link in an e-mail of the pauses, without a final slash. */
+function appUrl() {
+  let url = process.env.APP_URL || 'http://localhost:3001';
+  while (url.endsWith('/')) url = url.slice(0, -1);
+  return url;
 }
 
 /**
  * The e-mail to the owner of an account whose sign-in was just paused, never
  * awaited: the answer does not wait for the mail. Once per pause, from
- * wherever the tenth wrong password was typed (the sign-in, or a setting
- * that asks for the password); `browser` is the known browser it was typed
- * from, or null.
+ * wherever the wrong password that starts it was typed (the sign-in, or a
+ * setting that asks for the password); `browser` is the known browser it was
+ * typed from, or null.
  */
 function tellOwner(user, seconds, { browser = null } = {}) {
-  let appUrl = process.env.APP_URL || 'http://localhost:3001';
-  while (appUrl.endsWith('/')) appUrl = appUrl.slice(0, -1);
   const until = new Date(Date.now() + seconds * 1000).toISOString().replace('T', ' ').slice(0, 16);
   sendAccountNotice({
     to: user.email,
@@ -141,11 +148,43 @@ function tellOwner(user, seconds, { browser = null } = {}) {
     lines: [pausedLine(browser, seconds, until),
       'If it was you, wait, or reset your password from the sign-in page: a reset lifts the pause at once.',
       'If it was not you, someone may be trying to guess your password: reset it, and turn on two-factor authentication from your account page if it is not on yet.'],
-    url: `${appUrl}/forgot-password.html`,
+    url: `${appUrl()}/forgot-password.html`,
   }).catch(err => log.warn({ err: err.message }, 'Sign-in lock notice not sent'));
+}
+
+// What a series typed a few at a time leads to, for the owner's e-mail.
+function seriesLines(browser) {
+  const after = L.durationText(L.SLOW_LOCK_AFTER_SECONDS);
+  if (browser) {
+    return [
+      `${L.SLOW_FAILURES} wrong passwords have been typed for your account from a browser that had signed in to it before, a few at a time, with no right one between them.`,
+      `Nothing is paused yet. A wrong password typed from that browser ${after} from now, or later, pauses the sign-in from it: 15 minutes at first, longer each time it goes on.`,
+    ];
+  }
+  return [
+    `${L.SLOW_FAILURES} wrong passwords have been typed for your account, a few at a time, with no right one between them.`,
+    `Nothing is paused yet. A wrong password typed ${after} from now, or later, pauses the sign-in to your account: 15 minutes at first, longer each time it goes on. A browser that signed in to your account in the last ${KNOWN_DAYS} days is not paused by it.`,
+  ];
+}
+
+/**
+ * The e-mail to the owner of an account for which wrong passwords are typed
+ * a few at a time (utils/loginLock.js: the 20th of a series), never awaited.
+ * Once a series; `browser` is the known browser they were typed from, or null.
+ */
+function tellOwnerOfSeries(user, { browser = null } = {}) {
+  sendAccountNotice({
+    to: user.email,
+    subject: 'OSCAR — wrong passwords for your account',
+    heading: 'Wrong passwords were typed for your account',
+    lines: [...seriesLines(browser),
+      'If it was you, reset your password from the sign-in page: the count ends at once. A day without a wrong password ends it too.',
+      'If it was not you, someone may be trying to guess your password: reset it, and turn on two-factor authentication from your account page if it is not on yet.'],
+    url: `${appUrl()}/forgot-password.html`,
+  }).catch(err => log.warn({ err: err.message }, 'Notice of a series of wrong passwords not sent'));
 }
 
 /** For the tests: the next prune runs at once. */
 function _resetPrune() { lastPrune = 0; }
 
-module.exports = { keyOf, beginAttempt, finishAttempt, clearLock, lockedAnswer, tellOwner, _resetPrune };
+module.exports = { keyOf, beginAttempt, finishAttempt, clearLock, lockedAnswer, tellOwner, tellOwnerOfSeries, appUrl, _resetPrune };

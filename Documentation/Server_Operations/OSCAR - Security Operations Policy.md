@@ -89,7 +89,11 @@ wrong passwords typed elsewhere do not keep its owner out. Since server
 1.11.603 (#1493) wrong two-factor codes are paused under the same rules
 (ten in 15 minutes, 15 minutes doubled up to 24 hours, an e-mail to the
 owner, a count of its own for a browser that signed in with a code); a
-password reset does not lift that pause.
+password reset does not lift that pause. Since server 1.11.634 wrong
+passwords and wrong codes typed a few at a time are counted as a series,
+which a right one ends: the owner is told by e-mail at the 20th, and a
+wrong one 3 hours after that e-mail, or later, pauses the count under the
+same rules (*Server Admin Guide*, 13.5 and 13.6).
 
 ### 2.3 Tier C — UIC Certification Reviewer (certifier role)
 

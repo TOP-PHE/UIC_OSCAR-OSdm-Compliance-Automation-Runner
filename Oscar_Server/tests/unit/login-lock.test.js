@@ -28,6 +28,35 @@ function wrong(state, now, n) {
   return result;
 }
 
+/** Wrong passwords one second apart from `state` at `now` until one locks: that finish's answer, and how many it took. */
+function untilLocked(state, now) {
+  let result = { state, lockedNow: 0 };
+  let typed = 0;
+  while (!result.lockedNow) {
+    result = L.finish(L.begin(result.state, now + typed).state, now + typed, false);
+    typed += 1;
+  }
+  return { ...result, typed };
+}
+
+/** Nine wrong passwords every 16 minutes from `state` at `now`, until `stop(result)`: every finish's answer, with its time. */
+function nineAQuarter(state, now, stop, limit = 5000) {
+  const answers = [];
+  let current = state;
+  for (let round = 0; answers.length < limit; round++) {
+    for (let i = 0; i < 9; i++) {
+      const at = now + round * 16 * 60 + i;
+      const started = L.begin(current, at);
+      if (started.refused) continue;   // locked: nothing is typed
+      const result = L.finish(started.state, at, false);
+      current = result.state;
+      answers.push({ ...result, at });
+      if (stop(result) || answers.length >= limit) return answers;
+    }
+  }
+  return answers;
+}
+
 describe('counting wrong passwords', () => {
   test('the tenth wrong password of 15 minutes locks the address for 15 minutes', () => {
     const nine = wrong(L.emptyState(), T0, 9);
@@ -35,7 +64,10 @@ describe('counting wrong passwords', () => {
     expect(nine.state.failures).toBe(9);
     const ten = wrong(nine.state, T0 + 9, 1);
     expect(ten.lockedNow).toBe(15 * 60);
-    expect(ten.state).toEqual({ failures: 0, failuresSince: 0, lockedUntil: T0 + 9 + 900, lockLevel: 1 });
+    expect(ten.state).toEqual({
+      failures: 0, failuresSince: 0, lockedUntil: T0 + 9 + 900, lockLevel: 1,
+      slowFailures: 10, slowLast: T0 + 9, slowToldAt: 0,   // the series goes on through the lock
+    });
   });
 
   test('while locked every attempt is refused, with the seconds left, and nothing is counted', () => {
@@ -57,7 +89,7 @@ describe('counting wrong passwords', () => {
     const nine = wrong(L.emptyState(), T0, 9);
     const started = L.begin(nine.state, T0 + 20);
     const right = L.finish(started.state, T0 + 20, true);
-    expect(right).toEqual({ lockedNow: 0, state: { failures: 0, failuresSince: 0, lockedUntil: 0, lockLevel: 0 } });
+    expect(right).toEqual({ lockedNow: 0, toldNow: false, state: L.emptyState() });
     expect(wrong(right.state, T0 + 21, 9).lockedNow).toBe(0);
   });
 
@@ -88,7 +120,7 @@ describe('a series of locks doubles', () => {
     let now = T0;
     const lengths = [];
     for (let i = 0; i < 9; i++) {
-      const result = wrong(state, now, 10);
+      const result = untilLocked(state, now);
       lengths.push(result.lockedNow);
       state = result.state;
       now = state.lockedUntil + 60;   // a minute after the lock ends
@@ -120,11 +152,147 @@ describe('a series of locks doubles', () => {
   });
 });
 
+describe('wrong passwords typed a few at a time', () => {
+  const HOUR = 3600;
+
+  test('the numbers are the maintainer\'s: told at the 20th, locked when it goes on 3 hours, over after 24 hours without one', () => {
+    expect([L.SLOW_FAILURES, L.SLOW_LOCK_AFTER_SECONDS, L.SLOW_IDLE_SECONDS]).toEqual([20, 3 * HOUR, 24 * HOUR]);
+  });
+
+  test('nine every quarter of an hour never lock by the window, and the 20th tells the owner, once', () => {
+    const answers = nineAQuarter(L.emptyState(), T0, () => false, 40);
+    expect(answers.slice(0, 40).map(a => a.toldNow).indexOf(true)).toBe(19);
+    expect(answers.filter(a => a.toldNow)).toHaveLength(1);
+    expect(answers.every(a => a.lockedNow === 0)).toBe(true);
+    expect(answers[19].state.slowToldAt).toBe(answers[19].at);
+    expect(answers[18].state.slowToldAt).toBe(0);
+  });
+
+  test('a wrong password 3 hours after the owner was told locks the count, and not one before', () => {
+    const answers = nineAQuarter(L.emptyState(), T0, r => r.lockedNow > 0);
+    const told = answers.find(a => a.toldNow).at;
+    const lock = answers.at(-1);
+    expect(lock.lockedNow).toBe(15 * 60);
+    expect(lock.at - told).toBeGreaterThanOrEqual(3 * HOUR);
+    expect(answers.at(-2).at - told).toBeLessThan(3 * HOUR);
+    // Exactly at the three hours, from the state the owner was told in.
+    const state = answers.find(a => a.toldNow).state;
+    const justBefore = L.finish(L.begin(state, told + 3 * HOUR - 1).state, told + 3 * HOUR - 1, false);
+    const onTime = L.finish(L.begin(state, told + 3 * HOUR).state, told + 3 * HOUR, false);
+    expect([justBefore.lockedNow, onTime.lockedNow]).toEqual([0, 900]);
+  });
+
+  test('once it locks, each wrong password after a lock locks again, twice as long: one a lock', () => {
+    let { state } = nineAQuarter(L.emptyState(), T0, r => r.lockedNow > 0).at(-1);
+    const lengths = [15];
+    for (let i = 0; i < 8; i++) {
+      const next = untilLocked(state, state.lockedUntil + 60);
+      expect(next.typed).toBe(1);
+      lengths.push(next.lockedNow / 60);
+      state = next.state;
+    }
+    expect(lengths).toEqual([15, 30, 60, 120, 240, 480, 960, 1440, 1440]);
+  });
+
+  test('a right password ends the series: the count starts again and the owner was never told', () => {
+    const nineteen = nineAQuarter(L.emptyState(), T0, () => false, 19).at(-1);
+    expect(nineteen.state.slowFailures).toBe(19);
+    const now = nineteen.at + 60;
+    const right = L.finish(L.begin(nineteen.state, now).state, now, true);
+    expect(right.state).toEqual(L.emptyState());
+    const after = nineAQuarter(right.state, now + 1, () => false, 19);
+    expect(after.some(a => a.toldNow)).toBe(false);
+    expect(after.at(-1).state.slowFailures).toBe(19);
+  });
+
+  test('a right password after the owner was told ends it too: a wrong one 3 hours later locks nothing', () => {
+    const told = nineAQuarter(L.emptyState(), T0, r => r.toldNow).at(-1);
+    const now = told.at + 60;
+    const right = L.finish(L.begin(told.state, now).state, now, true);
+    const later = told.at + 3 * HOUR + 5;
+    const wrongLater = L.finish(L.begin(right.state, later).state, later, false);
+    expect(wrongLater).toMatchObject({ lockedNow: 0, toldNow: false });
+    expect(wrongLater.state).toMatchObject({ slowFailures: 1, slowToldAt: 0 });
+  });
+
+  test('24 hours without a wrong password end the series, and not a second less', () => {
+    const nineteen = nineAQuarter(L.emptyState(), T0, () => false, 19).at(-1);
+    const within = nineteen.at + 24 * HOUR - 1;
+    expect(L.finish(L.begin(nineteen.state, within).state, within, false)).toMatchObject({ toldNow: true, state: { slowFailures: 20 } });
+    const past = nineteen.at + 24 * HOUR;
+    expect(L.finish(L.begin(nineteen.state, past).state, past, false)).toMatchObject({ toldNow: false, state: { slowFailures: 1, slowToldAt: 0 } });
+  });
+
+  test('the 24 hours count from the end of the series\' last lock', () => {
+    const { state } = nineAQuarter(L.emptyState(), T0, r => r.lockedNow > 0).at(-1);
+    const within = state.lockedUntil + 24 * HOUR - 1;
+    expect(L.finish(L.begin(state, within).state, within, false).lockedNow).toBe(1800);
+    const past = state.lockedUntil + 24 * HOUR;
+    const fresh = L.finish(L.begin(state, past).state, past, false);
+    expect(fresh).toMatchObject({ lockedNow: 0, toldNow: false, state: { slowFailures: 1, slowToldAt: 0 } });
+  });
+
+  test('the 20th that is also the tenth of its window locks; the next wrong one tells the owner', () => {
+    const first = wrong(L.emptyState(), T0, 10);
+    const second = wrong(first.state, first.state.lockedUntil + 1, 10);
+    expect(second).toMatchObject({ lockedNow: 1800, toldNow: false, state: { slowFailures: 20, slowToldAt: 0 } });
+    const next = wrong(second.state, second.state.lockedUntil + 1, 1);
+    expect(next).toMatchObject({ lockedNow: 0, toldNow: true });
+  });
+
+  test('attempts in flight together tell the owner once', () => {
+    let { state } = nineAQuarter(L.emptyState(), T0, () => false, 18).at(-1);
+    const now = T0 + 5 * HOUR;
+    for (let i = 0; i < 3; i++) state = L.begin(state, now).state;
+    const told = [];
+    for (let i = 0; i < 3; i++) {
+      const done = L.finish(state, now + 1, false);
+      told.push(done.toldNow);
+      state = done.state;
+    }
+    expect(told).toEqual([true, false, false]);
+  });
+
+  test('three days of nine wrong passwords a quarter of an hour: 136 are compared, where 2,592 were', () => {
+    const end = T0 + 3 * 24 * HOUR;
+    let state = L.emptyState();
+    let compared = 0;
+    for (let window = T0; window < end; window += 15 * 60) {
+      for (let i = 0; i < 9; i++) {
+        const started = L.begin(state, window + i);
+        if (started.refused) continue;
+        compared += 1;
+        state = L.finish(started.state, window + i, false).state;
+      }
+    }
+    expect(compared).toBe(136);
+    expect(3 * 24 * 4 * 9).toBe(2592);
+  });
+});
+
+describe('a state in a store', () => {
+  test('its members are read and written in one order, whatever the columns are called', () => {
+    expect(L.STATE_KEYS).toEqual(['failures', 'failuresSince', 'lockedUntil', 'lockLevel', 'slowFailures', 'slowLast', 'slowToldAt']);
+    const columns = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const row = { a: 3, b: T0, c: T0 + 9, d: 2, e: 21, f: T0 + 5, g: T0 + 1, other: 'x' };
+    const state = L.stateFromRow(row, columns);
+    expect(state).toEqual({ failures: 3, failuresSince: T0, lockedUntil: T0 + 9, lockLevel: 2, slowFailures: 21, slowLast: T0 + 5, slowToldAt: T0 + 1 });
+    expect(L.valuesOf(state)).toEqual([3, T0, T0 + 9, 2, 21, T0 + 5, T0 + 1]);
+  });
+
+  test('no row, or a column that holds nothing, is an empty count', () => {
+    expect(L.stateFromRow(undefined, [])).toEqual(L.emptyState());
+    expect(L.stateFromRow({ a: null }, ['a', 'b', 'c', 'd', 'e', 'f', 'g'])).toEqual(L.emptyState());
+    expect(L.valuesOf({ failures: 1 })).toEqual([1, 0, 0, 0, 0, 0, 0]);
+  });
+});
+
 describe('what the state keeps', () => {
-  test('it matters until its window, or the series its lock could start, has passed', () => {
+  test('it matters until its window, the series its lock could start, and its series typed a few at a time have passed', () => {
     expect(L.expiresAt(L.emptyState())).toBe(0);
     const one = wrong(L.emptyState(), T0, 1);
-    expect(L.expiresAt(one.state)).toBe(T0 + 900);
+    expect(L.expiresAt(one.state)).toBe(T0 + L.SLOW_IDLE_SECONDS);
+    expect(L.expiresAt({ ...one.state, slowLast: 0 })).toBe(T0 + 900);
     const locked = wrong(L.emptyState(), T0, 10);
     expect(L.expiresAt(locked.state)).toBe(locked.state.lockedUntil + 24 * 3600);
   });

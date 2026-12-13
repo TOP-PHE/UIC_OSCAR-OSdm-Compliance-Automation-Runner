@@ -492,8 +492,9 @@ router.post('/bootstrap/platform-user', bootstrapLimiter,
 // ── The sign-in's lock per address (#1421) ──────────────────────────────────
 // A wrong password, or an address without an account: 401, or 429 when this
 // attempt is the one that locks the address. The owner of an account learns
-// of the lock by e-mail, once per lock; a Company API account has no owner
-// reading that address.
+// of the lock by e-mail, once per lock, and of wrong passwords typed a few
+// at a time, once a series (the answer stays 401); a Company API account has
+// no owner reading that address.
 // The attempt is counted where it began: on the count of the browser it comes
 // from when that browser is known for the address (#1487), else on the
 // address's count for every other browser.
@@ -501,11 +502,16 @@ function refuseWrongPassword(res, { email, user = null, clientMeta, browser = nu
   const meta = { userId: user?.id, companyId: user?.company_id, email: user?.email || email, ip: clientMeta.ip, userAgent: clientMeta.userAgent };
   logAuthEvent({ ...meta, eventType: 'login_failed' });
   loginAttempts.inc({ result: 'failure' });
-  const locked = LoginLock.finishAttempt(email, false, { browser });
-  if (!locked) return res.status(401).json({ status: 401, title: 'Unauthorized', detail: 'Invalid credentials.' });
-  logAuthEvent({ ...meta, eventType: `login_locked:${locked}s` });
-  if (user && !isApiAccountRole(normalizeRole(user.role))) LoginLock.tellOwner(user, locked, { browser });
-  return LoginLock.lockedAnswer(res, locked);
+  const { lockedNow, toldNow } = LoginLock.finishAttempt(email, false, { browser });
+  const owner = user && !isApiAccountRole(normalizeRole(user.role)) ? user : null;
+  if (toldNow) {
+    logAuthEvent({ ...meta, eventType: 'login_wrong_series' });
+    if (owner) LoginLock.tellOwnerOfSeries(owner, { browser });
+  }
+  if (!lockedNow) return res.status(401).json({ status: 401, title: 'Unauthorized', detail: 'Invalid credentials.' });
+  logAuthEvent({ ...meta, eventType: `login_locked:${lockedNow}s` });
+  if (owner) LoginLock.tellOwner(owner, lockedNow, { browser });
+  return LoginLock.lockedAnswer(res, lockedNow);
 }
 
 // ── POST /v1/auth/login ───────────────────────────────────────────────────────
@@ -585,15 +591,13 @@ const EXPIRED_SIGN_IN = 'This sign-in has expired. Sign in again with your passw
 const mfaToken = v.body('mfa_token').isString().withMessage('mfa_token is required').isLength({ max: 2048 }).withMessage('mfa_token is too long');
 const mfaCode  = v.body('code').isString().withMessage('code is required').isLength({ max: 20 }).withMessage('code is too long');
 
-// A code refused. The tenth wrong one of the window starts a pause of the
-// codes (#1493): the owner is told once, as for a pause of the passwords.
+// A code refused. The wrong one that starts a pause of the codes (#1493)
+// tells the owner once, as for a pause of the passwords, and so does the
+// one of a series typed a few at a time, once a series.
 function refuseCode(req, res, user, result, browser = null) {
   logUserEvent(req, user, 'login_failed_mfa');
   loginAttempts.inc({ result: result.reason === 'locked' ? 'locked' : 'failure' });
-  if (result.lockedNow) {
-    logUserEvent(req, user, `mfa_locked:${result.lockedNow}s`);
-    Mfa.tellOwner(user, result.lockedNow, { browser });
-  }
+  Mfa.tellOf(result, user, { browser, log: (event) => logUserEvent(req, user, event) });
   const [status, detail, headers] = Mfa.refusalOf(result);
   return res.status(status).set(headers).json({ status, title: status === 429 ? 'Too Many Requests' : 'Forbidden', detail });
 }

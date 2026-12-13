@@ -258,6 +258,43 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   that carried it through. An account keeps twenty browsers, those that
   never came back with their cookie going first (`trim()`). Pinned by
   `known-browsers.test.js`: nine changes that each take a rule away fail it.
+- **Wrong passwords and codes typed a few at a time make a series: its
+  owner is told at the 20th, and a wrong one 3 hours later pauses the
+  count** (#221 review, 1.11.634, migration 71; maintainer 2026-12-10: an
+  e-mail to the owner first, then a lock if it goes on a few hours). The
+  numbers are constants of `utils/loginLock.js` (`SLOW_FAILURES` 20,
+  `SLOW_LOCK_AFTER_SECONDS` 3 h, `SLOW_IDLE_SECONDS` 24 h), the
+  maintainer's to change. A series is the wrong ones since the last right
+  one; a right one ends it (`finish(ok)`), and so do 24 hours without a
+  wrong one, counted from the end of its last lock (`seriesOf()`). The lock
+  it starts is the window's own (`locked()`: 15 minutes doubled), and keeps
+  the series, so each wrong one after a lock locks again.
+  - **A state has seven members, and every store reads and writes it
+    through `stateFromRow(row, columns)` and `valuesOf(state)`**, its
+    columns named in the order of `STATE_KEYS`: `login_lock`,
+    `known_browser` twice (passwords, and `code_*`), `users.mfa_*`. A new
+    member is a column in each of the four lists and a migration;
+    `utils/mfaReset.js` empties the codes' columns by name, for the server
+    and the command.
+  - **`finish()` answers `toldNow` beside `lockedNow`, and each route that
+    counts acts on both.** Passwords: `finishAttempt()` answers
+    `{ lockedNow, toldNow }`, then `tellOwnerOfSeries()` and `tellOwner()`.
+    Codes: `checkAgainst()` puts `toldNow` on the refusal, and
+    `Mfa.tellOf(result, user, { browser, log })` writes the line and the
+    e-mail for the sign-in and for *My account*. Lines `login_wrong_series`,
+    `mfa_wrong_series`.
+  - **The 20th is answered as any wrong one, with or without an account**
+    (401; 403 for a code): the e-mail and nothing else tells the owner, and
+    an address without an account is counted and paused alike.
+    `wrong-attempts-series.test.js` compares the two through the 20th and
+    the pause.
+  - **A row of `login_lock` lasts as long as its series** (`expiresAt()`:
+    24 hours after the last wrong password or the end of its last lock; 15
+    minutes before, for a row without a lock).
+  - **What ends a count ends its series**: a password reset
+    (`clearLock()`, and `forget()` empties the kept browser's columns from
+    `PASSWORD_COLUMNS`), `removeFactor()` for the codes. A password reset
+    does not end a series of codes.
 - **An administrator manages companies, not their tests** (1.11.463,
   maintainer decision). It creates, renames and deletes companies and users,
   and never starts a run on a company (`POST /v1/runs` and `/preview` 403,

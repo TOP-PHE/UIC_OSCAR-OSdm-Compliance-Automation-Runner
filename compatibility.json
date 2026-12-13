@@ -4,6 +4,21 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.682",
+      "date": "2026-12-13",
+      "server": "1.11.634",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.634 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.634 (#221 review; maintainer's decision of 2026-12-10): wrong passwords typed a few at a time for an address are counted as a series, which a right password ends. The 20th wrong password of a series tells the owner by e-mail, once a series; nothing is paused and the answer is that of any wrong password. A wrong password typed 3 hours after that e-mail, or later, pauses the count under the rules of the sign-in's pause (15 minutes, doubled up to 24 hours), and from then on each wrong password that follows a pause starts the next one. A series also ends with a password reset carried through, or after 24 hours without a wrong password. The pause after ten wrong passwords in 15 minutes is unchanged.",
+        "Two-factor codes follow the same rule, on the account's count of codes or on the own count of a browser that signed in with a code: a right code ends the series, a reset of the factor too; a password reset does not. Each count keeps its own series: the address's count for the browsers not known for the account, and each known browser's. An address without an account is counted and paused the same way, with no e-mail, and so is a Company API account.",
+        "The numbers are proposals (20 wrong ones, 3 hours, 24 hours), constants of src/utils/loginLock.js. For the operator: the authentication log keeps login_wrong_series and mfa_wrong_series; migration 71 adds the series' three numbers to every count (login_lock, known_browser, users); a row of login_lock is kept 24 hours after its last wrong password.",
+        "Documentation: the API document, Server Admin Guide 13.5 and 13.6, Security Operations Policy, Tester User Guide 2.5 and 2.6 (its PDF follows at the next release), Developer Notes (access-and-sessions.md). Tests: wrong-attempts-series.test.js, new; the rules in unit/login-lock.test.js; migration 71 in db-migrations.test.js."
+      ]
+    },
+    {
       "release": "2026.681",
       "date": "2026-12-13",
       "server": "1.11.633",
