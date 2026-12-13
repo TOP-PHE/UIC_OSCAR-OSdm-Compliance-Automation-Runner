@@ -65,7 +65,7 @@
    * whose directory ends where the record starts.
    */
   function zipIsWhole(tail, total) {
-    if (!tail || tail.length !== END_RECORD || !(total >= END_RECORD)) return false;
+    if (tail?.length !== END_RECORD) return false;
     const u32 = (at) => (tail[at] | (tail[at + 1] << 8) | (tail[at + 2] << 16) | (tail[at + 3] << 24)) >>> 0;
     if (u32(0) !== 0x06054b50) return false;
     if (tail[20] !== 0 || tail[21] !== 0) return false;
@@ -94,14 +94,15 @@
 
   /** The page's own fetch, clock and Blob, or the ones a test gives. */
   function environment(given) {
-    return Object.assign({
+    return {
       fetch: (...a) => globalThis.fetch(...a),
       AbortController: globalThis.AbortController,
       Blob: globalThis.Blob,
       setInterval: (...a) => globalThis.setInterval(...a),
       clearInterval: (...a) => globalThis.clearInterval(...a),
       now: () => Date.now(),
-    }, given);
+      ...given,
+    };
   }
 
   /**
