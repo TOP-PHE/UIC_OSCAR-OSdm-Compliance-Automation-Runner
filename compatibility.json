@@ -4,6 +4,20 @@
   "current_release": "2026.659",
   "releases": [
     {
+      "release": "2026.671",
+      "date": "2026-12-12",
+      "server": "1.11.623",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.623 with collection OTST_V2.0.289. current_release stays 2026.659; the release is made with other PRs.",
+        "Server 1.11.623 (#221 review, left open from the 17 November plan): a queued run's place in the queue. The two routes that list a queue (the Dashboard's GET /v1/runs/queue-status, asked every few seconds while a batch runs, and the API's GET /v1/api/queue) found each queued run's place by looking for it in the list of the queued runs: n looks of up to n steps. utils/queuePlaces.js finds every place in one pass. The answers are the same.",
+        "Measured here: 5,000 queued runs (an account's ceiling) took 4.5 ms that way and 30,000 took 153 ms, against 8 ms in one pass for 30,000. A small gain at the ceilings of waiting runs (#1369, #1489); it no longer grows with the square of the queue.",
+        "Tests: queue-places.test.js (5, the places and a time bound) and queue-positions.test.js (2, the Dashboard's route, a Test Manager's answer and a tester's), new; the API's route was already held by api-read-routes.test.js. Eleven faults, one at a time: each fails a test."
+      ]
+    },
+    {
       "release": "2026.670",
       "date": "2026-12-12",
       "server": "1.11.622",

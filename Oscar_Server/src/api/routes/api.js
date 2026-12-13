@@ -41,6 +41,7 @@ const rateLimit = require('express-rate-limit');
 const { get, all } = require('../../db/db');
 const { requireApiCaller, needScope } = require('../middleware/apiCaller');
 const { canUserSeeRun } = require('../helpers/run-access');
+const { queuePlaces } = require('../../utils/queuePlaces');
 
 const router = express.Router();
 
@@ -292,16 +293,16 @@ router.get('/queue', read, (req, res) => {
   const rows = all(`SELECT id FROM runs WHERE ${scope.sql} AND status IN ('QUEUED', 'RUNNING') ORDER BY queued_at ASC, id ASC`,
     scope.params);
   const runs = rows.map(({ id }) => visibleRun(id, req)).filter(Boolean);
-  const queued = runs.filter(r => r.status === 'QUEUED');
+  const places = queuePlaces(runs);
   return res.json({
-    running: runs.length - queued.length,
-    queued: queued.length,
+    running: runs.length - places.size,
+    queued: places.size,
     runs: runs.map(r => ({
       id: r.id,
       status: r.status,
       scenario_code: r.scenario_code ?? null,
       batch_id: r.batch_id ?? null,
-      position: r.status === 'QUEUED' ? queued.indexOf(r) + 1 : null,
+      position: places.get(r.id) ?? null,
       queued_at: r.queued_at ?? null,
       started_at: r.started_at ?? null,
     })),

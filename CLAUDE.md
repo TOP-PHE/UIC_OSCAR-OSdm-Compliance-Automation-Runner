@@ -294,6 +294,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - What is kept in memory has a size, not only a count
   - The place lookup reads no JSON per keystroke
   - A run's call with a body: the secret first
+  - A queued run's place is found once for the list
 - Versioned SQLite migrations
 - What a run costs the server's one thread is measured
 
