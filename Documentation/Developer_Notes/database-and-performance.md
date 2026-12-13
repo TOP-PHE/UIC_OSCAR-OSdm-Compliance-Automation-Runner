@@ -289,3 +289,9 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   'prepare')` calls `keepStatements(false)`** in `beforeAll` (and `true`
   after), or a repeated query never reaches `prepare`. `_key()` keeps the
   key while `ENCRYPTION_KEY` is the same text.
+  **`getConfig()` reads through `get()` since 1.11.625** (#221 review): it
+  prepared its statement at each call (5 µs a read against 1.7 measured),
+  and the queue asks at each turn. The statement is kept, never the value:
+  a change in Server Config is read at the next call. A read written with
+  `db.prepare()` in a function called often is neither kept nor timed:
+  give it to `all`/`get`/`run`.
