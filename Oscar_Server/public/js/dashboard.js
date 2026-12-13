@@ -1,4 +1,4 @@
-/* global esc, logout, oscarReportError, oscarToast, parseServerTs */  // esc.js, nav.js, loaded before it by the page
+/* global esc, logout, oscarReportError, oscarToast, parseServerTs, OscarBatchDownload */  // esc.js, nav.js, js/batch-download.js, loaded before it by the page
 // Copyright [2026] [International Union of Railways (UIC)]
 //
 //    Licensed under the Apache License, Version 2.0 (the "License");
@@ -318,7 +318,7 @@ function renderRuns(runs) {
       <div class="url">${esc(batchRuns[0].api_base_used || '-')}</div>
       <div style="color:#546e7a;font-size:12px">${fmtDate(batchRuns[0].queued_at)}</div>
       <div style="color:#546e7a;font-size:12px">${batchDuration}</div>
-      <div><button class="btn" data-action="download-batch" data-batch-id="${batchId}" title="Download all ${batchRuns.length} reports in this batch as a ZIP" style="padding:4px 10px;font-size:11px;background:#eceff1;color:#455a64;font-weight:700">⬇ Reports</button></div>
+      <div><button class="btn" data-action="download-batch" data-batch-id="${batchId}" title="Download all ${batchRuns.length} reports in this batch as a ZIP" style="padding:4px 10px;font-size:11px;background:#eceff1;color:#455a64;font-weight:700;white-space:nowrap">⬇ Reports</button></div>
       <div></div>
     </div>`;
 
@@ -330,6 +330,8 @@ function renderRuns(runs) {
   unbatched.forEach(r => { html += renderRunRow(r); });
 
   el.innerHTML = html;
+  // A download on its way, or one that failed, keeps what its button says.
+  if (batchDownloads.size) paintBatchDownloads();
 
   // HTML doesn't natively express checkbox `indeterminate` — we tag those
   // batch checkboxes with data-indeterminate="1" during render, then set
@@ -640,7 +642,7 @@ document.getElementById('runs-list').addEventListener('click', function(e) {
   if (dlEl) {
     e.preventDefault();
     e.stopPropagation();
-    downloadBatch(dlEl.dataset.batchId, dlEl).catch(oscarReportError);
+    downloadBatch(dlEl.dataset.batchId).catch(oscarReportError);
     return;
   }
 
@@ -660,34 +662,81 @@ document.getElementById('runs-list').addEventListener('click', function(e) {
   if (row && row.dataset.runId) window.location.href = `/run-detail.html?id=${row.dataset.runId}`;
 });
 
-// Bulk download (#405): fetch the batch's reports.zip (authenticated) and save
-// it under the server-provided {sandbox}_{date}_batch.zip filename.
-async function downloadBatch(batchId, btn) {
-  const orig = btn ? btn.textContent : '';
-  if (btn) { btn.textContent = '⏳ Zipping…'; btn.style.pointerEvents = 'none'; }
+// Bulk download (#405): the batch's reports.zip, received by OscarBatchDownload
+// (js/batch-download.js: how much has arrived, given up when nothing arrives
+// any more, nothing saved that is not a whole archive) and saved under the
+// server's {sandbox}_{date}_batch.zip name.
+//
+// What a batch's button says is kept here, by batch, not on the button: the
+// list is drawn again every few seconds while a run is active, and a download
+// must neither lose its place then nor be started a second time.
+const DOWNLOAD_IDLE = '⬇ Reports';
+const batchDownloads = new Map();   // batch id → { running, failed, label, title, toast }
+
+function paintBatchDownload(btn) {
+  const d = batchDownloads.get(btn.dataset.batchId);
+  if (!btn.dataset.idleTitle) btn.dataset.idleTitle = btn.title;
+  btn.textContent = d ? d.label : DOWNLOAD_IDLE;
+  btn.title = d?.title || btn.dataset.idleTitle;
+  btn.style.background = d?.failed ? '#fff3e0' : '#eceff1';
+  btn.style.color = d?.failed ? '#e65100' : '#455a64';
+}
+
+/** Puts on the page what the download of `batchId` (of every batch, without one) is at. */
+function paintBatchDownloads(batchId) {
+  document.querySelectorAll('[data-action="download-batch"]').forEach((btn) => {
+    if (batchId === undefined || btn.dataset.batchId === batchId) paintBatchDownload(btn);
+  });
+}
+
+function setBatchDownload(batchId, state) {
+  if (state) batchDownloads.set(batchId, state);
+  else batchDownloads.delete(batchId);
+  paintBatchDownloads(batchId);
+}
+
+function saveArchive(blob, res, batchId) {
+  const cd = res.headers.get('content-disposition') || '';
+  const m  = /filename="?([^"]+)"?/.exec(cd);
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url;
+  a.download = m ? m[1] : `batch-${batchId.slice(0, 8)}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function downloadBatch(batchIdGiven) {
+  const batchId = String(batchIdGiven);
+  const before = batchDownloads.get(batchId);
+  if (before?.running) return;                 // already on its way
+  if (before?.toast) before.toast.remove();    // the message of the attempt before
+  let label = OscarBatchDownload.progressLabel(0, 0, false);
+  setBatchDownload(batchId, { running: true, label });
   try {
-    const res = await fetch(`/v1/runs/batch/${encodeURIComponent(batchId)}/reports.zip`, {});
+    const { response: res, blob } = await OscarBatchDownload.fetchArchive(`/v1/runs/batch/${encodeURIComponent(batchId)}/reports.zip`, {
+      onProgress: (received, expected, started) => {
+        const next = OscarBatchDownload.progressLabel(received, expected, started);
+        if (next === label) return;
+        label = next;
+        setBatchDownload(batchId, { running: true, label });
+      },
+    });
+    setBatchDownload(batchId, null);
     if (res.status === 401) { logout(); return; }
-    if (!res.ok) {
+    if (!blob) {
       const err = await res.json().catch(() => ({}));
       oscarToast(`Download failed (${res.status}): ${err.detail || err.title || 'Unknown error'}`, 'error');
       return;
     }
-    const cd = res.headers.get('content-disposition') || '';
-    const m  = /filename="?([^"]+)"?/.exec(cd);
-    const blob = await res.blob();
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    a.href = url;
-    a.download = m ? m[1] : `batch-${String(batchId).slice(0, 8)}.zip`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    saveArchive(blob, res, batchId);
   } catch (e) {
-    oscarToast('Network error during download: ' + e.message, 'error');
-  } finally {
-    if (btn) { btn.textContent = orig; btn.style.pointerEvents = ''; }
+    // A file that did not arrive whole, perhaps after minutes: the message
+    // stays until it is closed, and the button says so until it is used again.
+    const message = e?.kind ? e.message : 'Network error during download: ' + (e?.message || e);
+    setBatchDownload(batchId, { failed: true, label: '⚠ Retry', title: message, toast: oscarToast(message, 'error', { stay: true }) });
   }
 }
 

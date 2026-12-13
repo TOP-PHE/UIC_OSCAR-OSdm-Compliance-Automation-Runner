@@ -474,9 +474,11 @@ function oscarReportError(err) {
 // Native alert() renders in the browser chrome at the very top of the window
 // and testers miss it. oscarToast() renders INSIDE the OSCAR UI — top-centre,
 // just under the nav — auto-dismisses (errors stay longer) and can be closed.
+// With { stay: true } it stays until it is closed: for what a person waited
+// minutes for and may not be looking at. Answers the message's element.
 // oscarToastAfterNav() hands the message over a page navigation via
 // sessionStorage (submit → redirect flows); nav.js shows it on the next page.
-function oscarToast(message, kind) {
+function oscarToast(message, kind, opts) {
   try {
     kind = kind || 'info';
     let host = document.getElementById('oscar-toasts');
@@ -508,9 +510,11 @@ function oscarToast(message, kind) {
     x.onclick = function () { t.remove(); };
     t.appendChild(ic); t.appendChild(span); t.appendChild(x);
     host.appendChild(t);
-    setTimeout(function () { t.remove(); }, kind === 'error' || kind === 'warning' ? 12000 : 7000);
+    if (!opts?.stay) setTimeout(function () { t.remove(); }, kind === 'error' || kind === 'warning' ? 12000 : 7000);
+    return t;
   } catch (_e) {
     try { alert(message); } catch (_a) { /* headless context */ }
+    return null;
   }
 }
 function oscarToastAfterNav(message, kind) {

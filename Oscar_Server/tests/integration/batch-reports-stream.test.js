@@ -26,6 +26,8 @@
  *     went away;
  *   - an archive the format cannot hold is 500 when nothing was sent, and
  *     cuts the connection once the file has started.
+ *   - the answer says about how large the file will be, for a page's label:
+ *     what its reports take where they are kept, asked off the thread.
  *
  * batch-reports-zip.test.js (#405) keeps who may ask.
  */
@@ -44,7 +46,7 @@ const { run } = require('../../src/db/db');
 const atRest = require('../../src/utils/at-rest');
 const zipFile = require('../../src/utils/zip');
 const logger = require('../../src/utils/logger');
-const { sendBatchReports, archiveName, entryName } = require('../../src/api/helpers/batchReports');
+const { sendBatchReports, archiveName, entryName, SIZE_HEADER } = require('../../src/api/helpers/batchReports');
 
 const app = buildAppWithRoute('/v1/runs', '../../src/api/routes/runs');
 
@@ -252,6 +254,81 @@ describe('what is skipped', () => {
   });
 });
 
+describe('about how large the file will be', () => {
+  const storedSize = (file) => fs.statSync(file).size;
+
+  test('the answer says what its reports take where they are kept: close to the file, and not its length', async () => {
+    const batch = newBatch();
+    const files = [];
+    for (let i = 0; i < 5; i += 1) {
+      const r = makeRun(batch, `OTST_ABOUT_${i}`);
+      files.push(makeArtifact(r.id, 'html_report', 'report.html', crypto.randomBytes(20000 + 777 * i)).file);
+      files.push(makeArtifact(r.id, 'json_results', '.bru_results.json', JSON.stringify({ i, pad: 'x'.repeat(5000) })).file);
+    }
+    const res = await download(batch);
+    expect(res.status).toBe(200);
+    const about = Number(res.headers[SIZE_HEADER.toLowerCase()]);
+    expect(res.headers[SIZE_HEADER.toLowerCase()]).toBe(String(files.reduce((sum, file) => sum + storedSize(file), 0)));
+    // Not the file's length (an entry adds its name twice and two records), and within a little of it.
+    expect(about).not.toBe(res.body.length);
+    expect(Math.abs(res.body.length - about)).toBeLessThan(200 * files.length);
+    expect(res.headers['content-length']).toBeUndefined();
+  });
+
+  test('it is asked off the thread, once per report, and never of a file outside the artifacts folder', async () => {
+    const batch = newBatch();
+    const a = makeRun(batch, 'OTST_ABOUT_WHAT');
+    const kept = makeArtifact(a.id, 'html_report', 'kept.html', '<html>kept</html>');
+    const damaged = makeArtifact(a.id, 'html_report', 'damaged.html', '<html>damaged</html>');
+    const whole = fs.readFileSync(damaged.file);
+    fs.writeFileSync(damaged.file, whole.subarray(0, whole.length - 5));
+    const missing = makeArtifact(a.id, 'json_results', 'missing.json', '{}', { store: false });
+    const outside = path.resolve(__dirname, '../../package.json');
+    run('INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?,?,?,?,?)', [crypto.randomUUID(), a.id, 'json_results', 'package.json', outside]);
+    run('INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?,?,?,?,?)', [crypto.randomUUID(), a.id, 'json_results', 'nowhere.json', '']);
+
+    const off = jest.spyOn(fs.promises, 'stat');
+    const on = jest.spyOn(fs, 'statSync');
+    const res = await download(batch);
+    const asked = off.mock.calls.map(([file]) => file);
+    const onThread = on.mock.calls.map(([file]) => file).filter((file) => artifactPaths.has(file) || file === outside);
+    on.mockRestore();
+    expect(res.status).toBe(200);
+    // A report that is there and cannot be read is counted and left out of the
+    // file; one that is not there counts nothing.
+    expect(res.headers[SIZE_HEADER.toLowerCase()]).toBe(String(storedSize(kept.file) + storedSize(damaged.file)));
+    expect(asked.filter((file) => artifactPaths.has(file)).sort()).toEqual([kept.file, damaged.file, missing.file].sort());
+    expect(asked).not.toContain(outside);
+    expect(asked).not.toContain(path.resolve(''));
+    expect(onThread).toEqual([]);
+  });
+
+  test('an answer that is not the file says nothing of a size', async () => {
+    // A report that is there and cannot be read: something to count, and no file to send.
+    const batch = newBatch();
+    const a = makeRun(batch, 'OTST_ABOUT_NONE');
+    const damaged = makeArtifact(a.id, 'html_report', 'damaged.html', '<html>damaged</html>');
+    const whole = fs.readFileSync(damaged.file);
+    fs.writeFileSync(damaged.file, whole.subarray(0, whole.length - 5));
+    const res = await request(app).get(`/v1/runs/batch/${batch}/reports.zip`).set('Authorization', auth);
+    expect(res.status).toBe(404);
+    expect(res.headers[SIZE_HEADER.toLowerCase()]).toBeUndefined();
+  });
+
+  test('reports that take nothing where they are kept: the file, and no size', async () => {
+    const res = fakeAnswer();
+    const batch = newBatch();
+    const r = makeRun(batch, 'OTST_ABOUT_ZERO');
+    const made = makeArtifact(r.id, 'html_report', 'report.html', '<html>zero</html>');
+    jest.spyOn(fs.promises, 'stat').mockImplementation(async () => ({ size: 0 }));
+    await sendBatchReports(res, [{ id: r.id, scenario_code: r.scenario_code, env_name_used: 'OTST_brs_Env', queued_at: null, started_at: '2026-06-02 10:00:00' }], batch);
+    expect(res.code).toBe(200);
+    expect(res.ended).toBe(true);
+    expect(Object.keys(res.headers).sort()).toEqual(['Content-Disposition', 'Content-Type']);
+    expect(made.data.length).toBeGreaterThan(0);
+  });
+});
+
 // A stand-in for the answer: what the server writes to it, and when.
 function fakeAnswer({ takes = () => true } = {}) {
   const res = new EventEmitter();
@@ -292,12 +369,15 @@ describe('one report at a time', () => {
   const batch = newBatch();
   const runs = [];
   const sizes = [];
+  let kept = 0;
 
   beforeAll(() => {
     for (let i = 0; i < 4; i += 1) {
       const r = makeRun(batch, `OTST_ORDER_${i}`);
       runs.push({ id: r.id, scenario_code: r.scenario_code, env_name_used: 'OTST_brs_Env', queued_at: null, started_at: '2026-06-02 10:00:00' });
-      sizes.push(makeArtifact(r.id, 'html_report', 'report.html', crypto.randomBytes(1000 + i)).data.length);
+      const made = makeArtifact(r.id, 'html_report', 'report.html', crypto.randomBytes(1000 + i));
+      sizes.push(made.data.length);
+      kept += fs.statSync(made.file).size;
     }
   });
 
@@ -317,7 +397,7 @@ describe('one report at a time', () => {
     const entry = (i) => ['read', 'write 30', `write ${'OTST_ORDER_0.html'.length}`, `write ${sizes[i]}`];
     expect(res.log).toEqual([...entry(0), ...entry(1), ...entry(2), ...entry(3), `end ${4 * (46 + 'OTST_ORDER_0.html'.length) + 22}`]);
     expect(res.code).toBe(200);
-    expect(res.headers).toEqual({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="brs_2026-06-02_batch-${batch.slice(0, 8)}.zip"` });
+    expect(res.headers).toEqual({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="brs_2026-06-02_batch-${batch.slice(0, 8)}.zip"`, [SIZE_HEADER]: String(kept) });
   });
 
   test('a client that reads slowly: nothing more is read until it has taken what was sent', async () => {

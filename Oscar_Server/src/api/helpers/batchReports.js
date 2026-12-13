@@ -17,7 +17,9 @@
  * archive in memory. Here each report is read off the thread, put in the
  * archive and sent before the next is read. The archive is the one of before,
  * byte for byte; it comes without a Content-Length, since its size is not
- * known when it starts.
+ * known when it starts. X-Archive-Size-Estimate says about how large it will
+ * be (the bytes its reports take where they are kept), for a page to say how
+ * far a download is: nothing may be decided on it.
  *
  *   sendBatchReports(res, runs, batchId)
  *     `runs`: the runs of the batch the caller may see, in the batch's order
@@ -30,6 +32,7 @@
  * download fails where it would have ended as an archive missing reports.
  */
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { all } = require('../../db/db');
 const atRest = require('../../utils/at-rest');
@@ -37,6 +40,8 @@ const zipFile = require('../../utils/zip');
 const logger = require('../../utils/logger');
 
 const ARTIFACTS_DIR = path.resolve(__dirname, '../../../data/artifacts');
+// Read by the Dashboard under the same name (public/js/batch-download.js).
+const SIZE_HEADER = 'X-Archive-Size-Estimate';
 
 // No leading or trailing dash or dot. A loop, not a regex: a quantifier at
 // both ends of an alternation is super-linear on a run of dashes.
@@ -71,15 +76,40 @@ function entryName(run, artifact, used) {
   return name;
 }
 
+/** The artifact's file when it is in the artifacts folder, else null. */
+function artifactFile(artifact) {
+  const safePath = path.resolve(artifact.path || '');
+  return safePath.startsWith(ARTIFACTS_DIR + path.sep) ? safePath : null;
+}
+
 /** The artifact's bytes, read off the thread; null for one outside the artifacts folder, missing or unreadable. */
 async function readArtifact(artifact) {
-  const safePath = path.resolve(artifact.path || '');
-  if (!safePath.startsWith(ARTIFACTS_DIR + path.sep)) return null;
+  const file = artifactFile(artifact);
+  if (!file) return null;
   try {
-    return await atRest.decryptFromFileAsync(safePath);
+    return await atRest.decryptFromFileAsync(file);
   } catch {
     return null;   // skip an unreadable artifact, keep the rest
   }
+}
+
+/**
+ * About the size of the file to come: the bytes its reports take where they
+ * are kept, asked off the thread. A report there that cannot be read is
+ * counted and left out of the file, and the archive adds a little per entry:
+ * it is for a label, not a length.
+ */
+async function storedBytes(listed) {
+  const sizes = await Promise.all(listed.map(async ({ artifact }) => {
+    const file = artifactFile(artifact);
+    if (!file) return 0;
+    try {
+      return (await fs.promises.stat(file)).size;
+    } catch {
+      return 0;   // not there: not in the file either
+    }
+  }));
+  return sizes.reduce((sum, size) => sum + size, 0);
 }
 
 /**
@@ -105,7 +135,7 @@ function refuse(res, status, title, detail) {
 }
 
 /** One more report in the archive: false when the file cannot go on (answered or cut here). */
-async function addEntry(res, zip, name, data, fileName) {
+async function addEntry(res, zip, name, data, { fileName, about }) {
   let parts;
   try {
     parts = zip.entry(name, data);
@@ -122,26 +152,27 @@ async function addEntry(res, zip, name, data, fileName) {
     res.status(200);
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    if (about > 0) res.setHeader(SIZE_HEADER, String(about));
   }
   return send(res, parts);
 }
 
 async function sendBatchReports(res, runs, batchId) {
   const zip = zipFile.zipWriter();
-  const fileName = archiveName(runs, batchId);
   const used = new Set();
-  for (const run of runs) {
-    const artifacts = all('SELECT id, type, filename, path FROM run_artifacts WHERE run_id = ?', [run.id]);
-    for (const artifact of artifacts) {
-      // The client went away: read nothing more for it.
-      if (res.destroyed) return undefined;
-      const data = await readArtifact(artifact);
-      if (data === null) continue;
-      if (!(await addEntry(res, zip, entryName(run, artifact, used), data, fileName))) return undefined;
-    }
+  // The reports are listed first: the answer says about how large it will be.
+  const listed = runs.flatMap((run) => all('SELECT id, type, filename, path FROM run_artifacts WHERE run_id = ?', [run.id])
+    .map((artifact) => ({ run, artifact })));
+  const head = { fileName: archiveName(runs, batchId), about: await storedBytes(listed) };
+  for (const { run, artifact } of listed) {
+    // The client went away: read nothing more for it.
+    if (res.destroyed) return undefined;
+    const data = await readArtifact(artifact);
+    if (data === null) continue;
+    if (!(await addEntry(res, zip, entryName(run, artifact, used), data, head))) return undefined;
   }
   if (!zip.entries) return refuse(res, 404, 'No reports', 'No downloadable artifacts found for this batch yet.');
   return res.end(zip.end());
 }
 
-module.exports = { sendBatchReports, archiveName, entryName };
+module.exports = { sendBatchReports, archiveName, entryName, SIZE_HEADER };
