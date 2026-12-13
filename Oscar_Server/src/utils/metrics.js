@@ -52,8 +52,9 @@ const httpDuration = new promClient.Histogram({
 // Synchronous work done for each run, timed where it runs. Its rate (seconds
 // a second) is the share of the thread it takes: when the shares add up to
 // about 1, every page waits behind them.
-// results_read (#1218) is the results file decrypted, parsed and planned, one
-// block a run before the slices of results_store: its length is that block's.
+// results_read (#1218) is the results file decrypted, parsed and planned
+// before the slices of results_store. One block a run until #221; in pieces
+// since, each timed: its length is their sum, as results_store's is.
 const RUN_WORK_KINDS = ['datafile_copy', 'results_read', 'results_store'];
 const runWork = new promClient.Histogram({
   name: 'oscar_run_work_seconds',

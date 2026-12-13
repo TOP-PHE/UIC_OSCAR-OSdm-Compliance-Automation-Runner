@@ -823,7 +823,8 @@ const storeRunResultHandler = ({ runCaller }) => async (req, res) => {
   runTimeline.mark(runId, 'upload');
   try {
     // A body that is not bytes (no raw body came) is an empty one: refused as such.
-    const content = Buffer.isBuffer(req.body) ? Buffer.from(req.body) : Buffer.alloc(0);
+    // The body itself, not a copy of it: a result file is as large as the run's answers (#221).
+    const content = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
     await storeRunResult(runId, String(name), content);
     runTimeline.markAgain(runId, 'uploaded');
     return res.status(201).json({ stored: name });

@@ -20,7 +20,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { encryptToFileAsync, decryptFromFileAsync } = require('./at-rest');
+const { encryptToFileAsync, decryptFromFileInParts, HEADER_LEN } = require('./at-rest');
 const { safeJoinUuid } = require('./paths');
 // The name rule is the run pod's too, which sends only such files (#1130).
 const { resultNameProblem } = require('../run-pod/runLayout');
@@ -109,7 +109,8 @@ async function listRunResults(runId) {
 async function readRunResult(runId, name) {
   const dir = incomingDir(runId);
   if (!dir || resultNameProblem(name)) throw new ResultRefusal(400, 'Not a result file of this run.');
-  return decryptFromFileAsync(path.join(dir, name));
+  // A part at a time: a result file is as large as the run's answers (#221).
+  return decryptFromFileInParts(path.join(dir, name), { maxBytes: MAX_RESULT_BYTES + HEADER_LEN });
 }
 
 /** Removes the run's result files once they are linked. */
