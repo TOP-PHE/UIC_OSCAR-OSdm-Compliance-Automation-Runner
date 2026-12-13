@@ -321,6 +321,37 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
     }
   });
 
+  // Maintainer 2026-12-10: a certifier's factor is required too. The sessions
+  // of the certifiers who have none end, so that their next sign-in sets it
+  // up; a certifier whose factor is on, and every other role, keep theirs.
+  test('only the sessions of certifiers without a second factor end (migration 70)', () => {
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    {
+      const d = new DatabaseSync(dbFile);
+      d.exec(`DELETE FROM schema_version WHERE version >= 70;
+              INSERT INTO companies (id, name, slug) VALUES ('mig70-co', 'Mig 70', 'mig-70');
+              INSERT INTO users (id, company_id, email, password_hash, role, mfa_enabled_at) VALUES
+                ('mig70-admin', 'mig70-co', 'admin@mig70.example', 'x', 'administrator', NULL),
+                ('mig70-cert', 'mig70-co', 'cert@mig70.example', 'x', 'certification_user', NULL),
+                ('mig70-cert-on', 'mig70-co', 'cert-on@mig70.example', 'x', 'certification_user', '2026-12-01 10:00:00'),
+                ('mig70-tester', 'mig70-co', 'tester@mig70.example', 'x', 'company_user', NULL),
+                ('mig70-tm', 'mig70-co', 'tm@mig70.example', 'x', 'test_manager', NULL);`);
+      d.close();
+    }
+    bootDbAgainst(dbFile);
+    const d = new DatabaseSync(dbFile);
+    try {
+      const after = d.prepare('SELECT id, sessions_valid_after AS v FROM users WHERE id LIKE ? ORDER BY id').all('mig70-%');
+      expect(after.map(r => [r.id, typeof r.v])).toEqual([
+        ['mig70-admin', 'object'], ['mig70-cert', 'number'], ['mig70-cert-on', 'object'],
+        ['mig70-tester', 'object'], ['mig70-tm', 'object']]);
+      expect(d.prepare('SELECT 1 AS x FROM schema_version WHERE version = 70').get()).toEqual({ x: 1 });
+    } finally {
+      d.close();
+    }
+  });
+
   // #1477: the tokens of the links sent by e-mail are kept as their SHA-256.
   // The rows stored before are converted, and a row already converted stays.
   test('link tokens stored in clear are kept as their SHA-256, once (migration 64)', () => {

@@ -15,8 +15,9 @@
  * POST   /v1/me/mfa/confirm  — { code } → the factor is on; a new session
  * DELETE /v1/me/mfa          — { password, code } → the factor is off; a new session
  *
- * Any signed-in account; an administrator's factor is required, so it cannot
- * be turned off here (another administrator resets it). Turning the factor on
+ * Any signed-in account; an administrator's or a certifier's factor is
+ * required, so it cannot be turned off here (another administrator resets
+ * it). Turning the factor on
  * or off ends every session of the account, and the answer carries the new
  * one (cookie and token), as a sign-in does. A wrong password or code is a
  * 403, never a 401: the pages read a 401 as a session that ended.
@@ -118,7 +119,7 @@ router.delete('/', limiter, requireAuth, validate([password, code]), async (req,
   const row = userRow(req.user.id);
   if (!Mfa.isOn(row)) return problem(res, 409, 'Two-factor authentication is not on.');
   if (Mfa.isRequired(req.user.role)) {
-    return problem(res, 403, 'An administrator must keep two-factor authentication. Another administrator can reset it.');
+    return problem(res, 403, 'An administrator or a certifier must keep two-factor authentication. Another administrator can reset it.');
   }
   if (await passwordRefusal(req, res, row)) return undefined;
   const browser = browserOf(req, row);

@@ -108,7 +108,8 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
   - A provider's endpoint goes through `companyEndpointChange()` like any
     company's; a duplicate within the family needs `allow_duplicate_endpoint`
     (audited). Deleting a provider is not built; deleting a distributor that has
-    providers is refused.
+    providers is refused. The administrator's two company routes answer 404
+    for a provider (1.11.633, `access-and-sessions.md`).
   - **The pages (PR 2, v1.11.217) choose the provider per browser tab.**
     `nav.js` keeps it in `sessionStorage` (`oscar_provider`) and its fetch
     wrapper adds `X-Provider-Id` to a member's same-origin `/v1/` calls, except

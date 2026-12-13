@@ -4,6 +4,22 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.681",
+      "date": "2026-12-13",
+      "server": "1.11.633",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.633 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.633 (#221 review): certifiers sign in with a second factor, as administrators do (maintainer's decision of 2026-12-10). After the password, a certifier without one sets it up with an authenticator app and cannot turn it off; an administrator resets it for a lost phone. Migration 70 ends the sessions of the certifiers who have no second factor, so each meets the set-up page at the next sign-in: tell your certifiers before the update. A certifier whose factor is on keeps its sessions; every other role is unchanged.",
+        "What an administrator leaves to another administrator: its own role (PATCH /v1/admin/users/:id answers 409 for another role on one's own account; the same role passes) and its own second factor (POST /v1/admin/users/:id/mfa/reset answers 409 on one's own account; node src/cli/reset-mfa.js for the last administrator). An administrator or a certifier is placed in no company: a company_id naming another company than the UIC is refused for them (409), and Manage Users offers a company for a tester or a Test Manager only.",
+        "A company's only Test Manager keeps the role (409): they name another Test Manager first, as the company's own Manage Users already holds. Where the person has left, the account is deleted as before and the company is told by e-mail: its active accounts and the address deleted, then its active accounts again when the administrator names one of its users Test Manager, or approves a Test Manager left pending by the earlier registration. The audit log says what changed: user_role_changed:<e-mail>:<role before>:<role after>, user_deleted:<e-mail>:<role>, followed by :only_test_manager where it was, and user_approved:<e-mail>:<role>.",
+        "A provider is not a company of PATCH and DELETE /v1/admin/companies/:id (404), as the company list does not show it: its distributor's Test Managers rename it, and deleting a provider is not built.",
+        "Tests: admin-account-rules.test.js, new; a certifier's sign-in, set-up and reset in two-factor.test.js; migration 70 in db-migrations.test.js. 32 changes that each take one rule away were tried one at a time: each fails a test. The API document, the Server Admin Guide (13.1, 13.5), the Security Operations Policy and the Tester User Guide (2.5) say the same."
+      ]
+    },
+    {
       "release": "2026.680",
       "date": "2026-12-13",
       "server": "1.11.632",

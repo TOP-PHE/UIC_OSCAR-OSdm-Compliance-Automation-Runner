@@ -12,7 +12,8 @@
  * account.js — "My account" (#1414): the signed-in person's own second
  * factor. Off: the password, then the QR code and a first code turn it on.
  * On and not required: the password and a code turn it off. An
- * administrator's factor is required: the page says how to get it reset.
+ * administrator's or a certifier's factor is required: the page says how to
+ * get it reset.
  *
  * Turning it on or off ends every session of the account; the answer brings
  * the new one (its cookie, and the token mirrored in localStorage as the
@@ -24,7 +25,7 @@
 
 function noteText(state) {
   if (state.required && state.enabled) {
-    return 'Administrators must keep two-factor authentication. If you lose your phone, another administrator can reset it from Manage Users.';
+    return 'Administrators and certifiers must keep two-factor authentication. If you lose your phone, another administrator can reset it from Manage Users.';
   }
   if (state.enabled) return 'It is on. You can turn it off below with your password and a code.';
   return 'It is off. Turn it on with your password, then scan the code with your authenticator app.';

@@ -79,6 +79,8 @@ test('a role change ends provider grants', async () => {
   const tok = jwt.sign({ sub: ADM, email: 'a@x.example', companyId: D, role: 'administrator' }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' });
   const auth = { Authorization: `Bearer ${tok}` };
   expect((await request(app).patch(`/v1/admin/users/${U}`).set(auth).send({ role: 'test_manager' })).status).toBe(200);
+  // The company's only Test Manager keeps the role: a second one, and the first can go back.
+  run(`INSERT INTO users (id, company_id, email, password_hash, role) VALUES (?, ?, ?, 'x', 'test_manager')`, [uuidv4(), D, `tm-${U.slice(0, 8)}@x.example`]);
   expect((await request(app).patch(`/v1/admin/users/${U}`).set(auth).send({ role: 'company_user' })).status).toBe(200);
   expect(canUseCompany({ id: U, companyId: D, role: 'company_user' }, P)).toBe(false);
 });

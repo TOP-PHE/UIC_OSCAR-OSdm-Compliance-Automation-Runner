@@ -65,7 +65,7 @@ module.exports = {
       responses: { 200: { description: 'The session' }, 400: { description: 'Not six digits, or a field missing' }, 401: { description: 'The sign-in expired: sign in again' }, 403: { description: 'Wrong code, or one already used' }, 429: MFA_429 } },
   },
   '/v1/auth/mfa/setup': {
-    post: { tags: ['Auth'], summary: 'Set up the second factor during a sign-in (an administrator without one)', security: open,
+    post: { tags: ['Auth'], summary: 'Set up the second factor during a sign-in (an administrator or a certifier without one)', security: open,
       description: `${MFA_STEP} Body: { mfa_token } (answered by /v1/auth/login with mfa "setup", valid 10 minutes). Answer: { secret (base32), otpauth_uri, qr (the QR code of otpauth_uri, an SVG data: URL) }. A new secret each call, kept encrypted and pending until /v1/auth/mfa/setup/confirm; never answered again. ${MFA_LIMIT}`,
       requestBody: jsonBody('{ mfa_token }'),
       responses: { 200: { description: '{ secret, otpauth_uri, qr }' }, 400: { description: 'A field missing' }, 401: { description: 'The sign-in expired, or the account needs no set-up' }, 429: MFA_429 } },
@@ -78,12 +78,12 @@ module.exports = {
   },
   '/v1/me/mfa': {
     get: { tags: ['Auth'], summary: 'My second factor: on or off, required or not', security: bearer,
-      description: `Answer: { enabled, required (an administrator's), enabled_at }. ${ME_MFA_LIMIT}`,
+      description: `Answer: { enabled, required (an administrator's or a certifier's), enabled_at }. ${ME_MFA_LIMIT}`,
       responses: { 200: { description: '{ enabled, required, enabled_at }' }, 401: { description: 'Not signed in' }, 429: MFA_429 } },
-    delete: { tags: ['Auth'], summary: 'Turn my second factor off (not for an administrator)', security: bearer,
-      description: `Body: { password, code }. An administrator's factor is required: 403 (another administrator resets it). Every session of the account ends; the new one is the cookie of the answer, whose body ({ enabled: false, required, enabled_at, user, company }) names no token (#1466). ${MFA_CODES} ${ME_MFA_LIMIT}`,
+    delete: { tags: ['Auth'], summary: 'Turn my second factor off (not for an administrator or a certifier)', security: bearer,
+      description: `Body: { password, code }. An administrator's or a certifier's factor is required: 403 (another administrator resets it). Every session of the account ends; the new one is the cookie of the answer, whose body ({ enabled: false, required, enabled_at, user, company }) names no token (#1466). ${MFA_CODES} ${ME_MFA_LIMIT}`,
       requestBody: jsonBody('{ password, code }'),
-      responses: { 200: { description: 'Off; the new session' }, 400: { description: 'A field refused' }, 401: { description: 'Not signed in' }, 403: { description: 'Wrong password or code, or an administrator' }, 409: { description: 'The factor is not on' }, 429: MFA_429 } },
+      responses: { 200: { description: 'Off; the new session' }, 400: { description: 'A field refused' }, 401: { description: 'Not signed in' }, 403: { description: 'Wrong password or code, or an administrator or a certifier' }, 409: { description: 'The factor is not on' }, 429: MFA_429 } },
   },
   '/v1/me/mfa/setup': {
     post: { tags: ['Auth'], summary: 'Start turning my second factor on', security: bearer,

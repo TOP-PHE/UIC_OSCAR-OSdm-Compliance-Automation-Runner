@@ -217,6 +217,9 @@ const COMPANY_ROLES = new Set(['company_user', 'test_manager']);
 //    Test Manager where the company has one, and a role of the platform
 //    (#1460): as a certifier or an administrator it would no longer be its
 //    owner's alone, nor its company's.
+//  - The role of a company's only Test Manager: the company's Test Managers
+//    name its Test Managers, so they name another one first.
+//  - The company of an administrator or a certifier: it belongs to the UIC.
 function companyAccountRefusal(user, { email, role, companyId }) {
   const nowCompanyRole = COMPANY_ROLES.has(normalizeRole(user.role));
   const nextRole = role || normalizeRole(user.role);
@@ -227,7 +230,8 @@ function companyAccountRefusal(user, { email, role, companyId }) {
   if (nowCompanyRole && !intoCompany) {
     return 'A company account stays in its company: delete it, then invite the person as a certifier or an administrator.';
   }
-  if (!intoCompany) return null;
+  if (!intoCompany) return platformAccountRefusal(user, companyId);
+  if (nextRole !== 'test_manager' && isOnlyTestManager(user)) return ONLY_TEST_MANAGER;
   const target = companyId || user.company_id;
   if (target !== user.company_id || !nowCompanyRole) {
     return 'Someone joins a company through its Test Manager: invite them to that company instead.';
@@ -237,6 +241,62 @@ function companyAccountRefusal(user, { email, role, companyId }) {
     return 'This company has a Test Manager: they name its Test Managers.';
   }
   return null;
+}
+
+// An administrator or a certifier belongs to the UIC (migration 50).
+function platformAccountRefusal(user, companyId) {
+  return companyId && companyId !== user.company_id
+    ? 'An administrator or a certifier belongs to the UIC: it is placed in no company.'
+    : null;
+}
+
+const ONLY_TEST_MANAGER = 'This is the company\'s only Test Manager: they name another Test Manager first. Where the person has left, delete the account, then name one of the company\'s users Test Manager.';
+
+// True for the one active Test Manager of a company.
+function isOnlyTestManager(user) {
+  if (normalizeRole(user.role) !== 'test_manager' || user.status !== 'active') return false;
+  return AccessRequests.activeTestManagers(user.company_id).every(manager => manager.id === user.id);
+}
+
+// What an administrator does not do on its own account: another
+// administrator does it (a second factor: the command on the server for the
+// last one). Its own deletion is refused in the route.
+const OWN_ROLE = 'Your own role is not yours to change: another administrator changes it.';
+const OWN_FACTOR = 'Your own second factor is not yours to reset here: another administrator resets it, or the command on the server for the last administrator.';
+
+// A company is told what an administrator changed among its Test Managers:
+// every active account of the company, and `also`. Never awaited. A company
+// with no account left is told nothing: it has nobody to tell.
+function tellCompany(req, companyId, noticeFor, also = []) {
+  const company = get('SELECT name FROM companies WHERE id = ?', [companyId]);
+  if (!company) return;
+  const people = all(`SELECT email, role FROM users WHERE company_id = ? AND status = 'active'`, [companyId])
+    .filter(member => COMPANY_ROLES.has(normalizeRole(member.role)))
+    .map(member => member.email);
+  if (people.length === 0) return;
+  for (const to of new Set([...people, ...also])) {
+    sendAccountNotice({ to, ...noticeFor(company.name), url: linkTo(req, '/index.html') })
+      .catch(err => log.warn({ err: err.message }, 'Test Manager notice not sent'));
+  }
+}
+
+function namedTestManagerNotice(req, user) {
+  tellCompany(req, user.company_id, companyName => ({
+    subject: `OSCAR — ${companyName} has a new Test Manager`,
+    heading: `${companyName} has a new Test Manager`,
+    lines: [`An OSCAR administrator named ${user.email} Test Manager of ${companyName}, which had none.`,
+      'If you did not expect this, tell the OSCAR administrators at once.'],
+  }));
+}
+
+function onlyTestManagerDeletedNotice(req, user) {
+  tellCompany(req, user.company_id, companyName => ({
+    subject: `OSCAR — ${companyName} has no Test Manager`,
+    heading: `${companyName} has no Test Manager`,
+    lines: [`An OSCAR administrator deleted the account of ${user.email}, the only Test Manager of ${companyName}.`,
+      'An administrator can now name one of the company\'s users Test Manager.',
+      'If you did not expect this, tell the OSCAR administrators at once.'],
+  }), [user.email]);
 }
 
 // The owner of a platform account is told when its role changes (#1460), in
@@ -270,6 +330,11 @@ router.patch('/users/:id',
 
   const user = get('SELECT * FROM users WHERE id = ?', [userId]);
   if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
+  const before = normalizeRole(user.role);
+  const after = (role && resolveRole(role)) || before;
+  if (req.user.id === userId && after !== before) {
+    return res.status(409).json({ status: 409, title: 'Conflict', detail: OWN_ROLE });
+  }
   const refusal = companyAccountRefusal(user, { email, role: role ? resolveRole(role) : null, companyId: company_id || null });
   if (refusal) return res.status(409).json({ status: 409, title: 'Conflict', detail: refusal });
 
@@ -348,8 +413,11 @@ router.patch('/users/:id',
     run(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, values);
     membershipChanged(userId, user);
   });
-  auditLog(req.user.id, null, req.user.email, `user_updated:${userId}`);
+  // The line says what changed: the account by its address, and both roles.
+  auditLog(req.user.id, null, req.user.email,
+    after === before ? `user_updated:${userId}` : `user_role_changed:${user.email}:${before}:${after}`);
   roleChangeNotice(req, user, role ? resolveRole(role) : null);
+  if (after === 'test_manager' && before !== 'test_manager') namedTestManagerNotice(req, user);
 
   const updated = get(
     `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at, u.mfa_enabled_at,
@@ -366,7 +434,7 @@ router.patch('/users/:id',
 router.post('/users/:id/approve', (req, res) => {
   const userId = req.params.id;
 
-  const target = get('SELECT id, email, status, company_id FROM users WHERE id = ?', [userId]);
+  const target = get('SELECT id, email, role, status, company_id FROM users WHERE id = ?', [userId]);
   if (!target) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
   if (target.status !== 'pending') {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'User is not awaiting approval.' });
@@ -378,7 +446,11 @@ router.post('/users/:id/approve', (req, res) => {
   }
 
   run('UPDATE users SET status = ? WHERE id = ?', ['active', userId]);
-  auditLog(req.user.id, null, req.user.email, `user_approved:${target.email}`);
+  // The line says the role approved; a company that gets its Test Manager
+  // this way is told, as when one of its users is named.
+  const approvedRole = normalizeRole(target.role);
+  auditLog(req.user.id, null, req.user.email, `user_approved:${target.email}:${approvedRole}`);
+  if (approvedRole === 'test_manager') namedTestManagerNotice(req, target);
 
   const updated = get(
     `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at, u.mfa_enabled_at,
@@ -432,12 +504,14 @@ router.post('/users/:id/send-reset', (req, res) => {
 
 // ── POST /v1/admin/users/:id/mfa/reset (#1414) ────────────────────────────────
 // A lost phone: the account's second factor goes, and every one of its
-// sessions ends. An administrator sets up a new one at the next sign-in; any
-// other account signs in with its password alone until it turns one on again.
-// The owner is told by e-mail, in case they did not ask for it.
+// sessions ends. An administrator or a certifier sets up a new one at the
+// next sign-in; any other account signs in with its password alone until it
+// turns one on again. The owner is told by e-mail, in case they did not ask
+// for it. Never one's own: another administrator resets it.
 router.post('/users/:id/mfa/reset', (req, res) => {
   const user = get('SELECT id, email, role, mfa_enabled_at, mfa_pending_enc FROM users WHERE id = ?', [String(req.params.id)]);
   if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
+  if (req.user.id === user.id) return res.status(409).json({ status: 409, title: 'Conflict', detail: OWN_FACTOR });
   if (!user.mfa_enabled_at && !user.mfa_pending_enc) {
     return res.status(409).json({ status: 409, title: 'Conflict', detail: 'This account has no second factor.' });
   }
@@ -508,12 +582,17 @@ router.delete('/users/:id', (req, res) => {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'You cannot delete your own account.' });
   }
 
-  const user = get('SELECT id, email, company_id FROM users WHERE id = ?', [userId]);
+  const user = get('SELECT id, email, role, status, company_id FROM users WHERE id = ?', [userId]);
   if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
+  const onlyTestManager = isOnlyTestManager(user);
 
   deleteUserAccount(userId);
 
-  auditLog(req.user.id, user.company_id, req.user.email, `user_deleted:${user.email}`);
+  // The line says the role the account had; a company left without a Test
+  // Manager is told, and so is the address of the account deleted.
+  auditLog(req.user.id, user.company_id, req.user.email,
+    `user_deleted:${user.email}:${normalizeRole(user.role)}${onlyTestManager ? ':only_test_manager' : ''}`);
+  if (onlyTestManager) onlyTestManagerDeletedNotice(req, user);
   return res.json({ deleted: true, id: userId, email: user.email });
 });
 
@@ -709,9 +788,13 @@ router.post('/companies', (req, res) => {
   return res.status(201).json({ company: created });
 });
 
+// A provider is its distributor's Test Managers' (company-providers.js): for
+// these two routes it is not a company, like in the list above.
+const TOP_COMPANY_SQL = 'SELECT * FROM companies WHERE id = ? AND parent_id IS NULL';
+
 router.patch('/companies/:id', async (req, res) => {
   const companyId = req.params.id;
-  const company = get('SELECT * FROM companies WHERE id = ?', [companyId]);
+  const company = get(TOP_COMPANY_SQL, [companyId]);
   if (!company) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'Company not found.' });
   if (company.slug === PLATFORM_SLUG) {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'The platform root company cannot be modified.' });
@@ -792,7 +875,7 @@ function companyRow(companyId) {
 
 router.delete('/companies/:id', (req, res) => {
   const companyId = req.params.id;
-  const company = get('SELECT * FROM companies WHERE id = ?', [companyId]);
+  const company = get(TOP_COMPANY_SQL, [companyId]);
   if (!company) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'Company not found.' });
   if (company.slug === PLATFORM_SLUG) {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'The platform root company cannot be deleted.' });

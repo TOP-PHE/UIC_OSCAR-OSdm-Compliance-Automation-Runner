@@ -14,8 +14,8 @@
  * For the administrator who lost their phone when no other administrator can
  * reset it on the Admin page. Whoever can run a command in OSCAR's container
  * holds the database already; nothing here opens a way a person without that
- * access could use. Every session of the account ends; an administrator sets
- * up a new factor at the next sign-in.
+ * access could use. Every session of the account ends; an administrator or a
+ * certifier sets up a new factor at the next sign-in.
  *
  *   VPS (Docker):  cd /opt/OSCAR/OSCAR_Deploy && docker compose exec oscar node src/cli/reset-mfa.js <e-mail>
  *   Kubernetes:    kubectl -n oscar exec deploy/oscar -c oscar -- node src/cli/reset-mfa.js <e-mail>
@@ -27,7 +27,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { REMOVE_FACTOR_SQL, FORGET_BROWSER_CODES_SQL, browsersKeyOf } = require('../utils/mfaReset');
+const { REQUIRED_ROLES, REMOVE_FACTOR_SQL, FORGET_BROWSER_CODES_SQL, browsersKeyOf } = require('../utils/mfaReset');
 
 const USAGE = 'usage: node src/cli/reset-mfa.js <e-mail of the account>';
 
@@ -57,7 +57,7 @@ function main(args, { log = console.log, file = process.env.OSCAR_DB_PATH || pat
     db.prepare("INSERT INTO auth_events (user_id, company_id, email, event_type, created_at) VALUES (?, ?, ?, 'mfa_reset_by_command', datetime('now'))")
       .run(user.id, user.company_id, user.email);
     const had = user.mfa_enabled_at || user.mfa_pending_enc ? 'removed' : 'was not on';
-    const next = user.role === 'administrator'
+    const next = REQUIRED_ROLES.includes(user.role)
       ? 'a new one is set up at the next sign-in'
       : 'the next sign-in asks for the password only';
     log(`${user.email} (${user.role}): second factor ${had}; every session of the account ended; ${next}.`);

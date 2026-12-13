@@ -19,6 +19,10 @@
 
 const { keyOf } = require('./loginLock');
 
+// The roles that must keep a second factor (maintainer 2026-11-23 and
+// 2026-12-10): one list for the server (api/helpers/mfa.js) and the command.
+const REQUIRED_ROLES = Object.freeze(['administrator', 'certification_user']);
+
 const REMOVE_FACTOR_SET = [
   'mfa_secret_enc = NULL',
   'mfa_pending_enc = NULL',
@@ -45,4 +49,4 @@ const FORGET_BROWSER_CODES_SQL = `UPDATE known_browser
 /** The key of the account's browsers: its address as the sign-in reads it. */
 const browsersKeyOf = (email) => keyOf(String(email).toLowerCase());
 
-module.exports = { REMOVE_FACTOR_SET, REMOVE_FACTOR_SQL, FORGET_BROWSER_CODES_SQL, browsersKeyOf };
+module.exports = { REQUIRED_ROLES, REMOVE_FACTOR_SET, REMOVE_FACTOR_SQL, FORGET_BROWSER_CODES_SQL, browsersKeyOf };
