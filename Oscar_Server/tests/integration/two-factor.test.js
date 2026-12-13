@@ -435,6 +435,20 @@ describe('the command for the last administrator', () => {
     expect((await signIn(admin)).body.mfa).toBe('setup');
   });
 
+  test('says what the next sign-in asks: a new factor for the roles that must keep one, the password alone for the others', async () => {
+    for (const role of require('../../src/api/helpers/mfa').REQUIRED_ROLES) {
+      const account = addUser(role);
+      await setUpAdministrator(account);
+      expect(resetCommand([account.email], { log })).toBe(0);
+      expect(lines.at(-1)).toContain(`(${role}): second factor removed`);
+      expect(lines.at(-1)).toMatch(/a new one is set up at the next sign-in/);
+      expect((await signIn(account)).body.mfa).toBe('setup');
+    }
+    const tester = addUser('company_user');
+    expect(resetCommand([tester.email], { log })).toBe(0);
+    expect(lines.at(-1)).toMatch(/second factor was not on; .* the next sign-in asks for the password only/);
+  });
+
   test('says what is wrong with its arguments or the account', () => {
     expect(resetCommand([], { log })).toBe(2);
     expect(resetCommand(['a@b.example', 'extra'], { log })).toBe(2);

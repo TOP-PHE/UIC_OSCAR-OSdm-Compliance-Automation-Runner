@@ -49,11 +49,12 @@ const L = require('../../utils/loginLock');
 const B = require('../../utils/browserCookie');
 const KnownBrowsers = require('./knownBrowsers');
 const { qrDataUrl } = require('../../utils/qrCode');
-const { REMOVE_FACTOR_SQL } = require('../../utils/mfaReset');
+const { REMOVE_FACTOR_SQL, REQUIRED_ROLES: REQUIRED_ROLE_LIST } = require('../../utils/mfaReset');
 const { sendAccountNotice } = require('../../utils/mailer');
 const log = require('../../utils/logger').child({ module: 'mfa' });
 
-const REQUIRED_ROLES = new Set(['administrator', 'certification_user']);
+// One list for the server and the command (utils/mfaReset.js).
+const REQUIRED_ROLES = new Set(REQUIRED_ROLE_LIST);
 // The pause's numbers are the sign-in's (utils/loginLock.js).
 const MAX_FAILURES = L.MAX_FAILURES;
 const FAILURE_WINDOW_SECONDS = L.WINDOW_SECONDS;
