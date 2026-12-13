@@ -59,6 +59,25 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     of the queued runs, n looks of up to n steps. `utils/queuePlaces.js`
     gives every place in one pass; a new list that numbers its rows does
     the same (a `Map` built once, never `indexOf` per row).
+- **A read of a run's requests names its columns, and none stored after the
+  bodies unless it needs it** (#221 review, P9; 1.11.627). `run_requests`
+  holds a request's two bodies, its two sets of headers and its context,
+  encrypted, of any size. SQLite stores a row's columns in the table's order
+  and reads one by walking the row up to it: `SELECT *` reads every page the
+  bodies fill, and so does `parent_request_id`, added to the table after
+  them. Five runs of 2.5 MB of bodies, file cache emptied: 25 to 30 ms with
+  every column, 13 to 16 with the line and the parent, 1.1 to 1.5 with the
+  line. `GET /v1/runs/:id/assertions` reads a request's line
+  (`REQUEST_LINE_COLUMNS` in `runs.js`) and decrypts nothing: an answer of
+  186 KB where it was 3.3 MB, 3 ms of the thread where it was 15. A request's
+  bodies are read one request at a time (`GET /:id/requests/:reqId`).
+  `run-checks-read.test.js` holds the line to the columns stored before the
+  first large one, and every column of the table to the line or to its list
+  of those left out: **a column added to `run_requests` is put in one of the
+  two in the same PR.** A `NULL` costs nothing to read wherever it is stored
+  (it is in the row's header): a bench of such a read needs real values.
+  Seen, not changed: the list `GET /:id/requests` asks `parent_request_id`,
+  which it shows, and so walks the bodies.
 - **Versioned SQLite migrations** (`db/db.js`): each migration is
   `{version, name, up()}`, applied once, tracked in `schema_version`. **Never
   edit an already-applied migration** — a column added inside one that already

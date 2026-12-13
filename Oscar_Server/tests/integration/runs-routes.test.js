@@ -775,10 +775,17 @@ describe('GET /v1/runs/:id/assertions', () => {
     expect(Array.isArray(res.body.by_domain)).toBe(true);
     expect(res.body.suites.length).toBe(1);
     expect(res.body.suites[0].requests.length).toBe(2);
-    // Decrypted bodies survive the round trip.
+    // A request is its line and its checks: its bodies, headers and context
+    // are read one request at a time (GET /:id/requests/:reqId, below).
     const getOffers = res.body.suites[0].requests.find(r => r.request_name === 'Get Offers');
-    expect(getOffers.request_body).toBe('{"q":1}');
-    expect(getOffers.response_body).toBe('{"offers":[]}');
+    expect(getOffers).toMatchObject({
+      id: covRequestPassId, http_method: 'GET', http_url: 'https://cov.example/offers', http_status: 200,
+      duration_ms: 10, result: 'PASS', vendor_capability: 'IMPLEMENTED',
+    });
+    expect(getOffers.assertions).toHaveLength(1);
+    for (const key of ['request_body', 'request_headers', 'response_body', 'response_headers', 'context', 'parent_request_id']) {
+      expect(getOffers).not.toHaveProperty(key);
+    }
   });
 
   test('200 with status=failed filters assertions to only failing ones', async () => {

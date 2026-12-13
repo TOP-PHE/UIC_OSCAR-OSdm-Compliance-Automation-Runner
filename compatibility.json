@@ -4,6 +4,21 @@
   "current_release": "2026.674",
   "releases": [
     {
+      "release": "2026.675",
+      "date": "2026-12-13",
+      "server": "1.11.627",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.627 with collection OTST_V2.0.289. current_release stays 2026.674; the release is made with other PRs.",
+        "Server 1.11.627 (#221 review, P9): the checks of a run are read without its bodies. GET /v1/runs/{id}/assertions, which the run page asks, read every column of every request of the run and decrypted its two bodies, its two sets of headers and its context to put them in the answer, where the page read none. A request is now its line and its checks: the route asks the line's columns by name and decrypts nothing. The bodies, headers and context of a request are read one request at a time, as before (GET /v1/runs/{id}/requests/{reqId}).",
+        "What the answer no longer holds of a request: request_body, request_headers, response_body, response_headers, context and parent_request_id. Everything else is the answer of before, whatever the filter asked. parent_request_id is left out because SQLite stores it after the bodies: reading it walks every page they fill.",
+        "Measured here on a scratch database (1,936 runs of the simulator, bodies encrypted), main then the branch, twice. A run of the simulator: 2.5 ms of the server's thread a call before, 1.7 after, and an answer of 118 KB from 244. Five runs given the size of a real provider's (2.5 MB of bodies each): 8.4 ms and 7 ms more to write 3.3 MB of JSON before; 2.5 ms and 0.5 ms for 186 KB after. On an emptied file cache, the requests of those five runs: 25 to 30 ms with every column, 13 to 16 with the line and parent_request_id, 1.1 to 1.5 with the line alone. Nothing was measured on production.",
+        "Tests: run-checks-read.test.js (new, 18 tests: the answer against the one before under seven filters; the columns each statement asks; no decryption; a line's columns stored before the large ones, and every column of the table in the line or named as left out; what the page reads of a request; one request's bodies still read). runs-routes and run-shares tests moved their look at a body to the request read by itself. Thirteen faults, one at a time: each fails a test."
+      ]
+    },
+    {
       "release": "2026.674",
       "date": "2026-12-13",
       "server": "1.11.626",
