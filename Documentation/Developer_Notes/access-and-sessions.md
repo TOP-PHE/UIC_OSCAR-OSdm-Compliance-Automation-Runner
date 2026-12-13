@@ -47,10 +47,9 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   `POST /v1/company/users` refuse a password and call `invite()`; an
   administrator's invitation into a company with a Test Manager becomes an
   assigned request (`placeInCompany()`, 202). **A first Test Manager only
-  into a new company** (`isNewCompany()`: no user, run, framework, Test
-  Data, finding or data file, **and no provider**, #1460: a provider is a
-  company of its own, with its own runs and files), for an invitation and
-  an access request:
+  into a new company** (`isNewCompany()`: one that holds nothing, further
+  down; **and no provider**, #1460: a provider is a company of its own,
+  with its own runs and files), for an invitation and an access request:
   otherwise the administrator could empty a company and bring in its own.
   On a company account the administrator changes no e-mail, moves no one
   into a company and names no Test Manager where one is
@@ -382,6 +381,42 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   decides where OSCAR sends something belongs to the environment the same
   way; `mail-settings.test.js` lists the files of `src/` that write
   `server_config`, and a new writer fails it.
+- **A new company holds nothing, and an invitation never taken up does
+  not hold its address** (#221, 1.11.636).
+  - **`isNewCompany()` reads three lists** (`utils/accessRequests.js`):
+    `HELD_IN`, the tables that hold something of a company (its people,
+    what they wrote, what their runs left); `HELD_ON_ROW`, what its people
+    put on its own row (data file, endpoint, headers sent with it, the
+    credentials an earlier version kept there); and its providers. One row,
+    or one value, and the company is not new: the administrator names one
+    of its users Test Manager, and brings in nobody.
+  - **A table with a `company_id` is named in `HELD_IN` or in `NOT_HELD`**
+    (the requests to join and the history: `access_request`, `auth_events`,
+    `security_event`). `new-company.test.js` reads the database for the
+    tables and fails for one in neither list, then puts one real row in
+    each: **a migration that adds such a table adds its name**.
+  - **An account made by invitation keeps `users.invited_until`**
+    (migration 72), the time its link runs out; the password chosen with
+    any link clears it (`password-reset/confirm`, the one place a password
+    is set). `lapsedInvitation(email)` is the account whose time is past:
+    nobody ever signed in to it.
+  - **A lapsed invitation gives way**, through `dropLapsedInvitation(email,
+    by)`, to the next invitation of its address (`POST /v1/company/users`,
+    `POST /v1/admin/users`), to an access request placed or confirmed, and
+    to its owner confirming the address (`verifyRequest()`). **Never at the
+    public form's first step**, where anyone types any address: the request
+    is made and the account stays until the address is confirmed. The line
+    `invitation_lapsed:<address>` is kept for the company that had invited.
+  - **A link sent again by an administrator or a Test Manager keeps the
+    invitation going** until that link runs out (`keepInvitationUntil()`); a
+    link asked from the public form does not.
+  - **A Test Manager's invitation of an address that has an account is
+    refused as before (409) and kept** (`company_user_invite_refused:
+    <address>`): an address has one account, and addresses tried one after
+    the other are seen in the audit log.
+  - Pinned by `new-company.test.js`, `lapsed-invitations.test.js` and
+    migration 72's test in `db-migrations.test.js`: 33 changes that each
+    take a rule away fail one of them.
 - **A developer's server is one whose `NODE_ENV` says so; the images say
   `production`** (#221, 1.11.635). `utils/serverMode.js` `isDeveloperMode()`
   is true for `development` and `test`, written exactly so, and for nothing

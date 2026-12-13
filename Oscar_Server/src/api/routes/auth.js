@@ -387,7 +387,8 @@ router.post('/password-reset/confirm',
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     transaction(() => {
-      run(`UPDATE users SET password_hash = ?, ${END_SESSIONS_SQL} WHERE id = ?`, [passwordHash, user.id]);
+      // A password chosen: the invitation, if the account came from one, is taken up.
+      run(`UPDATE users SET password_hash = ?, invited_until = NULL, ${END_SESSIONS_SQL} WHERE id = ?`, [passwordHash, user.id]);
       // Single-use: the link is consumed, and with it every other link of the
       // account (#1497: an invitation's link and a reset link may both be
       // valid; a password chosen with one ends the other).

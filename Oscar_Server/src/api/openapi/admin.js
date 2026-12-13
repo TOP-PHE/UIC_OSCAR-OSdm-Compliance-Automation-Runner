@@ -70,9 +70,9 @@ module.exports = {
   },
   '/v1/admin/access-requests/{id}/assign': {
     post: { tags, summary: 'Place an access request in a company', security: bearer,
-      description: `${ADMIN} Body: { company_id, first_test_manager? }. A top-level company, not the platform. Its Test Managers are told and confirm it. A company with no active Test Manager gets its first one here, only with first_test_manager: true (409 with needs_first_test_manager otherwise); the person then receives the link to choose a password. Audited.`,
+      description: `${ADMIN} Body: { company_id, first_test_manager? }. A top-level company, not the platform. Its Test Managers are told and confirm it. A company with no active Test Manager gets its first one here, only with first_test_manager: true (409 with needs_first_test_manager otherwise); the person then receives the link to choose a password. Only a new company gets its first Test Manager this way: one that holds nothing (no user, no test data, no endpoint or header of its own, no provider). Audited.`,
       parameters: [pathParam('id', 'The request')], requestBody: jsonBody('{ company_id, first_test_manager? }'),
-      responses: { 200: { description: '{ assigned: true, company } or { activated: true, user, company }' }, 400: { description: 'No company, or a provider or the platform' }, 401: r401, 403: r403, 404: { description: 'No such request waiting' }, 409: { description: 'First Test Manager to confirm, or the e-mail has an account' }, 429: r429 } },
+      responses: { 200: { description: '{ assigned: true, company } or { activated: true, user, company }' }, 400: { description: 'No company, or a provider or the platform' }, 401: r401, 403: r403, 404: { description: 'No such request waiting' }, 409: { description: 'First Test Manager to confirm, a company that is not new, or the e-mail has an account' }, 429: r429 } },
   },
   '/v1/admin/access-requests/{id}/refuse': {
     post: { tags, summary: 'Refuse an access request', security: bearer,

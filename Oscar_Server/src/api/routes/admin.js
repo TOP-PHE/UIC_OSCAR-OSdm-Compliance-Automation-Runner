@@ -160,6 +160,8 @@ router.post('/users',
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'role could not be resolved to a known value.' });
   }
   const lowerEmail = email.toLowerCase();
+  // An invitation never taken up does not hold its address.
+  AccessRequests.dropLapsedInvitation(lowerEmail, req.user);
   if (get('SELECT id FROM users WHERE email = ?', [lowerEmail])) {
     return res.status(409).json({ status: 409, title: 'Conflict', detail: 'Email already registered.' });
   }
@@ -187,7 +189,7 @@ router.post('/users',
   }
   if (resolvedRole !== 'test_manager' || !AccessRequests.isNewCompany(company.id)) {
     return res.status(409).json({ status: 409, title: 'Conflict',
-      detail: `${company.name} has no active Test Manager. Only a new company (no user, no test data) gets its first Test Manager from you; otherwise name one of its users Test Manager.` });
+      detail: `${company.name} has no active Test Manager. Only a new company (no user, no test data, no endpoint) gets its first Test Manager from you; otherwise name one of its users Test Manager.` });
   }
   const done = await AccessRequests.invite({ email: lowerEmail, companyId: company.id, role: 'test_manager' });
   auditLog(req.user.id, company.id, req.user.email, `access_first_test_manager:${lowerEmail}`);
@@ -562,6 +564,7 @@ router.post('/users/:id/generate-reset-link', (req, res) => {
     'INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, ?)',
     [id, user.id, keptToken(token), expiresAt, req.ip || null]
   );
+  AccessRequests.keepInvitationUntil(user.id, expiresAt);
 
   const appUrl   = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   const resetUrl = `${appUrl}/reset-password.html?token=${token}`;
@@ -729,7 +732,7 @@ router.post('/access-requests/:id/assign', async (req, res) => {
   if (typeof companyId !== 'string' || !companyId) {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'company_id is required.' });
   }
-  const done = await AccessRequests.assignRequest(req.params.id, companyId, { firstTestManager: first === true });
+  const done = await AccessRequests.assignRequest(req.params.id, companyId, { firstTestManager: first === true, by: req.user });
   if (done.status) {
     return res.status(done.status).json({ status: done.status, title: done.status === 409 ? 'Conflict' : 'Bad Request',
       detail: done.detail, needs_first_test_manager: done.needsFirstTestManager === true });

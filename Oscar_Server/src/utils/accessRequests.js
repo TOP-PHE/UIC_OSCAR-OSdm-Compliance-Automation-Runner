@@ -69,7 +69,10 @@ function mailsSentOf(row, now) {
  */
 function createRequest({ email, name, company }) {
   const lowerEmail = String(email).toLowerCase().trim();
-  if (get('SELECT id FROM users WHERE email = ?', [lowerEmail])) return null;
+  // An invitation never taken up does not hold its address: its owner may
+  // ask. The account goes when they confirm the address (verifyRequest()),
+  // not here, where anyone types any address.
+  if (get('SELECT id FROM users WHERE email = ?', [lowerEmail]) && !lapsedInvitation(lowerEmail)) return null;
   const row = get('SELECT id, state, token_expires_at, mails, mails_since FROM access_request WHERE email = ?', [lowerEmail]);
   if (row && row.state !== 'unverified') return null;
   const now = Math.floor(Date.now() / 1000);
@@ -117,6 +120,8 @@ function requestOfToken(token) {
 function verifyRequest(token) {
   const found = requestOfToken(token);
   if (!found.row) return found;
+  // The address is its owner's from here: an invitation they never took up goes.
+  dropLapsedInvitation(found.row.email);
   run(`UPDATE access_request SET state = 'verified', verified_at = datetime('now'), token = NULL, token_expires_at = NULL
        WHERE id = ?`, [found.row.id]);
   return { row: get('SELECT * FROM access_request WHERE id = ?', [found.row.id]) };
@@ -167,6 +172,44 @@ async function activate(request, companyId, role) {
 }
 
 /**
+ * An invitation never taken up: the account of an address whose link ran out
+ * before its owner chose a password ({ id, company_id }), or null. An
+ * account's `invited_until` is the time its invitation's link runs out; the
+ * password chosen with any link clears it (routes/auth.js).
+ */
+function lapsedInvitation(email) {
+  const lowerEmail = String(email).toLowerCase().trim();
+  return get('SELECT id, company_id FROM users WHERE email = ? AND invited_until IS NOT NULL AND invited_until < ?',
+    [lowerEmail, new Date().toISOString()]) || null;
+}
+
+/**
+ * A link sent again by an administrator or a Test Manager keeps an
+ * invitation not taken up yet going until that link runs out. A link asked
+ * from the public form does not: anyone types any address there.
+ */
+function keepInvitationUntil(userId, until) {
+  run('UPDATE users SET invited_until = ? WHERE id = ? AND invited_until IS NOT NULL AND invited_until < ?', [until, userId, until]);
+}
+
+/**
+ * An invitation never taken up does not hold its address: the account, which
+ * nobody ever signed in to, goes when the address is invited again, placed
+ * in a company, or confirmed by its owner. `by` is who asks ({ id, email }),
+ * for the audit line; none when the owner confirms. Returns true when an
+ * account went.
+ */
+function dropLapsedInvitation(email, by = null) {
+  const lapsed = lapsedInvitation(email);
+  if (!lapsed) return false;
+  const lowerEmail = String(email).toLowerCase().trim();
+  require('./userDeletion').deleteUserAccount(lapsed.id);
+  // Required here: helpers/shared.js loads this module's callers.
+  require('../api/helpers/shared').auditLog(by?.id || null, lapsed.company_id, by?.email || lowerEmail, `invitation_lapsed:${lowerEmail}`);
+  return true;
+}
+
+/**
  * An account made by invitation: no usable password, and a link (72 hours,
  * once) for its owner to choose one. Nobody else ever knows the password.
  * `also` runs in the same transaction. Returns { user, activationUrl }.
@@ -177,35 +220,57 @@ async function invite({ email, companyId, role }, also = () => {}) {
   const userId = crypto.randomUUID();
   const token = crypto.randomUUID();
   transaction(() => {
-    run(`INSERT INTO users (id, company_id, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?, 'active')`,
-      [userId, companyId, lowerEmail, unusable, role]);
+    const until = hoursFromNow(ACTIVATION_HOURS);
+    run(`INSERT INTO users (id, company_id, email, password_hash, role, status, invited_until) VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+      [userId, companyId, lowerEmail, unusable, role, until]);
     // welcome = 1 (#1497): the link of an invitation, which a password reset
     // asked from the public form does not undo.
     run('INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip, welcome) VALUES (?, ?, ?, ?, NULL, 1)',
-      [crypto.randomUUID(), userId, keptToken(token), hoursFromNow(ACTIVATION_HOURS)]);
+      [crypto.randomUUID(), userId, keptToken(token), until]);
     also();
   });
   return { user: { id: userId, email: lowerEmail, role }, activationUrl: `${appUrl()}/reset-password.html?token=${token}&welcome=1` };
 }
 
+// The tables that hold something of a company: its people, what they wrote
+// and what their runs left. A table with a company_id is named here or in
+// NOT_HELD: new-company.test.js fails for one that is in neither.
+const HELD_IN = Object.freeze([
+  'users', 'runs', 'test_frameworks', 'test_resources', 'finding',
+  'ai_access_request', 'ai_analysis', 'ai_config', 'ai_setup',
+  'api_account', 'api_account_key', 'api_key',
+  'checklist_import', 'provider_checklist', 'coverage_report', 'finding_suggestion',
+  'places_cache', 'provider_access',
+  'report_comparisons', 'report_templates',
+  'run_assertions', 'run_batch', 'run_requests', 'run_selections', 'run_share', 'run_suites',
+  'test_request', 'test_suite', 'tester_credentials',
+]);
+// What names a company without being its own: the requests to join it and
+// the history of sign-ins and of security events.
+const NOT_HELD = Object.freeze(['access_request', 'auth_events', 'security_event']);
+// What its people put on the company's own row: the data file, the endpoint,
+// the headers sent with it, and the credentials an earlier version kept there.
+const HELD_ON_ROW = Object.freeze([
+  'datafile_path', 'api_base', 'extra_headers', 'token_url',
+  'access_token_enc', 'client_id_enc', 'client_secret_enc',
+  'subscription_key_enc', 'oauth_extra_enc', 'oauth_custom_template', 'cached_token_enc',
+]);
+const HELD_SQL = HELD_IN.map(table => `SELECT 1 AS x FROM ${table} WHERE company_id = ? LIMIT 1`);
+const ROW_SQL = `SELECT ${HELD_ON_ROW.join(', ')} FROM companies WHERE id = ?`;
+
 /**
- * A company nobody uses yet: no user and no test data. Only there may the
+ * A company nobody uses yet: it holds nothing. No user, no test data, no
+ * endpoint or header of its own, nothing a run left. Only there may the
  * administrator alone bring in a Test Manager: anywhere else it could empty
- * a company of its people and take its tests over with a person of its own.
+ * a company of its people and hand what it holds to a person of its own.
  */
 function isNewCompany(companyId) {
-  const held = [
-    'SELECT 1 AS x FROM users WHERE company_id = ? LIMIT 1',
-    'SELECT 1 AS x FROM runs WHERE company_id = ? LIMIT 1',
-    'SELECT 1 AS x FROM test_frameworks WHERE company_id = ? LIMIT 1',
-    'SELECT 1 AS x FROM test_resources WHERE company_id = ? LIMIT 1',
-    'SELECT 1 AS x FROM finding WHERE company_id = ? LIMIT 1',
-  ];
-  if (held.some(sql => get(sql, [companyId]))) return false;
+  if (HELD_SQL.some(sql => get(sql, [companyId]))) return false;
   // Its providers are companies of their own, with their own runs, data
   // files and findings: a distributor that has one has been used (#1460).
   if (get('SELECT 1 AS x FROM companies WHERE parent_id = ? LIMIT 1', [companyId])) return false;
-  return !get('SELECT datafile_path FROM companies WHERE id = ?', [companyId])?.datafile_path;
+  const row = get(ROW_SQL, [companyId]);
+  return !row || HELD_ON_ROW.every(name => row[name] === null || row[name] === '');
 }
 
 /** A link to choose a new password, sent to the account's own address only. */
@@ -214,9 +279,11 @@ function sendPasswordReset(user) {
   const stored = get('SELECT role FROM users WHERE id = ?', [user.id]);
   if (stored?.role === 'api_client') return;
   const token = crypto.randomUUID();
+  const until = hoursFromNow(24);
   run('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]);
   run('INSERT INTO password_reset_tokens (id, user_id, token, expires_at, requested_ip) VALUES (?, ?, ?, ?, NULL)',
-    [crypto.randomUUID(), user.id, keptToken(token), hoursFromNow(24)]);
+    [crypto.randomUUID(), user.id, keptToken(token), until]);
+  keepInvitationUntil(user.id, until);
   const resetUrl = `${appUrl()}/reset-password.html?token=${token}`;
   const { sendPasswordResetEmail } = require('./mailer');
   Promise.resolve()
@@ -246,7 +313,7 @@ function placeInCompany(email, company) {
  * one here, and only when the administrator says so (firstTestManager).
  * Returns { assigned } | { activated } | { status, detail }.
  */
-async function assignRequest(id, companyId, { firstTestManager = false } = {}) {
+async function assignRequest(id, companyId, { firstTestManager = false, by = null } = {}) {
   const request = get(`SELECT * FROM access_request WHERE id = ? AND state IN ('verified', 'assigned')`, [id]);
   if (!request) return { status: 404, detail: 'Request not found.' };
   const company = get('SELECT id, name, slug, parent_id FROM companies WHERE id = ?', [companyId]);
@@ -254,6 +321,7 @@ async function assignRequest(id, companyId, { firstTestManager = false } = {}) {
   if (!company || company.parent_id || company.slug === PLATFORM_SLUG) {
     return { status: 400, detail: 'Choose a company (not a provider, not the platform).' };
   }
+  dropLapsedInvitation(request.email, by);
   if (get('SELECT id FROM users WHERE email = ?', [request.email])) {
     run('DELETE FROM access_request WHERE id = ?', [id]);
     return { status: 409, detail: 'This e-mail already has an account.' };
@@ -261,7 +329,7 @@ async function assignRequest(id, companyId, { firstTestManager = false } = {}) {
   const managers = activeTestManagers(company.id);
   if (managers.length === 0) {
     if (!isNewCompany(company.id)) {
-      return { status: 409, detail: `${company.name} has no active Test Manager but already has users or test data: name one of its users Test Manager first.` };
+      return { status: 409, detail: `${company.name} has no active Test Manager but is not a new company (it has users, test data or an endpoint): name one of its users Test Manager first.` };
     }
     if (!firstTestManager) {
       return { status: 409, detail: `${company.name} has no Test Manager: confirming makes this person its first Test Manager.`, needsFirstTestManager: true };
@@ -274,10 +342,11 @@ async function assignRequest(id, companyId, { firstTestManager = false } = {}) {
 }
 
 /** Step 4, a Test Manager of the request's company. */
-async function confirmRequest(id, companyId, role) {
+async function confirmRequest(id, companyId, role, by = null) {
   if (!ROLES.has(role)) return { status: 400, detail: 'role must be company_user or test_manager.' };
   const request = get(`SELECT * FROM access_request WHERE id = ? AND state = 'assigned' AND company_id = ?`, [id, companyId]);
   if (!request) return { status: 404, detail: 'Request not found.' };
+  dropLapsedInvitation(request.email, by);
   if (get('SELECT id FROM users WHERE email = ?', [request.email])) {
     run('DELETE FROM access_request WHERE id = ?', [id]);
     return { status: 409, detail: 'This e-mail already has an account.' };
@@ -361,7 +430,7 @@ function noticeRefused(request) {
 module.exports = {
   createRequest, dropUnsent, requestOfToken, verifyRequest, waitingRequests, requestsOfCompany,
   assignRequest, confirmRequest, refuseRequest, activeTestManagers,
-  invite, isNewCompany, sendPasswordReset, placeInCompany,
+  invite, lapsedInvitation, dropLapsedInvitation, keepInvitationUntil, isNewCompany, HELD_IN, NOT_HELD, HELD_ON_ROW, sendPasswordReset, placeInCompany,
   noticeVerified, noticeAssigned, noticeActivated, noticeRefused,
   VERIFY_HOURS, ACTIVATION_HOURS, VERIFY_MAILS_PER_DAY,
 };

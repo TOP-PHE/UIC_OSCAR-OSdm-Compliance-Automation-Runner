@@ -4,6 +4,21 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.684",
+      "date": "2026-12-13",
+      "server": "1.11.636",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.636 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.636 (#221 review): a new company, the only one the administrator alone brings a first Test Manager into, holds nothing: no user, no test data, no provider, and now also no OSDM endpoint, no dedicated header, no stored credential, and no row in any table that holds something of a company.",
+        "An invited person has 72 hours to choose a password. After that the account, which nobody ever signed in to, no longer holds its address: it goes when the address is invited again, when an access request for it is placed or confirmed, or when its owner confirms a request for access; never when the address is only typed in the public form. A link sent again by an administrator or a Test Manager keeps the invitation going until that link runs out. An account in use, or made before this version, is never concerned.",
+        "A Test Manager's invitation of an address that already has an account is refused as before (409) and kept in the audit log (company_user_invite_refused). For the operator: migration 72 adds users.invited_until; the audit log also keeps invitation_lapsed.",
+        "Documentation: the API document, Server Admin Guide 13.1, Tester User Guide (its PDF follows at the next release), Developer Notes (access-and-sessions.md). Tests: new-company.test.js and lapsed-invitations.test.js, new; migration 72 in db-migrations.test.js. No collection change: Bruno_Collection/VERSION stays OTST_V2.0.289."
+      ]
+    },
+    {
       "release": "2026.683",
       "date": "2026-12-13",
       "server": "1.11.635",
