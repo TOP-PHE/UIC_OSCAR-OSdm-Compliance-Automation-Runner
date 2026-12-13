@@ -67,6 +67,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The Dashboard says how far the download of a batch's reports is, and says so when it fails** (#221; server 1.11.631, listed as 2026.679). "⬇ Reports" on a batch downloads every report as one ZIP, which comes as it is made and can take minutes on a slow or mobile link. The button said "Zipping…" until the end, with nothing to tell a download that advances from one that stopped. The list drawn again (every 3 seconds while a run is active) put the button back as if nothing was on its way. And a link that went silent left the page waiting without end.
+  - **Now the button says how much has arrived**, of about how much: "⏳ 22 / 59 MB". It keeps saying so when the list is drawn again, and a second click starts nothing.
+  - **A download from which nothing arrives for 60 seconds is given up**, with a message that stays until it is closed: "The download stopped: nothing arrived for 60 seconds (20 / 59 MB received). Nothing was saved. The connection may be slow or unstable: try again." The button becomes "⚠ Retry" and keeps the reason as its title. A link that is cut says so the same way.
+  - **Nothing is saved that is not the whole file.** The page looks at the end of what it received: a ZIP ends with its directory. A file cut short, whether the cut was told or not, is not offered as a download.
+  - **The server says about how large the file will be** in a new header of `GET /v1/runs/batch/{batchId}/reports.zip`, `X-Archive-Size-Estimate`: what the reports take where they are kept, asked off the thread. It is for the label only. The answer still has no `Content-Length`, and the file is the one of before. The API's description names the header.
+  - `oscarToast()` (`nav.js`) can keep a message until it is closed (`{ stay: true }`) and answers its element. No other message changes.
+  - A news entry tells testers.
+  - **Tried in a browser** (Chromium, through nginx with the guide's configuration and a relay that slows, silences or cuts the link), on a batch of 120 runs (61 MB):
+    - a slow link: the progress, a second click and a list drawn again; the saved file is the one curl receives, byte for byte;
+    - a link silent after 20 MB: given up after 65 seconds, the message still there 14 seconds later, then a retry that saves the whole file and removes the message;
+    - a link cut after 20 MB: told at once.
+    - Nginx saw one request per download asked.
+  - **Tests:** `batch-download.test.js` (new, 29 tests: the label, the header on both sides, the end of an archive, a download given up, slow, cut or ended early), `dashboard-batch-download.test.js` (new, 22 tests: the page's own code and the message that stays), `batch-reports-stream.test.js` (5 new). 101 faults put one at a time in the changed code: 95 seen, and a test added for each of the six others.
+  - **Not verified:** on production, on a phone, or on a real mobile link.
 - **The reports of a batch are sent as the archive is made** (#221 review, P6; server 1.11.629, listed as 2026.677). The Dashboard's "download every report" asks `GET /v1/runs/batch/{batchId}/reports.zip`. The route read and decrypted every report of the batch on the server's thread, kept them all in memory, then built the archive in one block beside them: the thread was held for the whole of it, and the archive was in memory twice.
   - **Now** a report is read off the thread, put in the archive and sent before the next is read (`helpers/batchReports.js`; `zipWriter()` in `utils/zip.js` gives an entry at a time). The server waits for a client that reads slowly, and reads nothing more for one that went away. The CRC-32 of a report is zlib's, native, where it was a table in JavaScript.
   - **The file is the one of before, byte for byte**: the same entries under the same names in the same order. A report that is missing, damaged or outside the artifacts folder is left out as before, and a batch with no report that can be read is 404 as before.

@@ -58,6 +58,7 @@ describe('what the label says', () => {
     expect(D.progressText(12 * MB, 0)).toBe('12 MB');
     expect(D.progressText(99 * MB, 98 * MB)).toBe('99 MB');
     expect(D.progressText(0, 5 * MB)).toBe('0.0 / 5.0 MB');
+    expect(D.progressText(0, 0)).toBe('0.0 MB');                    // nothing yet, of a size not known
   });
 
   test('the button: preparing until the answer begins, then how far', () => {
@@ -65,6 +66,7 @@ describe('what the label says', () => {
     expect(D.progressLabel(5 * MB, 98 * MB, false)).toBe('⏳ Preparing…');
     expect(D.progressLabel(0, 98 * MB, true)).toBe('⏳ 0.0 / 98 MB');
     expect(D.progressLabel(12 * MB, 0, true)).toBe('⏳ 12 MB');
+    expect(D.progressLabel(0, 0, true)).toBe('⏳ 0.0 MB');
   });
 });
 
@@ -140,6 +142,8 @@ describe('a whole archive ends with its directory', () => {
     expect(D.zipIsWhole(undefined, 100)).toBe(false);
     expect(D.zipIsWhole(new Uint8Array(21), 21)).toBe(false);
     expect(D.zipIsWhole(new Uint8Array(23), 23)).toBe(false);
+    // A last record with something after it: the 22 bytes must be the file's own end.
+    expect(D.zipIsWhole(new Uint8Array([...tailOf(whole), 0]), whole.length)).toBe(false);
     expect(D.zipIsWhole(tailOf(whole), undefined)).toBe(false);
     expect(D.zipIsWhole(tailOf(whole), 0)).toBe(false);
   });

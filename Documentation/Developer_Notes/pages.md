@@ -132,3 +132,40 @@
   stylesheet repeats a banner rule or a logo: `shared-banner.test.js`. A new
   page copies that header, not the logos. The pages are measured by Sonar's
   copy-paste detection again.
+- **A download the page receives itself says how far it is, gives up when
+  nothing arrives, and saves nothing that is not whole** (#221, 1.11.631;
+  `public/js/batch-download.js`, for the Dashboard's download of a batch's
+  reports). That file comes without a `Content-Length` and can take minutes
+  on a slow or mobile link; `fetchArchive(url, { onProgress })` receives it.
+  - **A proxy closes a download its client stopped reading, and the browser
+    does not always see it** (nginx: `send_timeout`, 60 s by default). A
+    page that only awaits the answer then waits without end. `fetchArchive()`
+    counts the wait itself and gives up (`AbortController`) when nothing has
+    arrived for `STALL_MS`, counted from the request, then from the answer,
+    then from each part that is not empty.
+  - **`fetch()` gives a file cut short as a file**: a stream that ends is an
+    end, whoever ended it. What is saved must end with the ZIP's last
+    record, whose directory ends where the record starts (`zipIsWhole()`); a
+    file cut anywhere fails it.
+  - **What a button says while it works is kept beside the list, not on the
+    button** (`batchDownloads`, by batch id, in `dashboard.js`).
+    `renderRuns()` writes the list again every 3 seconds while a run is
+    active: a label set on the element is lost then, and a second click
+    starts a second download. `paintBatchDownloads()` runs after the list
+    is written.
+  - **`oscarToast(message, kind, { stay: true })` stays until it is closed**
+    and answers its element, for what a person waited minutes for and may
+    not be looking at. Without it an error goes by itself after 12 seconds.
+  - **The size shown is the server's `X-Archive-Size-Estimate`**: what the
+    reports take where they are kept, a little under the file's size. It is
+    for the label; nothing is decided on it and the answer keeps no
+    `Content-Length`. `batch-download.test.js` holds the page's header name
+    to the server's.
+  - **A page module in one wrapper is written as `journey-planner.js` is**,
+    `(function (root) { … }(globalThis))`: the lint's 100-line limit does
+    not count a function called where it is written, and counts a factory
+    handed to one.
+  - **To try a link that goes silent or is cut**, put a TCP relay between
+    the browser and the proxy that stops forwarding after N bytes and keeps
+    the connection open (silent), or closes it (cut). Playwright's
+    `download` event gives the saved file to compare with curl's.

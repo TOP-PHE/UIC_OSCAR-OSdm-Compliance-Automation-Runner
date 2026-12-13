@@ -98,7 +98,9 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     for what it looks at, not for turns of the loop** (`until()` in
     `batch-reports-stream.test.js`): thirty `setImmediate` were not always
     enough for a read of 1 KB. A function taken out of a file leaves the
-    lint's record one short: `npm run lint:baseline`.
+    lint's record one short: `npm run lint:baseline`. Since 1.11.631 the
+    answer says about how large the file will be
+    (`X-Archive-Size-Estimate`), for the page that receives it: `pages.md`.
 - **A read of a run's requests names its columns, and none stored after the
   bodies unless it needs it** (#221 review, P9; 1.11.627). `run_requests`
   holds a request's two bodies, its two sets of headers and its context,

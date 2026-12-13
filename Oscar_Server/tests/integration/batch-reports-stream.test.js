@@ -300,7 +300,15 @@ describe('about how large the file will be', () => {
     expect(asked.filter((file) => artifactPaths.has(file)).sort()).toEqual([kept.file, damaged.file, missing.file].sort());
     expect(asked).not.toContain(outside);
     expect(asked).not.toContain(path.resolve(''));
+    expect(asked).not.toContain(null);                       // nor asked of no file at all
     expect(onThread).toEqual([]);
+  });
+
+  test('the API\'s description names the header the answer carries', () => {
+    const described = require('../../src/api/openapi').paths['/v1/runs/batch/{batchId}/reports.zip'].get.responses['200'].headers;
+    expect(Object.keys(described)).toEqual([SIZE_HEADER]);
+    expect(described[SIZE_HEADER].schema).toEqual({ type: 'integer' });
+    expect(described[SIZE_HEADER].description).toMatch(/Not the length of the file/);
   });
 
   test('an answer that is not the file says nothing of a size', async () => {

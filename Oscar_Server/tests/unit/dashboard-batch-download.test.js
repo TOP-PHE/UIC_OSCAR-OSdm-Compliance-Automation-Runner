@@ -166,6 +166,8 @@ describe('the button of a batch while its reports come', () => {
     expect(drawn).toBeGreaterThan(0);
     expect(render.indexOf('if (batchDownloads.size) paintBatchDownloads();')).toBeGreaterThan(drawn);
     expect(render).toContain('data-action="download-batch" data-batch-id="${batchId}"');
+    // "⏳ 22 / 59 MB" is wider than "⬇ Reports": the button keeps one line.
+    expect(render).toContain('white-space:nowrap">⬇ Reports</button>');
   });
 
   test('a download on its way is not started a second time, another batch\'s is its own', async () => {
@@ -180,6 +182,12 @@ describe('the button of a batch while its reports come', () => {
     p.asked[1].opts.onProgress(5 * MB, 0, true);
     expect(p.of('b-two').textContent).toBe('⏳ 5.0 MB');
     expect(p.of('b-one').textContent).toBe('⏳ Preparing…');
+  });
+
+  test('the batch is written into the address as one segment', () => {
+    const p = page(['a b/c?d']);
+    p.downloadBatch('a b/c?d');
+    expect(p.asked[0].url).toBe('/v1/runs/batch/a%20b%2Fc%3Fd/reports.zip');
   });
 
   test('once it has ended it can be asked again', async () => {
