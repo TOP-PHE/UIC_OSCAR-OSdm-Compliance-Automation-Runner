@@ -331,6 +331,12 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
 - An index a migration makes is counted in the same step when the database holds statistics
 - The runs of a user are read by date through `idx_runs_user_queued`
 - What a run costs the server's one thread is measured
+- A file of a run is read and written a part at a time, no reader parses one whole past 16 MB, and the results files in memory together have a budget
+  - The file helpers
+  - The entries of a results file are found by their bytes
+  - `extractStructuredResults()`
+  - `resultsRoom`
+  - The comparison of two runs
 
 ### `deployment.md`: Deployment and operations
 

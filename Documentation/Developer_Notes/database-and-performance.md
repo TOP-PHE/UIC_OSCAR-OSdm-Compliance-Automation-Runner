@@ -189,7 +189,8 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   **A run's results are stored in slices since #1214 (1.11.505)**: with
   six providers at once they took 34 % of the thread, 2.2–3 s a run in one
   block. `extractStructuredResults()` is `async`: the file is read off the
-  thread, `planOf()` decrypts, parses and plans in one block, then
+  thread, `planOf()` decrypts, parses and plans in one block (in parts
+  since 1.11.638: the last entry of this note), then
   `storeSlice()` stores requests for about `SLICE_MS` (20) per
   transaction, `setImmediate` between slices; statements are prepared once
   a run, and a failed slice calls `removeStored()` (all or nothing). Work
@@ -399,3 +400,64 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   a change in Server Config is read at the next call. A read written with
   `db.prepare()` in a function called often is neither kept nor timed:
   give it to `all`/`get`/`run`.
+- **A file of a run is read and written a part at a time, no reader parses
+  one whole past 16 MB, and the results files in memory together have a
+  budget** (#221 review, 1.11.638). A run's results file is as large as the
+  provider's answers, up to the 100 MB of a run's file, for rows that keep
+  100 KB of each answer. Decrypted and parsed whole, a file of that size
+  held the thread for about a second on one machine (decrypted 0.24 s, made
+  text 0.1 s, parsed 0.72 s) and was in memory some five times over; the
+  server's container has 1 GiB on Kubernetes.
+  - **The file helpers** (`utils/at-rest.js`): `encryptToFileAsync()`
+    writes a buffer above `PART_BYTES` (1 MB) a part at a time, the same
+    envelope as `encryptBuffer()`'s: the tag's place in the header is
+    written last and the file takes its name after that.
+    `decryptFromFileInParts(path, { maxBytes, timed })` reads the same way
+    and gives the bytes only once the cipher's check has passed. The wait
+    for the disk between two parts leaves the thread to other requests.
+    **A new reader of a file of a run uses it**, with a `maxBytes`;
+    `decryptFromFileAsync()` stays for the files OSCAR sizes itself.
+  - **The entries of a results file are found by their bytes**
+    (`reports/resultsParts.js`): `layoutOf()` finds the list (the CLI's
+    `[ { "results": [`, a list of entries, an object with `results` or
+    `testResults`), `spanReader()` gives each entry's place, so many bytes
+    a call. Its tests hold it to `JSON.parse` on the same text at every
+    step size, with lists drawn at random. **Its loop is the cost of
+    reading a file in parts**, as much as parsing the same bytes (2.7 ms a
+    MB measured, after 8 at first): measure before changing it (`node` on
+    a file of 100 MB, not a unit test, where it runs slower). A short string is passed byte by byte, the rest of a long one
+    by a search for its next quote; a place reached by that search is not
+    known to be outside an escape, so the two are never mixed inside one
+    wait (`far`): the tests caught exactly that.
+  - **`extractStructuredResults()`** reads in slices as it stores:
+    `timeRead` runs each piece (a part decrypted, a slice of entries
+    found and parsed), so `results_read` is the sum of its pieces. A file
+    up to `SMALL_FILE_BYTES` (1 MB) is parsed whole as before: one piece,
+    about a slice. Above it, finding the entries adds about 40 % to the
+    read (2.7 MB: 14 ms in one block before, 20 ms in pieces; 62 MB: 0.7 s
+    either way, in pieces of 30 ms at most). An entry is kept parsed up
+    to `KEEP_BYTES` (8 MB) of the file; past it, it is parsed again in the
+    slice that stores it (`entryOf()`). An entry longer than `MAX_ENTRY_BYTES` (16 MB),
+    or a file of more than that which is not laid out as a list of
+    entries: the run's results are not stored and its log says why. A
+    file whose requests are all left out stores nothing, without the
+    error line it gave.
+  - **`resultsRoom`** (`utils/byteBudget.js`, 256 MB): a run takes its
+    file's size before it reads it and gives it back once its results are
+    stored; past the budget the next runs wait their turn, in order, and
+    one alone is always let in.
+  - **The comparison of two runs** (`reports/diff.js`) parses a file
+    whole: it reads one up to 16 MB, through the same reader, and answers
+    422 past it. Its route awaits now, so **it asks again after the read
+    what it checked before it** (`canUserSeeRun()` for both runs, the
+    stored comparison): a route that awaits between a check and a write
+    does the same.
+  - The call that takes a pod's result file keeps the body it was given,
+    not a copy of it. Still whole in memory, each for the time of a call:
+    that body (`express.raw`, two a run at most) and the run's file the
+    runner reads before it stores it.
+  - Proved on the file the pinned CLI writes and on 300 files drawn at
+    random, in every layout: the rows stored are those the code before
+    stored, entry kept or read again. Tests pass `smallBytes: 0` (every
+    file in parts), `keepBytes: 0` (every entry read again) and a `room`
+    of their own.

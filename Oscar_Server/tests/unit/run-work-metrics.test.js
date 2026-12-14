@@ -82,8 +82,8 @@ describe('the metrics of run work (#1205)', () => {
     // Made once per version of its inputs since #1235, timed whether made or kept.
     expect(server).toMatch(/timeRunWork\('datafile_copy', \(\) => runDatafile\.runCopy\(company\.id, runCopyVersion\(company\.id, filePath\), \(\) => \{\s+const body = withTripCalendars\(withFrameworkWarnings\(/);
     // In slices since #1214: each slice timed, the sum observed once, failed or not.
-    // The file's read is one block of its own since #1218, observed when there
-    // was a file, with the file's size.
+    // The file's read is a kind of its own since #1218 (in pieces since #221),
+    // observed when there was a file, with the file's size.
     expect(runner).toMatch(/const read = metrics\.runWorkClock\('results_read'\);\s+const store = metrics\.runWorkClock\('results_store'\);/);
     // Each slice also observed alone since #1240 (oscar_results_slice_seconds).
     expect(runner).toMatch(/timeRead: read\.time,[\s\S]{0,120}timeSlice: \(fn\) => \{\s+const started = process\.hrtime\.bigint\(\);\s+try \{\s+return store\.time\(fn\);\s+\} finally \{\s+metrics\.resultsSliceSeconds\?\.observe\(Number\(process\.hrtime\.bigint\(\) - started\) \/ 1e9\);\s+\}\s+\},\s+onFileRead: \(bytes\) => \{ fileRead = true; metrics\.runResultsBytes\.observe\(bytes\); \},/);

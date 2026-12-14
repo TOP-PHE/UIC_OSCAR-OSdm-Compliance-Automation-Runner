@@ -39,6 +39,10 @@ const {
   extractActual
 } = require('./classifier');
 const { extractRequestContext } = require('./contextExtractors');
+const { layoutOf, spanReader, ResultsFileError, MAX_ENTRY_BYTES } = require('./resultsParts');
+const { decryptFromFileInParts, HEADER_LEN } = require('../utils/at-rest');
+const { byteBudget } = require('../utils/byteBudget');
+const { MAX_RESULT_BYTES } = require('../utils/runResults');
 
 const ARTIFACTS_DIR = path.resolve(__dirname, '../../data/artifacts');
 
@@ -373,13 +377,36 @@ function classifyVendorCapability(httpStatus, totalAssertions, failedAssertions,
 // ── Storing a run's results, in slices (#1214) ───────────────────────────────
 // On the k3s test machine, storing one run's results held the server's one
 // thread for 2.2 s at the 95th percentile, up to 3 s, in a single block: every
-// page waited while a run ended (#1205's row OSCAR's thread). The file is now
-// read off the thread, parsed and planned in one block, then the requests are
+// page waited while a run ended (#1205's row OSCAR's thread). The requests are
 // stored in slices of about SLICE_MS, each in its own transaction, and other
 // requests are served between two slices. The work is the same; no block
 // lasts much longer than a slice. A slice that fails removes what the run
 // stored: the run's results stay all or nothing.
 const SLICE_MS = 20;
+
+// ── Reading a run's results, in parts (#221) ─────────────────────────────────
+// The file's size is the provider's answers', up to the ceiling of a run's
+// file. It was decrypted and parsed whole in one block: at that ceiling, about
+// a second of the server's thread and several times the file in memory, for
+// rows that keep 100 KB of each answer. It is now decrypted a part at a time,
+// its entries are found by their bytes (resultsParts.js) and each is parsed
+// alone, in slices like the storing. What stays in memory is the file once,
+// and the entries kept parsed up to KEEP_BYTES of it: past that an entry is
+// parsed again in the slice that stores it.
+const KEEP_BYTES = 8 * 1024 * 1024;
+// Finding the entries costs about 40 % of the read's time more (measured). A
+// small file does not pay it: up to this size it is parsed whole, as before,
+// and that one piece lasts about a slice.
+const SMALL_FILE_BYTES = 1024 * 1024;
+// How much of the file one step looks at before its entries are parsed.
+const SCAN_BYTES = 256 * 1024;
+// A file that is not laid out as a list of entries is parsed whole, as every
+// file was: up to the size of what is parsed in one piece.
+const WHOLE_FILE_BYTES = MAX_ENTRY_BYTES;
+// The results files in memory at one time, all runs together: the runs that
+// end past it wait their turn (utils/byteBudget.js).
+const RESULTS_BYTES_AT_ONCE = 256 * 1024 * 1024;
+const resultsRoom = byteBudget(RESULTS_BYTES_AT_ONCE);
 
 const SUITE_SQL = `INSERT INTO run_suites (run_id, company_id, scenario_name, suite_name) VALUES (?, ?, ?, ?)`;
 const REQUEST_SQL = `INSERT INTO run_requests
@@ -399,24 +426,29 @@ function noResults() {
   return { suites: 0, requests: 0, assertions: 0 };
 }
 
-// Stores the plan's work slice by slice: the first slice now, each next one
-// in a setImmediate, so the requests waiting for the thread are served between
-// two slices. Resolves when all is stored; rejects with a slice's error, the
+// Work done slice by slice: the first slice now, each next one in a
+// setImmediate, so the requests waiting for the thread are served between two
+// slices. Resolves when no slice is left; rejects with a slice's error, the
 // next slices then never run.
-function storeInSlices(plan, sliceMs, timeSlice) {
+function inSlices(timed, slice, more) {
   return new Promise((resolve, reject) => {
-    const slice = () => {
+    const next = () => {
       try {
-        timeSlice(() => storeSlice(plan, sliceMs));
+        timed(slice);
       } catch (err) {
         reject(err);
         return;
       }
-      if (plan.next < plan.work.length) setImmediate(slice);
+      if (more()) setImmediate(next);
       else resolve();
     };
-    slice();
+    next();
   });
+}
+
+// Stores the plan's work slice by slice.
+function storeInSlices(plan, sliceMs, timeSlice) {
+  return inSlices(timeSlice, () => storeSlice(plan, sliceMs), () => plan.next < plan.work.length);
 }
 
 // Handle Bruno CLI output format variations (array wrapper, iterations, etc.)
@@ -433,29 +465,41 @@ function resultsOf(raw) {
 //   <scenario>/<request-group>/<request>.bru
 // e.g. OTST_SALE_PATCH_SRCH_CRIT_1ADT_1LEG/02-Common Requests/01. POST Get Offer.bru
 // → scenario = grandparent folder, suite (request group) = parent folder.
-function groupsOf(results, runScenarioCode) {
+// The place of one entry: its scenario, its suite and its request's name.
+// Null for an entry that is not stored: a token request, a skipped one.
+function placeOf(entry, runScenarioCode) {
+  const pathStr = (entry.path || entry.test?.filename || '').replaceAll('\\', '/');
+  const parts = pathStr.split('/').filter(Boolean);
+  const suite    = parts.length >= 2 ? parts[parts.length - 2] : '(root)';
+  // Prefer a real grandparent folder (rare for OSDM) but fall back to the
+  // run's scenario_code so suites are always tagged with something useful.
+  const scenario = (parts.length >= 3 ? parts[parts.length - 3] : null) || runScenarioCode;
+  const reqName = (entry.name || '').trim() ||
+    pathStr.replace(/\.yml$|\.bru$/i, '').split('/').pop() || '(unnamed)';
+
+  // Skip auth/token requests
+  const url = (entry.request?.url || '').toLowerCase();
+  const nameLower = reqName.toLowerCase();
+  if (AUTH_URL_RE.test(url) || AUTH_NAME_RE.test(nameLower)) return null;
+  if (entry.skipped || entry.status === 'skipped') return null;
+  return { scenario, suite, reqName };
+}
+
+// The groups, filled one entry at a time. An entry is kept as `kept` says:
+// { entry }, parsed, or { span }, its place in the file (#221).
+function groupsMaker(runScenarioCode) {
   const suiteMap = new Map(); // "<scenario>||<suite>" → { scenario, suite, entries: [] }
-  for (const entry of results) {
-    const pathStr = (entry.path || entry.test?.filename || '').replaceAll('\\', '/');
-    const parts = pathStr.split('/').filter(Boolean);
-    const suite    = parts.length >= 2 ? parts[parts.length - 2] : '(root)';
-    // Prefer a real grandparent folder (rare for OSDM) but fall back to the
-    // run's scenario_code so suites are always tagged with something useful.
-    const scenario = (parts.length >= 3 ? parts[parts.length - 3] : null) || runScenarioCode;
-    const reqName = (entry.name || '').trim() ||
-      pathStr.replace(/\.yml$|\.bru$/i, '').split('/').pop() || '(unnamed)';
-
-    // Skip auth/token requests
-    const url = (entry.request?.url || '').toLowerCase();
-    const nameLower = reqName.toLowerCase();
-    if (AUTH_URL_RE.test(url) || AUTH_NAME_RE.test(nameLower)) continue;
-    if (entry.skipped || entry.status === 'skipped') continue;
-
-    const key = `${scenario || ''}||${suite}`;
-    if (!suiteMap.has(key)) suiteMap.set(key, { scenario, suite, entries: [] });
-    suiteMap.get(key).entries.push({ entry, suite, reqName });
-  }
-  return [...suiteMap.values()];
+  return {
+    add(entry, kept) {
+      const place = placeOf(entry, runScenarioCode);
+      if (!place) return;
+      const { scenario, suite, reqName } = place;
+      const key = `${scenario || ''}||${suite}`;
+      if (!suiteMap.has(key)) suiteMap.set(key, { scenario, suite, entries: [] });
+      suiteMap.get(key).entries.push({ suite, reqName, ...kept });
+    },
+    groups: () => [...suiteMap.values()],
+  };
 }
 
 // One item a request, in the order they are stored; a suite's row is made with
@@ -470,39 +514,86 @@ function workOf(groups) {
   return work;
 }
 
-// Everything a run's results need before the first slice: one block.
-function planOf(runId, companyId, text) {
-  const results = resultsOf(JSON.parse(text));
-  if (results.length === 0) return null;
+// One entry of the file, from its place in it.
+function parsedAt(plain, [start, end]) {
+  return JSON.parse(plain.toString('utf8', start, end));
+}
+
+// An entry of the plan: kept parsed, or parsed again from its place (#221).
+function entryOf(plan, item) {
+  return item.entry ?? parsedAt(plan.plain, item.span);
+}
+
+// One slice of the reading: a part of the file is looked at and the entries
+// that ended in it are placed, until `sliceMs` is spent (at least one part).
+function readSlice(reading, sliceMs) {
+  const until = performance.now() + sliceMs;
+  do {
+    for (const span of reading.reader.read(SCAN_BYTES)) {
+      const entry = parsedAt(reading.plain, span);
+      reading.kept += span[1] - span[0];
+      reading.maker.add(entry, reading.kept <= reading.keepBytes ? { entry } : { span });
+    }
+  } while (!reading.reader.done && performance.now() < until);
+}
+
+// The groups of the file's entries. A small file is parsed whole. A larger
+// one laid out as a list of entries is read in slices; any other is parsed
+// whole too, up to the size of what is parsed in one piece.
+async function groupsOf(plain, runScenarioCode, { timeRead, sliceMs, keepBytes, smallBytes }) {
+  const maker = groupsMaker(runScenarioCode);
+  const layout = plain.length > smallBytes ? timeRead(() => layoutOf(plain)) : null;
+  if (layout) {
+    const reading = { plain, maker, keepBytes, kept: 0, reader: spanReader(plain, layout.at) };
+    await inSlices(timeRead, () => readSlice(reading, sliceMs), () => !reading.reader.done);
+  } else if (plain.length > WHOLE_FILE_BYTES) {
+    throw new ResultsFileError(`The results file is not laid out as a list of requests: a file of that kind is read up to ${WHOLE_FILE_BYTES / 1048576} MB.`);
+  } else {
+    timeRead(() => {
+      for (const entry of resultsOf(JSON.parse(plain.toString('utf8')))) maker.add(entry, { entry });
+    });
+  }
+  return maker.groups();
+}
+
+// Everything a run's results need before the first slice of the storing.
+// Null when the file holds no request to store.
+async function planOf(runId, companyId, plain, reading) {
   // Bruno collections in OSDM are usually flat — entry.test.filename looks like
   // "01-System Infos Requests/00. GET System Version Check.yml" (only 2 levels).
   // The scenario name lives on the run row (runs.scenario_code), set by the
   // worker before launching Bruno. Use it as the canonical scenario_name.
-  const runRow = get('SELECT scenario_code FROM runs WHERE id = ?', [runId]);
-  const work = workOf(groupsOf(results, runRow?.scenario_code || null));
-  const db = database;
-  return {
-    runId,
-    companyId,
-    work,
-    // NEW-03: the run's own secrets, resolved once, for value-based header
-    // redaction below (catches a credential carried under a tenant-chosen
-    // header name that the name list cannot know about).
-    ...secretsOfRun(runId),
-    // Prepared once for the whole run, not once a row.
-    sql: {
-      suite: db.prepare(SUITE_SQL),
-      request: db.prepare(REQUEST_SQL),
-      check: db.prepare(CHECK_SQL),
-      requestTotals: db.prepare(REQUEST_TOTALS_SQL),
-      suiteTotals: db.prepare(SUITE_TOTALS_SQL),
-    },
-    counts: noResults(),
-    // The requests stored so far, by scenario, for their parents (#1239).
-    stored: new Map(),
-    // The request being stored (#1240): its row, then its checks one by one.
-    next: 0,
-  };
+  const runRow = reading.timeRead(() => get('SELECT scenario_code FROM runs WHERE id = ?', [runId]));
+  const groups = await groupsOf(plain, runRow?.scenario_code || null, reading);
+  return reading.timeRead(() => {
+    const work = workOf(groups);
+    if (work.length === 0) return null;
+    const db = database;
+    return {
+      runId,
+      companyId,
+      work,
+      // The file, for the entries that are parsed again when they are stored.
+      plain,
+      // NEW-03: the run's own secrets, resolved once, for value-based header
+      // redaction below (catches a credential carried under a tenant-chosen
+      // header name that the name list cannot know about).
+      ...secretsOfRun(runId),
+      // Prepared once for the whole run, not once a row.
+      sql: {
+        suite: db.prepare(SUITE_SQL),
+        request: db.prepare(REQUEST_SQL),
+        check: db.prepare(CHECK_SQL),
+        requestTotals: db.prepare(REQUEST_TOTALS_SQL),
+        suiteTotals: db.prepare(SUITE_TOTALS_SQL),
+      },
+      counts: noResults(),
+      // The requests stored so far, by scenario, for their parents (#1239).
+      stored: new Map(),
+      // The request being stored (#1240): its row, then its checks one by one.
+      next: 0,
+    };
+  });
 }
 
 // The checks of one request, test() results first, then declarative assertions.
@@ -566,7 +657,8 @@ function startRequest(plan, work) {
     group.totals = { total: 0, passed: 0, failed: 0, skipped: 0, duration: 0 };
     plan.counts.suites++;
   }
-  const { entry, reqName } = item;
+  const { reqName } = item;
+  const entry = entryOf(plan, item);
   // Extract request-level data
   const method = entry.request?.method || null;
   const url = entry.request?.url || null;
@@ -658,7 +750,8 @@ function finishRequest(plan, work) {
   else if (totals.total > 0) reqStatus = 'PASS';
   const capability = classifyVendorCapability(work.httpStatus, totals.total, totals.failed, item.reqName);
   plan.sql.requestTotals.run(totals.total, totals.passed, totals.failed, reqStatus, capability, work.requestId);
-  work.checks = null;   // stored: let them go
+  work.checks = null;   // stored: let them go,
+  item.entry = null;    // and the entry with them
   if (last) {
     const t = group.totals;
     const suitePassRate = t.total > 0 ? Math.round(t.passed / t.total * 1000) / 10 : 0;
@@ -705,17 +798,24 @@ function removeStored(runId) {
  * @param {string} runId   - Run UUID
  * @param {string} companyId - Company UUID
  * @param {object} [options]
- * @param {(fn: Function) => any} [options.timeRead] runs the one block that
- *   decrypts, parses and plans the results file (#1218)
- * @param {(fn: Function) => any} [options.timeSlice] runs each slice; the
- *   runner times both as the run's work, apart
+ * @param {(fn: Function) => any} [options.timeRead] runs each piece of the
+ *   reading: a part decrypted, a slice of entries found and parsed (#1218, #221)
+ * @param {(fn: Function) => any} [options.timeSlice] runs each slice of the
+ *   storing; the runner times both as the run's work, apart
  * @param {(bytes: number) => void} [options.onFileRead] the file's size
  * @param {number} [options.sliceMs] a slice's time (tests: 0, one step each:
- *   a request's row, or one of its checks, #1240)
+ *   a part of the file, a request's row, or one of its checks, #1240)
+ * @param {number} [options.keepBytes] how much of the file is kept parsed
+ *   (tests: 0, every entry is parsed again when it is stored)
+ * @param {number} [options.smallBytes] up to which size a file is parsed
+ *   whole (tests: 0, every file is read in parts)
+ * @param {{ take: (bytes: number) => Promise<Function> }} [options.room] the
+ *   budget of results files in memory (tests: one of their own)
  * @returns {Promise<{ suites: number, requests: number, assertions: number }>}
  */
 async function extractStructuredResults(runId, companyId, {
   timeRead = (fn) => fn(), timeSlice = (fn) => fn(), onFileRead = () => {}, sliceMs = SLICE_MS,
+  keepBytes = KEEP_BYTES, smallBytes = SMALL_FILE_BYTES, room = resultsRoom,
 } = {}) {
   // Inline path-traversal guard (Sonar S6549). The same regex lives in
   // src/utils/paths.js for defence in depth, but Sonar's per-function
@@ -725,22 +825,31 @@ async function extractStructuredResults(runId, companyId, {
   const jsonPath = safeJoinUuid(ARTIFACTS_DIR, runId, '.bru_results.json');
   if (!jsonPath || !fs.existsSync(jsonPath)) return noResults();
 
-  // v1.11.5 — artifact files are OSCAR1-encrypted since v1.11.0. The
-  // helper handles both encrypted and legacy plaintext files transparently.
-  // Read off the thread; decrypted, parsed and planned in one block.
-  const { decryptBuffer } = require('../utils/at-rest');
-  const stored = await fs.promises.readFile(jsonPath);
-  onFileRead(stored.length);
-  const plan = timeRead(() => planOf(runId, companyId, decryptBuffer(stored).toString('utf8')));
-  if (!plan) return noResults();
-
+  // The file stays in memory until its last request is stored: its room is
+  // taken before it is read, and given back whatever happens (#221).
+  const { size } = await fs.promises.stat(jsonPath);
+  const giveBack = await room.take(size);
   try {
-    await storeInSlices(plan, sliceMs, timeSlice);
-  } catch (err) {
-    timeSlice(() => removeStored(runId));
-    throw err;
+    // v1.11.5 — artifact files are OSCAR1-encrypted since v1.11.0. The
+    // helper handles both encrypted and legacy plaintext files transparently.
+    onFileRead(size);
+    const plain = await decryptFromFileInParts(jsonPath, { maxBytes: MAX_RESULT_BYTES + HEADER_LEN, timed: timeRead });
+    const plan = await planOf(runId, companyId, plain, { timeRead, sliceMs, keepBytes, smallBytes });
+    if (!plan) return noResults();
+
+    try {
+      await storeInSlices(plan, sliceMs, timeSlice);
+    } catch (err) {
+      timeSlice(() => removeStored(runId));
+      throw err;
+    }
+    return { ...plan.counts };
+  } finally {
+    giveBack();
   }
-  return { ...plan.counts };
 }
 
-module.exports = { extractStructuredResults, classifyVendorCapability, serializeBounded, redactHeaders, runDedicatedHeaders, SLICE_MS };
+module.exports = {
+  extractStructuredResults, classifyVendorCapability, serializeBounded, redactHeaders, runDedicatedHeaders, SLICE_MS,
+  KEEP_BYTES, SMALL_FILE_BYTES, WHOLE_FILE_BYTES, RESULTS_BYTES_AT_ONCE,
+};

@@ -4,6 +4,22 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.686",
+      "date": "2026-12-13",
+      "server": "1.11.638",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.638 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.638 (#221 review): a run's results file is read in parts. It is decrypted a part at a time, its entries are found by their bytes and each is parsed alone, in slices like the storing; the rows stored are the same. A file up to 1 MB is parsed whole as before; above it the read takes about 40 % more of the thread's time, in pieces of about a slice instead of one block. In memory: the file once, with the entries kept parsed up to 8 MB of it; 256 MB of results files at most for all the runs together, the others wait their turn.",
+        "A request longer than 16 MB with its answer, or a file of more than 16 MB that is not laid out as a list of requests: the run's results are not stored and its log says why.",
+        "A file of a run above 1 MB is encrypted and written a part at a time; a pod's result file is read back the same way and no longer copied when it arrives.",
+        "Comparing two runs reads a results file up to 16 MB, off the server's thread (422 past it), and checks again after the read what it checked before it.",
+        "oscar_run_work_seconds{work=\"results_read\"} is the sum of the pieces of the read, no longer the length of one block. Documentation: Developer Notes (database-and-performance.md), metrics-and-monitoring.md, the Grafana dashboard's descriptions."
+      ]
+    },
+    {
       "release": "2026.685",
       "date": "2026-12-13",
       "server": "1.11.637",

@@ -248,10 +248,10 @@ function decryptFromFile(srcPath) {
  */
 async function encryptToFileAsync(plaintext, dstPath) {
   const safe = _assertWritablePath(dstPath);
-  const enc = encryptBuffer(plaintext);
   const tmp = safe + _tmpSuffix();
   try {
-    await fs.promises.writeFile(tmp, enc, { mode: 0o640 });
+    if (Buffer.isBuffer(plaintext) && plaintext.length > PART_BYTES) await _writeEncryptedInParts(plaintext, tmp);
+    else await fs.promises.writeFile(tmp, encryptBuffer(plaintext), { mode: 0o640 });
     await _retryOnLock(() => fs.promises.rename(tmp, safe));
   } catch (err) {
     await _discardTemp(tmp);
@@ -263,6 +263,101 @@ async function encryptToFileAsync(plaintext, dstPath) {
 async function decryptFromFileAsync(srcPath) {
   const buf = await fs.promises.readFile(srcPath);
   return decryptBuffer(buf);
+}
+
+// ── A large file, a part at a time (#221) ───────────────────────────────────
+// A file of a run holds up to 100 MB. Encrypted or decrypted by one call of
+// the cipher, it held the server's one thread for its whole length (about a
+// quarter of a second at that size) and was in memory two or three times.
+// Above PART_BYTES a file is written, and with decryptFromFileInParts() read,
+// a part at a time: one call of the cipher a part, and the wait for the disk
+// between two parts leaves the thread to the other requests.
+const PART_BYTES = 1024 * 1024;
+
+// Every byte of `piece`, at `position` of the file or where the last write ended.
+async function _writeAll(file, piece, position = null) {
+  let done = 0;
+  while (done < piece.length) {
+    const { bytesWritten } = await file.write(piece, done, piece.length - done, position === null ? null : position + done);
+    done += bytesWritten;
+  }
+}
+
+// The envelope of encryptBuffer(), written a part at a time. The tag is known
+// once the last part is encrypted: its place in the header is written last,
+// and the file takes its name only after that (the caller's rename).
+async function _writeEncryptedInParts(buf, tmp) {
+  const iv = crypto.randomBytes(IV_LEN);
+  const cipher = crypto.createCipheriv(ALGO, _key(), iv);
+  const file = await fs.promises.open(tmp, 'w', 0o640);
+  try {
+    await _writeAll(file, Buffer.concat([MAGIC, iv, Buffer.alloc(TAG_LEN)]));
+    for (let at = 0; at < buf.length; at += PART_BYTES) {
+      await _writeAll(file, cipher.update(buf.subarray(at, at + PART_BYTES)));
+    }
+    await _writeAll(file, cipher.final());
+    await _writeAll(file, cipher.getAuthTag(), MAGIC.length + IV_LEN);
+  } finally {
+    await file.close();
+  }
+}
+
+function _cutShort() {
+  return new Error('The file ended before its length: it changed while it was read.');
+}
+
+/**
+ * decryptFromFileAsync() for a file that may be large: read and decrypted a
+ * part at a time. Its bytes are given only once the whole file has passed
+ * the cipher's check, so a file changed on disk gives an error, never bytes.
+ * A legacy plain file is read as it is.
+ * @param {string} srcPath
+ * @param {object} [options]
+ * @param {number} [options.maxBytes] a file that holds more is not read: the
+ *   error's code is 'ETOOBIG'
+ * @param {(fn: Function) => any} [options.timed] runs each call of the cipher
+ * @returns {Promise<Buffer>}
+ */
+async function decryptFromFileInParts(srcPath, { maxBytes = Infinity, timed = (fn) => fn() } = {}) {
+  const file = await fs.promises.open(srcPath, 'r');
+  try {
+    const { size } = await file.stat();
+    if (size > maxBytes) {
+      throw Object.assign(new Error(`The file holds ${size} bytes, more than the ${maxBytes} that are read.`), { code: 'ETOOBIG' });
+    }
+    const head = Buffer.alloc(Math.min(size, HEADER_LEN));
+    if ((await file.read(head, 0, head.length, 0)).bytesRead < head.length) throw _cutShort();
+    if (!isEncryptedBuffer(head)) return await _readPlainInParts(file, head, size);
+
+    const decipher = crypto.createDecipheriv(ALGO, _key(), head.subarray(MAGIC.length, MAGIC.length + IV_LEN));
+    decipher.setAuthTag(head.subarray(MAGIC.length + IV_LEN));
+    const out = Buffer.allocUnsafe(size - HEADER_LEN);
+    const part = Buffer.allocUnsafe(Math.min(PART_BYTES, out.length));
+    let filled = 0;
+    while (filled < out.length) {
+      const { bytesRead } = await file.read(part, 0, Math.min(part.length, out.length - filled), HEADER_LEN + filled);
+      if (bytesRead === 0) throw _cutShort();
+      const at = filled;
+      filled += timed(() => decipher.update(part.subarray(0, bytesRead)).copy(out, at));
+    }
+    timed(() => decipher.final());   // throws when the file is not the one that was written
+    return out;
+  } finally {
+    await file.close();
+  }
+}
+
+// A legacy plain file: `head` is its first bytes, already read.
+async function _readPlainInParts(file, head, size) {
+  const out = Buffer.allocUnsafe(size);
+  head.copy(out, 0);
+  let filled = head.length;
+  while (filled < size) {
+    const { bytesRead } = await file.read(out, filled, Math.min(PART_BYTES, size - filled), filled);
+    if (bytesRead === 0) throw _cutShort();
+    filled += bytesRead;
+  }
+  return out;
 }
 
 /**
@@ -282,9 +377,11 @@ module.exports = {
   decryptFromFile,
   encryptToFileAsync,
   decryptFromFileAsync,
+  decryptFromFileInParts,
   copyAndEncryptFileAsync,
   isEncryptedBuffer,
   HEADER_LEN,               // exported for tests
   MAGIC,                    // exported for tests
+  PART_BYTES,               // exported for tests
   RENAME_RETRY_DELAYS_MS,   // exported for tests (frozen)
 };

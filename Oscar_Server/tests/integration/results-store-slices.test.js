@@ -71,19 +71,21 @@ describe('a run\'s results are stored in slices (#1214)', () => {
     expect(SLICE_MS).toBe(20);
   });
 
-  test('the file is read in one block of its own (#1218), then each slice is one', async () => {
+  test('the file is read in pieces of their own (#1218, #221), all before the first slice, then each slice is one', async () => {
     const runId = seededRun(6);
     let reads = 0;
     let slices = 0;
     let size = null;
+    let readsAfterASlice = 0;
     const out = await extractStructuredResults(runId, companyId, {
       sliceMs: 0,
-      timeRead: (fn) => { reads++; return fn(); },
+      timeRead: (fn) => { reads++; if (slices > 0) readsAfterASlice++; return fn(); },
       timeSlice: (fn) => { slices++; return fn(); },
       onFileRead: (bytes) => { size = bytes; },
     });
     expect(out).toEqual({ suites: 2, requests: 6, assertions: 12 });
-    expect(reads).toBe(1);
+    expect(reads).toBeGreaterThanOrEqual(1);
+    expect(readsAfterASlice).toBe(0);
     // A step a slice with sliceMs 0 (#1240): each request's row, then each of
     // its two checks.
     expect(slices).toBe(18);
@@ -149,8 +151,8 @@ describe('a run\'s results are stored in slices (#1214)', () => {
   test('the file is read off the thread', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../src/reports/structureResults.js'), 'utf8');
     const fn = src.slice(src.indexOf('async function extractStructuredResults('));
-    expect(fn).toContain('await fs.promises.readFile(jsonPath)');
-    expect(fn).not.toMatch(/readFileSync|decryptFromFile\(/);
+    expect(fn).toContain('await decryptFromFileInParts(jsonPath, {');
+    expect(fn).not.toMatch(/readFileSync|decryptFromFile\(|decryptBuffer\(|readFile\(/);
   });
 
   test('a run without a results file reads nothing: no read block, no size (#1218)', async () => {

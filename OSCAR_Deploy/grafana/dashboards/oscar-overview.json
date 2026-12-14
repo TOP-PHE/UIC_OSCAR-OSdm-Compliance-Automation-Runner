@@ -1226,7 +1226,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "How long one run's work takes on the thread (95th percentile over 15 minutes), and how many log lines runs store a second. results_read is one block a run (the results file decrypted and read, #1218): its line is that block's length.",
+      "description": "How long one run's work takes on the thread (95th percentile over 15 minutes), and how many log lines runs store a second. results_read is the results file decrypted and read (#1218), in pieces since server 1.11.638: its line is the thread's time for a run, not a wait.",
       "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 0, "lineWidth": 1, "showPoints": "never", "spanNulls": true }, "unit": "s" }, "overrides": [ { "matcher": { "id": "byName", "options": "log lines a second" }, "properties": [ { "id": "unit", "value": "short" }, { "id": "custom.axisPlacement", "value": "right" } ] } ] },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 110 },
       "id": 33,
@@ -1240,7 +1240,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "How big a run's Bruno results file is (median and 95th percentile over 15 minutes). The server decrypts and reads it in one block, results_read in One run's work, before storing it in slices (#1218): a bigger file, a longer block.",
+      "description": "How big a run's Bruno results file is (median and 95th percentile over 15 minutes). The server decrypts and reads it before storing it in slices, results_read in One run's work (#1218); since server 1.11.638 it is read in parts: a bigger file is a longer read, not a longer wait.",
       "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 0, "lineWidth": 1, "showPoints": "never", "spanNulls": true }, "unit": "bytes" }, "overrides": [] },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 118 },
       "id": 34,

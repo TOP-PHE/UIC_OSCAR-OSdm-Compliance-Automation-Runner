@@ -59,6 +59,25 @@ describe('keeping a run\'s result files', () => {
     expect((await R.readRunResult(runId, '.bru_results_1a2b3c4d.json')).equals(content)).toBe(true);
   });
 
+  test('a file is read back a part at a time, up to the size of a result file (#221)', async () => {
+    const runId = newRun();
+    const name = '.bru_results_1a2b3c4d.json';
+    // More than a part: the file is written, then read, a part at a time.
+    const content = Buffer.alloc(2 * 1024 * 1024 + 17, 'r');
+    await R.storeRunResult(runId, name, content);
+    expect((await R.readRunResult(runId, name)).equals(content)).toBe(true);
+    // A file of more than a result file holds, without its bytes: its size is all that is looked at.
+    fs.truncateSync(path.join(ARTIFACTS_DIR, runId, 'incoming', name), R.MAX_RESULT_BYTES + 35);
+    await expect(R.readRunResult(runId, name)).rejects.toMatchObject({ code: 'ETOOBIG' });
+  });
+
+  test('the call that takes a result file keeps the body it was given, not a copy of it (#221)', () => {
+    const server = fs.readFileSync(path.resolve(__dirname, '../../src/server.js'), 'utf8');
+    const handler = server.slice(server.indexOf('const storeRunResultHandler ='), server.indexOf('function internalRunCaller('));
+    expect(handler).toContain('const content = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);');
+    expect(handler).not.toMatch(/Buffer\.from\(req\.body\)|Buffer\.concat/);
+  });
+
   test('a name is sent once', async () => {
     const runId = newRun();
     await R.storeRunResult(runId, 'a_Report.html', Buffer.from('<html>1</html>'));
