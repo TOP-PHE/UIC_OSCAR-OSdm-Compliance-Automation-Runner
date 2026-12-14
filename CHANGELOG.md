@@ -1177,6 +1177,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [simulator-0.83.0] — 2026-12-14
+
+Issue #221 (the review). Simulator 0.83.0. Server and collection unchanged. Three rules of what the simulator keeps and of who it answers: the size an offer is counted for, the administration key read before the refusals of its address, a train category looked up among the profile's own names.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.83.0; the installed simulator then reports 0.83.0 on `/healthz`. Its restart clears every booking and token, as any update does.
+- **At the start:** no setting, nothing to change in OSCAR.
+
+### Simulator 0.83.0
+- **An offer the simulator remembers is counted for its own size and for its share of the trips and the passengers it is remembered with**, whether the answer gave it or not (`rememberOffers()`, `app.js`).
+  - The room an account keeps (8 MB, `SIM_MAX_STORE_MB_PER_CLIENT`) and the store's (32 MB) are held to what is in memory. The offers remembered are not always the offers answered (a request option answered without offers, offers asked by product): each is counted.
+  - An offer made for a booking without an offer asked first is counted the same way, with its trip and its passengers.
+  - An account that asks many offers has its oldest ones removed sooner than before. A sale as the collection makes it is far below the room.
+- **The administration key is read before the refusals of its address** (`authenticate()`, `admin.js`). The right key is answered whatever was refused before it from the same address.
+  - An address may be several callers'. Ten refused keys from an address still give `429` for 15 minutes to a key that is missing or wrong, neither counted nor written.
+  - The key is 32 random bytes (`openssl rand -hex 32` in the installation guide): the count of refusals keeps the audit short, it is not what protects the key.
+  - In *Admin → OSDM Simulator*, a key corrected in OSCAR is therefore answered at once.
+- **A train category is looked up among the profile's own names** (`reservationKind()`, `reservations.js`): a category a request names that the profile does not list has no reservation, whatever its name.
+- Tests: `limits.test.js` (2), `direct-booking.test.js` (1), `admin.test.js` (2 re-pinned), `offers.test.js` (1).
+- Documentation: the simulator's README, the *OSDM Simulator* guide (what a `429` of the administration means), Developer Notes (`simulator.md`).
+
+---
+
 ## [server-1.11.632] — 2026-12-13
 
 Release 2026.680 (`current_release`). Server 1.11.632, listed since PR #1597, is released with it. Collection unchanged at OTST_V2.0.289, simulator unchanged at 0.82.0.

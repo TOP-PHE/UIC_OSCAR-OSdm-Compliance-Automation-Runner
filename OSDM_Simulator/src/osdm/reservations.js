@@ -70,7 +70,11 @@ function availablePlacesOf(part, prefs, { asked = false } = {}) {
 
 /** The reservation of a leg: MANDATORY, OPTIONAL, or null when its train has none. */
 function reservationKind(leg, provider) {
-  return provider.reservations?.[leg.timedLeg.service.productCategory?.shortName] || null;
+  // The category may be a name the caller gave (a trip it specifies): it is
+  // looked up among the profile's own names only.
+  const category = leg.timedLeg.service.productCategory?.shortName;
+  const kinds = provider.reservations;
+  return (kinds && typeof category === 'string' && Object.hasOwn(kinds, category) && kinds[category]) || null;
 }
 
 /** The reservation product of a tariff's flexibility. */

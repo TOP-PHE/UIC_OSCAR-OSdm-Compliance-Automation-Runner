@@ -328,6 +328,24 @@ function createApp({
   // #1464: the size of a booking is its JSON text and what it keeps of its exchanges.
   const bookingChars = (booking) => charsOf(booking) + exchanges.keptChars(booking);
 
+  // An offer is remembered with the trips and the passengers it was made for,
+  // which the other offers of its request share. It is counted for its own
+  // size and for its share of theirs, whether the answer gave it or not.
+  function rememberOffers(scope, remembered) {
+    const holders = new Map();
+    for (const entry of remembered) {
+      for (const list of [entry.trips, entry.passengers]) holders.set(list, (holders.get(list) || 0) + 1);
+    }
+    const shares = new Map();
+    const shareOf = (list) => {
+      if (!shares.has(list)) shares.set(list, charsOf(list) / holders.get(list));
+      return shares.get(list);
+    };
+    for (const entry of remembered) {
+      store.put('offer', scope, entry.offer.offerId, entry, charsOf(entry.offer) + shareOf(entry.trips) + shareOf(entry.passengers));
+    }
+  }
+
   function bookingOf(scope, bookingId) {
     const booking = store.get('booking', scope, bookingId);
     // Unknown, expired, or another client's: the same answer for all three.
@@ -372,7 +390,7 @@ function createApp({
       trip: (id) => store.get('trip', scope, id),
     };
     const made = directBooking.offersOfSpecifications(body, provider, now(), { buildOfferCollection, productsOf, known });
-    for (const entry of made.remembered) store.put('offer', scope, entry.offer.offerId, entry, charsOf(entry.offer));
+    rememberOffers(scope, made.remembered);
     for (const trip of made.trips) store.put('trip', scope, trip.id, trip);
     return { ...body, offers: [...(Array.isArray(body.offers) ? body.offers : []), ...made.selections] };
   }
@@ -565,10 +583,7 @@ function createApp({
       trip: (id) => store.get('trip', scope, id),
     };
     const { response, remembered, trips } = buildOfferCollection(await bodyOf(req), provider, now(), known);
-    // #1464: the offers of one answer share its trips and passengers, so each
-    // is counted for its share of the size of the answer.
-    const each = remembered.length > 0 ? charsOf(response) / remembered.length : 0;
-    for (const entry of remembered) store.put('offer', scope, entry.offer.offerId, entry, each);
+    rememberOffers(scope, remembered);
     for (const trip of trips) store.put('trip', scope, trip.id, trip);
     return response;
   }

@@ -750,6 +750,6 @@ container. The other limits come with the code.
 | The administration answers `401` | OSCAR holds another key than the one whose SHA-256 is in `.env` |
 | `SimulatorSwapInUse` or `SimulatorMemoryHigh` while `free -h` on this host shows memory free and no swap in use, and the alert names a memory or swap far above this host's | the container reads another machine's `/proc`: the simulator is older than 0.69.0, or the container was not re-created since (#1283). `docker compose up -d`, then the check under *Monitoring* in section 7 |
 | The simulator's host panels in Grafana are empty from 0.69.0 on | the three files are not mounted where `SIM_HOST_PROC` reads them (the container was started from another compose file), or LXC's files on this host stopped answering: `docker compose up -d` |
-| The administration answers `429` | 10 wrong keys from that address in 15 minutes: wait, and correct the key in OSCAR |
+| The administration answers `429` | 10 wrong keys from that address in 15 minutes, and the key sent is still wrong: correct the key in OSCAR. The right key is answered at once (simulator 0.83.0 and later; before, after 15 minutes) |
 | The administration answers `403` (nginx) | the `allow` lines of the `/admin/` location do not name the OSCAR server's address |
 | A booking made a while ago answers 404 | bookings are dropped after one hour, when a client has more than 200 of them, and at every restart |

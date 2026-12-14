@@ -113,21 +113,28 @@ function createAdmin({ keySha256, accounts, stats = null, metrics = null, now = 
   const expected = Buffer.from(keySha256, 'hex');
   const failures = createFailureCounter(FAILURES_PER_ADDRESS, now);
 
-  // The caller, or a refusal. Checked whatever the header holds, in constant time.
-  function authenticate(req, address) {
+  // The refusal of a key that is missing or wrong. Past the limit of its
+  // address it is 429, and neither counted nor written.
+  function keyRefusal(address) {
     if (failures.blocked(address)) {
-      throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Too many refused keys', 'Wait 15 minutes.', { 'Retry-After': String(WINDOW_MS / 1000) });
+      return new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Too many refused keys', 'Wait 15 minutes, or send the right key.', { 'Retry-After': String(WINDOW_MS / 1000) });
     }
+    // #1464: not one audit line per refused key, which any caller could
+    // write without end.
+    const written = failures.written(failures.fail(address));
+    if (written) accounts.audit({ by: '?', action: 'admin_key_refused', address });
+    if (written === 'last') accounts.audit({ by: 'system', action: 'admin_key_refusals_not_written', until: new Date(now() + WINDOW_MS).toISOString() });
+    return new HttpError(401, 'ADMIN_KEY_REFUSED', 'The administration key is missing or wrong', undefined, { 'WWW-Authenticate': 'Bearer' });
+  }
+
+  // The caller, or a refusal. Checked whatever the header holds, in constant
+  // time, and before the refusals of its address are looked at: the right key
+  // is answered whatever was refused before it from an address, which other
+  // callers may share.
+  function authenticate(req, address) {
     const match = KEY_HEADER_PATTERN.exec(req.headers.authorization || '');
     const same = crypto.timingSafeEqual(digest(match ? match[1] : ''), expected);
-    if (!match || !same) {
-      // #1464: not one audit line per refused key, which any caller could
-      // write without end.
-      const written = failures.written(failures.fail(address));
-      if (written) accounts.audit({ by: '?', action: 'admin_key_refused', address });
-      if (written === 'last') accounts.audit({ by: 'system', action: 'admin_key_refusals_not_written', until: new Date(now() + WINDOW_MS).toISOString() });
-      throw new HttpError(401, 'ADMIN_KEY_REFUSED', 'The administration key is missing or wrong', undefined, { 'WWW-Authenticate': 'Bearer' });
-    }
+    if (!match || !same) throw keyRefusal(address);
     const actor = req.headers['x-admin-actor'];
     if (typeof actor !== 'string' || !ACTOR.test(actor)) {
       throw new HttpError(400, 'ADMIN_ACTOR', 'X-Admin-Actor must name the administrator', 'Printable ASCII, 1 to 120 characters.');

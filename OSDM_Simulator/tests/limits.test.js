@@ -397,6 +397,68 @@ test('a booking is counted again after each request that names it', async () => 
   await sim.close();
 });
 
+// A simulator whose store says what each put was counted for.
+async function startCounting() {
+  const store = createStore({ limits: KINDS, ttlMs: 3600000 });
+  const puts = [];
+  const counting = {
+    ...store,
+    put(kind, scope, id, value, chars) {
+      puts.push({ kind, id, value, chars });
+      store.put(kind, scope, id, value, chars);
+    },
+  };
+  const sim = await startSimulator({ store: counting });
+  return { sim, offerPuts: () => puts.splice(0).filter((p) => p.kind === 'offer') };
+}
+
+// What the offers of one request are counted for together: each offer's own
+// size, and once the trips and the passengers that several of them hold.
+function sizeOfRemembered(offerPuts) {
+  const lists = new Set(offerPuts.flatMap((p) => [p.value.trips, p.value.passengers]));
+  return offerPuts.reduce((sum, p) => sum + charsOf(p.value.offer), 0) + [...lists].reduce((sum, list) => sum + charsOf(list), 0);
+}
+
+test('an offer is counted for its own size and its share of what its request\'s offers hold together', async () => {
+  const { sim, offerPuts } = await startCounting();
+  const token = await tokenFor(sim.base, 'gamma', SECRETS.gamma[0]);
+  const answer = await call(sim.base, token, 'POST', '/gamma/offers', offerRequest());
+  const puts = offerPuts();
+  assert.equal(puts.length, answer.body.offers.length);
+  assert.ok(puts.length > 1);
+  for (const p of puts) {
+    assert.ok(p.chars > charsOf(p.value.offer), 'its own size, and a share of the trips and passengers');
+    assert.ok(p.chars < charsOf(p.value.offer) + charsOf(p.value.trips) + charsOf(p.value.passengers), 'a share, not the whole');
+  }
+  const counted = puts.reduce((sum, p) => sum + p.chars, 0);
+  assert.ok(Math.abs(counted - sizeOfRemembered(puts)) < 1, `${counted} counted for ${sizeOfRemembered(puts)} kept`);
+  await sim.close();
+});
+
+test('an offer the answer does not give is counted as one it gives', async () => {
+  const { sim, offerPuts } = await startCounting();
+  const token = await tokenFor(sim.base, 'gamma', SECRETS.gamma[0]);
+  // From the stop place of the request options (#227), this member is answered without an offer.
+  const asked = (change = () => {}) => {
+    const body = offerRequest();
+    body.tripSearchCriteria.origin.stopPlaceRef = 'urn:uic:stn:0000078';
+    change(body);
+    return call(sim.base, token, 'POST', '/gamma/offers', body);
+  };
+  const given = await asked();
+  const whenGiven = offerPuts();
+  assert.equal(whenGiven.length, given.body.offers.length);
+  const none = await asked((body) => { body.tripResponseParameters = { stopBehavior: 'REAL_BOARDING_ALIGHTING' }; });
+  assert.deepEqual(none.body.offers, []);
+  const whenNot = offerPuts();
+  assert.equal(whenNot.length, whenGiven.length, 'the same offers are made and remembered');
+  for (const p of whenNot) assert.ok(p.chars > charsOf(p.value.offer), 'counted for its own size at least');
+  const counted = whenNot.reduce((sum, p) => sum + p.chars, 0);
+  assert.ok(Math.abs(counted - sizeOfRemembered(whenNot)) < 1);
+  assert.ok(Math.abs(counted - whenGiven.reduce((sum, p) => sum + p.chars, 0)) < 1, 'as much as when the answer gave them');
+  await sim.close();
+});
+
 test('a booking keeps a bounded number of refund offers and of exchange offers', async () => {
   const sim = await startSimulator({ limits: { requestsPerMinute: 100000 } });
   const token = await tokenFor(sim.base, 'gamma', SECRETS.gamma[0]);
