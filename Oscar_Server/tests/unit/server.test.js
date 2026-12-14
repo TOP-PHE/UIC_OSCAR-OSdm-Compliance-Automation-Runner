@@ -40,7 +40,10 @@
  * this repo's data/ folder (itself entirely gitignored). Every file this
  * suite writes there uses a highly distinctive `servertest-` prefix and is
  * removed in a try/finally around each test — never in a bare afterEach —
- * so cleanup happens even if an assertion throws mid-test.
+ * so cleanup happens even if an assertion throws mid-test. The data/ folder
+ * itself is made by tests/setup.js, as a server's start makes it: GET /health
+ * writes its probe file there, and this file must pass when it is the first
+ * to run in a fresh copy (test-setup.test.js).
  */
 
 const path = require('path');
