@@ -516,6 +516,7 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
   - Mutation-check any test written as a regression guard
   - A wait measured across two threads starts from one event, never from the two ends of a message
   - A test file passes alone, as the first Jest run of a fresh copy: what a server's start makes on the disk, `tests/setup.js` makes
+  - A test file that loads the server loads it through `loadServer()` and ends with `afterAll(closeLoadedServers)`
 - Sonar code-smell backlog: five behaviour-neutral PRs, tracked in #523
   - #528's method, for a library rewrite:
   - The findings are public.
@@ -684,6 +685,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 | `tests/unit/db-migrations.test.js` | runs the **real** migration path against throwaway DBs — the #208 regression-class guard |
 | `tests/unit/runner.test.js` | `worker/runner.js` coverage — `child_process.spawn` fully mocked via a `makeFakeProc()` EventEmitter + `waitForSpawnCalls()` polling helper (never a fixed sleep) |
 | `tests/unit/server.test.js` | `src/server.js` coverage — supertest against the real exported `app`; one isolated `NODE_ENV=production` re-require covers the HTTPS-redirect middleware; the `SPA fallback` block guards the Express 5 `/{*splat}` route pattern (#492) |
+| `tests/helpers/loaded-server.js` + `tests/unit/loaded-server.test.js` | how a test file loads `src/server.js` (`loadServer()`) and ends what the load started (`afterAll(closeLoadedServers)`: listeners and checkpoint thread), or its process never ends when it is run alone; the test runs a process that must end by itself and reads the test files for the rule, 1.11.639 |
 | `tests/integration/company-places.test.js` | Places API: refresh pagination/dedupe (stubbed `fetch`), ranked `?q=` search, role gating |
 | `OSDM_Simulator/src/app.js` | the simulator's routing: provider from the path, token endpoint, Bearer check, per-client scope, 501 for what it does not provide (#575) |
 | `OSDM_Simulator/src/osdm/offers.js`, `bookings.js` | the simulated answers: a trip built from the request, three offers, PREBOOKED → FULFILLED |

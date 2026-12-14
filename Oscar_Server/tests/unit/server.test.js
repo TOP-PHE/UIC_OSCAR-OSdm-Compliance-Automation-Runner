@@ -13,12 +13,18 @@
  * server.js is architecturally different from every other module tested in
  * this project: requiring it has real side effects — it validates required
  * env vars (process.exit(1) on failure), generates/persists a JWT secret,
- * wires queue event listeners, runs startup reconciliation, and — critically
- * — calls a real app.listen(PORT) that binds an OS port. This file is the
- * ONLY place that requires src/server.js, and does so exactly once (a
- * distinctive, unlikely-to-collide PORT is set first) — every test below
+ * wires queue event listeners, runs startup reconciliation, starts the
+ * database's checkpoint thread, and — critically — calls a real
+ * app.listen(PORT) that binds an OS port (PORT=0: a free one). This file
+ * requires src/server.js three times (loadServer() below: as the tests run
+ * it, then for production, then behind a cluster's router) — every test
  * exercises the exported Express `app` via supertest, which wraps the app
  * object directly and does not depend on the real listening port at all.
+ *
+ * What the three loads started is ended when the file ends (the last
+ * afterAll): their listeners are closed and their checkpoint threads
+ * stopped. Before that this file, run alone, gave its results and never
+ * returned: a listener keeps Jest's process, and so does a checkpoint thread.
  *
  * Deliberately OUT OF SCOPE (documented, not forced — see CHANGELOG):
  *  - The missing-required-env-var process.exit(1) path (line ~40) — cannot
@@ -64,7 +70,12 @@ const { resolveAccessToken } = require('../../src/worker/access-token');
 // avoid the entire class of collision, rather than guessing a "safe" number.
 process.env.PORT = '0';
 
-const app = require('../../src/server');
+// The server is loaded through loadServer() (tests/helpers/loaded-server.js),
+// here and after each jest.resetModules() below: it keeps each load with the
+// db.js loaded with it, for the last afterAll of this file to close them.
+const { loadServer, closeLoadedServers } = require('../helpers/loaded-server');
+
+const app = loadServer();
 const { run } = require('../../src/db/db');
 const { encryptToFile } = require('../../src/utils/at-rest');
 const runSecrets = require('../../src/utils/runSecrets');
@@ -1120,9 +1131,7 @@ describe('SPA fallback', () => {
 // server.js with NODE_ENV set beforehand. jest.resetModules() + PORT=0
 // (the OS picks a fresh free port, independent of whatever the main `app`'s
 // listener already bound) makes this safe; this second app.listen() is,
-// like the main one, never explicitly closed (server.js doesn't export the
-// http.Server instance) — same accepted, contained tradeoff as the rest of
-// this file.
+// like the main one, closed when the file ends (loadServer()).
 describe('HTTPS-redirect middleware (NODE_ENV=production only)', () => {
   let prodApp;
   const originalNodeEnv = process.env.NODE_ENV;
@@ -1132,7 +1141,7 @@ describe('HTTPS-redirect middleware (NODE_ENV=production only)', () => {
     jest.resetModules();
     process.env.NODE_ENV = 'production';
     process.env.PORT = '0';
-    prodApp = require('../../src/server');
+    prodApp = loadServer();
   });
 
   afterAll(() => {
@@ -1254,7 +1263,7 @@ describe('cluster settings (METRICS_TOKEN, TRUST_PROXY_HOPS)', () => {
     process.env.PORT = '0';
     process.env.METRICS_TOKEN = TOKEN;
     process.env.TRUST_PROXY_HOPS = '2';
-    clusterApp = require('../../src/server');
+    clusterApp = loadServer();
   });
 
   afterAll(() => {
@@ -1305,3 +1314,7 @@ afterAll(() => {
   run("DELETE FROM companies WHERE slug LIKE 'servertest-%'");
   run("DELETE FROM users WHERE email LIKE '%server-test.com%'");
 });
+
+// What the three loads of the server started is ended here, after everything
+// else: nothing of this file listens or runs once its results are given.
+afterAll(closeLoadedServers);

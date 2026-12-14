@@ -1222,7 +1222,10 @@ app.use((err, req, res, _next) => {
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 const PORT = Number.parseInt(process.env.PORT || '3001', 10);
-app.listen(PORT, () => {
+// What listen() gives is kept for the tests alone (the end of this file): a
+// real server closes nothing, it listens until its process ends.
+const httpServers = [];
+httpServers.push(app.listen(PORT, () => {
   log.info({ port: PORT, collection: process.env.COLLECTION_PATH, bru: process.env.BRU_CMD, dataDir: DATAFILES_DIR },
     'OSCAR — OSDM Conformance Automation Runner started');
 
@@ -1241,7 +1244,7 @@ app.listen(PORT, () => {
       else log.warn({ result: r }, 'Alertmanager config seed on startup did not fully succeed (typically: SMTP/recipients not yet configured, or alertmanager not yet running) — admin can re-run via Server Config tab');
     }).catch(err => log.warn({ err: err.message }, 'Alertmanager config seed on startup threw'));
   }
-});
+}));
 
 // The internal port (#1130): only when INTERNAL_PORT names one.
 if (process.env.INTERNAL_PORT !== undefined && process.env.INTERNAL_PORT !== '') {
@@ -1251,7 +1254,7 @@ if (process.env.INTERNAL_PORT !== undefined && process.env.INTERNAL_PORT !== '')
     log.fatal({ internalPort: process.env.INTERNAL_PORT }, 'INTERNAL_PORT must be a port other than PORT. Not started.');
     process.exit(1);
   }
-  internalApp.listen(INTERNAL_PORT, () => log.info({ port: INTERNAL_PORT }, 'Internal port for run calls listening'));
+  httpServers.push(internalApp.listen(INTERNAL_PORT, () => log.info({ port: INTERNAL_PORT }, 'Internal port for run calls listening')));
 }
 
 module.exports = app;
@@ -1259,3 +1262,9 @@ module.exports.internalApp = internalApp;
 // Tests only: where a run's secret is taken from, which supertest cannot vary.
 module.exports._runCallers = { verifiedRunCompany, internalRunCaller };
 module.exports._podCallOf = podCallOf;
+// Tests only: what this load listens on, one http.Server, two with
+// INTERNAL_PORT. A test file that loads the server closes them when it ends
+// (tests/helpers/loaded-server.js): a listener left open keeps Jest's
+// process from ending. Not `listeners`: the app is an EventEmitter, which
+// has a method of that name.
+module.exports._httpServers = httpServers;

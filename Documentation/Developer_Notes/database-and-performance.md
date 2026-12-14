@@ -237,7 +237,9 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   `OSCAR_DB_CHECKPOINTS=inline` keeps the old way. A wrong value stops
   the start before the database opens. `stopCheckpointThread()` (tests)
   lets the thread close its connection: Windows cannot remove a file
-  still open.
+  still open. A test file that started the thread stops it, or its process
+  never ends: the thread's `unref()` does not hold (the entry on a test file
+  that loads the server, in `tests-and-code-quality.md`).
   **The thread copies the log past a size or an age, not every second**
   (#1294, 1.11.536, step 1 of the performance audit of 2026-11-17). With
   `synchronous = NORMAL` SQLite still syncs the log to the disk at the
