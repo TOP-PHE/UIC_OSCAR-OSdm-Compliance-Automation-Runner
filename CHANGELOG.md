@@ -67,8 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The Tester User Guide's PDF is the guide as it is today** (14 December 2026; the guide at server 1.11.640). Documentation only, no version.
-  - `Documentation/User_Guides/OSCAR - Tester User Guide.pdf` was the guide of May 2026 (7 pages, server 1.11.55). It is now the 44 pages of `OSCAR - Tester User Guide.md`: every section, table and diagram. The entries below that say "its PDF follows at the next release" are met by this one.
+- **The Tester User Guide's PDF is the guide as it is today** (14 December 2026; the guide at server 1.11.641). Documentation only, no version.
+  - `Documentation/User_Guides/OSCAR - Tester User Guide.pdf` was the guide of May 2026 (7 pages, server 1.11.55). It is now the 45 pages of `OSCAR - Tester User Guide.md`: every section, table and diagram. The entries below that say "its PDF follows at the next release" are met by this one.
   - **Made by hand**, as the Quick Start's PDF is since #546, with the tools that made the first one: HTML through xhtml2pdf, with the same style sheet. What differs:
     - the Markdown is read by pandoc as GitHub reads it: a list that follows a paragraph is a list, and a line that starts with an issue number is not a heading;
     - the fonts of the text are in the file (Liberation Sans and Mono, DejaVu for the symbols they lack), so that a non-breaking hyphen, `≥`, an arrow or a line of a diagram is drawn; the bullets of the lists are the standard Symbol font every reader has;
@@ -76,7 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - a heading stays with what it heads, and a line that announces a list with the list's first item: neither is left alone at the foot of a page;
     - a table's columns follow their content, a word wider than its cell is broken instead of drawn over the next cell, and the table of the scenario parameters (7.1) is set at 7pt so that its names stay whole;
     - the guide's own links work, a link to another file of the repository goes to GitHub, and the footer says the day the PDF was made.
-  - **Checked:** no word outside the margins, none drawn over another, and every word of the guide in the PDF (99,634 letters and digits compared, none missing; what differs is the order in which the first diagram, a few table cells and the words beside an icon are read back, and the heading a table repeats on each page). The 44 pages were looked at one by one.
+  - **Checked:** no word outside the margins, none drawn over another, and every word of the guide in the PDF (100,142 letters and digits compared, none missing; what differs is the order in which the first diagram, a few table cells and the words beside an icon are read back, and the heading a table repeats on each page). The 45 pages were looked at one by one.
   - **Not changed:** the guide's text. Its opening note still says collection OTST_V2.0.204, server 1.11.371 and release 2026.406.
 
 - **Review of December 2026, follow-up: the same rules in more cases** (#1614; server 1.11.641 and collection OTST_V2.0.290, listed as 2026.689). The rules of the pull requests 1599 to 1613 are held in cases they did not reach. Nothing is released: `current_release` stays 2026.680.
