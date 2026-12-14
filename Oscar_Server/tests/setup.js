@@ -16,6 +16,9 @@
  * - OSCAR_DB_PATH: per-test-process unique temp file so suites run in parallel
  * - NODE_ENV: 'test' (silences pino-pretty banner, sets info-level logs)
  *
+ * And makes the two folders the modules expect: the dummy collection's, and
+ * the server's data folder (data/), which a server's start makes.
+ *
  * Each test file gets a FRESH database. To reset between tests within one
  * file, use the helpers in tests/helpers/db.js.
  */
@@ -52,6 +55,16 @@ process.env.OSCAR_DB_PATH = tmpDb;
 if (!fs.existsSync(process.env.COLLECTION_PATH)) {
   fs.mkdirSync(process.env.COLLECTION_PATH, { recursive: true });
 }
+
+// The server's data folder. A server makes it at its start: db.js makes the
+// folder of its database, which is data/ unless OSCAR_DB_PATH names another.
+// This file names another (above), so under test nothing made data/ until a
+// test stored a data file or a report there, and GET /health, whose write
+// test needs the folder, answered 503 (ENOENT) in a test file run first in a
+// fresh copy. The folder is made here and nothing is written in it: one that
+// cannot be written still fails the tests that ask /health, and one that
+// cannot be made fails here, with its path.
+fs.mkdirSync(path.resolve(__dirname, '..', 'data'), { recursive: true });
 
 // Cleanup: remove the test DB after the process exits. This works on Linux.
 // On Windows the database is still open at this point and cannot be removed:

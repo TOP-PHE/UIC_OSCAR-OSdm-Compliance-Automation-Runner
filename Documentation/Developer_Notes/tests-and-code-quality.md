@@ -140,6 +140,31 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
     reproduce it** (the old test passed 30 times under 24 busy processes): a
     busy loop of 150 ms on the main thread as the message arrives did, every
     time, and is the check that the new test no longer depends on it.
+  - **A test file passes alone, as the first Jest run of a fresh copy: what
+    a server's start makes on the disk, `tests/setup.js` makes** (seen
+    2026-12-14). `setup.js` puts the database in the temporary folder
+    (`OSCAR_DB_PATH`), and `db.js` makes the folder of its database, no
+    other: `Oscar_Server/data` at a real start, and under test nothing made
+    it until a test stored a data file or a report there. Four tests of
+    `server.test.js` ask `GET /health`, whose write test needs the folder:
+    503 (`data_dir`: `ENOENT`) when that file ran first in a copy without
+    `data/`. **A full run hid it.** With no earlier run to go by, Jest starts
+    the largest test files first; `server.test.js` is the fifth, and two of
+    the four before it (`runner.test.js`, `runs-routes.test.js`) store files
+    in `data/`. CI is such a run each time. `setup.js` now makes the folder,
+    writes nothing in it and catches nothing: a folder that cannot be written
+    still gives the 503 and fails those tests, one that cannot be made stops
+    every test file with its path. The server's start is unchanged.
+    `test-setup.test.js` runs a copy of the set-up as a process in an empty
+    folder: once `data/` is there no other test can tell. **To look for such
+    a dependency, run each test file alone with the folder removed before
+    each** (`rm -rf data`, then `npx jest --runTestsByPath <file>
+    --forceExit`, in a `git archive` copy; four copies sharing one
+    `node_modules` through a link took 20 minutes for the 429 files):
+    `server.test.js` was the only one. `--forceExit`, because that file run
+    alone gives its results and then stays open: nothing closes the listeners
+    it starts (`--detectOpenHandles` names three, and the checkpoint threads'
+    ports). Not changed here; in a full run Jest ends its worker processes.
 - **Sonar code-smell backlog: five behaviour-neutral PRs, tracked in #523**
   (started 2026-10-05; 1,333 smells on `main`, 0 bugs, gate green). PR 1,
   server code, is #524 (v1.11.199, merged). PR 2, the "possible defect"
