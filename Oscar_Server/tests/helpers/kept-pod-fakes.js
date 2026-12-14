@@ -12,9 +12,10 @@
  * it, and a Bruno that does what each run's plan says.
  *
  * A run's plan is plans/<first 8 characters of its id>.json: { code, sleepMs,
- * tmp, orphanFile, holdOutputMs } (exit code, a wait before it, a folder to
- * leave a file in, a process left behind that writes that file 0.8 s later,
- * a process left behind that holds the output open that long). Bruno
+ * tmp, orphanFile, holdOutputMs, resultsLinkTo } (exit code, a wait before
+ * it, a folder to leave a file in, a process left behind that writes that
+ * file 0.8 s later, a process left behind that holds the output open that
+ * long, a file its results are left as a link to). Bruno
  * writes what it was started with to plans/<id8>.env.json, its results, a
  * report, a file in its home folder, and one line on stdout and one on stderr.
  */
@@ -45,6 +46,10 @@ const id = path.basename(json).slice('.bru_results_'.length, '.bru_results_'.len
 const plan = JSON.parse(fs.readFileSync(path.join(plansDir, id + '.json'), 'utf8'));
 fs.writeFileSync(path.join(plansDir, id + '.env.json'), JSON.stringify({ env: process.env, cwd: process.cwd(), args }));
 fs.writeFileSync(json, JSON.stringify({ results: [] }));
+if (plan.resultsLinkTo) {
+  fs.rmSync(json);
+  fs.symlinkSync(plan.resultsLinkTo, json, 'file');
+}
 fs.writeFileSync('Validation_Reports/20261118_x_' + id + '_Report.html', '<html>' + id + '</html>');
 fs.writeFileSync(path.join(process.env.HOME, 'home-of-' + id), 'x');
 if (plan.tmp) fs.writeFileSync(path.join(plan.tmp, 'left-by-' + id), 'x');

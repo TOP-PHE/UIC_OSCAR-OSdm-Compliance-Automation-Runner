@@ -442,7 +442,8 @@
       answered, since an address may be several callers'. A key that is
       missing or wrong gets `429` past ten refusals, neither counted nor
       written. The key is 32 random bytes: the count keeps the audit short,
-      it is not what protects the key.
+      it is not what protects the key. OSCAR's text for that `429` is
+      `refusalText()` in `services/simulatorAdmin.js` (server 1.11.639).
     - A name given by a caller or an administrator never indexes a plain
       object: `Object.create(null)` or a `Map` (`stats.js`); a profile's own
       table, read from JSON, is asked with `Object.hasOwn()` first

@@ -325,3 +325,19 @@ test('a key that stopped working is said plainly, and forgetting the set-up remo
     '# HELP oscar_simulator_configured Whether OSCAR has a simulator address and key (Admin, OSDM Simulator).\n'
     + '# TYPE oscar_simulator_configured gauge\noscar_simulator_configured 0\n');
 });
+
+test('past ten wrong keys the simulator refuses a wrong key for a time, which OSCAR says; the right key is saved at once', async () => {
+  const save = (key) => asAdmin(request(app).put('/v1/admin/simulator/config')).send({ url: base, key });
+  let last;
+  for (let i = 0; i < 11; i += 1) last = await save('w'.repeat(64));
+  expect(last.status).toBe(422);
+  expect(last.body.detail).toBe('Not saved: The simulator has refused 10 wrong keys from this server and refuses a wrong key for 15 minutes: '
+    + 'check the key saved in OSCAR. A simulator before 0.83.0 refuses the right key too for that time.');
+  // The address the wrong keys came from is this server's: the right key from it is answered.
+  const right = await save(KEY);
+  expect(right.status).toBe(200);
+  expect(right.body).toEqual({ url: base, keySet: true });
+  expect((await asAdmin(request(app).get('/v1/admin/simulator/accounts'))).status).toBe(200);
+  await asAdmin(request(app).delete('/v1/admin/simulator/config'));
+});
+

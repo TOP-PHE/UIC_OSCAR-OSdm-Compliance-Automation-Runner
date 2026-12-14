@@ -39,7 +39,7 @@ const path    = require('node:path');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = require('express-rate-limit');
 const { get, all, run: dbRun, transaction, colDecrypt } = require('../../db/db');
-const { requireAuth, isPlatformRole } = require('../middleware/auth');
+const { requireAuth, isPlatformRole, userFromRequest } = require('../middleware/auth');
 const { enforceTenant, scopedCompanyId } = require('../middleware/tenant');
 const { auditLog } = require('../helpers/shared');
 const queue = require('../../worker/queue');
@@ -52,7 +52,7 @@ const RF = require('../../utils/runFilters');
 const { queuePlaces } = require('../../utils/queuePlaces');
 const { facetsFor } = require('../helpers/runCandidates');
 const { launchReadiness, launchDatafile, enqueueBatch, waitingRoomRefusal } = require('../helpers/runLaunch');
-const { sendBatchReports } = require('../helpers/batchReports');
+const { sendBatchReports, archivePlace, ARCHIVES_AT_ONCE } = require('../helpers/batchReports');
 
 const router = express.Router();
 router.use(requireAuth, enforceTenant);
@@ -971,7 +971,23 @@ router.get('/batch/:batchId/reports.zip', bulkDownloadLimiter, async (req, res) 
   const runs = batchRuns.filter(r => canUserSeeRun(r.id, req.user));
   if (!runs.length) return res.status(404).json({ status: 404, title: 'Batch not found.' });
 
-  return sendBatchReports(res, runs, req.params.batchId);
+  // The file takes the time its reader takes: one account is sent a few at a
+  // time, and each report is read for the caller as stored then, as a request
+  // made at that moment would be answered.
+  const done = archivePlace(req.user.id);
+  if (!done) {
+    res.setHeader('Retry-After', '30');
+    return res.status(429).json({ status: 429, title: 'Too Many Requests', detail: `${ARCHIVES_AT_ONCE} archives of reports are already being sent to this account. Wait for one to end.` });
+  }
+  const mayRead = (run) => {
+    const user = userFromRequest(req);
+    return Boolean(user && canUserSeeRun(run.id, user));
+  };
+  try {
+    return await sendBatchReports(res, runs, req.params.batchId, { mayRead });
+  } finally {
+    done();
+  }
 });
 
 // ── GET /v1/runs/:id ──────────────────────────────────────────────────────────

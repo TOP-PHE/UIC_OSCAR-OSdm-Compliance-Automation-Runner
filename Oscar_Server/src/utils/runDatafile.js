@@ -24,23 +24,26 @@
  *   of the data file, the Test Framework and the Test Data, which the caller
  *   puts in `version`.
  *
- * Kept per path and per company, at most MAX_ENTRIES of each, the least
- * recently used dropped first. Never across companies: the copy is kept under
- * the company the run's secret was issued for.
+ * Kept per path and per company, within two bounds each (sizedCache.js): at
+ * most MAX_ENTRIES, and MAX_KEPT_CHARS of data file text in all, the least
+ * recently used dropped first. A data file is of the size its company gives
+ * it, so a count alone would not bound what is kept. A file over an eighth of
+ * the room is not kept: it is read again when asked. Never across companies:
+ * the copy is kept under the company the run's secret was issued for.
  */
 
 const fs = require('node:fs');
 const { decryptFromFileAsync } = require('./at-rest');
+const { createSizedCache } = require('./sizedCache');
 
 const MAX_ENTRIES = 32;
-const forChecksByPath = new Map();
-const runCopyByCompany = new Map();
-
-function remember(map, key, entry) {
-  map.delete(key);
-  map.set(key, entry);
-  while (map.size > MAX_ENTRIES) map.delete(map.keys().next().value);
-}
+// Of data file text, for the parsed files and for the runs' copies each. The
+// parsed file takes a few times its text in memory.
+const MAX_KEPT_CHARS = 48 * 1024 * 1024;
+const forChecksByPath = createSizedCache({ maxEntries: MAX_ENTRIES, maxChars: MAX_KEPT_CHARS });
+const runCopyByCompany = createSizedCache({ maxEntries: MAX_ENTRIES, maxChars: MAX_KEPT_CHARS });
+// The reads under way, by path: the runs starting together share one.
+const reading = new Map();
 
 /**
  * The version of a file on disk, from a `{ bigint: true }` stat: OSCAR writes
@@ -71,33 +74,35 @@ function deepFreeze(value) {
 async function forChecks(path) {
   const version = fileVersion(await fs.promises.stat(path, { bigint: true }));
   const kept = forChecksByPath.get(path);
-  if (kept?.version === version) {
-    remember(forChecksByPath, path, kept);
-    return { value: await kept.promise, from: 'memory' };
-  }
-  const promise = decryptFromFileAsync(path).then((buf) => deepFreeze(JSON.parse(buf.toString('utf8'))));
+  if (kept?.version === version) return { value: kept.value, from: 'memory' };
+  const underWay = reading.get(path);
+  if (underWay?.version === version) return { value: await underWay.promise, from: 'memory' };
+  const promise = decryptFromFileAsync(path).then((buf) => {
+    const value = deepFreeze(JSON.parse(buf.toString('utf8')));
+    // Counted for the text it was parsed from.
+    forChecksByPath.set(path, { version, value }, buf.length);
+    return value;
+  });
   const entry = { version, promise };
-  remember(forChecksByPath, path, entry);
+  reading.set(path, entry);
   try {
     return { value: await promise, from: 'file' };
-  } catch (err) {
-    if (forChecksByPath.get(path) === entry) forChecksByPath.delete(path);
-    throw err;
+  } finally {
+    if (reading.get(path) === entry) reading.delete(path);
   }
 }
 
 /**
  * The run's copy of a company's data file: { copy, from }. `make()` makes it
  * (synchronously) when none is kept for `version`; what it throws is thrown.
+ * `sizeOf(copy)` says what the copy is counted for: the length of its text
+ * (of its JSON, when the caller does not say).
  */
-function runCopy(companyId, version, make) {
+function runCopy(companyId, version, make, sizeOf = (copy) => JSON.stringify(copy).length) {
   const kept = runCopyByCompany.get(companyId);
-  if (kept?.version === version) {
-    remember(runCopyByCompany, companyId, kept);
-    return { copy: kept.copy, from: 'memory' };
-  }
+  if (kept?.version === version) return { copy: kept.copy, from: 'memory' };
   const copy = make();
-  remember(runCopyByCompany, companyId, { version, copy });
+  runCopyByCompany.set(companyId, { version, copy }, sizeOf(copy));
   return { copy, from: 'file' };
 }
 
@@ -105,6 +110,10 @@ function runCopy(companyId, version, make) {
 function forgetAll() {
   forChecksByPath.clear();
   runCopyByCompany.clear();
+  reading.clear();
 }
 
-module.exports = { forChecks, runCopy, fileVersion, deepFreeze, forgetAll, MAX_ENTRIES };
+/** What is kept: { checks, copies }, each { entries, chars } (tests). */
+const stats = () => ({ checks: forChecksByPath.stats(), copies: runCopyByCompany.stats() });
+
+module.exports = { forChecks, runCopy, fileVersion, deepFreeze, forgetAll, stats, MAX_ENTRIES, MAX_KEPT_CHARS };

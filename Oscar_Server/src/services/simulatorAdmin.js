@@ -118,7 +118,7 @@ function saidIn(body) {
 function refusalText(status, body) {
   if (status === 401) return 'The simulator refused the key: the key saved in OSCAR is not the one whose SHA-256 the simulator holds.';
   if (status === 404 && body?.code === 'NOT_FOUND') return 'The simulator has no administration API at this address: check the address, its data folder and its key (SIM_ADMIN_KEY_SHA256).';
-  if (status === 429) return 'The simulator refuses this server for 15 minutes after 10 wrong keys.';
+  if (status === 429) return 'The simulator has refused 10 wrong keys from this server and refuses a wrong key for 15 minutes: check the key saved in OSCAR. A simulator before 0.83.0 refuses the right key too for that time.';
   const said = saidIn(body);
   return said ? `The simulator answered ${status}: ${said.slice(0, 300)}` : `The simulator answered ${status}.`;
 }

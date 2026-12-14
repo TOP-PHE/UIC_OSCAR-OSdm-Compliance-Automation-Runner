@@ -39,7 +39,13 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - **What is kept in memory has a size, not only a count**
     (`utils/sizedCache.js`: entries and characters of JSON, a value over an
     eighth of the room not kept). `runDetail.js` uses it (5,000 runs,
-    32 MB). A new cache of values of any size uses it too.
+    32 MB), and `runDatafile.js` since 1.11.639 (32 entries and 48 MB of
+    data file text, for the parsed files and for the runs' copies each: a
+    data file is of the size its company gives it). A caller that knows a
+    value's size without writing its JSON gives it: `set(key, value, size)`
+    (a file just parsed: the length of its text; a promise has no JSON, so
+    the reads under way are a `Map` beside the cache, emptied as each ends).
+    A new cache of values of any size uses it too.
   - **The place lookup reads no JSON per keystroke** (`utils/placesCache.js`):
     `indexFor(companyId, cached_at, readJson)` parses once per version, keeps
     four companies; the refresh calls `forget()` (two refreshes within one
@@ -101,6 +107,24 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     lint's record one short: `npm run lint:baseline`. Since 1.11.631 the
     answer says about how large the file will be
     (`X-Archive-Size-Estimate`), for the page that receives it: `pages.md`.
+  - **An answer that lasts as long as its reader asks again what its route
+    checked, cuts a reader that takes nothing, and is counted per account**
+    (#221 review, 1.11.639; `helpers/batchReports.js`). The archive of a
+    batch takes the time its reader takes, so the route's checks are not
+    made once. `mayRead(run)` is asked before each report is read: the
+    route gives `userFromRequest(req)` then `canUserSeeRun()`, what a
+    request made at that moment would be answered (a session ended, a role
+    or a company changed, a provider withdrawn, a run deleted). A run no
+    longer the caller's is left out while nothing was sent and cuts the
+    connection after (`stillRead()`), as the format's limits do.
+    `readerTook()` looks every `IDLE_MS` (a minute) at
+    `res.writableLength`: no less waiting than at the look before is a
+    reader that took nothing, and the connection is cut; `drain` alone
+    would wait for a whole report, which a slow reader may take longer
+    than a minute to read. `archivePlace(account)` gives one account
+    `ARCHIVES_AT_ONCE` (2) files at a time, given back in the route's
+    `finally`; a third is 429 with `Retry-After`. **A new route that
+    streams what it reads as it goes does the three.**
 - **A read of a run's requests names its columns, and none stored after the
   bodies unless it needs it** (#221 review, P9; 1.11.627). `run_requests`
   holds a request's two bodies, its two sets of headers and its context,
