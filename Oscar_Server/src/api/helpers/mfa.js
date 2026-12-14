@@ -297,7 +297,7 @@ function tellOwnerOfSeries(user, { browser = null } = {}) {
     subject: 'OSCAR — wrong two-factor codes for your account',
     heading: 'Wrong two-factor codes were typed for your account',
     lines: [...seriesLines(browser),
-      'If it was you, check that the clock of your phone is set automatically: a right code ends the count, and so does a day without a wrong one.',
+      'If it was you, check that the clock of your phone is set automatically: a right code typed from the same browser ends the count. Time alone does not end it.',
       'If it was not you, someone knows your password: reset it from the sign-in page now. The count of the codes stays; a new password does not end it.'],
     url: `${appUrl()}/forgot-password.html`,
   }).catch(err => log.warn({ err: err.message }, 'Notice of a series of wrong codes not sent'));

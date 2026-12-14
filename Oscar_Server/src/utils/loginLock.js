@@ -23,14 +23,15 @@
  *
  * Wrong passwords typed a few at a time are counted too (maintainer
  * 2026-12-10: an e-mail to the owner first, then a lock if it goes on for a
- * few hours). They make a series, which a right password ends, and which
- * ends by itself after 24 hours without a wrong one:
+ * few hours). They make a series, which a right password ends:
  * - the 20th wrong password of a series tells the owner (`toldNow`), once;
  * - a wrong password 3 hours or more after that locks the address, under
  *   the lock's own rules above (15 minutes, doubled…), and so does each
  *   wrong password that follows a lock of the series: one guess a lock.
- * The series outlives its locks: the 24 hours count from the end of the
- * last one.
+ * A series its owner was not told of ends by itself after 30 days without a
+ * wrong one, counted from the end of its last lock. Once its owner was told
+ * it does not end by time: a right password ends it, or what ends the count
+ * (a password reset; for the codes, the factor removed).
  *
  * An attempt is counted as wrong when it starts (`begin`) and taken back when
  * its password proves right (`finish`): attempts sent together cannot pass
@@ -56,7 +57,9 @@ const SERIES_SECONDS = 24 * 60 * 60;   // a lock this soon after the last one en
 // Wrong passwords a few at a time (the slow series).
 const SLOW_FAILURES = 20;                      // the owner is told at this one
 const SLOW_LOCK_AFTER_SECONDS = 3 * 60 * 60;   // still going this long after: locked
-const SLOW_IDLE_SECONDS = 24 * 60 * 60;        // without a wrong one this long, the series ends
+const SLOW_IDLE_SECONDS = 30 * 24 * 60 * 60;   // without a wrong one this long, a series its owner was not told of ends
+// When a state whose series was told to its owner stops mattering: never by time.
+const NO_EXPIRY = Number.MAX_SAFE_INTEGER;
 
 /** The state of an address never seen, or whose state has expired. */
 function emptyState() {
@@ -79,10 +82,14 @@ function valuesOf(state) {
   return STATE_KEYS.map((key) => Number(state[key]) || 0);
 }
 
-/** The slow series of a state: as kept while it is going, else none. */
+/**
+ * The slow series of a state: as kept while it is going, else none. One its
+ * owner was told of goes on whatever the time since its last wrong password.
+ */
 function seriesOf(state, now) {
   const last = Math.max(Number(state.slowLast) || 0, Number(state.lockedUntil) || 0);
-  const going = (Number(state.slowLast) || 0) > 0 && now - last < SLOW_IDLE_SECONDS;
+  const told = (Number(state.slowToldAt) || 0) > 0;
+  const going = (Number(state.slowLast) || 0) > 0 && (told || now - last < SLOW_IDLE_SECONDS);
   if (!going) return NO_SERIES;
   return { slowFailures: Number(state.slowFailures) || 0, slowLast: state.slowLast, slowToldAt: Number(state.slowToldAt) || 0 };
 }
@@ -160,8 +167,13 @@ function locked(state, now) {
   };
 }
 
-/** When the state stops mattering: its window has passed and so has any series it could start. */
+/**
+ * When the state stops mattering: its window has passed and so has any
+ * series it could start. Never, by time, while it keeps a series its owner
+ * was told of.
+ */
 function expiresAt(state) {
+  if (state.slowLast && state.slowToldAt) return NO_EXPIRY;
   const windowEnd = state.failuresSince ? state.failuresSince + WINDOW_SECONDS : 0;
   const seriesEnd = state.lockedUntil ? state.lockedUntil + SERIES_SECONDS : 0;
   const slowEnd = state.slowLast ? Math.max(state.slowLast, state.lockedUntil || 0) + SLOW_IDLE_SECONDS : 0;
@@ -180,5 +192,5 @@ module.exports = {
   keyOf, emptyState, lockSecondsFor, lockedFor, begin, finish, expiresAt, durationText,
   STATE_KEYS, stateFromRow, valuesOf,
   MAX_FAILURES, WINDOW_SECONDS, FIRST_LOCK_SECONDS, MAX_LOCK_SECONDS, SERIES_SECONDS,
-  SLOW_FAILURES, SLOW_LOCK_AFTER_SECONDS, SLOW_IDLE_SECONDS,
+  SLOW_FAILURES, SLOW_LOCK_AFTER_SECONDS, SLOW_IDLE_SECONDS, NO_EXPIRY,
 };

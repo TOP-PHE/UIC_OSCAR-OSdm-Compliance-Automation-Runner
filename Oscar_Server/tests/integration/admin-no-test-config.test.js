@@ -84,6 +84,12 @@ describe('the company list shows no test set-up', () => {
 });
 
 describe('deleting a company removes what it held', () => {
+  let linesOfX;
+  beforeAll(() => {
+    run(`INSERT INTO auth_events (user_id, company_id, email, event_type) VALUES (?, ?, 'adm@x.example', 'kept_line')`, [A, X]);
+    linesOfX = get('SELECT COUNT(*) AS n FROM auth_events WHERE company_id = ?', [X]).n;
+  });
+
   test('every table naming a company is deleted or kept on purpose', () => {
     const named = all("SELECT name FROM sqlite_master WHERE type = 'table'").map(t => t.name)
       .filter(t => all('SELECT name FROM pragma_table_info(?)', [t]).some(c => c.name === 'company_id'));
@@ -118,5 +124,23 @@ describe('deleting a company removes what it held', () => {
     expect(get('SELECT COUNT(*) AS n FROM tester_credentials WHERE user_id = ? AND company_id = ?', [A, PLAT]).n).toBe(1);
     // The deletion is in the audit trail.
     expect(get('SELECT COUNT(*) AS n FROM auth_events WHERE event_type LIKE ?', [`company_deleted:${Y}:%`]).n).toBe(1);
+  });
+
+  test('a company the audit trail names: deleted, and its lines stay under no company', async () => {
+    const Y = uuidv4();
+    run(`INSERT INTO companies (id, name, slug) VALUES (?, 'Audited', ?)`, [Y, `audited-${Y.slice(0, 8)}`]);
+    const line = `access_first_test_manager:first-${Y.slice(0, 8)}@x.example`;
+    run(`INSERT INTO auth_events (user_id, company_id, email, event_type) VALUES (?, ?, 'adm@x.example', ?)`, [A, Y, line]);
+
+    const res = await request(app).delete(`/v1/admin/companies/${Y}`).set('Authorization', asAdmin());
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ deleted: true, id: Y });
+    expect(get('SELECT id FROM companies WHERE id = ?', [Y])).toBeUndefined();
+    // The line is kept, by whom it was written, under no company.
+    expect(get('SELECT user_id, company_id FROM auth_events WHERE event_type = ?', [line])).toEqual({ user_id: A, company_id: null });
+    expect(get('SELECT COUNT(*) AS n FROM auth_events WHERE company_id = ?', [Y]).n).toBe(0);
+    expect(get('SELECT company_id FROM auth_events WHERE event_type LIKE ?', [`company_deleted:${Y}:%`])).toEqual({ company_id: null });
+    // The lines of another company keep its name.
+    expect(get('SELECT COUNT(*) AS n FROM auth_events WHERE company_id = ?', [X]).n).toBe(linesOfX);
   });
 });

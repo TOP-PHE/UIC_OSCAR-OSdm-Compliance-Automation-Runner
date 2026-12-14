@@ -40,6 +40,15 @@
  *     longer waited for: the connection is cut.
  *   - archivePlace(account) gives one account ARCHIVES_AT_ONCE files at a
  *     time: each holds a report in memory while its reader takes it.
+ *
+ * Every wait ends (#1614). An answer says 'drain' or 'close' only while it
+ * has its connection, and one that follows another on the same connection
+ * has none until that one has ended: so a wait also ends when the request's
+ * connection closes, and at once when the answer is destroyed here. Such an
+ * answer reads no report until its turn comes, and waits for it `idleMs` at
+ * most. A file that started and was not closed as a whole archive is cut,
+ * whatever ended it: the caller's `finally` is always reached, and nothing
+ * of a report stays held for a reader.
  */
 
 const fs = require('node:fs');
@@ -146,31 +155,73 @@ async function storedBytes(listed) {
   return sizes.reduce((sum, size) => sum + size, 0);
 }
 
+/** The connection a request came on. An answer has it as its own only once the answers before it on it have ended. */
+const connectionOf = (res) => res.req?.socket || null;
+
+/** True once nobody can be sent the answer: it was destroyed, or its request's connection has closed. */
+const gone = (res) => Boolean(res.destroyed || connectionOf(res)?.destroyed);
+
+/**
+ * Resolves once the answer says `event`, is destroyed, or its request's
+ * connection has closed. Every `idleMs`, `tookNothing()` is asked: true cuts
+ * the connection and ends the wait there, since an answer that has not its
+ * connection yet says nothing when it is destroyed.
+ */
+function waitOn(res, event, idleMs, tookNothing) {
+  return new Promise((resolve) => {
+    const connection = connectionOf(res);
+    let timer = null;
+    const done = () => {
+      clearInterval(timer);
+      res.off(event, done);
+      res.off('close', done);
+      connection?.off('close', done);
+      resolve();
+    };
+    if (gone(res)) {
+      resolve();
+      return;
+    }
+    timer = setInterval(() => {
+      if (!tookNothing()) return;
+      res.destroy();
+      done();
+    }, idleMs);
+    res.once(event, done);
+    res.once('close', done);
+    connection?.once('close', done);
+  });
+}
+
 /**
  * Resolves once the answer's buffer is empty again, or the client has gone.
  * Every `idleMs` what still waits is looked at: when no less waits than at
  * the look before, the reader took nothing and the connection is cut.
  */
 function readerTook(res, idleMs) {
-  return new Promise((resolve) => {
-    let waiting = res.writableLength;
-    const timer = setInterval(() => {
-      const now = res.writableLength;
-      if (now < waiting) {
-        waiting = now;
-        return;
-      }
-      logger.warn({ waiting: now, idleMs }, 'a batch\'s reports archive was cut: its reader took nothing');
-      res.destroy();
-    }, idleMs);
-    const done = () => {
-      clearInterval(timer);
-      res.off('drain', done);
-      res.off('close', done);
-      resolve();
-    };
-    res.once('drain', done);
-    res.once('close', done);
+  let waiting = res.writableLength;
+  return waitOn(res, 'drain', idleMs, () => {
+    const now = res.writableLength;
+    if (now < waiting) {
+      waiting = now;
+      return false;
+    }
+    logger.warn({ waiting: now, idleMs }, 'a batch\'s reports archive was cut: its reader took nothing');
+    return true;
+  });
+}
+
+/**
+ * Resolves once the answer has its connection. One that follows another on
+ * the same connection has none (`socket` is null) until that one has ended:
+ * what is written to it meanwhile is kept whole in memory, so nothing is
+ * read for it before. It waits `idleMs` at most, as for a reader.
+ */
+function turnCame(res, idleMs) {
+  if (res.socket !== null) return Promise.resolve();
+  return waitOn(res, 'socket', idleMs, () => {
+    logger.warn({ idleMs }, 'a batch\'s reports archive was cut: its turn on its connection did not come');
+    return true;
   });
 }
 
@@ -181,11 +232,11 @@ function readerTook(res, idleMs) {
  */
 async function send(res, parts, idleMs) {
   for (const part of parts) {
-    if (res.destroyed) return false;
+    if (gone(res)) return false;
     if (res.write(part)) continue;
     await readerTook(res, idleMs);
   }
-  return !res.destroyed;
+  return !gone(res);
 }
 
 function refuse(res, status, title, detail) {
@@ -230,7 +281,9 @@ function stillRead(res, run, mayRead) {
   return false;
 }
 
-async function sendBatchReports(res, runs, batchId, { mayRead = () => true, idleMs = IDLE_MS } = {}) {
+async function archiveTo(res, runs, batchId, { mayRead, idleMs }) {
+  await turnCame(res, idleMs);
+  if (gone(res)) return undefined;
   const zip = zipFile.zipWriter();
   const used = new Set();
   // The reports are listed first: the answer says about how large it will be.
@@ -239,9 +292,9 @@ async function sendBatchReports(res, runs, batchId, { mayRead = () => true, idle
   const head = { fileName: archiveName(runs, batchId), about: await storedBytes(listed), idleMs };
   for (const { run, artifact } of listed) {
     // The client went away: read nothing more for it.
-    if (res.destroyed) return undefined;
+    if (gone(res)) return undefined;
     if (!stillRead(res, run, mayRead)) {
-      if (res.destroyed) return undefined;
+      if (gone(res)) return undefined;
       continue;
     }
     const data = await readArtifact(artifact);
@@ -250,6 +303,16 @@ async function sendBatchReports(res, runs, batchId, { mayRead = () => true, idle
   }
   if (!zip.entries) return refuse(res, 404, 'No reports', 'No downloadable artifacts found for this batch yet.');
   return res.end(zip.end());
+}
+
+async function sendBatchReports(res, runs, batchId, { mayRead = () => true, idleMs = IDLE_MS } = {}) {
+  try {
+    return await archiveTo(res, runs, batchId, { mayRead, idleMs });
+  } finally {
+    // Whatever ended it, an error too: a file that started and was not closed
+    // as a whole archive is cut, and nothing of it waits for a reader.
+    if (res.headersSent && !res.writableEnded && !res.destroyed) res.destroy();
+  }
 }
 
 module.exports = { sendBatchReports, archivePlace, archiveName, entryName, SIZE_HEADER, IDLE_MS, ARCHIVES_AT_ONCE };

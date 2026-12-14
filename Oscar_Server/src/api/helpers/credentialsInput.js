@@ -19,6 +19,7 @@ const { credentialsFor, setCredentials } = require('../../utils/testerCredential
 const { endpointOrigin, credentialsEndpointProblem } = require('../../utils/credentialEndpoint');
 const { isValidProfile, PROFILES } = require('../../worker/auth-profiles');
 const { storedUrlRefusal } = require('../../utils/urlPolicy');
+const { administrationRefusal } = require('../../services/simulatorAdmin');
 const keptPods = require('../../worker/keptPods');
 
 // Sanitised projection — booleans for "is set?" instead of the encrypted
@@ -54,7 +55,11 @@ function settingsRefusal({ auth_mode, oauth_profile, oauth_custom_template, toke
   // S5: the token URL is fetched server-side, so it must be a public https
   // address — not loopback, the private network or a Docker service name.
   // Structural only here; access-token.js re-checks, with DNS, before it fetches.
-  if (token_url) return storedUrlRefusal(String(token_url).trim(), 'token URL');
+  // Nor the administration path of the registered simulator, which gives no token.
+  if (token_url) {
+    const address = String(token_url).trim();
+    return storedUrlRefusal(address, 'token URL') || administrationRefusal(address, 'token URL');
+  }
   return null;
 }
 

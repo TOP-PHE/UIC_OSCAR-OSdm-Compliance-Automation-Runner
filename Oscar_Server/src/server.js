@@ -337,7 +337,7 @@ app.use(helmet({
 // (utils/corsPolicy); the same-origin app is unaffected. Set ALLOWED_ORIGINS to
 // permit a cross-origin UI host.
 const { corsOptions } = require('./utils/corsPolicy');
-const { asRunDocument, withInlineIcon } = require('./utils/runDocument');
+const { asRunDocument, withInlineIcon, readRunFile } = require('./utils/runDocument');
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').filter(Boolean);
 if (ALLOWED_ORIGINS.length === 0 && process.env.NODE_ENV === 'production') {
   log.warn('ALLOWED_ORIGINS is not set — CORS is fail-closed (same-origin only). Set ALLOWED_ORIGINS to permit a cross-origin UI host.');
@@ -954,7 +954,7 @@ internalApp.use((err, req, res, _next) => {
 const ARTIFACTS_DIR = path.resolve(__dirname, '../data/artifacts');
 const SAFE_RUNID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-app.get('/artifacts/:runId/:filename', fileDownloadLimiter, (req, res) => {
+app.get('/artifacts/:runId/:filename', fileDownloadLimiter, async (req, res) => {
   const { runId, filename } = req.params;
   if (!SAFE_RUNID_RE.test(runId || '')) return res.status(400).send('Bad request');
   // Filename: report*.html, *.json, no path separators, no parent traversal
@@ -984,15 +984,14 @@ app.get('/artifacts/:runId/:filename', fileDownloadLimiter, (req, res) => {
   if (!fs.existsSync(filePath)) return res.status(404).send('Not found');
 
   // Phase 2 of issue #60 (v1.11.0): files are encrypted at rest with the
-  // OSCAR1 envelope (AES-256-GCM). decryptFromFile() handles both the new
+  // OSCAR1 envelope (AES-256-GCM). The reader handles both the new
   // encrypted format AND legacy plaintext (no MAGIC header → returned
   // as-is) so artifacts written before v1.11 keep working without forced
-  // re-encryption. The whole-file approach is fine because artifacts are
-  // bounded (HTML reports < 1 MB) — small enough to buffer in memory.
-  const { decryptFromFile } = require('./utils/at-rest');
+  // re-encryption. A file of a run holds up to 100 MB (Bruno's results): it
+  // is read off the thread, a part at a time (#1614).
   let plaintext;
   try {
-    plaintext = decryptFromFile(filePath);
+    plaintext = await readRunFile(filePath);
   } catch (err) {
     // AES-GCM tag failure is a security alert — likely tampering or key
     // mismatch. Surface a 500 (not 404) so an operator notices.
@@ -1001,13 +1000,14 @@ app.get('/artifacts/:runId/:filename', fileDownloadLimiter, (req, res) => {
   }
 
   // #901: the distributor's people are named by the distributor in a shared
-  // run's reports, the name written as an HTML or a JSON file takes it.
+  // run's reports, the name written as an HTML or a JSON file takes it. The
+  // file is a text of any size: an address at a turn of the thread (#1614).
   const isHtml = filename.toLowerCase().endsWith('.html');
   if (run.sharedView) {
-    const { replaceEmails, nameAs } = require('./utils/sharedRunView');
+    const { replaceEmailsInTurns, nameAs } = require('./utils/sharedRunView');
     const emails = require('./api/helpers/run-shares').distributorEmails(run.sharedView.distributor.id);
     const name = nameAs(run.sharedView.distributor.name, isHtml ? 'html' : 'json');
-    plaintext = Buffer.from(replaceEmails(plaintext.toString('utf8'), emails, name), 'utf8');
+    plaintext = Buffer.from(await replaceEmailsInTurns(plaintext.toString('utf8'), emails, name), 'utf8');
   }
   if (isHtml) plaintext = withInlineIcon(plaintext);
   res.setHeader('Content-Type', isHtml ? 'text/html; charset=utf-8' : 'application/json');

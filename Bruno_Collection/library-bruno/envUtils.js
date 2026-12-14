@@ -91,7 +91,37 @@ function workingCopy(body) {
   return body && typeof body === 'object' && !Array.isArray(body) ? { ...body } : body;
 }
 
-module.exports = { parseEnvJson, workingCopy };
+// What a value is, in a word, for a message that quotes nothing of it.
+function kindOf(value) {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'a list';
+  return typeof value === 'object' ? 'an object' : `a ${typeof value}`;
+}
+
+/** True for a JSON object: not null, not a list, not a text or a number. */
+function isJsonObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * The offer of the sale, kept for the later steps (#1614): an OSDM Offer is
+ * a JSON object, and only an object is kept. The steps read the offer back
+ * through helpers that decode a text (parseEnvJson, fromEnv, readJson): what
+ * is kept is the value the answer held and the look saw, never a text to
+ * decode again. Throws for anything else, and keeps nothing of it.
+ *
+ * The one place that writes the variables `offer` and `offerId`:
+ * bruno-kept-values.test.js fails for another.
+ */
+function keepOffer(offer) {
+  if (!isJsonObject(offer)) {
+    throw new TypeError(`[ERROR] The offer to keep is not a JSON object (it is ${kindOf(offer)}): an OSDM Offer is an object, and nothing is kept of this one.`);
+  }
+  bru.setEnvVar('offer', offer);
+  bru.setEnvVar('offerId', offer.offerId);
+}
+
+module.exports = { parseEnvJson, workingCopy, keepOffer, isJsonObject, kindOf };
 
 // Expose to global for parity with the other library modules (so .bru scripts
 // can call it unqualified if needed), matching the require-or-eval loader flow.

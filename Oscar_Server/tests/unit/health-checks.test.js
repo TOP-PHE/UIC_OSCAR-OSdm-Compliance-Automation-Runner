@@ -128,7 +128,7 @@ describe('a route that reads a file or the database names its limit in its own c
 
   test('GET /v1/runs/:id/artifacts/:aid, and its refusal holds no error text', () => {
     const runs = source('api/routes/runs.js');
-    expect(runs).toContain("router.get('/:id/artifacts/:aid', artifactReadLimiter, (req, res) => {");
+    expect(runs).toContain("router.get('/:id/artifacts/:aid', artifactReadLimiter, async (req, res) => {");
     expect(runs).toMatch(/const artifactReadLimiter = rateLimit\(\{\s+windowMs: 60 \* 1000,\s+max: 300,/);
     const handler = runs.slice(runs.indexOf("router.get('/:id/artifacts/:aid'"), runs.indexOf("// ── POST /v1/runs/:id/share"));
     expect(handler).not.toContain('detail: err.message');

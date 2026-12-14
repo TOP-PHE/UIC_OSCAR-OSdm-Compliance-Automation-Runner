@@ -23,6 +23,8 @@
  * Each count keeps, beside its quarter of an hour, the series of wrong
  * passwords typed a few at a time (maintainer 2026-12-10): `finishAttempt()`
  * says when its owner is to be told, and `tellOwnerOfSeries()` writes to them.
+ * The row of a series its owner was told of is kept until a right password
+ * or a reset ends the series (`L.expiresAt()`): the prune leaves it.
  */
 
 const { get, run } = require('../../db/db');
@@ -178,7 +180,7 @@ function tellOwnerOfSeries(user, { browser = null } = {}) {
     subject: 'OSCAR — wrong passwords for your account',
     heading: 'Wrong passwords were typed for your account',
     lines: [...seriesLines(browser),
-      'If it was you, reset your password from the sign-in page: the count ends at once. A day without a wrong password ends it too.',
+      'If it was you, sign in with the right password from the same browser, or reset your password from the sign-in page: either ends the count at once. Time alone does not end it.',
       'If it was not you, someone may be trying to guess your password: reset it, and turn on two-factor authentication from your account page if it is not on yet.'],
     url: `${appUrl()}/forgot-password.html`,
   }).catch(err => log.warn({ err: err.message }, 'Notice of a series of wrong passwords not sent'));

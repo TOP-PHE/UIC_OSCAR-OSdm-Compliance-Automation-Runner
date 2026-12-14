@@ -28,6 +28,7 @@ const { credentialsFor } = require('../utils/testerCredentials');
 const { resolveAccessToken } = require('../worker/access-token');
 const { buildTesterHeaders, mergeDedicatedHeaders, traceSettingsFor, withTraceHeaders, stripTrailingSlashes } = require('../utils/osdm-client');
 const { usableUrlRefusal } = require('../utils/urlPolicy');
+const { administrationRefusal } = require('./simulatorAdmin');
 const { readStart } = require('../utils/boundedBody');
 const { frameworkConfigOf } = require('../api/helpers/configurationStore');
 const O = require('../utils/credentialTestOutcome');
@@ -77,7 +78,7 @@ function failureKind(err) {
 // One GET {apiBase}/versions. { status, text } or { error }.
 async function askVersions(apiBase, token, headers) {
   const url = `${stripTrailingSlashes(String(apiBase))}/versions`;
-  const refusal = await usableUrlRefusal(url, 'OSDM endpoint');
+  const refusal = administrationRefusal(url, 'OSDM endpoint') || await usableUrlRefusal(url, 'OSDM endpoint');
   if (refusal) return { refused: refusal };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
