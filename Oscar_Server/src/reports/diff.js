@@ -26,6 +26,8 @@
 const fs   = require('node:fs');
 const path = require('node:path');
 const { safeJoinUuid } = require('../utils/paths');
+const { decryptFromFileInParts, HEADER_LEN } = require('../utils/at-rest');
+const { MAX_ENTRY_BYTES } = require('./resultsParts');
 
 const ARTIFACTS_DIR = path.resolve(__dirname, '../../data/artifacts');
 
@@ -40,7 +42,7 @@ const RUN_ID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-
 // ── Parse .bru_results.json into a flat map of assertion outcomes ─────────────
 // Key format: "{suiteName}|{requestName}|{assertionName}"
 // Value: { passed: bool, error: string|null }
-function parseResults(runId) {
+async function parseResults(runId) {
   // Defence in depth against path traversal — see src/utils/paths.js.
   // Routes already validate runId via the schema layer, but a function
   // that reads the filesystem must not trust its caller. The inline
@@ -53,8 +55,16 @@ function parseResults(runId) {
   // encrypted (OSCAR1 envelope). Use the at-rest helper which decrypts
   // OSCAR1-wrapped files and passes legacy plaintext files through
   // unchanged (the backward-compat fall-through).
-  const { decryptFromFile } = require('../utils/at-rest');
-  const raw = JSON.parse(decryptFromFile(jsonPath).toString('utf8'));
+  // #221: this reader parses the file whole, so it reads one up to the size
+  // of what is parsed in one piece, off the thread and a part at a time.
+  let plain;
+  try {
+    plain = await decryptFromFileInParts(jsonPath, { maxBytes: MAX_ENTRY_BYTES + HEADER_LEN });
+  } catch (err) {
+    if (err?.code !== 'ETOOBIG') throw err;
+    throw new Error(`The results of run ${runId} hold more than ${MAX_ENTRY_BYTES / 1048576} MB: results that large are not compared.`);
+  }
+  const raw = JSON.parse(plain.toString('utf8'));
 
   // Handle Bruno CLI v1 / v2 output format variations
   let results = [];
@@ -170,9 +180,9 @@ function computeDiff(mapA, mapB) {
 }
 
 // ── Public: compare two runs ──────────────────────────────────────────────────
-function compareRuns(runIdA, runIdB) {
-  const mapA = parseResults(runIdA);
-  const mapB = parseResults(runIdB);
+async function compareRuns(runIdA, runIdB) {
+  const mapA = await parseResults(runIdA);
+  const mapB = await parseResults(runIdB);
 
   if (!mapA) throw new Error(`No results found for run A (${runIdA}). Run must be COMPLETED.`);
   if (!mapB) throw new Error(`No results found for run B (${runIdB}). Run must be COMPLETED.`);

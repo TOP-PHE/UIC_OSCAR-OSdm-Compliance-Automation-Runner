@@ -36,7 +36,7 @@ const path    = require('path');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const request = require('supertest');
 const { buildAppWithRoute } = require('../helpers/test-app');
-const { run, get, colEncrypt } = require('../../src/db/db');
+const { run, get, all, colEncrypt } = require('../../src/db/db');
 const { encryptToFile } = require('../../src/utils/at-rest');
 
 const app = buildAppWithRoute('/v1/reports', '../../src/api/routes/reports');
@@ -452,6 +452,94 @@ describe('reports — POST /compare', () => {
       .set('x-company-id', companyId)
       .send({ run_a_id: runA, run_b_id: runB });
     expect(res.status).toBe(404);
+  });
+
+  // #221: the results files are read off the thread, a part at a time, so
+  // other requests are served while a comparison is made. What was checked
+  // before the reading is checked again after it. The pair is B then A: one
+  // that is not stored yet.
+  describe('what was true before the files were read is asked again', () => {
+    const storedFor = (a, b) => all('SELECT id FROM report_comparisons WHERE company_id = ? AND run_a_id = ? AND run_b_id = ?', [companyId, a, b]);
+    // Runs `during` once, when the first results file is opened.
+    function whileReading(during) {
+      const realOpen = fs.promises.open;
+      let done = false;
+      return jest.spyOn(fs.promises, 'open').mockImplementation((...args) => {
+        if (!done && String(args[0]).endsWith('.bru_results.json')) {
+          done = true;
+          during();
+        }
+        return realOpen.apply(fs.promises, args);
+      });
+    }
+    afterEach(() => jest.restoreAllMocks());
+
+    test('a run the caller may no longer read: 404, and nothing is stored', async () => {
+      const open = whileReading(() => run('UPDATE runs SET company_id = ? WHERE id = ?', [otherCompanyId, runA]));
+      try {
+        const res = await request(app).post('/v1/reports/compare')
+          .set('Authorization', `Bearer ${makeToken('company_user')}`)
+          .send({ run_a_id: runB, run_b_id: runA });
+        expect(open).toHaveBeenCalled();
+        expect(res.status).toBe(404);
+        expect(res.body.title).toBe('Run B not found.');
+        expect(res.body.summary).toBeUndefined();
+        expect(storedFor(runB, runA)).toEqual([]);
+      } finally {
+        run('UPDATE runs SET company_id = ? WHERE id = ?', [companyId, runA]);
+      }
+    });
+
+    test('and so for the first run of the two', async () => {
+      whileReading(() => run('UPDATE runs SET company_id = ? WHERE id = ?', [otherCompanyId, runB]));
+      try {
+        const res = await request(app).post('/v1/reports/compare')
+          .set('Authorization', `Bearer ${makeToken('company_user')}`)
+          .send({ run_a_id: runB, run_b_id: runA });
+        expect(res.status).toBe(404);
+        expect(res.body.title).toBe('Run A not found.');
+        expect(storedFor(runB, runA)).toEqual([]);
+      } finally {
+        run('UPDATE runs SET company_id = ? WHERE id = ?', [companyId, runB]);
+      }
+    });
+
+    test('a comparison another request stored meanwhile is the one answered: the pair is stored once', async () => {
+      const other = uuidv4();
+      whileReading(() => run(
+        'INSERT INTO report_comparisons (id, company_id, run_a_id, run_b_id, diff_json) VALUES (?, ?, ?, ?, ?)',
+        [other, companyId, runB, runA, JSON.stringify({ summary: { total: 0 }, items: [] })]
+      ));
+      try {
+        const res = await request(app).post('/v1/reports/compare')
+          .set('Authorization', `Bearer ${makeToken('company_user')}`)
+          .send({ run_a_id: runB, run_b_id: runA });
+        expect(res.status).toBe(200);
+        expect(res.body.cached).toBe(true);
+        expect(res.body.id).toBe(other);
+        expect(storedFor(runB, runA)).toEqual([{ id: other }]);
+      } finally {
+        run('DELETE FROM report_comparisons WHERE id = ?', [other]);
+      }
+    });
+
+    test('results larger than what is parsed in one piece are not compared: 422, and the answer says which run', async () => {
+      const large = uuidv4();
+      run(`INSERT INTO runs (id, company_id, user_id, status, queued_at, completed_at) VALUES (?, ?, ?, 'COMPLETED', datetime('now'), datetime('now'))`, [large, companyId, userId]);
+      seedResultsArtifact(large, []);
+      // A file of that length without its bytes: its size is all that is looked at.
+      fs.truncateSync(path.join(ARTIFACTS_DIR, large, '.bru_results.json'), 16 * 1024 * 1024 + 35);
+      try {
+        const res = await request(app).post('/v1/reports/compare')
+          .set('Authorization', `Bearer ${makeToken('company_user')}`)
+          .send({ run_a_id: runA, run_b_id: large });
+        expect(res.status).toBe(422);
+        expect(res.body.detail).toBe(`The results of run ${large} hold more than 16 MB: results that large are not compared.`);
+        expect(storedFor(runA, large)).toEqual([]);
+      } finally {
+        run('DELETE FROM runs WHERE id = ?', [large]);
+      }
+    });
   });
 });
 

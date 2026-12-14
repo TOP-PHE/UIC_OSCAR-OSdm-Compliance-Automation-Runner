@@ -1900,8 +1900,9 @@ async function storeResults({ runId, companyRow }) {
     const { extractStructuredResults } = require('../reports/structureResults');
     // Stored in slices, other requests served between them (#1214); each
     // slice's time on the server's thread is the run's work (#1205). The file
-    // decrypted, parsed and planned before them is one block, timed apart as
-    // results_read when there is a file, with its size (#1218).
+    // is decrypted, parsed and planned before them, in pieces too (#221): their
+    // time is counted apart as results_read when there is a file, with its
+    // size (#1218).
     const read = metrics.runWorkClock('results_read');
     const store = metrics.runWorkClock('results_store');
     let fileRead = false;

@@ -49,7 +49,7 @@ function safeParseHeaders(s) {
 }
 
 // ── POST /v1/reports/compare ──────────────────────────────────────────────────
-router.post('/compare', (req, res) => {
+router.post('/compare', async (req, res) => {
   const { run_a_id, run_b_id } = req.body || {};
 
   if (!run_a_id || !run_b_id) {
@@ -81,10 +81,11 @@ router.post('/compare', (req, res) => {
   if (runB.status !== 'COMPLETED') return res.status(409).json({ status: 409, title: 'Conflict', detail: `Run B status is ${runB.status}. Only COMPLETED runs can be compared.` });
 
   // Check if a stored snapshot already exists for this pair
-  const existing = get(
+  const storedSnapshot = () => get(
     `SELECT * FROM report_comparisons WHERE company_id = ? AND run_a_id = ? AND run_b_id = ?`,
     [targetCompanyId, run_a_id, run_b_id]
   );
+  const existing = storedSnapshot();
   if (existing) {
     return res.json({ id: existing.id, cached: true, ...JSON.parse(existing.diff_json) });
   }
@@ -92,9 +93,18 @@ router.post('/compare', (req, res) => {
   // Compute diff
   let diff;
   try {
-    diff = compareRuns(run_a_id, run_b_id);
+    diff = await compareRuns(run_a_id, run_b_id);
   } catch (err) {
     return res.status(422).json({ status: 422, title: 'Unprocessable', detail: err.message });
+  }
+  // #221: the files are read off the thread, so other requests were served
+  // meanwhile. What was true before the reading is asked again: the runs may
+  // still be read by this caller, and no other request stored the snapshot.
+  if (!canUserSeeRun(run_a_id, req.user)) return res.status(404).json({ status: 404, title: 'Run A not found.' });
+  if (!canUserSeeRun(run_b_id, req.user)) return res.status(404).json({ status: 404, title: 'Run B not found.' });
+  const meanwhile = storedSnapshot();
+  if (meanwhile) {
+    return res.json({ id: meanwhile.id, cached: true, ...JSON.parse(meanwhile.diff_json) });
   }
 
   // Store snapshot

@@ -187,8 +187,9 @@ work is measured where it runs:
   kind: `datafile_copy` (the run's copy of the data file, with the Test
   Framework's warnings and the trips' calendars, made each time a run asks
   for its data file), `results_read` (from 1.11.506: the run's Bruno
-  results file decrypted, parsed and planned, one block, observed only
-  for a run that has the file) and `results_store` (the run's checks,
+  results file decrypted, parsed and planned, observed only for a run that
+  has the file; one block until 1.11.637, in pieces from 1.11.638, and only
+  the pieces' time is counted) and `results_store` (the run's checks,
   steps and requests stored; from 1.11.505 in slices, and only the slices'
   time is counted, not the waits between them);
 - `oscar_run_results_bytes`, a histogram (from 1.11.506): the size of each
@@ -254,8 +255,8 @@ The row *OSCAR's thread* of *OSCAR · Overview* reads them:
 | Share of the thread taken by run work | Seconds of work a second, by kind. Near 100 % in all, every page waits behind the runs. |
 | Event loop: how long requests waited | The worst wait and the 99th percentile since the last reading. Seconds here are seconds every page waited. |
 | Slowest addresses (99th percentile) | The ten slowest, with their listener. Slow everywhere at once is the thread; one address alone is that address. |
-| One run's work (95th percentile) | How long one run's copy or results take, and log lines a second. `results_read` is one block: its line is the longest the thread waits for it. |
-| A run's results file (size) | The median and 95th percentile of the results files read. A bigger file, a longer `results_read`. |
+| One run's work (95th percentile) | How long one run's copy or results take, and log lines a second. `results_read` is done in pieces from 1.11.638, as `results_store` is: its line is the thread's time for a run, not a wait. |
+| A run's results file (size) | The median and 95th percentile of the results files read. A bigger file, a longer `results_read`, and from 1.11.638 no longer a longer wait: the file is read in parts. |
 | Database commits | How long a COMMIT holds the thread (median, 99th percentile), and how many took over 0.1 s in 5 minutes. Each of those is a wait for every page. |
 | Database checkpoints, in a thread of their own | How long a checkpoint takes (99th percentile), off the server's thread, and the log's size and what was not copied, in frames. A log that keeps growing means the checkpoints do not keep up. |
 | Database statements: the slow ones | Every statement of `all`/`get`/`run` (median, 99th percentile), and how many took `OSCAR_DB_SLOW_MS` or more in 5 minutes. Which ones they were: *OSCAR · Logs*, panel *Slow database statements*. |
