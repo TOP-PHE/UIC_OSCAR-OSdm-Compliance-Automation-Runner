@@ -462,6 +462,27 @@ describe('sharing runs', () => {
     }
   });
 
+  // #1616: an address is replaced where it is in the text, whatever the letters before it.
+  test('a report\'s file is rewritten for the company shared with whatever its letters: each address where it is', async () => {
+    const letter = String.fromCodePoint(0x130);   // two characters in lower case
+    const report = (by, to) => `{"from":"${letter}stanbul","by":"${by}","via":"${letter.repeat(40)} ${letter}zmit","for":"${to}","to":"${letter}","end":true}`;
+    const content = report(emailOf('TMD').toUpperCase(), emailOf('TD'));
+    const file = path.join(ARTIFACTS_DIR, ids.run1, 'letters.json');
+    fs.writeFileSync(file, atRest.encryptBuffer(Buffer.from(content, 'utf8')));
+    const id = uuidv4();
+    run('INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?,?,?,?,?)', [id, ids.run1, 'json_results', 'letters.json', file]);
+    try {
+      const shared = await request(app).get(`/v1/runs/${ids.run1}/artifacts/${id}`).set(as('TMO'));
+      expect(shared.status).toBe(200);
+      expect(shared.text).toBe(report(distributorName, distributorName));
+      const own = await request(app).get(`/v1/runs/${ids.run1}/artifacts/${id}`).set(as('TMD')).set('X-Provider-Id', ids.P);
+      expect(own.text).toBe(content);
+    } finally {
+      run('DELETE FROM run_artifacts WHERE id = ?', [id]);
+      fs.rmSync(file, { force: true });
+    }
+  });
+
   test('the distributor still sees its own run as it is', async () => {
     const res = await readRun('TMD', 'run1');
     expect(res.status).toBe(200);
