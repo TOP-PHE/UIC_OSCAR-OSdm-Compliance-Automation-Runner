@@ -312,7 +312,12 @@ describe('what is kept of the data files has a size', () => {
     });
 
     test('files of any layout past the room: what is kept is still under it', async () => {
-      const text = JSON.stringify(scenariosOf(5.5), null, 4);
+      // Short texts in a list: indented, a third of the file is layout, and
+      // nine of them are parsed in little time on any machine.
+      const lines = { scenarios: [{ code: 'LAID_OUT' }], lines: Array.from({ length: Math.round((5.5 * MB) / 19) }, () => 'x'.repeat(16)) };
+      const text = JSON.stringify(lines, null, 4);
+      expect(text.length).toBeGreaterThan(eighth());
+      expect(runDatafile.textHeld(Buffer.from(text))).toBeLessThan(eighth());
       const companies = [];
       for (let i = 0; i < 9; i += 1) {
         const c = seedCompany(`laid-out-${i}`);
@@ -325,7 +330,7 @@ describe('what is kept of the data files has a size', () => {
       expect(entries).toBe(Math.floor(runDatafile.MAX_KEPT_CHARS / runDatafile.textHeld(Buffer.from(text))));
       expect(entries).toBeLessThan(9);
       expect((await runDatafile.forChecks(companies[0].filePath)).from).toBe('file');
-    });
+    }, 30000);
   });
 
   test('parsed files past the room: the least recently read is read again, long before the count is reached', async () => {

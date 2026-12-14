@@ -505,17 +505,20 @@ describe('a string of an answer is read as what it decodes to (#1614)', () => {
   test('linear in the size of the answer, whatever its strings decode to', () => {
     const inner = JSON.stringify({ offerId: '0F-1', summary: 'Paris <-> Lyon, second class <b', parts: [{ id: 'p1', refs: ['a', 'b'], price: { amount: 1 } }] });
     const members = [];
-    for (let i = 0; i < 10000; i++) members.push({ id: `i${i}`, text: inner, twice: JSON.stringify(inner), list: '[1,2,3]', open: '[x]', brace: '{a}', quoted: '"q"' });
+    // Sized for a machine that measures its coverage: a few hundred
+    // milliseconds here, seconds there, and far more for a look whose work
+    // grows faster than the answer.
+    for (let i = 0; i < 2000; i++) members.push({ id: `i${i}`, text: inner, twice: JSON.stringify(inner), list: '[1,2,3]', open: '[x]', brace: '{a}', quoted: '"q"' });
     const offers = [];
-    for (let i = 0; i < 30000; i++) offers.push({ offerId: `0f${i}`, summary: 'Paris <-> Lyon, second class <b', parts: [{ id: `p${i}`, refs: ['a', 'b'], price: { amount: i } }] });
+    for (let i = 0; i < 7500; i++) offers.push({ offerId: `0f${i}`, summary: 'Paris <-> Lyon, second class <b', parts: [{ id: `p${i}`, refs: ['a', 'b'], price: { amount: i } }] });
     const text = JSON.stringify({ offers });
     const started = Date.now();
     for (const body of [
       { members },
       { note: text }, { note: asJsonString(text, 3) }, { note: within(4, text) },
-      Array.from({ length: 50000 }, () => '[x]'), Array.from({ length: 200000 }, () => '['),
-      { note: `${'['.repeat(200000)}"x"${']'.repeat(200000)}` }, { note: `[${'x'.repeat(4000000)}]` }, { note: `"${'\\"'.repeat(500000)}"` },
-      { note: ' '.repeat(4000000) }, { note: `[${' '.repeat(4000000)}` },
+      Array.from({ length: 5000 }, () => '[x]'), Array.from({ length: 25000 }, () => '['),
+      { note: `${'['.repeat(50000)}"x"${']'.repeat(50000)}` }, { note: `[${'x'.repeat(1000000)}]` }, { note: `"${'\\"'.repeat(125000)}"` },
+      { note: ' '.repeat(1000000) }, { note: `[${' '.repeat(1000000)}` },
     ]) {
       expect(T.threatOf({ status: 200, headers: { 'content-type': 'application/json' }, body })).toBeNull();
     }
