@@ -103,7 +103,7 @@ router.get('/access-requests', (req, res) => {
 router.post('/access-requests/:id/confirm', async (req, res) => {
   const role = req.body?.role;
   const companyId = req.user.companyId;
-  const done = await AccessRequests.confirmRequest(req.params.id, companyId, role);
+  const done = await AccessRequests.confirmRequest(req.params.id, companyId, role, req.user);
   if (done.status) {
     const title = { 404: 'Not Found', 409: 'Conflict' }[done.status] || 'Bad Request';
     return res.status(done.status).json({ status: done.status, title, detail: done.detail });
@@ -185,8 +185,13 @@ router.post('/',
     }
 
     const lowerEmail = email.toLowerCase();
+    // An invitation never taken up does not hold its address.
+    AccessRequests.dropLapsedInvitation(lowerEmail, req.user);
     const existing = get('SELECT id FROM users WHERE email = ?', [lowerEmail]);
     if (existing) {
+      // An address has one account, in one company: the refusal is kept, so
+      // that addresses tried one after the other are seen.
+      auditLog(req.user.id, companyId, req.user.email, `company_user_invite_refused:${lowerEmail}`);
       return res.status(409).json({ status: 409, title: 'Conflict', detail: 'Email already registered.' });
     }
 

@@ -166,7 +166,7 @@ module.exports = {
       post: {
         tags: ['Auth'],
         summary: 'Confirm the e-mail of an access request',
-        description: 'No account is made: the request then waits for an administrator, who places it in a company, and a Test Manager of that company, who confirms it. The person chooses their password from the link they then receive.',
+        description: 'No account is made: the request then waits for an administrator, who places it in a company, and a Test Manager of that company, who confirms it. The person chooses their password from the link they then receive. An invitation the address never took up (its link ran out before a password was chosen) ends here: that account goes.',
         requestBody: {
           required: true,
           content: { 'application/json': { schema: {
@@ -362,7 +362,7 @@ module.exports = {
         parameters: [{ name: 'q', in: 'query', schema: { type: 'string' } }],
         responses: { 200: { description: 'User list' }, 403: { description: 'Administrator only' } } },
       post: { tags: ['Admin'], summary: 'Invite a user (no password is set)', security: [{ bearerAuth: [] }],
-        description: 'Body: { email, role, company_id? }; a password is refused. An administrator or certifier belongs to the UIC (the platform company) and receives a link to choose a password. A company account goes to the company\'s Test Manager as an access request (202); only a new company (no user, no test data) gets its first Test Manager from the administrator (201).',
+        description: 'Body: { email, role, company_id? }; a password is refused. An administrator or certifier belongs to the UIC (the platform company) and receives a link to choose a password. A company account goes to the company\'s Test Manager as an access request (202); only a new company gets its first Test Manager from the administrator (201): one that holds nothing, no user, no test data, no endpoint or header of its own, no provider. An invitation never taken up (its link ran out before a password was chosen) does not hold its address: that account goes and the address is invited.',
         responses: { 201: { description: 'Invited: { invited, user }' }, 202: { description: 'Placed with the company\'s Test Manager: { placed, detail }' }, 400: { description: 'A field refused, or a password sent' }, 404: { description: 'No such company' }, 409: { description: 'Email already used, or a company that is not new has no Test Manager' } } },
     },
     '/v1/admin/backup-status': {
@@ -740,7 +740,7 @@ module.exports = {
       post: {
         tags: ['Company'],
         summary: 'Invite a user into the caller\'s company (test_manager only)',
-        description: 'Body: { email, role } with role company_user or test_manager; a password is refused. The person receives a link (72 hours, once) to choose their own password. Platform roles (administrator, certification_user) cannot be assigned through this endpoint.',
+        description: 'Body: { email, role } with role company_user or test_manager; a password is refused. The person receives a link (72 hours, once) to choose their own password. An address has one account: one that has an account is refused (409, kept in the audit log), unless that account is an invitation never taken up, whose link ran out before a password was chosen: that account goes and the address is invited. Platform roles (administrator, certification_user) cannot be assigned through this endpoint.',
         security: [{ bearerAuth: [] }],
         responses: {
           201: { description: 'Invited: { invited, user }' },

@@ -106,6 +106,13 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
+- A new company holds nothing, and an invitation never taken up does not hold its address
+  - `isNewCompany()` reads three lists
+  - A table with a `company_id` is named in `HELD_IN` or in `NOT_HELD`
+  - An account made by invitation keeps `users.invited_until`
+  - A lapsed invitation gives way
+  - A link sent again by an administrator or a Test Manager keeps the invitation going
+  - A Test Manager's invitation of an address that has an account is refused as before (409) and kept
 - A developer's server is one whose `NODE_ENV` says so; the images say `production`
   - A link is answered, or written in the log, instead of sent
   - OSCAR's address is read from the request

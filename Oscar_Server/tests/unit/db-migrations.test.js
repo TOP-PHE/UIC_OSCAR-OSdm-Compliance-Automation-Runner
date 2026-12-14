@@ -352,6 +352,32 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
     }
   });
 
+  // An account made by invitation keeps the time its link runs out. The
+  // accounts of before keep none: none of them is an invitation that lapsed.
+  test('an account gets the time of its invitation, empty for the accounts of before (migration 72)', () => {
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    {
+      const d = new DatabaseSync(dbFile);
+      d.exec(`ALTER TABLE users DROP COLUMN invited_until;
+              DELETE FROM schema_version WHERE version >= 72;
+              INSERT INTO companies (id, name, slug) VALUES ('mig72-co', 'Mig 72', 'mig-72');
+              INSERT INTO users (id, company_id, email, password_hash, role) VALUES ('mig72-user', 'mig72-co', 'user@mig72.example', 'x', 'company_user');`);
+      d.close();
+    }
+    expect(columnsOf(dbFile, 'users')).not.toContain('invited_until');
+    bootDbAgainst(dbFile);
+    expect(columnsOf(dbFile, 'users')).toContain('invited_until');
+    const d = new DatabaseSync(dbFile);
+    try {
+      expect({ ...d.prepare("SELECT email, role, invited_until FROM users WHERE id = 'mig72-user'").get() })
+        .toEqual({ email: 'user@mig72.example', role: 'company_user', invited_until: null });
+      expect(d.prepare('SELECT 1 AS x FROM schema_version WHERE version = 72').get()).toEqual({ x: 1 });
+    } finally {
+      d.close();
+    }
+  });
+
   // Maintainer 2026-12-10: every count of the sign-in keeps a series typed a
   // few at a time beside its own four numbers. The counts and pauses going
   // on stay as they were, and their series starts empty.

@@ -1534,6 +1534,13 @@ const MIGRATIONS = [
         _safeAlter(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`);
       }
   }},
+  { version: 72, name: 'invitation-until', up: () => {
+      // An account made by invitation keeps the time its link runs out, until
+      // its owner chooses a password (utils/accessRequests.js). Past that
+      // time it is an invitation never taken up, which does not hold its
+      // address. NULL for every account of before: none of them lapses.
+      _safeAlter('ALTER TABLE users ADD COLUMN invited_until TEXT');
+  }},
 ];
 
 // An index a migration makes on a table whose statistics the database holds

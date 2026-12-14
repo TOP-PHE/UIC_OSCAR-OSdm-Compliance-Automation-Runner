@@ -450,6 +450,11 @@ Two forms of the sign-in page send you a link by e-mail (server 1.11.604,
   24 hours. A new link replaces the one before it. If you were invited and
   have not chosen a password yet, the link of your invitation keeps working
   too.
+- **An invitation is taken up within 72 hours** (server 1.11.636): choose
+  your password with its link in that time. After that the invitation no
+  longer holds your address: you are invited again, by the same company or
+  by another, or you ask for access with the form, and the account you
+  never used goes. Until someone does, *Forgot password?* still lets you in.
 - **Your address is written in plain characters**: letters without accent,
   digits, and the signs an address uses (`.`, `-`, `_`, `+`). An address
   with an accent or a letter of another alphabet is refused when it is new;

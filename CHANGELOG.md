@@ -67,6 +67,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A new company holds nothing, and an invitation never taken up does not hold its address** (#221 review; server 1.11.636, listed as 2026.684).
+  - **A new company** is the only one the administrator alone brings a first Test Manager into. It holds nothing: no user, no test data, no provider, and now also no OSDM endpoint, no dedicated header, no stored credential, and no row in any table that holds something of a company (suites, API accounts and keys, checklists, coverage reports, what runs left). Where a company without a Test Manager holds something, the administrator names one of its users Test Manager, as before; the 409 says so.
+  - **An invited person has 72 hours to choose a password.** After that the account, which nobody ever signed in to, no longer holds its address: it goes when the address is invited again (by an administrator or by any company's Test Manager), when an access request for it is placed or confirmed, or when its owner confirms a request for access. Typing the address in the public form removes nothing: the account goes only once the address is confirmed.
+  - **A link sent again** by an administrator or a Test Manager (*Send reset e-mail*, *Reset Link*) keeps the invitation going until that link runs out; a link asked from *Forgot password?* does not.
+  - **An account in use is never concerned**, nor an account made before this version.
+  - **A Test Manager's invitation of an address that already has an account** is refused as before (409, the same words) and now kept in the audit log.
+  - **To decide at review:** an invitation could be kept apart from the account until its owner takes it up. It changes how invitations are listed and managed, and is not done here.
+  - **For the operator:** migration 72 adds `users.invited_until`, empty for every account of before; the audit log keeps `invitation_lapsed:<address>` and `company_user_invite_refused:<address>`.
+  - **Documentation:** the API document (`/v1/docs`), *Server Admin Guide* 13.1, *Tester User Guide* (its PDF follows at the next release), and an entry of `Documentation/Developer_Notes/access-and-sessions.md`.
+  - **Tests:** `new-company.test.js` (53 tests: one real row in each table that holds something of a company) and `lapsed-invitations.test.js` (18), new; migration 72 in `db-migrations.test.js`. 33 changes that each take one rule away were tried one at a time: each fails a test.
+
 - **A developer's server is one whose `NODE_ENV` says so; the container images say `production`** (#221 review; server 1.11.635, listed as 2026.683).
   - **A developer's server** is one whose `NODE_ENV` is `development` (or `test`, which Jest sets). It alone answers and logs a link when no mail server is configured (access request, password reset), and it alone reads OSCAR's address from the request when `APP_URL` is not set (the links, the administrator's reset link, the address a Company API account names at `POST /v1/api/oauth/token`).
   - **Every other server sends its links by e-mail only and builds them from `APP_URL` only**: production, and a server whose `NODE_ENV` is not set. Without a mail server nothing is sent and the public forms answer their usual message; without `APP_URL` the administrator's reset link and the API's token endpoint answer 503.
