@@ -190,24 +190,27 @@ describe('an answer whose turn does not come', () => {
   const idleMs = 60;
   let ended = 0;
   const mini = express();
-  // The answer asked with `wait` is waited for that long; the other for the
-  // minute of the route, which does not come in a test.
-  mini.get('/archive', async (req, res) => {
+  // The answer asked at /archive/short is waited for `idleMs`; the other for
+  // the minute of the route, which does not come in a test. The time is the
+  // route's own: nothing of a request sets it.
+  const archive = (options) => async (req, res) => {
     const done = archivePlace(account);
     try {
-      await sendBatchReports(res, runs, batch, req.query.wait ? { idleMs: Number(req.query.wait) } : {});
+      await sendBatchReports(res, runs, batch, options);
     } finally {
       done();
       ended += 1;
     }
-  });
-  const ask = (query = '') => `GET /archive${query} HTTP/1.1\r\nHost: localhost\r\n\r\n`;
+  };
+  mini.get('/archive', archive({}));
+  mini.get('/archive/short', archive({ idleMs }));
+  const ask = (under = '') => `GET /archive${under} HTTP/1.1\r\nHost: localhost\r\n\r\n`;
 
   test('is no longer waited for after the time allowed a reader: its place is given back, the connection stays to the answer before it, whose file is whole', async () => {
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
     const reads = watchReads();
     const server = await listening(mini);
-    const client = await connectionWriting(server, [ask(), ask(`?wait=${idleMs}`)]);
+    const client = await connectionWriting(server, [ask(), ask('/short')]);
     try {
       await until(() => reads.of(files.at(-1)) === 1, 'the first answer at its last report');
       await until(() => placesLeft(account) === 0, 'a place for each request');
