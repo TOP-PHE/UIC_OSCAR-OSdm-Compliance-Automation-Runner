@@ -12,7 +12,7 @@ require('./displays.js');
 require('./requestsBuilder.js');
 const { bruTest: test, expectTypeOrNull, expectScale } = require('./testCapture.js');
 const { OSDM_PASSENGER_TYPES, checkExtensibleCode } = require('./osdmEnums.js');
-const { parseEnvJson } = require('./envUtils.js');
+const { parseEnvJson, keepOffer, isJsonObject, kindOf } = require('./envUtils.js');
 const { processRequestedInformation } = require('./requestedInformation.js');
 
 module.exports = {
@@ -238,6 +238,13 @@ function ensureAuthorizationOr403() {
         for (const { key, value } of headersObj.entries()) {
           resolvedHeaders[key] = resolveVars(value);
         }
+      } else if (headersObj && typeof headersObj === 'object') {
+        // #1614: the engine gives the request's headers as a name → value
+        // object. A header whose variable is not set is left out (#692).
+        for (const [key, value] of Object.entries(headersObj)) {
+          const resolved = resolveVars(value);
+          if (resolved != null && String(resolved).trim() !== '') resolvedHeaders[key] = resolved;
+        }
       }
     } catch (e) {
       // #357: validationLogger so the [DEBUG] diagnostic obeys loggingType.
@@ -269,22 +276,24 @@ function ensureAuthorizationOr403() {
     if (resolvedBody) {
       resolvedHeaders['Content-Type'] = resolvedHeaders['Content-Type'] || 'application/json';
     }
-    // bru.sendRequest expects headers as array of {key, value} objects (Postman/Bruno format)
-    const headersArray = Object.entries(resolvedHeaders).map(([key, value]) => ({ key, value }));
+    // #1614: the engine sends a script request's `headers`, a name → value
+    // object, and its `data`; it reads no other name for either.
     let bodyStr;
     if (resolvedBody) bodyStr = typeof resolvedBody === 'string' ? resolvedBody : JSON.stringify(resolvedBody);
     bru.sendRequest({
       url: resolvedUrl,
       maxRedirects: 0,
       method: method,
-      header: headersArray,
-      body: bodyStr ? { mode: 'raw', raw: bodyStr } : undefined,
+      headers: resolvedHeaders,
+      data: bodyStr,
       proxy: false
     }, function (err, res) {
       if (err) {
         //console.log("⛔ Authorization precheck error:", err);
         return; // do not stop run on precheck transport errors
       }
+      // #1614: the look every answer gets, before its status is read.
+      if (require('./answerThreats.js').stopOnScriptAnswer(res, '/offers (authorization check)')) return;
       const code = res && (res.code || res.status || res.statusCode);
       if (code === 403 || code === 401) {
         console.log("[ERROR] ⛔ Stop: Access forbidden (403) or Unauthorized (401). Check permissions. Access token could be expired.");
@@ -301,6 +310,17 @@ function ensureAuthorizationOr403() {
     console.log("[ERROR] ensureAuthorizationOr403 error: " + (e.stack || e));
     // Don't throw here unless you want to halt the entire run
   }
+}
+
+// #1614: an OSDM Offer is a JSON object. An entry of offers[] that is not one
+// makes the envelope malformed, as an offers[] that is no list does: nothing
+// of the answer is chosen or kept. Throws then; the message says what each
+// entry is, never what it holds.
+function refuseOffersThatAreNotObjects(offers) {
+  const others = offers.map((offer, i) => (isJsonObject(offer) ? null : `offers[${i}] is ${kindOf(offer)}`)).filter(Boolean);
+  if (others.length === 0) return;
+  const shown = `${others.slice(0, 3).join(', ')}${others.length > 3 ? ', …' : ''}`;
+  throw new TypeError(`POST /offers response holds entries of offers[] that are not JSON objects: ${shown} (${others.length} of ${offers.length}) — malformed OfferCollectionResponse envelope.`);
 }
 
 // Function to validate offer response
@@ -349,6 +369,8 @@ function postOfferResponse(jsonData) {
         : `NO warning or problem explaining why`) +
       `. An empty offers[] is structurally valid per OSDM, but a provider that finds the journey and prices nothing should explain the empty result via warnings[]/problems[] (e.g. no fares available for this date/route). OSCAR retries in case of transient inventory.`);
   }
+
+  refuseOffersThatAreNotObjects(jsonData.offers);
 
   // Check offers exist
   test(`'offers' array exists with ${jsonData.offers.length} offer(s)`, () => {
@@ -735,9 +757,9 @@ function selectAndSetOffer(jsonData) {
   // lines above are the log-side summary.
   console.log("[INFO] 🔍 Selected Offer:", selectedOffer);
 
-  // Store selected offer and related info in environment
-  bru.setEnvVar("offer", selectedOffer);
-  bru.setEnvVar("offerId", selectedOffer.offerId);
+  // Store selected offer and related info in environment (offer, offerId):
+  // an object, or nothing is kept (#1614).
+  keepOffer(selectedOffer);
   // #1299: what the trips the chosen offer covers are, for the booking's.
   require("./bookingTrip.js").keepOfferTrips(selectedOffer, jsonData.trips);
   bru.setEnvVar("offers", jsonData.offers);

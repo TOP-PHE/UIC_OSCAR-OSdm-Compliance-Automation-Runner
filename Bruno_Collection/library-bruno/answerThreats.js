@@ -21,11 +21,12 @@ You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2
  *   address, or a scheme other than http(s).
  *
  * What is looked at (#1560): the body as a script reads it — every key and
- * every string of it, however deep, and what a text body decodes to as JSON,
- * since a script may decode a text answer once more — and, for template
- * text, the name and the value of every header. An answer that cannot be
- * read, or a look that fails, is refused as one that holds template text:
- * nothing shows that it holds none.
+ * every string of it, however deep, and what each of them decodes to as JSON
+ * (#1614), since a script may decode a text once more: a text answer, and a
+ * value of an answer it kept and reads back — and, for template text, the
+ * name and the value of every header. An answer that cannot be read, or a
+ * look that fails, is refused as one that holds template text: nothing shows
+ * that it holds none.
  *
  * Only the first kind found in an answer is reported. Every look is linear
  * in the size of the answer. Pure but for its Bruno glue (checkAnswerThreats,
@@ -35,9 +36,10 @@ You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2
 const OPEN = '{' + '{';
 const MAX_TAG = 1000;
 const MAX_REASON = 160;
-// How many times a text body is decoded as JSON. The engine decodes an answer
-// once before any script sees it, and a script that sends a request itself
-// decodes a text answer once more: four leaves room.
+// How many times a text is decoded as JSON, counted from the body. The engine
+// decodes an answer once before any script sees it, and a script decodes a
+// text once more (a text answer to a request it sent, a value it kept and
+// reads back): four leaves room.
 const MAX_DECODINGS = 4;
 // Between two strings of a body, as in its JSON text.
 const BETWEEN = '","';
@@ -92,6 +94,11 @@ function pushChildren(stack, item) {
 // not read again, so a value that holds itself ends. Numbers, booleans and
 // null hold no text.
 function stringsOf(value) {
+  return stringsIn(value).join(BETWEEN);
+}
+
+// The same strings, each by itself, in the order of the answer.
+function stringsIn(value) {
   const strings = [];
   const stack = [value];
   const seen = new Set();
@@ -108,12 +115,30 @@ function stringsOf(value) {
   // The stack gives the last child first: read from the end, the strings are
   // in the order of the answer.
   strings.reverse();
-  return strings.join(BETWEEN);
+  return strings;
 }
 
-// What a text decodes to as JSON: { value }. Null for a text that is not
-// JSON. Any other failure of the decoding is thrown.
+// The first and the last character of a JSON text that holds text: an
+// object, a list or a string. A number, true, false and null hold none.
+const JSON_ENDS = { '{': '}', '[': ']', '"': '"' };
+const isJsonSpace = (c) => c === ' ' || c === '\t' || c === '\n' || c === '\r';
+
+// True when a text starts and ends as the JSON of an object, a list or a
+// string does, spaces and a byte order mark aside. Only such a text is
+// decoded: any other costs no decoding, and holds no more text decoded.
+function readsAsJson(text) {
+  let from = text.codePointAt(0) === BYTE_ORDER_MARK ? 1 : 0;
+  let to = text.length - 1;
+  while (from < to && isJsonSpace(text[from])) from++;
+  while (to > from && isJsonSpace(text[to])) to--;
+  return to > from && JSON_ENDS[text[from]] === text[to];
+}
+
+// What a text decodes to as JSON: { value }. Null for a text that is not the
+// JSON of an object, a list or a string. Any other failure of the decoding is
+// thrown.
 function decodedOf(text) {
+  if (!readsAsJson(text)) return null;
   try {
     return { value: JSON.parse(text.codePointAt(0) === BYTE_ORDER_MARK ? text.slice(1) : text) };
   } catch (error) {
@@ -343,20 +368,38 @@ const CHECKS = {
   },
 };
 
-// What a body holds at each level of decoding: its own text, then what that
-// text decodes to while it is JSON (the JSON of a number holds no text).
-// { template, script }: whether a level holds "{{", and the first markup
-// meant to run in a browser.
+// What a body holds at each level of decoding: its own text, then what each
+// of its strings decodes to while it is the JSON of an object, a list or a
+// string (#1614: a text answer, and a string anywhere in an answer, since a
+// script may keep a value of an answer and read it back decoded), four
+// levels from the body. { template, script }: whether a level holds "{{",
+// and the first markup meant to run in a browser.
+//
+// A loop over the values of one level, then of the next: no call of itself.
+// A decoding holds less text than the text it was read from, so every level
+// is at most the size of the answer, and the look stays linear in it.
 function lookAtBody(body) {
-  let value = body;
+  let values = [body];
   let script = '';
-  for (let decodings = 0; ; decodings++) {
-    const text = stringsOf(value);
-    if (text.includes(OPEN)) return { template: true, script };
-    script = script || scriptReason(text);
-    const decoded = decodings < MAX_DECODINGS ? decodedOf(text) : null;
-    if (!decoded) return { template: false, script };
-    value = decoded.value;
+  for (let decodings = 0; values.length > 0; decodings++) {
+    const decoded = [];
+    for (const value of values) {
+      const strings = stringsIn(value);
+      const text = strings.join(BETWEEN);
+      if (text.includes(OPEN)) return { template: true, script };
+      script = script || scriptReason(text);
+      if (decodings < MAX_DECODINGS) pushDecodings(decoded, strings);
+    }
+    values = decoded;
+  }
+  return { template: false, script };
+}
+
+// What each of these strings decodes to, for those that are JSON.
+function pushDecodings(decoded, strings) {
+  for (const text of strings) {
+    const found = decodedOf(text);
+    if (found) decoded.push(found.value);
   }
 }
 
