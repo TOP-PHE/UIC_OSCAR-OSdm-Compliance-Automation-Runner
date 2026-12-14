@@ -3201,3 +3201,195 @@ describe('executeRun — the ends of a run and what it is started with (#1390)',
     expect(await refusedPods()).toBe(before);
   });
 });
+
+// ── The lines of a run's output (#221) ───────────────────────────────────────
+// A piece of output ends anywhere: a line is logged once it is whole
+// (worker/outputLines.js), and a known deviation's line is one the run's
+// company declares (utils/knownDeviationLines.js).
+describe('executeRun — the lines of the output', () => {
+  const TOKEN = 'token-of-the-run-0123456789abcdef';
+
+  async function startedRun({ token = 'tok-lines' } = {}) {
+    const { companyId, userId } = seedCompanyUser();
+    const runId = seedRun(companyId, userId);
+    resolveAccessToken.mockResolvedValueOnce(token);
+    const fakeProc = makeFakeProc();
+    spawn.mockReturnValueOnce(fakeProc);
+    const done = executeRun({ runId, companyId, userId });
+    await waitForSpawnCalls(1);
+    return { companyId, userId, runId, fakeProc, done };
+  }
+  const say = (stream, ...pieces) => { for (const piece of pieces) stream.emit('data', Buffer.isBuffer(piece) ? piece : Buffer.from(piece)); };
+  const ofRun = (runId) => getDecryptedEvents(runId).filter(e => !e.message.startsWith('[runner]'));
+
+  test('a line cut by the end of a piece is logged once, whole, at the level of its words', async () => {
+    const { runId, fakeProc, done } = await startedRun();
+    say(fakeProc.stdout, '[WARNING] the first ha', 'lf of a line\n[INFO] the ne', 'xt line\n');
+    fakeProc.emit('close', 0);
+    await done;
+    expect(ofRun(runId)).toEqual([
+      { level: 'warn', message: '[WARNING] the first half of a line' },
+      { level: 'info', message: '[INFO] the next line' },
+    ]);
+  });
+
+  test('each stream has its own lines: a piece of one does not end a line of the other', async () => {
+    const { runId, fakeProc, done } = await startedRun();
+    say(fakeProc.stdout, 'out begi');
+    say(fakeProc.stderr, 'err begi');
+    say(fakeProc.stdout, 'ns and ends\n');
+    say(fakeProc.stderr, 'ns and ends\n');
+    fakeProc.emit('close', 0);
+    await done;
+    expect(ofRun(runId)).toEqual([
+      { level: 'info', message: 'out begins and ends' },
+      { level: 'error', message: 'err begins and ends' },
+    ]);
+  });
+
+  test('a last line without a line end is logged when the process has ended', async () => {
+    const { runId, fakeProc, done } = await startedRun();
+    say(fakeProc.stdout, 'a whole line\n[WARNING] last words of the out');
+    say(fakeProc.stderr, 'last words of the err');
+    require('../../src/worker/runLog').flushRunLogs();
+    const before = ofRun(runId).map(e => e.message);
+    fakeProc.emit('close', 0);
+    await done;
+    expect(before).toEqual(['a whole line']);
+    expect(ofRun(runId)).toEqual([
+      { level: 'info', message: 'a whole line' },
+      { level: 'warn', message: '[WARNING] last words of the out' },
+      { level: 'error', message: 'last words of the err' },
+    ]);
+  });
+
+  test('and when the process is lost', async () => {
+    const { runId, fakeProc, done } = await startedRun();
+    say(fakeProc.stdout, 'said before it was lost');
+    fakeProc.emit('error', new Error('lost'));
+    await done;
+    expect(getDecryptedEvents(runId).map(e => e.message)).toEqual(expect.arrayContaining(['said before it was lost', '[runner] Process error: lost']));
+  });
+
+  test('a character cut by the end of a piece is logged whole', async () => {
+    const { runId, fakeProc, done } = await startedRun();
+    const bytes = Buffer.from('[INFO] prix : 12 € payé\n', 'utf8');
+    const at = bytes.indexOf(Buffer.from('€', 'utf8')) + 1;
+    say(fakeProc.stdout, bytes.subarray(0, at), bytes.subarray(at));
+    fakeProc.emit('close', 0);
+    await done;
+    expect(ofRun(runId)).toEqual([{ level: 'info', message: '[INFO] prix : 12 € payé' }]);
+  });
+
+  test('a value of the run cut by the end of a piece is masked as in a whole line', async () => {
+    const { runId, fakeProc, done } = await startedRun({ token: TOKEN });
+    say(fakeProc.stdout, `[INFO] Authorization: Bearer ${TOKEN.slice(0, 15)}`, `${TOKEN.slice(15)}\n`);
+    fakeProc.emit('close', 0);
+    await done;
+    const [line] = ofRun(runId);
+    expect(line.message).toMatch(/^\[INFO] Authorization: Bearer toke…\[masked \d+ chars]…ef$/);
+    for (const e of getDecryptedEvents(runId)) expect(e.message).not.toContain(TOKEN.slice(4, 15));
+  });
+
+  test('a line longer than a line may be is logged once, and its rest is no line', async () => {
+    const { MAX_LINE_CHARS } = require('../../src/worker/outputLines');
+    const { runId, fakeProc, done } = await startedRun();
+    say(fakeProc.stdout, `[INFO] ${'x'.repeat(MAX_LINE_CHARS)}`, '[ERROR] in the rest of the long line', ' and its end\n[INFO] the next line\n');
+    fakeProc.emit('close', 0);
+    await done;
+    const lines = ofRun(runId);
+    expect(lines.map(e => e.level)).toEqual(['info', 'info']);
+    expect(lines[0].message.startsWith('[INFO] xxxx')).toBe(true);
+    expect(lines[1].message).toBe('[INFO] the next line');
+  });
+
+  describe('a known deviation\'s line', () => {
+    const MARK = '[WARNING] Known deviation (documented): ';
+    const END = '. Not counted as a failure; surfaced for visibility.';
+    const declare = (companyId, step, status, title) => run(
+      'INSERT INTO finding (id, company_id, title, step, expected_status, baseline_in_run) VALUES (?,?,?,?,?,1)',
+      [uuidv4(), companyId, title, step, status]);
+    const warningLines = (runId) => require('../../src/db/db')
+      .all('SELECT message FROM run_warning_lines WHERE run_id = ? ORDER BY event_id ASC', [runId]).map(r => colDecrypt(r.message))
+      .filter(message => !message.startsWith('[runner]'));
+
+    test('is kept when the run\'s company declares it, with the declared note', async () => {
+      const { companyId, runId, fakeProc, done } = await startedRun();
+      declare(companyId, 'GET Passenger', 501, 'GET Passenger is not implemented');
+      say(fakeProc.stdout, `${MARK}04. GET Passenger returned HTTP 501 — a note from the output${END}\n`);
+      fakeProc.emit('close', 0);
+      await done;
+      const kept = `${MARK}04. GET Passenger returned HTTP 501 — GET Passenger is not implemented${END}`;
+      expect(ofRun(runId)).toEqual([{ level: 'warn', message: kept }]);
+      expect(warningLines(runId)).toEqual([kept]);
+      const { detailOf } = require('../../src/api/helpers/runDetail');
+      const detail = detailOf({ id: runId, status: 'RUNNING' });
+      expect(detail.deviations).toEqual([{ step: '04. GET Passenger', status: 501, note: 'GET Passenger is not implemented' }]);
+    });
+
+    test('is a warning that is not one when the company does not declare it', async () => {
+      const other = seedCompanyUser();
+      declare(other.companyId, 'GET Booking', 500, 'Declared by another company');
+      const { companyId, runId, fakeProc, done } = await startedRun();
+      declare(companyId, 'GET Passenger', 501, 'GET Passenger is not implemented');
+      say(fakeProc.stdout,
+        `${MARK}06. GET Booking returned HTTP 500 — n${END}\n`,
+        `${MARK}04. GET Passenger returned HTTP 404 — n${END}\n`,
+        `[INFO] Booking reference: X ${MARK}04. GET Passenger returned HTTP 501 — n${END}\n`);
+      fakeProc.emit('close', 0);
+      await done;
+      const lines = ofRun(runId);
+      expect(lines.map(e => e.level)).toEqual(['warn', 'warn', 'warn']);
+      for (const e of lines) {
+        expect(e.message).not.toContain(MARK);
+        expect(e.message).toContain('[WARNING] Known deviation (not declared): ');
+      }
+      expect(warningLines(runId)).toEqual(lines.map(e => e.message));
+      const { detailOf } = require('../../src/api/helpers/runDetail');
+      const detail = detailOf({ id: runId, status: 'RUNNING' });
+      expect(detail.deviations).toEqual([]);
+      // A run's detail lists the lines that begin as a warning: the first two.
+      expect(detail.warnings.map(w => w.message).filter(message => !message.startsWith('[runner]')))
+        .toEqual(lines.slice(0, 2).map(e => e.message));
+    });
+
+    test('a line made of two pieces is looked at whole', async () => {
+      const { runId, fakeProc, done } = await startedRun();
+      say(fakeProc.stdout, '[INFO] a value: first\n[WARNING] Known devia', `tion (documented): 01. POST Get Offer returned HTTP 500 — n${END}\n`);
+      fakeProc.emit('close', 0);
+      await done;
+      expect(ofRun(runId)).toEqual([
+        { level: 'info', message: '[INFO] a value: first' },
+        { level: 'warn', message: `[WARNING] Known deviation (not declared): 01. POST Get Offer returned HTTP 500 — n${END}` },
+      ]);
+    });
+  });
+
+  test('mergeReport.js\'s lines are whole too', async () => {
+    const { companyId, userId } = seedCompanyUser();
+    const runId = seedRun(companyId, userId);
+    resolveAccessToken.mockResolvedValueOnce('tok-merge');
+    fs.mkdirSync(path.dirname(MERGE_REPORT_JS), { recursive: true });
+    fs.writeFileSync(MERGE_REPORT_JS, '// stub, never executed (spawn is mocked)');
+    const mainProc = makeFakeProc();
+    const mergeProc = makeFakeProc();
+    spawn.mockReturnValueOnce(mainProc).mockReturnValueOnce(mergeProc);
+    const done = executeRun({ runId, companyId, userId });
+    await waitForSpawnCalls(1);
+    fs.writeFileSync(path.join(VAL_DIR, `.bru_results_${runId.slice(0, 8)}.json`), JSON.stringify({ results: [] }));
+    mainProc.emit('close', 0);
+    await waitForSpawnCalls(2);
+    say(mergeProc.stdout, 'merged 12 re', 'ports\n  indented\n\nlast words of the merge');
+    say(mergeProc.stderr, 'a warning of the mer', 'ge\nlast words of its err');
+    mergeProc.emit('close', 0);
+    await done;
+    const events = getDecryptedEvents(runId).filter(e => e.level === 'stdout' || e.level === 'stderr');
+    expect(events).toEqual([
+      { level: 'stdout', message: 'merged 12 reports' },
+      { level: 'stdout', message: '  indented' },
+      { level: 'stderr', message: 'a warning of the merge' },
+      { level: 'stdout', message: 'last words of the merge' },
+      { level: 'stderr', message: 'last words of its err' },
+    ]);
+  });
+});

@@ -13,6 +13,11 @@ Known deviations and the findings suggested from runs; the AI analysis of result
   `[WARNING]`) instead of a hard FAIL. Any *other* status still fails — this
   can't be used to hide a regression. Extended (#447) with `scenario_code`,
   linking a finding to the scenario that revealed it.
+  - **A known deviation's line is one the run's company declares** (#221
+    review, 1.11.637): the runner stores it written again from the
+    declaration, and any other line holding its mark as an ordinary warning.
+    `knownDeviationOf()` reads what is stored. The rule is in
+    `runs-and-isolation.md`, on the lines of a run's output.
   - **Suggested from runs** (#735, 1.11.284): a batch's failed checks
     (`run_assertions` + the request's problem) grouped into drafts, rules
     only, no model. `utils/findingSuggestions.js` (pure): the key is step +

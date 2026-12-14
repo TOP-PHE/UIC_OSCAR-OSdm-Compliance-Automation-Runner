@@ -264,6 +264,20 @@ describe('a run in a pod of its own', () => {
     await until(() => !api.s.jobs.has(name) && !api.s.secrets.has(name));
   });
 
+  test('a character of the log cut by the end of a piece is sent once whole', async () => {
+    const req = runRequest();
+    const bytes = Buffer.from('prix : 12 € payé\n', 'utf8');
+    const at = bytes.indexOf(0xe2) + 1;
+    // The first lines give the log time to be followed: the pieces then come
+    // apart. The second piece is the middle of the character and nothing else.
+    api.s.scripts.set(req.runId, { exitCode: 0,
+      lines: ['1\n', '2\n', '3\n', '4\n', '5\n', bytes.subarray(0, at), bytes.subarray(at, at + 1), bytes.subarray(at + 1)] });
+    const messages = await ask(req);
+    expect(out(messages)).toBe('1\n2\n3\n4\n5\nprix : 12 € payé\n');
+    for (const m of messages.filter((x) => x.t === 'out')) expect(m.d).not.toBe('');
+    expect(last(messages)).toMatchObject({ t: 'exit', code: 0 });
+  });
+
   test('the Secret holds the run\'s inputs and its credentials only; the Job is held tight', async () => {
     const req = runRequest();
     await ask(req);

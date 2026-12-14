@@ -1742,7 +1742,10 @@ The points come in five lists:
 - **For the provider**: the provider's points.
 - **Accepted deviations**: the finding is classified *provider deviation* and
   resolved, or the run met a status baselined as a known deviation. The
-  capability then reads *Passed with deviation*.
+  capability then reads *Passed with deviation*. A known deviation is one of
+  your company's findings played in the runs: a line of a run's log that
+  names another reads *Known deviation (not declared)* and is an ordinary
+  warning.
 - **Not supported by the provider**: the finding is classified *not
   supported*. These do not count against the provider; when nothing else
   failed, the capability reads *Not supported by the provider*.
