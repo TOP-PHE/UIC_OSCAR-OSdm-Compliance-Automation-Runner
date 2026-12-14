@@ -71,7 +71,11 @@ through the web UI. **Cannot read vendor test data** — that constraint
 is enforced in code since v1.10.0 (issue #60 Phase 1).
 
 **Authorized count:** at most three named individuals. Reviewed twice
-yearly to remove inactive admins.
+yearly to remove inactive admins. Since server 1.11.640 every other active
+administrator is told by e-mail when an administrator or a certifier is
+invited, or when one is made the other; a company's active Test Managers
+are told when an administrator changes the role of one of its accounts or
+deletes one (*OSCAR - Server Admin Guide*, 13.1).
 
 **Access mechanism:** OSCAR e-mail and password, then the code of an
 authenticator app (TOTP, RFC 6238), required for every administrator since

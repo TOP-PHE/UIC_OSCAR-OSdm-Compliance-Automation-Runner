@@ -140,6 +140,18 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
     reproduce it** (the old test passed 30 times under 24 busy processes): a
     busy loop of 150 ms on the main thread as the message arrives did, every
     time, and is the check that the new test no longer depends on it.
+  - **Two calls started together are answered in an order the test does not
+    choose: a test says what holds in both orders** (`run-datafile-copy.test.js`,
+    seen 2026-12-14). Two `forChecks()` of one path started in one
+    `Promise.all`: each asks the file system first, the one answered first
+    reads the file (`'file'`) and the other takes what that one read
+    (`'memory'`). The test named the first call as the reader, which is the
+    usual order and no rule: one of a pull request's two test runs met the
+    other. It now asks for one of each. **To try an order, delay one answer**:
+    a `jest.spyOn(fs.promises, 'stat')` that waits 50 ms after the first
+    call's answer gives the other order every time, and the test must pass
+    with the wait on either call. It must still fail when the two no longer
+    share the read.
   - **A test file passes alone, as the first Jest run of a fresh copy: what
     a server's start makes on the disk, `tests/setup.js` makes** (seen
     2026-12-14). `setup.js` puts the database in the temporary folder

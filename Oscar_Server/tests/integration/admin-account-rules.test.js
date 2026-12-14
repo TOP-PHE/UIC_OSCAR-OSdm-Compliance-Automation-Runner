@@ -13,7 +13,8 @@
  *  - its own role and its own second factor are another administrator's;
  *  - an administrator or a certifier belongs to the UIC, and to no company;
  *  - a company's only Test Manager keeps the role, and a company whose Test
- *    Managers an administrator changes is told;
+ *    Managers an administrator changes is told (who else is told, and of
+ *    what: admin-account-notices.test.js);
  *  - the audit line of a change names the account and both roles;
  *  - a provider is not a company of the two company routes.
  * The mailer is a stand-in here: what is sent, and to whom.
@@ -153,12 +154,14 @@ describe("a company's only Test Manager", () => {
   test('one of two goes back to tester, and the line names the account and both roles', async () => {
     const company = addCompany('Two');
     const first = addUser('test_manager', company);
-    addUser('test_manager', company);
+    const stays = addUser('test_manager', company);
+    addUser('company_user', company);
     expect((await as(ADMIN).patch(`/users/${first.id}`, { role: 'company_user' })).status).toBe(200);
     expect(row(first.id).role).toBe('company_user');
     expect(lastLine(ADMIN)).toEqual({ event_type: `user_role_changed:${first.email}:test_manager:company_user`, company_id: null });
-    // Nobody was named Test Manager: the company is told nothing.
-    expect(mailer.sendAccountNotice).not.toHaveBeenCalled();
+    // Nobody was named Test Manager: the company's Test Manager is told of
+    // the change, not the whole company.
+    expect(sentTo()).toEqual([stays.email]);
   });
 
   test('a Test Manager who is not active is not the company\'s only one', async () => {
@@ -231,16 +234,20 @@ describe("a company's only Test Manager", () => {
 });
 
 describe('the audit line of a deletion', () => {
-  test('says the role the account had; a tester or one of two Test Managers is told to nobody', async () => {
+  test('says the role the account had; a tester or one of two Test Managers is told to the Test Managers, a certifier to nobody', async () => {
     const company = addCompany('Audit');
     const manager = addUser('test_manager', company);
-    addUser('test_manager', company);
+    const stays = addUser('test_manager', company);
     const tester = addUser('company_user', company);
     const certifier = addUser('certification_user', PLAT);
     expect((await as(ADMIN).del(`/users/${tester.id}`)).status).toBe(200);
     expect(lastLine(ADMIN).event_type).toBe(`user_deleted:${tester.email}:company_user`);
+    expect(sentTo()).toEqual([manager.email, stays.email].sort((a, b) => a.localeCompare(b)));
+    mailer.sendAccountNotice.mockClear();
     expect((await as(ADMIN).del(`/users/${manager.id}`)).status).toBe(200);
     expect(lastLine(ADMIN).event_type).toBe(`user_deleted:${manager.email}:test_manager`);
+    expect(sentTo()).toEqual([stays.email]);
+    mailer.sendAccountNotice.mockClear();
     expect((await as(ADMIN).del(`/users/${certifier.id}`)).status).toBe(200);
     expect(lastLine(ADMIN).event_type).toBe(`user_deleted:${certifier.email}:certification_user`);
     expect(mailer.sendAccountNotice).not.toHaveBeenCalled();

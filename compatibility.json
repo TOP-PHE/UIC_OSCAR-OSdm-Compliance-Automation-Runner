@@ -4,6 +4,21 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.688",
+      "date": "2026-12-14",
+      "server": "1.11.640",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.640 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.640 (#1612): who is told by e-mail of what an administrator changes among accounts, besides the audit log. The other active administrators receive an e-mail when an administrator invites an administrator or a certifier, or makes one the other: it names who did it and the account; the administrator who acts and the account concerned (which has its invitation, or the notice of its new role) receive none.",
+        "A company's active Test Managers receive an e-mail when an administrator changes the role of an account of their company (one of several Test Managers made a tester) or deletes one of its accounts. Where the whole company is told since 1.11.633 (its only Test Manager deleted, a Test Manager named where there was none), that e-mail stands and no second one is sent. No e-mail is waited for: the change is made whether it leaves or not.",
+        "The audit line of a role a Test Manager changes names the account and both roles, as the administrator's does: company_user_role_changed:<e-mail>:<role before>:<role after> (company_user_updated:<id> only where no role changed).",
+        "Two news entries: certifiers sign in with a second factor (server 1.11.633, migration 70), and who is told of what an administrator changes. No migration, no setting, no answer of a route changed. Tests: admin-account-notices.test.js, new. The API document, the Server Admin Guide (13.1), the Security Operations Policy, the Tester User Guide (1) and the Developer Notes say the same."
+      ]
+    },
+    {
       "release": "2026.687",
       "date": "2026-12-13",
       "server": "1.11.639",

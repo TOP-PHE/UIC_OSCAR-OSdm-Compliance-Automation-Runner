@@ -67,6 +67,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Who is told by e-mail of what an administrator changes among accounts** (#1612; server 1.11.640, listed as 2026.688). Besides the audit log, and never waited for: the change is made whether the e-mail leaves or not.
+  - **The other administrators.** Every active administrator but the one who acts receives an e-mail when an administrator invites an administrator or a certifier (`POST /v1/admin/users`), or makes one the other (`PATCH /v1/admin/users/:id`). It names who did it and the account. The account concerned receives its own e-mail as before (its invitation, or the notice of its new role), and not this one.
+  - **A company's Test Managers.** Each active Test Manager of a company receives an e-mail when an administrator changes the role of an account of that company (one of several Test Managers made a tester) or deletes one of its accounts (`DELETE /v1/admin/users/:id`), naming the account and what changed; it says that an administrator did it, not which one. Where the whole company is told since 1.11.633 (its only Test Manager deleted, a Test Manager named where there was none), that e-mail stands and no second one is sent. A company with no active Test Manager is told nothing.
+  - **The audit line of a role a Test Manager changes** (`PATCH /v1/company/users/:id`) names the account and both roles, as the administrator's line does: `company_user_role_changed:<e-mail>:<role before>:<role after>`; `company_user_updated:<id>` only where no role changed.
+  - **Two news entries:** certifiers sign in with a second factor (server 1.11.633), and who is told of what an administrator changes.
+  - **Not changed:** what an administrator may do on an account or on a company; no answer of a route, no migration, no setting.
+  - **Documentation:** the API document (`/v1/docs`), *Server Admin Guide* 13.1, *Security Operations Policy* 2.2, *Tester User Guide* 1 (its PDF follows at the next release), the specification's list of audit lines, and `Documentation/Developer_Notes/access-and-sessions.md`.
+  - **Tests:** `admin-account-notices.test.js`, new (13 tests); two tests of `admin-account-rules.test.js` now say who is told. 26 changes that each take one rule away were tried one at a time, in a copy, with two unchanged copies beside them: each change fails a test, and the unchanged copies pass.
+
 - **The archive of a batch's reports asks again what its route checked; what is kept of the data files has a size; a pod copies its results as the file they are** (#221 review, server 1.11.639). Four rules, each small.
   - **The archive of a batch's reports** (`GET /v1/runs/batch/{batchId}/reports.zip`) takes the time its reader takes.
     - The caller's right to each run is asked again before each report is read, as a request made at that moment would be answered. A run no longer the caller's to read, or a session that has ended, cuts the connection once the file has started: the download fails, it does not end as an archive that misses reports.

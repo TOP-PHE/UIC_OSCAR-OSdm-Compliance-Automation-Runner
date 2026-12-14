@@ -103,6 +103,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - An administrator or a certifier is placed in no company
   - A company's only active Test Manager keeps the role
   - The audit line says what changed
+  - What an administrator changes among accounts is told by e-mail to others than the one who acts
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
@@ -517,6 +518,7 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
   - A test that opens a file must close it before removing it, and the test databases are removed by Jest's global teardown
   - Mutation-check any test written as a regression guard
   - A wait measured across two threads starts from one event, never from the two ends of a message
+  - Two calls started together are answered in an order the test does not choose: a test says what holds in both orders
   - A test file passes alone, as the first Jest run of a fresh copy: what a server's start makes on the disk, `tests/setup.js` makes
 - Sonar code-smell backlog: five behaviour-neutral PRs, tracked in #523
   - #528's method, for a library rewrite:

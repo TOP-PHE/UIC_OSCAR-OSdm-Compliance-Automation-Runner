@@ -286,7 +286,12 @@ router.patch('/:id',
       run(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, values);
       membershipChanged(userId, target);
     });
-    auditLog(req.user.id, companyId, req.user.email, `company_user_updated:${userId}`);
+    // The line says what changed: the account by its address, and both
+    // roles, as the administrator's line does (admin.js).
+    const before = normalizeRole(target.role);
+    const after = normalizeRole(role);
+    auditLog(req.user.id, companyId, req.user.email,
+      after === before ? `company_user_updated:${userId}` : `company_user_role_changed:${target.email}:${before}:${after}`);
 
     const updated = get(
       `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at,
