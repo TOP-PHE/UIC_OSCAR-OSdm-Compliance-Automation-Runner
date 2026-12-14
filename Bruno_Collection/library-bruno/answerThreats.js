@@ -381,7 +381,10 @@ const CHECKS = {
 function lookAtBody(body) {
   let values = [body];
   let script = '';
-  for (let decodings = 0; values.length > 0; decodings++) {
+  // How many levels were decoded to reach `values`: the last level read is
+  // decoded no further, so the loop ends on a level that gave nothing.
+  let decodings = 0;
+  while (values.length > 0) {
     const decoded = [];
     for (const value of values) {
       const strings = stringsIn(value);
@@ -391,6 +394,7 @@ function lookAtBody(body) {
       if (decodings < MAX_DECODINGS) pushDecodings(decoded, strings);
     }
     values = decoded;
+    decodings += 1;
   }
   return { template: false, script };
 }

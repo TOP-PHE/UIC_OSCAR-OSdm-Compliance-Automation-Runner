@@ -19,7 +19,7 @@
 
 // True for a text of plain ASCII characters only.
 function isPlain(text) {
-  for (let i = 0; i < text.length; i += 1) if (text.charCodeAt(i) > 0x7f) return false;
+  for (let i = 0; i < text.length; i += 1) if (text.codePointAt(i) > 0x7f) return false;
   return true;
 }
 
