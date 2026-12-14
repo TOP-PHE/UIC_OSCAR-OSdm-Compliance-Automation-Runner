@@ -4,6 +4,21 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.690",
+      "date": "2026-12-14",
+      "server": "1.11.642",
+      "collection": "OTST_V2.0.290",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.642 with collection OTST_V2.0.290. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.642 (#1616): in a run shared with another company, an address of the distributor's people is replaced by the distributor's name where it is in the text, whatever the letters before it, after it and of the name written in its place, among them a letter whose lower case is not as long as the letter is (utils/sharedRunView.js). What follows a name written in is read from the end of that name.",
+        "An address of plain characters is replaced in one pass over the text, whatever the text and the name. For a text as long as its lower case the time is the one of 1.11.641 (15.5 MB naming an address 438 times: about 40 ms measured before and after on one machine); such a report that holds letters longer in lower case takes about 0.2 s.",
+        "Unchanged: which addresses are replaced, by which name, in which routes and files; what a company reads of a text, of addresses and of a name each as long as its lower case; the turns replaceEmailsInTurns() gives the thread. No route answers another status, no migration, no setting. The collection is unchanged.",
+        "Developer Notes: database-and-performance.md, and a line in access-and-sessions.md."
+      ]
+    },
+    {
       "release": "2026.689",
       "date": "2026-12-14",
       "server": "1.11.641",

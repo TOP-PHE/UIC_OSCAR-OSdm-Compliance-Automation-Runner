@@ -342,6 +342,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - The file helpers
   - A route that serves a file of a run reads it through `readRunFile()`
   - A text is put in lower case once per address found, never once per place found; a whole report is rewritten an address at a turn
+  - An address is replaced where it is in the text, whatever the letters before it: a place found in the lower case is brought back to the text
   - The entries of a results file are found by their bytes
   - `extractStructuredResults()`
   - `resultsRoom`

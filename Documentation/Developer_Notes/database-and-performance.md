@@ -483,8 +483,32 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     the thread for a report of 15.5 MB with 438 places, 32 ms now.
     `replaceEmails()` is for a field, `replaceEmailsInTurns()` for a file
     (`TURN_CHARS`, 256 KB, then a turn of the thread). The one-pass
-    replacement is held to the former loop, kept as `replacedOneAtATime()`,
-    by a test on texts drawn at random: **change both or neither**.
+    replacement is held to one place at a time, `replacedOneAtATime()`, by a
+    test on texts drawn at random: **change both or neither** (what a place
+    is: the next entry).
+  - **An address is replaced where it is in the text, whatever the letters
+    before it: a place found in the lower case is brought back to the text**
+    (#1616, 1.11.642; `utils/sharedRunView.js`). An address is looked for in
+    the text's lower case, and a letter may take more characters there than
+    it is (one does today, and takes two). For a text that is not as long as
+    its lower case, `Places` reads the two side by side, each character
+    asked the length of its own lower case (no letter is named), and the
+    place replaced is every character whose lower case the place found
+    holds, in whole or in part. A text as long as its lower case is read
+    place for place (`SamePlaces`): the test asks every character, and none
+    is shorter in lower case. What follows a name written in is read from
+    the end of the name, so the one pass is for every address of plain
+    ASCII, whatever the text and the name; one place at a time stays for the
+    other addresses. 15.5 MB with 438 places: about 40 ms before and after
+    for a text as long as its lower case, about 0.2 s for one that is not
+    (its lower case alone takes 73 ms a time, the reading 40). The test's
+    own `oneAtATime()` counts a place another way (the lower case of what
+    stands before each character) and is the reference on texts drawn at
+    random, such letters among them; the former loop stays the reference
+    for a text, addresses and a name each as long as its lower case. **A
+    test compares a long text as a whole** (`===`), never through
+    `toBe()`, which prints both; the names written in are tried in a
+    process of its own, with a time allowed.
   - **The entries of a results file are found by their bytes**
     (`reports/resultsParts.js`): `layoutOf()` finds the list (the CLI's
     `[ { "results": [`, a list of entries, an object with `results` or
