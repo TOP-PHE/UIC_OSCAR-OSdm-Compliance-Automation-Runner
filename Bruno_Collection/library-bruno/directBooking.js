@@ -631,8 +631,7 @@ function checkDirectBooking(status, body) {
   const ofFares = Array.isArray(spec.fareSpecifications);
   if (!bookedOffer) return ofFares ? 'stop' : 'goOn';
   const offer = offerOfBooking(body.booking, bookedOffer);
-  bru.setEnvVar('offer', offer);
-  bru.setEnvVar('offerId', offer.offerId);
+  require('./envUtils.js').keepOffer(offer);
   require('./bookingTrip.js').keepOfferTrips(offer, body.booking.trips);
   // #1528: a booking of fares is checked as a fare sale from here on (fareBooking.js).
   if (ofFares) bru.setEnvVar('__fareSale', 'true');

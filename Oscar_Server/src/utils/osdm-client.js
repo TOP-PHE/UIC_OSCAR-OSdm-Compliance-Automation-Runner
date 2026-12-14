@@ -20,6 +20,7 @@ const { randomUUID } = require('node:crypto');
 const { decrypt, colDecrypt } = require('../db/db');
 const TraceContext = require('../../public/js/trace-context');
 const { usableUrlRefusal } = require('./urlPolicy');
+const { administrationRefusal } = require('../services/simulatorAdmin');
 const { readBody } = require('./boundedBody');
 const log = require('./logger').child({ module: 'osdm-client' });
 
@@ -45,7 +46,8 @@ async function osdmGet(apiBase, path, token, extraHeaders = {}, timeoutMs = DEFA
   const url  = `${base}/${rel}`;
   // S5: these server-side OSDM calls (places refresh, discover timetable) go to
   // the company api_base. Refuse a non-public target before the fetch, with DNS.
-  const urlRefusal = await usableUrlRefusal(url, 'OSDM endpoint');
+  // Nor to the administration path of the registered simulator.
+  const urlRefusal = administrationRefusal(url, 'OSDM endpoint') || await usableUrlRefusal(url, 'OSDM endpoint');
   if (urlRefusal) throw new Error(urlRefusal);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

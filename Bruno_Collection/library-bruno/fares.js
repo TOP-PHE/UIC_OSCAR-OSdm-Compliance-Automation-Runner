@@ -719,9 +719,8 @@ function offerStepChecks(body, request, unaskedReservations) {
 // #906: the fare offer chosen is the one booked. #255: OSDM books only the
 // mandatory reservations unless they are selected, so its fare reservations are.
 function bookFareOffer(chosen) {
+  require('./envUtils.js').keepOffer(chosen);
   bru.setEnvVar('__fareSale', 'true');
-  bru.setEnvVar('offer', chosen);
-  bru.setEnvVar('offerId', chosen.offerId);
   const selections = fareReservations.selectionsFor(chosen);
   if (selections.length > 0) {
     bru.setEnvVar('optionalReservationSelections', JSON.stringify(selections));

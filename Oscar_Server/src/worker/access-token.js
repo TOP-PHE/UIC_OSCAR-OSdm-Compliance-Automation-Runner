@@ -29,6 +29,7 @@ const { get, encrypt, decrypt } = require('../db/db');
 const { setCredentials } = require('../utils/testerCredentials');
 const { fetchToken } = require('./auth-profiles');
 const { usableUrlRefusal } = require('../utils/urlPolicy');
+const { administrationRefusal } = require('../services/simulatorAdmin');
 
 const TOKEN_CACHE_SAFETY_MARGIN_S = 60;
 
@@ -148,7 +149,8 @@ async function resolveAccessToken(userRow, log, opts) {
     // S5: re-check the token URL at use time, with DNS, before the fetch —
     // catches a value stored before this policy existed, or a host name that now
     // resolves to an internal address. The structural rule already ran at save.
-    const tokenUrlRefusal = await usableUrlRefusal(tokenUrl, 'token URL');
+    // The same for the administration path of the registered simulator.
+    const tokenUrlRefusal = administrationRefusal(tokenUrl, 'token URL') || await usableUrlRefusal(tokenUrl, 'token URL');
     if (tokenUrlRefusal) throw new Error(tokenUrlRefusal);
 
     const result = await fetchToken(profile, {

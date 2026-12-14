@@ -723,7 +723,10 @@ Left alone, on purpose: the root key the server itself writes (`knownDeviations`
 the dedicated headers, where a template is the documented way to reference a variable.
 Since 1.11.591 `systemInfoParameters` is held to the rule like the rest of the file, and
 to its listed keys (`coachId`, `productId`): each of its keys becomes a variable of every
-run. The OSDM endpoint of API Config cannot hold `{{` either.
+run. The OSDM endpoint of API Config cannot hold `{{` either. Since 1.11.641 neither
+the endpoint nor a tester's token URL can be the administration address of the OSDM
+simulator registered on the server (its address, then `/admin`): that address is
+OSCAR's administrators' alone. The simulator's providers are endpoints like any other.
 
 ---
 

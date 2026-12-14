@@ -102,14 +102,16 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - Its own role and its own second factor are another administrator's
   - An administrator or a certifier is placed in no company
   - A company's only active Test Manager keeps the role
+  - An account counts once its owner has chosen a password
   - The audit line says what changed
   - What an administrator changes among accounts is told by e-mail to others than the one who acts
+  - No deletion goes untold, and the administrator who acts on an account of the platform is told at its own address
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
 - A new company holds nothing, and an invitation never taken up does not hold its address
   - `isNewCompany()` reads three lists
-  - A table with a `company_id` is named in `HELD_IN` or in `NOT_HELD`
+  - A column linked to `companies(id)` is named in `HELD_IN`, `HELD_BY` or `NOT_HELD`
   - An account made by invitation keeps `users.invited_until`
   - A lapsed invitation gives way
   - A link sent again by an administrator or a Test Manager keeps the invitation going
@@ -239,6 +241,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
 - An answer is looked at before anything reads it, and what is kept of a run names no secret
   - Bruno runs a request's own after-response script before the collection's
   - The look reads what a script reads
+  - The offer of a sale is kept as the object it is, by `keepOffer()` alone
   - A token and a credential are text
   - Lines and checks are kept masked
   - A company's dedicated headers are masked in what is kept
@@ -256,6 +259,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   - A name taken from a module is one it exports
   - To know whether a name is there at a step
 - A request a script routes to is a request that exists
+- A request sent from a script names its options as the engine reads them: `headers`, a name → value object, and `data`
 
 ### `coverage-findings-and-ai.md`: The coverage report, test findings and the AI analysis
 
@@ -328,6 +332,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A launch reads its data file through `launchDatafile()`
   - A batch's reports are sent as the archive is made
   - An answer that lasts as long as its reader asks again what its route checked, cuts a reader that takes nothing, and is counted per account
+  - Every wait of such an answer ends, and it reads nothing before it has its connection
 - A read of a run's requests names its columns, and none stored after the bodies unless it needs it
 - Versioned SQLite migrations
 - An index a migration makes is counted in the same step when the database holds statistics
@@ -335,6 +340,8 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
 - What a run costs the server's one thread is measured
 - A file of a run is read and written a part at a time, no reader parses one whole past 16 MB, and the results files in memory together have a budget
   - The file helpers
+  - A route that serves a file of a run reads it through `readRunFile()`
+  - A text is put in lower case once per address found, never once per place found; a whole report is rewritten an address at a turn
   - The entries of a results file are found by their bytes
   - `extractStructuredResults()`
   - `resultsRoom`
@@ -425,6 +432,7 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
 - Auth-profile dispatcher
 - Credentials go to the endpoint they were saved for
 - The company's OSDM endpoint is the Test Manager's to change
+- The administration path of the registered simulator is no company's OSDM endpoint and no tester's token URL
 - API Config is one page for the company and all its providers; "Working on" is for the working pages only
   - Every request of a section names its company or provider
   - The own company is read with an empty `X-Provider-Id`.

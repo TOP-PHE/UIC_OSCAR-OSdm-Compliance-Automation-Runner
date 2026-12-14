@@ -159,9 +159,24 @@ function requestsOfCompany(companyId) {
                ORDER BY r.assigned_at`, [companyId]).map(viewOf);
 }
 
+// An account its owner uses: active, with a password its owner chose. One
+// made by invitation keeps `invited_until` until that password is chosen
+// (migration 72): until then it is nobody's yet. It counts for no rule on
+// who a company's Test Managers are, and receives no notice sent to them or
+// to the administrators.
+const IN_USE_SQL = `status = 'active' AND invited_until IS NULL`;
+
 function activeTestManagers(companyId) {
-  return all(`SELECT id, email FROM users WHERE company_id = ? AND role = 'test_manager' AND status = 'active'`, [companyId]);
+  return all(`SELECT id, email FROM users WHERE company_id = ? AND role = 'test_manager' AND ${IN_USE_SQL}`, [companyId]);
 }
+
+/** True where a Test Manager was invited to the company and has not chosen a password yet. */
+function awaitsTestManager(companyId) {
+  return Boolean(get(`SELECT 1 AS x FROM users WHERE company_id = ? AND role = 'test_manager' AND status = 'active' AND invited_until IS NOT NULL LIMIT 1`, [companyId]));
+}
+
+/** What the administrator is answered where the company's invited Test Manager has not come yet. */
+const awaitedDetail = companyName => `${companyName}'s Test Manager was invited and has not chosen a password yet: nobody can confirm who joins the company until then. Send the invitation again from Manage Users, or delete that account to invite someone else.`;
 
 /**
  * Makes the account, with no usable password, and the link that lets its
@@ -234,7 +249,9 @@ async function invite({ email, companyId, role }, also = () => {}) {
 
 // The tables that hold something of a company: its people, what they wrote
 // and what their runs left. A table with a company_id is named here or in
-// NOT_HELD: new-company.test.js fails for one that is in neither.
+// NOT_HELD, and a column that names a company under another name in HELD_BY:
+// new-company.test.js reads the schema's links to companies(id) and fails
+// for one that is in none of the three.
 const HELD_IN = Object.freeze([
   'users', 'runs', 'test_frameworks', 'test_resources', 'finding',
   'ai_access_request', 'ai_analysis', 'ai_config', 'ai_setup',
@@ -248,27 +265,37 @@ const HELD_IN = Object.freeze([
 // What names a company without being its own: the requests to join it and
 // the history of sign-ins and of security events.
 const NOT_HELD = Object.freeze(['access_request', 'auth_events', 'security_event']);
+// What names a company under another column, and is its own all the same:
+// its providers, companies of their own with their runs, data files and
+// findings (#1460), and the "Operated by" links of providers (#901), which
+// let the company that operates one read the runs shared with it.
+const HELD_BY = Object.freeze([
+  Object.freeze(['companies', 'parent_id']),
+  Object.freeze(['provider_operator', 'operator_id']),
+  Object.freeze(['provider_operator', 'provider_id']),
+]);
 // What its people put on the company's own row: the data file, the endpoint,
-// the headers sent with it, and the credentials an earlier version kept there.
+// the headers sent with it, the credentials an earlier version kept there,
+// and the link code another company types to name it (#1491).
 const HELD_ON_ROW = Object.freeze([
   'datafile_path', 'api_base', 'extra_headers', 'token_url',
   'access_token_enc', 'client_id_enc', 'client_secret_enc',
   'subscription_key_enc', 'oauth_extra_enc', 'oauth_custom_template', 'cached_token_enc',
+  'link_code',
 ]);
-const HELD_SQL = HELD_IN.map(table => `SELECT 1 AS x FROM ${table} WHERE company_id = ? LIMIT 1`);
+const HELD_SQL = [...HELD_IN.map(table => [table, 'company_id']), ...HELD_BY]
+  .map(([table, column]) => `SELECT 1 AS x FROM ${table} WHERE ${column} = ? LIMIT 1`);
 const ROW_SQL = `SELECT ${HELD_ON_ROW.join(', ')} FROM companies WHERE id = ?`;
 
 /**
  * A company nobody uses yet: it holds nothing. No user, no test data, no
- * endpoint or header of its own, nothing a run left. Only there may the
- * administrator alone bring in a Test Manager: anywhere else it could empty
- * a company of its people and hand what it holds to a person of its own.
+ * endpoint or header of its own, nothing a run left, no provider, no link
+ * with another company. Only there may the administrator alone bring in a
+ * Test Manager: what a company holds is for the people its own Test Managers
+ * let in.
  */
 function isNewCompany(companyId) {
   if (HELD_SQL.some(sql => get(sql, [companyId]))) return false;
-  // Its providers are companies of their own, with their own runs, data
-  // files and findings: a distributor that has one has been used (#1460).
-  if (get('SELECT 1 AS x FROM companies WHERE parent_id = ? LIMIT 1', [companyId])) return false;
   const row = get(ROW_SQL, [companyId]);
   return !row || HELD_ON_ROW.every(name => row[name] === null || row[name] === '');
 }
@@ -328,8 +355,9 @@ async function assignRequest(id, companyId, { firstTestManager = false, by = nul
   }
   const managers = activeTestManagers(company.id);
   if (managers.length === 0) {
+    if (awaitsTestManager(company.id)) return { status: 409, detail: awaitedDetail(company.name) };
     if (!isNewCompany(company.id)) {
-      return { status: 409, detail: `${company.name} has no active Test Manager but is not a new company (it has users, test data or an endpoint): name one of its users Test Manager first.` };
+      return { status: 409, detail: `${company.name} has no active Test Manager but is not a new company (it has users, test data, an endpoint or a link with another company): name one of its users Test Manager first.` };
     }
     if (!firstTestManager) {
       return { status: 409, detail: `${company.name} has no Test Manager: confirming makes this person its first Test Manager.`, needsFirstTestManager: true };
@@ -373,7 +401,7 @@ function notify(kind, message) {
 }
 
 function administratorEmails() {
-  return all(`SELECT email FROM users WHERE role = 'administrator' AND status = 'active'`).map(r => r.email);
+  return all(`SELECT email FROM users WHERE role = 'administrator' AND ${IN_USE_SQL}`).map(r => r.email);
 }
 
 const manageUsersUrl = () => `${appUrl()}/admin.html?tab=users`;
@@ -429,8 +457,8 @@ function noticeRefused(request) {
 
 module.exports = {
   createRequest, dropUnsent, requestOfToken, verifyRequest, waitingRequests, requestsOfCompany,
-  assignRequest, confirmRequest, refuseRequest, activeTestManagers,
-  invite, lapsedInvitation, dropLapsedInvitation, keepInvitationUntil, isNewCompany, HELD_IN, NOT_HELD, HELD_ON_ROW, sendPasswordReset, placeInCompany,
+  assignRequest, confirmRequest, refuseRequest, activeTestManagers, awaitsTestManager, awaitedDetail, IN_USE_SQL,
+  invite, lapsedInvitation, dropLapsedInvitation, keepInvitationUntil, isNewCompany, HELD_IN, NOT_HELD, HELD_BY, HELD_ON_ROW, sendPasswordReset, placeInCompany,
   noticeVerified, noticeAssigned, noticeActivated, noticeRefused,
   VERIFY_HOURS, ACTIVATION_HOURS, VERIFY_MAILS_PER_DAY,
 };

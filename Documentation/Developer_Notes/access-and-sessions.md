@@ -264,12 +264,17 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   count** (#221 review, 1.11.634, migration 71; maintainer 2026-12-10: an
   e-mail to the owner first, then a lock if it goes on a few hours). The
   numbers are constants of `utils/loginLock.js` (`SLOW_FAILURES` 20,
-  `SLOW_LOCK_AFTER_SECONDS` 3 h, `SLOW_IDLE_SECONDS` 24 h), the
-  maintainer's to change. A series is the wrong ones since the last right
-  one; a right one ends it (`finish(ok)`), and so do 24 hours without a
-  wrong one, counted from the end of its last lock (`seriesOf()`). The lock
-  it starts is the window's own (`locked()`: 15 minutes doubled), and keeps
-  the series, so each wrong one after a lock locks again.
+  `SLOW_LOCK_AFTER_SECONDS` 3 h, `SLOW_IDLE_SECONDS` 30 days since
+  1.11.641, 24 h before), the maintainer's to change. A series is the wrong
+  ones since the last right one; a right one ends it (`finish(ok)`). **Time
+  alone ends only a series its owner was not told of**: 30 days without a
+  wrong one, counted from the end of its last lock (`seriesOf()`); one its
+  owner was told of goes on until a right one, or what ends the count
+  (#1614). The lock it starts is the window's own (`locked()`: 15 minutes
+  doubled), and keeps the series, so each wrong one after a lock locks
+  again. `login-lock.test.js` pins, for two rhythms kept up for 30 days, how
+  many passwords are compared and how often the owner is told: change a
+  number and read them again.
   - **A state has seven members, and every store reads and writes it
     through `stateFromRow(row, columns)` and `valuesOf(state)`**, its
     columns named in the order of `STATE_KEYS`: `login_lock`,
@@ -290,8 +295,9 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     `wrong-attempts-series.test.js` compares the two through the 20th and
     the pause.
   - **A row of `login_lock` lasts as long as its series** (`expiresAt()`:
-    24 hours after the last wrong password or the end of its last lock; 15
-    minutes before, for a row without a lock).
+    30 days after the last wrong password or the end of its last lock, and
+    `NO_EXPIRY` for a series its owner was told of: the prune leaves that
+    row to a right password or a reset).
   - **What ends a count ends its series**: a password reset
     (`clearLock()`, and `forget()` empties the kept browser's columns from
     `PASSWORD_COLUMNS`), `removeFactor()` for the codes. A password reset
@@ -306,8 +312,9 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   is `purgeCompany()`** (`utils/companyPurge.js`): every table with a
   `company_id` column, read from the schema, plus the rows of its runs and
   findings, provider links, pending registrations and data files; the
-  audit line is written under no company (a line naming a deleted company
-  is not kept). **A new slug renames the data files** (1.11.471,
+  audit line is written under no company, and the lines that named the
+  company stay, under no company too (1.11.641: a line cannot name a row
+  that is gone, and one that did refused the deletion). **A new slug renames the data files** (1.11.471,
   `utils/datafileRename.js`, under the data file lock; old names renamed at
   start by `alignDatafileNames()`).
   **Deleting an account is `deleteUserAccount()`** (`utils/userDeletion.js`,
@@ -332,13 +339,29 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     (`isOnlyTestManager()`, 409), as `company-users.js` holds a company's
     own Test Managers to. Deleting that account stays possible (the person
     has left, and nobody else can), and the company is then told: every
-    active account of the company and the address deleted
+    account of the company in use and the address deleted
     (`onlyTestManagerDeletedNotice()`), and again when the administrator
     names one of its users, or approves a Test Manager left `pending`
     (`namedTestManagerNotice()`). Both go through `tellCompany()`, never
-    awaited; a company with no account left is told nothing. **A new admin
-    route that makes someone a company's Test Manager tells the company the
-    same way.**
+    awaited. **A new admin route that makes someone a company's Test Manager
+    tells the company the same way.**
+  - **An account counts once its owner has chosen a password** (#1614,
+    1.11.641): `IN_USE_SQL` (`utils/accessRequests.js`) is `status =
+    'active' AND invited_until IS NULL`. It is who `activeTestManagers()`
+    lists, so who the rule of the only Test Manager counts and who confirms
+    a request to join, and who `tellCompany()`, `tellTestManagers()`,
+    `tellAdministrators()` and `administratorEmails()` write to. A company
+    whose only Test Manager is invited and not there yet has nobody to
+    confirm: `POST /v1/admin/users` and the placing of a request answer 409
+    with the reason (`awaitsTestManager()`, `awaitedDetail()`), where they
+    answered 202 and left a request nobody could confirm. Migration 73
+    gives `invited_until` to the accounts invited before migration 72 whose
+    invitation's link is still kept; where no link is kept, nothing says
+    whether the account was taken up, and it stays counted. **A new list of
+    people to count or to tell reads `IN_USE_SQL`**, not `status` alone.
+    `company-users.js` counts a company's Test Managers its own way
+    (`countTestManagers()`, by status): a Test Manager's own rule, left as
+    it was.
   - **The audit line says what changed**: `user_role_changed:<e-mail>:<role
     before>:<role after>` (under no company, as `user_updated` is), and
     `user_deleted:<e-mail>:<role>`, with `:only_test_manager` where it was;
@@ -349,23 +372,35 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     `company_user_updated:<id>` only where no role changed.
   - **What an administrator changes among accounts is told by e-mail to
     others than the one who acts** (#1612, 1.11.640), never awaited, besides
-    the audit line. **The other active administrators**
+    the audit line. **The other administrators whose account is in use**
     (`tellAdministrators()`: not the one who acts, not the account
     concerned, which has an e-mail of its own) when an administrator or a
-    certifier is invited (`platformInvitedNotice()`) or made the other
-    (`platformRoleNotice()`); the notice names who acted, its readers being
-    administrators. **A company's active Test Managers**
+    certifier is invited (`platformInvitedNotice()`), made the other
+    (`platformRoleNotice()`) or deleted (`platformDeletedNotice()`, which
+    writes to the address deleted too); the notice names who acted, its
+    readers being administrators. **A company's Test Managers**
     (`tellTestManagers()`) when the role of an account of their company
     changes (`companyRoleNotice()`) or the account is deleted
     (`companyAccountDeletedNotice()`), unless `tellCompany()` tells the
     whole company; the notice does not name the administrator, as none sent
     to a company does. A change of role is told from one place,
-    `tellOfRoleChange()`. A Test Manager's own change is the company's:
-    audited, told to nobody. **A new admin route that makes, raises or
-    removes an account tells the same people**, or says why it need not.
-    Deleting an administrator's or a certifier's account, and resetting a
-    second factor, tell the other administrators nothing: not asked for
-    yet.
+    `tellOfRoleChange()`, a deletion from one place, `tellOfDeletion()`. A
+    Test Manager's own change is the company's: audited, told to nobody.
+    **A new admin route that makes, raises or removes an account tells the
+    same people**, or says why it need not.
+  - **No deletion goes untold, and the administrator who acts on an
+    account of the platform is told at its own address** (#1614, 1.11.641).
+    `tellCompany()` and `tellTestManagers()` answer how many they told:
+    where a deletion would tell nobody (the company's only account, or no
+    Test Manager in use), `untoldDeletionNotice()` writes to the address
+    deleted and to the other administrators. `tellActing(req, done)` writes
+    to the administrator who acts what was done from its account, when it
+    invites, deletes or changes the role of an administrator or a
+    certifier, or resets the second factor of one: the owner of the account
+    reads there what a session of it did. Resetting a second factor tells
+    the other administrators nothing; asking the code of the second factor
+    again before such an action is the maintainer's to decide, and not
+    built.
   - **A provider is not a company of `PATCH` / `DELETE
     /v1/admin/companies/:id`** (`TOP_COMPANY_SQL`, 404), as it is not one of
     the list: its distributor's Test Managers rename it
@@ -380,8 +415,9 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - Pinned by `admin-account-rules.test.js`, the certifier's block of
     `two-factor.test.js` and migration 70's test in `db-migrations.test.js`:
     32 changes that each take a rule away fail one of them. The e-mails of
-    1.11.640 and the Test Manager's audit line: `admin-account-notices.test.js`
-    (26 changes that each take a rule away fail it).
+    1.11.640 and 1.11.641, the Test Manager's audit line and who counts:
+    `admin-account-notices.test.js` (26 changes that each take a rule away
+    failed it at 1.11.640, 21 more at 1.11.641, with migration 73's test).
 - **The mail server's settings are the server's environment's; no page
   writes them** (#1363, 1.11.565, maintainer decision 2026-11-22: the mail
   server is part of the deployment). `utils/mailSettings.js` (pure):
@@ -409,16 +445,20 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   not hold its address** (#221, 1.11.636).
   - **`isNewCompany()` reads three lists** (`utils/accessRequests.js`):
     `HELD_IN`, the tables that hold something of a company (its people,
-    what they wrote, what their runs left); `HELD_ON_ROW`, what its people
-    put on its own row (data file, endpoint, headers sent with it, the
-    credentials an earlier version kept there); and its providers. One row,
-    or one value, and the company is not new: the administrator names one
-    of its users Test Manager, and brings in nobody.
-  - **A table with a `company_id` is named in `HELD_IN` or in `NOT_HELD`**
-    (the requests to join and the history: `access_request`, `auth_events`,
-    `security_event`). `new-company.test.js` reads the database for the
-    tables and fails for one in neither list, then puts one real row in
-    each: **a migration that adds such a table adds its name**.
+    what they wrote, what their runs left); `HELD_BY`, what names a company
+    under another column (`companies.parent_id`, its providers, and both
+    columns of `provider_operator`, the "Operated by" links); `HELD_ON_ROW`,
+    what its people put on its own row (data file, endpoint, headers sent
+    with it, its link code, the credentials an earlier version kept there).
+    One row, or one value, and the company is not new: the administrator
+    names one of its users Test Manager, and brings in nobody.
+  - **A column linked to `companies(id)` is named in `HELD_IN`, `HELD_BY` or
+    `NOT_HELD`** (the requests to join and the history: `access_request`,
+    `auth_events`, `security_event`). `new-company.test.js` reads the
+    schema's foreign keys (since 1.11.641, #1614; the columns named
+    `company_id` before) and fails for a column in none of the three, then
+    puts one real row in each: **a migration that adds such a column adds
+    its name**, whatever the column is called.
   - **An account made by invitation keeps `users.invited_until`**
     (migration 72), the time its link runs out; the password chosen with
     any link clears it (`password-reset/confirm`, the one place a password
@@ -440,7 +480,8 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     the other are seen in the audit log.
   - Pinned by `new-company.test.js`, `lapsed-invitations.test.js` and
     migration 72's test in `db-migrations.test.js`: 33 changes that each
-    take a rule away fail one of them.
+    take a rule away fail one of them (4 more at 1.11.641, one for each
+    member of `HELD_BY` and for the link code).
 - **A developer's server is one whose `NODE_ENV` says so; the images say
   `production`** (#221, 1.11.635). `utils/serverMode.js` `isDeveloperMode()`
   is true for `development` and `test`, written exactly so, and for nothing

@@ -27,6 +27,7 @@ const { credentialsFor } = require('../../utils/testerCredentials');
 const { mergeDedicatedHeaders, traceSettingsFor, withTraceHeaders, stripTrailingSlashes, MAX_OSDM_ANSWER_BYTES } = require('../../utils/osdm-client');
 const { readBody } = require('../../utils/boundedBody');
 const { usableUrlRefusal } = require('../../utils/urlPolicy');
+const { administrationRefusal } = require('../../services/simulatorAdmin');
 const { harvestTrips, harvestConnections, journeysFromConnections, calendarFromHarvest, harvestOfferCatalog, groupAndMerge, fitsOneTripDate, searchDates, classifyOfferProbe, summarizeOfferProbe, serviceFindings, servicesUnseen, dayOfWeekCode } = require('../../services/timetable-discovery');
 const { journeyPlan, probeDates, compareAnswer, probeSummary, collectOfferedTrips, tripToKeep } = require('../../services/journeyProbe');
 const log = require('../../utils/logger').child({ module: 'timetable-discovery' });
@@ -260,7 +261,9 @@ async function _vendorSession(req, res, targetCompanyId) {
   }
   // S5 at the time of the call, as osdm-client.js does: the address stored was
   // checked when saved, but what its name resolves to may have changed since.
-  const endpointRefusal = await usableUrlRefusal(company.api_base, 'OSDM endpoint');
+  // The administration path of the registered simulator is no OSDM endpoint.
+  const endpointRefusal = administrationRefusal(company.api_base, 'OSDM endpoint')
+    || await usableUrlRefusal(company.api_base, 'OSDM endpoint');
   if (endpointRefusal) {
     res.status(400).json({ status: 400, title: 'Bad Request', detail: endpointRefusal });
     return null;

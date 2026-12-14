@@ -237,6 +237,102 @@ describe('what is kept of the data files has a size', () => {
     expect(runDatafile.stats().checks).toEqual({ entries: 1, chars: JSON.stringify(datafileOf(0.25, 'SMALLER')).length });
   });
 
+  // #1614: OSCAR writes a data file indented, and a parsed file holds nothing
+  // of its layout. A data file near the size a save may send is kept.
+  describe('a parsed file is counted for what its text holds, not for its layout on disk', () => {
+    // Short values, as a data file's are: indented, half of the file and more is layout.
+    const scenariosOf = (mb) => {
+      const one = (i) => ({ code: `OTST_${i}`, trip: { legs: [{ from: 'A', to: 'B', on: [i, i + 1, i + 2] }] }, passengers: [{ id: `p${i}`, age: 30 }] });
+      const each = JSON.stringify(one(100000)).length + 1;
+      return { scenarios: Array.from({ length: Math.round((mb * MB) / each) }, (_, i) => one(100000 + i)) };
+    };
+    const eighth = () => runDatafile.MAX_KEPT_CHARS / 8;
+
+    test('a data file of 4.9 MB of JSON, written as a save writes it, is read once and kept', async () => {
+      const datafile = scenariosOf(4.9);
+      const dense = JSON.stringify(datafile);
+      const stored = JSON.stringify(datafile, null, 4);
+      // As JSON it is under what a save may send; as it is on disk, over what one kept file may be counted for.
+      expect(dense.length).toBeLessThan(5 * MB);
+      expect(stored.length).toBeGreaterThan(eighth());
+      const c = seedCompany('indented');
+      encryptToFile(Buffer.from(stored), c.filePath);
+      const first = await runDatafile.forChecks(c.filePath);
+      expect(first.from).toBe('file');
+      const again = await runDatafile.forChecks(c.filePath);
+      expect(again.from).toBe('memory');
+      expect(again.value).toBe(first.value);
+      expect(again.value.scenarios).toHaveLength(datafile.scenarios.length);
+      // Counted for its text less the line breaks and what indents each line: the
+      // same file written without a layout is counted for no more.
+      const { entries, chars } = runDatafile.stats().checks;
+      expect(entries).toBe(1);
+      expect(chars).toBe(stored.replace(/\n[ \t]*/g, '').length);
+      expect(chars).toBe(runDatafile.textHeld(Buffer.from(stored)));
+      expect(chars).toBeGreaterThanOrEqual(dense.length);
+      expect(chars).toBeLessThan(eighth());
+    });
+
+    test('the same file, whatever indents it, is counted the same; one written without a layout for its length', async () => {
+      const datafile = scenariosOf(0.2);
+      const counts = [];
+      for (const layout of [4, 2, '\t']) {
+        const c = seedCompany('layout');
+        encryptToFile(Buffer.from(JSON.stringify(datafile, null, layout)), c.filePath);
+        runDatafile.forgetAll();
+        await runDatafile.forChecks(c.filePath);
+        counts.push(runDatafile.stats().checks.chars);
+      }
+      expect(new Set(counts).size).toBe(1);
+      const dense = JSON.stringify(datafile);
+      expect(runDatafile.textHeld(Buffer.from(dense))).toBe(dense.length);
+      // Indented, a member's name is followed by a blank: one character more a member, and nothing else.
+      expect(counts[0]).toBe(dense.length + (dense.match(/":/g) || []).length);
+    });
+
+    test('nothing of a value is left out of the count: blanks and line breaks written in a text are counted', () => {
+      const datafile = { note: 'two  blanks, a line break\n    and four blanks after it', list: ['   ', '\t\t'] };
+      for (const layout of [undefined, 4, '\t']) {
+        const text = JSON.stringify(datafile, null, layout);
+        expect(runDatafile.textHeld(Buffer.from(text))).toBe(text.replace(/\n[ \t]*/g, '').length);
+        expect(runDatafile.textHeld(Buffer.from(text))).toBeGreaterThanOrEqual(JSON.stringify(datafile).length);
+      }
+      expect(runDatafile.textHeld(Buffer.alloc(0))).toBe(0);
+      expect(runDatafile.textHeld(Buffer.from('\n\n  \n'))).toBe(0);
+      expect(runDatafile.textHeld(Buffer.from('{}\n'))).toBe(2);
+    });
+
+    test('a file whose text holds more than an eighth of the room is not kept, however it is laid out', async () => {
+      const datafile = scenariosOf(6.5);
+      const c = seedCompany('indented-large');
+      encryptToFile(Buffer.from(JSON.stringify(datafile, null, 4)), c.filePath);
+      expect((await runDatafile.forChecks(c.filePath)).from).toBe('file');
+      expect((await runDatafile.forChecks(c.filePath)).from).toBe('file');
+      expect(runDatafile.stats().checks).toEqual({ entries: 0, chars: 0 });
+    });
+
+    test('files of any layout past the room: what is kept is still under it', async () => {
+      // Short texts in a list: indented, a third of the file is layout, and
+      // nine of them are parsed in little time on any machine.
+      const lines = { scenarios: [{ code: 'LAID_OUT' }], lines: Array.from({ length: Math.round((5.5 * MB) / 19) }, () => 'x'.repeat(16)) };
+      const text = JSON.stringify(lines, null, 4);
+      expect(text.length).toBeGreaterThan(eighth());
+      expect(runDatafile.textHeld(Buffer.from(text))).toBeLessThan(eighth());
+      const companies = [];
+      for (let i = 0; i < 9; i += 1) {
+        const c = seedCompany(`laid-out-${i}`);
+        encryptToFile(Buffer.from(text), c.filePath);
+        companies.push(c);
+      }
+      for (const c of companies) expect((await runDatafile.forChecks(c.filePath)).from).toBe('file');
+      const { entries, chars } = runDatafile.stats().checks;
+      expect(chars).toBeLessThanOrEqual(runDatafile.MAX_KEPT_CHARS);
+      expect(entries).toBe(Math.floor(runDatafile.MAX_KEPT_CHARS / runDatafile.textHeld(Buffer.from(text))));
+      expect(entries).toBeLessThan(9);
+      expect((await runDatafile.forChecks(companies[0].filePath)).from).toBe('file');
+    }, 30000);
+  });
+
   test('parsed files past the room: the least recently read is read again, long before the count is reached', async () => {
     const companies = [];
     for (let i = 0; i < 9; i += 1) {

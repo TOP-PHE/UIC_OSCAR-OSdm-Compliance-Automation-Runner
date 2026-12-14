@@ -41,6 +41,28 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
   `tests/unit/profile-endpoint.test.js` runs an HTML page's own functions and
   `const` lines in a `vm`, the way `scenarios-load-guard.test.js` does for a
   script file.
+- **The administration path of the registered simulator is no company's
+  OSDM endpoint and no tester's token URL** (#1614, 1.11.641). That path
+  (the address in `SIMULATOR_ADMIN_URL`, then `/admin`) is called by
+  `services/simulatorAdmin.js` alone, with the administration key.
+  `administrationRefusal(address, label)` there is the rule, and
+  `isAdministrationPathOf(simulatorUrl, address)` its pure part: same host
+  (case and a final dot apart), same port (the scheme's own when none is
+  written), and a path that starts with the simulator's own path then
+  `admin`, each segment read once decoded, in lower case, `.` and `..`
+  followed. The simulator's providers (its address, then a provider's name)
+  are addresses like any other. It is asked where an address is saved
+  (`companyEndpointChange()`, so `PATCH /v1/company` and `POST
+  /v1/company/providers`: 400; `credentialFieldsOf()` for the token URL) and
+  again by every reader of a stored one, since one stored before the rule
+  is still there: `refusedApiBase()` at the start of a run, `osdmGet()`,
+  *Test my credentials*, the calls of Test Data, `resolveAccessToken()`.
+  **A new reader of `companies.api_base` or of a token URL asks it beside
+  `usableUrlRefusal()`.** The comparison is by name: another name of the
+  same machine is not recognised, and the simulator's own count of wrong
+  keys per address stays the answer there.
+  `simulator-administration-address.test.js`; 14 changes that each take a
+  part of the rule away fail it.
 - **API Config is one page for the company and all its providers; "Working on"
   is for the working pages only** (#580, v1.11.220, maintainer feedback from
   the first real set-up). Configuration is a list: one section per company or

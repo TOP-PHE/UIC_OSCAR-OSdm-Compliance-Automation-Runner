@@ -40,6 +40,9 @@ const TIMEOUT_MS = 15000;
 const MAX_ANSWER_BYTES = 256 * 1024;
 const MIN_KEY = 32;
 const MAX_KEY = 512;
+// The simulator's administration API is at its address, then this segment.
+const ADMINISTRATION_SEGMENT = 'admin';
+const DEFAULT_PORTS = { 'https:': '443', 'http:': '80' };
 
 class SimulatorError extends Error {
   constructor(status, detail) {
@@ -69,6 +72,56 @@ function normaliseUrl(raw) {
   let path = url.pathname;
   while (path.endsWith('/')) path = path.slice(0, -1);
   return `${url.origin}${path}`;
+}
+
+// An address as host, port and path segments, or null. The port is the one
+// used (the scheme's own when none is written); a segment is read once
+// decoded, in lower case, and "." and ".." are followed.
+function addressParts(raw) {
+  if (typeof raw !== 'string') return null;
+  let url;
+  try { url = new URL(raw.trim()); } catch { return null; }
+  let host = url.hostname.toLowerCase();
+  if (host.endsWith('.')) host = host.slice(0, -1);
+  if (!host) return null;
+  let path = url.pathname;
+  try { path = decodeURIComponent(path); } catch { /* kept as written */ }
+  const segments = [];
+  for (const segment of path.toLowerCase().split(/[/\\]/)) {
+    if (segment === '..') segments.pop();
+    else if (segment !== '' && segment !== '.') segments.push(segment);
+  }
+  return { host, port: url.port || DEFAULT_PORTS[url.protocol] || '', segments };
+}
+
+/**
+ * Whether `address` is the administration path of the simulator at
+ * `simulatorUrl`, or under it: same host, same port, and a path that starts
+ * with the simulator's own path, then `admin`. Pure.
+ */
+function isAdministrationPathOf(simulatorUrl, address) {
+  const simulator = addressParts(simulatorUrl);
+  const asked = addressParts(address);
+  if (!simulator || !asked) return false;
+  if (asked.host !== simulator.host || asked.port !== simulator.port) return false;
+  const reserved = [...simulator.segments, ADMINISTRATION_SEGMENT];
+  return reserved.every((segment, i) => asked.segments[i] === segment);
+}
+
+/** Whether `address` is under the administration path of the simulator registered on this server. */
+function isAdministrationAddress(address) {
+  return isAdministrationPathOf(configValue(URL_KEY), address);
+}
+
+/**
+ * The administration path of the registered simulator is called by this
+ * module alone: it is no company's OSDM endpoint and no tester's token URL.
+ * The refusal of `address` as a `label`, as a sentence, or null. The
+ * simulator's providers (its address, then a provider's name) are not refused.
+ */
+function administrationRefusal(address, label) {
+  if (!isAdministrationAddress(address)) return null;
+  return `The ${label} is under the administration address of the OSDM simulator registered on this server, which is not an address of one of its providers. Enter the simulator's address followed by the provider's name.`;
 }
 
 /** What the page may know of the set-up: the address, and whether a key is saved. */
@@ -181,7 +234,7 @@ function judge({ status, text }, secret) {
  */
 async function call({ method, path, body, actor, pending = false }) {
   const { url, secret } = target(pending);
-  const address = `${url}/admin/api/${path}`;
+  const address = `${url}/${ADMINISTRATION_SEGMENT}/api/${path}`;
   const refusal = await usableUrlRefusal(address, 'simulator address');
   if (refusal) throw new SimulatorError(422, refusal);
   const answer = await send(address, { method, body, actor, secret });
@@ -241,4 +294,7 @@ function removeConfig() {
   run(`DELETE FROM server_config WHERE key IN (${ALL_KEYS.map(() => '?').join(', ')})`, ALL_KEYS);
 }
 
-module.exports = { call, health, saveConfig, removeConfig, configView, normaliseUrl, SimulatorError, URL_KEY, KEY_KEY, KEY_URL_KEY };
+module.exports = {
+  call, health, saveConfig, removeConfig, configView, normaliseUrl, SimulatorError, URL_KEY, KEY_KEY, KEY_URL_KEY,
+  isAdministrationPathOf, isAdministrationAddress, administrationRefusal,
+};

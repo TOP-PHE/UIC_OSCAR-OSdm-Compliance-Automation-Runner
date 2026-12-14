@@ -361,7 +361,9 @@ describe('a text body is read as what it decodes to (#1560)', () => {
     const both = asJsonString(`{"a":"${'\\u003c'}iframe>"}`, 1);
     expect(T.threatOf({ status: 200, body: `<script> ${both}` })).toEqual(expect.objectContaining({ kind: 'script', reason: 'a script element' }));
     expect(T.threatOf({ status: 200, body: JSON.stringify(`<embed> ${both}`) })).toEqual(expect.objectContaining({ reason: 'an embed element' }));
-    expect(kindOf({ status: 200, body: `{"a":"<script>","b":${JSON.stringify(ENCODED)}}` })).toBe('script');
+    // #1614: a member that is a JSON text is read decoded too, and template text comes first.
+    expect(kindOf({ status: 200, body: `{"a":"<script>","b":${JSON.stringify(ENCODED)}}` })).toBe('template');
+    expect(kindOf({ status: 200, body: `{"a":"<script>","b":${JSON.stringify('{"id":"BK-1"}')}}` })).toBe('script');
     expect(kindOf({ status: 200, body: JSON.stringify(`<script> ${OPEN}`) })).toBe('template');
     expect(kindOf({ status: 200, body: JSON.stringify(JSON.stringify({ a: '<script>', b: OPEN })) })).toBe('template');
     // Markup in the text, template text in what it decodes to: template text is said.
@@ -394,10 +396,147 @@ describe('a text body is read as what it decodes to (#1560)', () => {
     const parse = jest.spyOn(JSON, 'parse');
     try {
       parse.mockImplementation(() => { throw new RangeError('too much'); });
-      expect(() => T.threatOf({ status: 200, body: 'plain text' })).toThrow(RangeError);
+      expect(() => T.threatOf({ status: 200, body: '{"a":"plain text"}' })).toThrow(RangeError);
+      expect(() => T.threatOf({ status: 200, body: { note: '["plain text"]' } })).toThrow(RangeError);
       parse.mockImplementation(() => { const error = new Error('not JSON'); error.name = 'SyntaxError'; throw error; });
-      expect(T.threatOf({ status: 200, body: 'plain text' })).toBeNull();
+      expect(T.threatOf({ status: 200, body: '{"a":"plain text"}' })).toBeNull();
+      expect(T.threatOf({ status: 200, body: { note: '["plain text"]' } })).toBeNull();
     } finally { parse.mockRestore(); }
+  });
+});
+
+describe('a string of an answer is read as what it decodes to (#1614)', () => {
+  // A JSON string of template text: no "{{" in it, its decoding holds one.
+  const QUOTED = `"${'\\u007b'.repeat(2)}x}}"`;
+  // A JSON text inside a JSON text, so many times over, around a leaf text.
+  const within = (levels, leaf) => {
+    let text = leaf;
+    for (let i = 0; i < levels; i++) text = JSON.stringify(i % 2 === 0 ? { next: text } : [text]);
+    return text;
+  };
+
+  test.each([
+    ['a member that is a JSON text', { offerId: 'OF-1', note: ENCODED }],
+    ['a member that is a JSON text written as a JSON string', { note: asJsonString(ENCODED, 1) }],
+    ['the same, three times over', { note: asJsonString(ENCODED, 3) }],
+    ['an entry of a list that is a JSON text', { offers: [{ offerId: 'OF-1' }, ENCODED] }],
+    ['a JSON text that is the only entry of a list among other lists', [['a'], [ENCODED], ['b']]],
+    ['a key that is a JSON text', { id: 'BK-1', [ENCODED]: 1 }],
+    ['a JSON text in a member of a member, however deep', { trips: [{ legs: [{ notes: [{ text: ENCODED }] }] }] }],
+    ['a JSON text a thousand levels deep', nested(1000, ENCODED)],
+    ['a JSON text with spaces around it in a member', { note: ` \n\t${ENCODED}\r ` }],
+    ['a JSON text after a byte order mark in a member', { note: String.fromCodePoint(0xFEFF) + ENCODED }],
+    ['a member that is a JSON string', { note: QUOTED }],
+    ['a member that is a JSON list of one string', { note: `[${QUOTED}]` }],
+    ['a JSON text among other members that are JSON too', { a: '{"id":"BK-1"}', b: '[1,2,3]', c: ENCODED, d: '"words"' }],
+    ['a JSON text inside a JSON text in a member', { note: JSON.stringify({ id: 'BK-1', inner: ENCODED }) }],
+    ['a member that is a JSON text, in a text body', JSON.stringify({ note: ENCODED })],
+    ['a member that is a JSON text, in a body of bytes', Buffer.from(JSON.stringify({ list: [ENCODED] }))],
+  ])('%s is read as what it decodes to', (_what, body) => {
+    expect(JSON.stringify(Buffer.isBuffer(body) ? body.toString() : body)).not.toContain(OPEN);
+    expect(T.threatOf({ status: 200, body })).toEqual({ kind: 'template', reason: 'template text', said: IN_BODY });
+  });
+
+  test('a string is decoded four levels from the body, no more: in an object as in a text body', () => {
+    expect(QUOTED).not.toContain(OPEN);
+    expect(JSON.parse(QUOTED)).toBe(`${OPEN}x}}`);
+    // QUOTED is one decoding from its template text: `levels` more around it.
+    for (const levels of [0, 1, 2, 3]) {
+      expect(kindOf({ status: 200, body: { note: within(levels, QUOTED) } })).toBe('template');
+      expect(kindOf({ status: 200, body: within(levels, QUOTED) })).toBe('template');
+      expect(kindOf({ status: 200, body: { note: asJsonString(QUOTED, levels) } })).toBe('template');
+    }
+    for (const levels of [4, 5, 9]) {
+      expect(T.threatOf({ status: 200, body: { note: within(levels, QUOTED) } })).toBeNull();
+      expect(T.threatOf({ status: 200, body: within(levels, QUOTED) })).toBeNull();
+      expect(T.threatOf({ status: 200, body: { note: asJsonString(QUOTED, levels) } })).toBeNull();
+    }
+  });
+
+  test('markup meant to run in a browser is found in what a string decodes to; template text comes first', () => {
+    const markup = `{"summary":"${'\\u003c'}script>x()${'\\u003c'}/script>"}`;
+    expect(markup).not.toContain('<');
+    expect(T.threatOf({ status: 200, body: { offers: [{ note: markup }] } }))
+      .toEqual({ kind: 'script', reason: 'a script element', said: 'the answer holds a script element' });
+    expect(kindOf({ status: 200, body: { note: asJsonString(markup, 2) } })).toBe('script');
+    expect(kindOf({ status: 200, body: { a: markup, b: ENCODED } })).toBe('template');
+    expect(kindOf({ status: 200, body: { a: ENCODED, b: markup } })).toBe('template');
+    // The first markup found is the one said, whatever a later string or decoding holds.
+    expect(T.threatOf({ status: 200, body: { a: '<embed>', b: markup } })).toEqual(expect.objectContaining({ reason: 'an embed element' }));
+  });
+
+  test('each string is decoded by itself: two strings are no JSON text together', () => {
+    expect(T.threatOf({ status: 200, body: [`["${'\\u007b'.repeat(2)}x}}`, 'y"]'] })).toBeNull();
+    expect(T.threatOf({ status: 200, body: { a: `{"a":"${'\\u007b'}`, b: `${'\\u007b'}x}}"}` } })).toBeNull();
+    expect(T.threatOf({ status: 200, body: { a: '["{"]', b: '["{"]' } })).toBeNull();
+    expect(T.threatOf({ status: 200, body: { note: '["{","{x}}"]' } })).toBeNull();
+  });
+
+  test.each([
+    '{"id":"BK-1","list":["a",{"b":"c"}]}', '[1,[2,[3]]]', '[]', '{}', '""', '"Paris <-> Lyon, plain words"',
+    '{"note":"a {single} brace } {"}', '["<b>bold</b> text","a > b"]', asJsonString('{"id":"BK-1"}', 9),
+    '[x]', '{a}', '{id:1}', '"', '[', '{', '{"id":"BK-1"', '"open', 'closed"', '[1,2', '5', '-1.5e3', 'true', 'null',
+    ' ', '', String.fromCodePoint(0xFEFF), '{ }', '[ ]', '\\u007b\\u007b', '{\\u007b', 'PT1H', '2026-12-14T10:00:00+01:00',
+  ])('a member that holds none, decoded or not: %j', (text) => {
+    expect(T.threatOf({ status: 200, body: { offerId: 'OF-1', note: text, list: [text], [text]: 1 } })).toBeNull();
+  });
+
+  test('only a text that starts and ends as an object, a list or a string in JSON is given to the decoder', () => {
+    const parse = jest.spyOn(JSON, 'parse');
+    try {
+      const calls = (body) => { parse.mockClear(); T.threatOf({ status: 200, body }); return parse.mock.calls.length; };
+      expect(calls({ a: 'plain', b: '5', c: 'true', d: 'null', e: '[', f: '{"a"', g: '"', h: '', i: ' ', j: '-1', k: '{"a":1]', l: '[1}' })).toBe(0);
+      expect(calls('plain text')).toBe(0);
+      expect(calls(['x'.repeat(100000), `[${'x'.repeat(100000)}`, `${'x'.repeat(100000)}]`])).toBe(0);
+      expect(calls({ a: '[1]' })).toBe(1);
+      expect(calls({ a: '[x]', b: '{y}', c: '"z"' })).toBe(3);
+      expect(calls({ a: ' \n[1]\t' })).toBe(1);
+    } finally { parse.mockRestore(); }
+  });
+
+  test('a value that a decoding holds twice, or that holds itself, is read and ends', () => {
+    const same = '{"id":"BK-1"}';
+    expect(T.threatOf({ status: 200, body: { a: same, b: same, c: [same, same] } })).toBeNull();
+    const body = { id: 'BK-1', note: ENCODED };
+    body.self = body;
+    expect(kindOf({ status: 200, body })).toBe('template');
+  });
+
+  test('linear in the size of the answer, whatever its strings decode to', () => {
+    const inner = JSON.stringify({ offerId: '0F-1', summary: 'Paris <-> Lyon, second class <b', parts: [{ id: 'p1', refs: ['a', 'b'], price: { amount: 1 } }] });
+    const members = [];
+    // Sized for a machine that measures its coverage: a few hundred
+    // milliseconds here, seconds there, and far more for a look whose work
+    // grows faster than the answer.
+    for (let i = 0; i < 2000; i++) members.push({ id: `i${i}`, text: inner, twice: JSON.stringify(inner), list: '[1,2,3]', open: '[x]', brace: '{a}', quoted: '"q"' });
+    const offers = [];
+    for (let i = 0; i < 7500; i++) offers.push({ offerId: `0f${i}`, summary: 'Paris <-> Lyon, second class <b', parts: [{ id: `p${i}`, refs: ['a', 'b'], price: { amount: i } }] });
+    const text = JSON.stringify({ offers });
+    const started = Date.now();
+    for (const body of [
+      { members },
+      { note: text }, { note: asJsonString(text, 3) }, { note: within(4, text) },
+      Array.from({ length: 5000 }, () => '[x]'), Array.from({ length: 25000 }, () => '['),
+      { note: `${'['.repeat(50000)}"x"${']'.repeat(50000)}` }, { note: `[${'x'.repeat(1000000)}]` }, { note: `"${'\\"'.repeat(125000)}"` },
+      { note: ' '.repeat(1000000) }, { note: `[${' '.repeat(1000000)}` },
+    ]) {
+      expect(T.threatOf({ status: 200, headers: { 'content-type': 'application/json' }, body })).toBeNull();
+    }
+    expect(Date.now() - started).toBeLessThan(6000);
+  });
+
+  test('the look calls no function of its own from itself', () => {
+    const source = fs.readFileSync(path.join(LIB, 'answerThreats.js'), 'utf8');
+    for (const name of ['lookAtBody', 'pushDecodings', 'decodedOf', 'readsAsJson', 'stringsIn']) {
+      const from = source.indexOf(`function ${name}(`);
+      expect(from).toBeGreaterThan(-1);
+      const body = source.slice(from + `function ${name}(`.length, source.indexOf('\n}\n', from));
+      expect(body).not.toContain(`${name}(`);
+      expect(body).not.toContain('lookAtBody(');
+      expect(body).not.toContain('threatOf(');
+    }
+    // No level of decoding is a call inside a call: a text nested as deep as a body may be is read.
+    expect(kindOf({ status: 200, body: { note: `${'['.repeat(100000)}${QUOTED}${']'.repeat(100000)}` } })).toBe('template');
   });
 });
 

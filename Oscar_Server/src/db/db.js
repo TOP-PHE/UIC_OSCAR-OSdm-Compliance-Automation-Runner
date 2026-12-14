@@ -1541,6 +1541,22 @@ const MIGRATIONS = [
       // address. NULL for every account of before: none of them lapses.
       _safeAlter('ALTER TABLE users ADD COLUMN invited_until TEXT');
   }},
+  { version: 73, name: 'invitation-until-of-before', up: () => {
+      // An account invited before migration 72 whose invitation's link is
+      // still kept (password_reset_tokens.welcome, #1497) has not chosen its
+      // password: a password chosen with any link deletes every link of the
+      // account. It gets the time that link runs out, as an invitation made
+      // since does, and so counts among its company's Test Managers once its
+      // owner has chosen a password (utils/accessRequests.js). Where no such
+      // link is kept, nothing says whether the account was taken up: it
+      // stays as it is. A table that is not there (an old test database)
+      // keeps no link.
+      const links = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'password_reset_tokens'").get();
+      if (!links) return;
+      db.exec(`UPDATE users
+                  SET invited_until = (SELECT MAX(t.expires_at) FROM password_reset_tokens t WHERE t.user_id = users.id AND t.welcome = 1)
+                WHERE invited_until IS NULL`);
+  }},
 ];
 
 // An index a migration makes on a table whose statistics the database holds

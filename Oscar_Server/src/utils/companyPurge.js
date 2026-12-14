@@ -11,7 +11,8 @@
  * Deleting a company removes what it holds, without anyone reading it: every
  * row naming the company, the rows hanging from its runs and findings, the
  * provider links naming it, its pending registrations, and its data files on
- * disk. The administrator who deletes it never sees any of it.
+ * disk. The administrator who deletes it never sees any of it. The lines of
+ * the audit trail that named the company stay, under no company.
  *
  * Every table with a company_id column is in OWNED or KEPT:
  * admin-no-test-config.test.js reads the schema and fails on a new one.
@@ -44,7 +45,8 @@ const OWNED = [
   'ai_access_request', 'ai_config', 'ai_analysis', 'ai_setup', 'provider_checklist', 'api_key', 'api_account_key', 'test_request', 'test_suite', 'api_account',
   'checklist_import', 'coverage_report', 'access_request', 'runs', 'users',
 ];
-// Kept: the audit trail. The company row itself goes last.
+// Kept: the audit trail, whose lines stay under no company (a line cannot
+// name a row that is gone). The company row itself goes last.
 const KEPT = ['auth_events', 'companies'];
 const DELETE_OWNED = OWNED.filter(table => !THROUGH_RUNS.includes(table))
   .map(table => `DELETE FROM ${table} WHERE company_id = ?`);
@@ -58,6 +60,7 @@ function purgeCompany(company) {
     for (const sql of DELETE_OWNED) run(sql, [id]);
     run('DELETE FROM provider_operator WHERE provider_id = ? OR operator_id = ?', [id, id]);
     run('DELETE FROM pending_registrations WHERE company_slug = ?', [company.slug]);
+    run('UPDATE auth_events SET company_id = NULL WHERE company_id = ?', [id]);
     run('DELETE FROM companies WHERE id = ?', [id]);
   });
   // The files named after the slug, and the live file where the row says it is

@@ -1,5 +1,37 @@
 [
   {
+    "id": "2026-12-14-wrong-passwords-count-kept",
+    "date": "December 14, 2026",
+    "tag": "Security",
+    "title": "Wrong passwords a few at a time: once you are told, the count no longer ends by itself",
+    "summary": "The count of wrong passwords typed since your last right one ended after a day without one. It now lasts 30 days, and once OSCAR has written to you about it, a right password or a new password ends it, not time.",
+    "content": "OSCAR counts the wrong passwords typed for your address since your last right one, however slowly they come. At the 20th you receive an e-mail; a wrong password typed 3 hours after that e-mail, or later, pauses the sign-in from the browsers that are not known for your account.\n\nTwo things change with this update.\n\nBefore the e-mail, the count used to end after a day without a wrong password. It now ends after 30 days without one.\n\nOnce you have received the e-mail, time alone no longer ends the count. Signing in with the right password ends it at once, and so does a new password (Forgot password? on the sign-in page).\n\nThe same holds for the six-digit codes of two-factor authentication: a right code ends their count, and time alone does not once you were told.\n\nNothing else changes: what pauses the sign-in, how long a pause lasts and what lifts it (a new password) are as before. A browser that has signed in to your account in the last 90 days keeps a count of its own: wrong passwords typed elsewhere do not keep you out of it."
+  },
+  {
+    "id": "2026-12-14-account-changes-told-completed",
+    "date": "December 14, 2026",
+    "tag": "Security",
+    "title": "Accounts: no deletion goes untold, and an invitation counts once it is taken up",
+    "summary": "An administrator who acts on an administrator's or a certifier's account is told at its own address. A deletion in a company with nobody to tell is told to the address deleted and to the other administrators. An invited account counts once its owner has chosen a password.",
+    "content": "What an OSCAR administrator changes among accounts is told by e-mail, besides the audit log. This update completes it.\n\nTest Managers and testers: an account counts once its owner has chosen a password. A Test Manager who was invited and has not followed the link yet is not one of your company's Test Managers: your company's only Test Manager keeps the role until the second one has arrived, and the e-mails about your company's accounts go to the people who are there. If an administrator deletes your account and your company has nobody else to tell, you receive the e-mail yourself.\n\nAdministrators: you are told when another administrator deletes an administrator's or a certifier's account, as you already are when one is invited or made the other. When you do one of these yourself, or reset the second factor of an administrator or a certifier, you receive an e-mail at your own address saying what was done from your account. If it was not you, reset your password, which ends every session of your account, and tell the other administrators.\n\nA deletion in a company that has nobody to tell (its only account, or no Test Manager who has chosen a password) is told to the address deleted and to the other administrators.\n\nA company whose only Test Manager was invited and has not chosen a password yet has nobody to confirm who joins it: inviting someone else into it, or placing a request there, is refused with that reason. Send the invitation again from Manage Users, or delete that account and invite someone else.\n\nA company gets its first Test Manager from an administrator only while it is new. A company that operates a provider of another company, or that has a link code, is not new: name one of its users Test Manager."
+  },
+  {
+    "id": "2026-12-14-simulator-administration-not-an-endpoint",
+    "date": "December 14, 2026",
+    "tag": "Changed",
+    "title": "API Config: the simulator's administration address is not an OSDM endpoint",
+    "summary": "The administration address of the OSDM simulator registered on the server is refused as a company's OSDM endpoint and as a token URL. The simulator's providers are endpoints as before.",
+    "content": "A company that tests against the OSDM simulator enters one of its providers as its OSDM endpoint: the simulator's address followed by the provider's name, and that address followed by /token as the token URL.\n\nThe simulator also has an administration address (its address, then /admin), which OSCAR's administrators use from Admin → OSDM Simulator. From this update API Config refuses it as an OSDM endpoint and as a token URL, with a message that says so; a run on an endpoint saved before the update is not started, and says why.\n\nNothing changes for the simulator's providers, nor for any other provider."
+  },
+  {
+    "id": "2026-12-14-shared-reports-and-offer-authorization-check",
+    "date": "December 14, 2026",
+    "tag": "Improvement",
+    "title": "Runs: a shared run's large report opens sooner, and the offer step's authorization check carries the request's headers",
+    "summary": "The report of a run shared with your company opens in a fraction of a second where a large one took several. Before the first offer request of a run, the check of your token leaves with the request's headers and body (collection OTST_V2.0.290).",
+    "content": "Two changes to runs. There is nothing to do on your side.\n\nShared runs. When a distributor shares a run with your company, its report and its log are shown with the distributor's e-mail addresses replaced by its name. For a large report this now takes a fraction of a second, and the server answers other requests meanwhile. What you read is the same.\n\nThe offer step (collection OTST_V2.0.290). At the start of a run where no earlier request was answered with your token, OSCAR sends the offer request once to see whether the token is accepted. That request carries the offer request's headers and body. A provider sees one authorized POST /offers there; a run's checks and their number are the same.\n\nOSCAR also reads an answer more closely before a run uses it: a text inside an answer is read as the run would read it, and an offer that is not a JSON object makes the answer malformed (the check \"Offers found in response\" fails). An answer that follows OSDM is not concerned."
+  },
+  {
     "id": "2026-12-14-two-factor-for-certifiers",
     "date": "December 14, 2026",
     "tag": "Security",
