@@ -4,6 +4,22 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.689",
+      "date": "2026-12-14",
+      "server": "1.11.641",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.641 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.641 (#1614): the rules of the review of December 2026 held in more cases. Accounts and administration: a company is new while nothing names it either (its providers, the \"Operated by\" links, its link code); an account counts, as a Test Manager and as someone to write to, once its owner has chosen a password, and a company whose only Test Manager is invited and not there yet answers 409 with the reason to an invitation or a request placed there (migration 73 marks the accounts invited before migration 72 whose invitation's link is still kept).",
+        "Who is told by e-mail, besides the audit log: an administrator's or a certifier's account deleted (its address and the other administrators); a deletion in a company that has nobody to tell (the address deleted and the other administrators); and the administrator who acts on an account of the platform, at its own address (invited, deleted, made the other, its second factor reset). No e-mail is waited for.",
+        "Wrong passwords and codes typed a few at a time: a series its owner was not told of ends after 30 days without a wrong one (24 hours before); a series its owner was told of no longer ends by time, and is kept until a right password or a reset. What pauses the sign-in, for how long, and what lifts a pause are unchanged.",
+        "The administration address of the OSDM simulator registered on the server (its address, then /admin) is refused as a company's OSDM endpoint and as a tester's token URL (400), and a run on one stored before is not started; the simulator's providers are endpoints as before. DELETE /v1/admin/companies/:id answers for a company the audit trail names: its lines stay, under no company.",
+        "Three news entries. The API document, the Server Admin Guide (13.1, 13.5, 13.6), the Security Operations Policy, the Tester User Guide, the specification and the Developer Notes (access-and-sessions.md, providers-and-credentials.md) say the same."
+      ]
+    },
+    {
       "release": "2026.688",
       "date": "2026-12-14",
       "server": "1.11.640",

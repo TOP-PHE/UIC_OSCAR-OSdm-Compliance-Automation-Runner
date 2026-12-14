@@ -102,14 +102,16 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - Its own role and its own second factor are another administrator's
   - An administrator or a certifier is placed in no company
   - A company's only active Test Manager keeps the role
+  - An account counts once its owner has chosen a password
   - The audit line says what changed
   - What an administrator changes among accounts is told by e-mail to others than the one who acts
+  - No deletion goes untold, and the administrator who acts on an account of the platform is told at its own address
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
 - A new company holds nothing, and an invitation never taken up does not hold its address
   - `isNewCompany()` reads three lists
-  - A table with a `company_id` is named in `HELD_IN` or in `NOT_HELD`
+  - A column linked to `companies(id)` is named in `HELD_IN`, `HELD_BY` or `NOT_HELD`
   - An account made by invitation keeps `users.invited_until`
   - A lapsed invitation gives way
   - A link sent again by an administrator or a Test Manager keeps the invitation going
@@ -425,6 +427,7 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
 - Auth-profile dispatcher
 - Credentials go to the endpoint they were saved for
 - The company's OSDM endpoint is the Test Manager's to change
+- The administration path of the registered simulator is no company's OSDM endpoint and no tester's token URL
 - API Config is one page for the company and all its providers; "Working on" is for the working pages only
   - Every request of a section names its company or provider
   - The own company is read with an empty `X-Provider-Id`.
