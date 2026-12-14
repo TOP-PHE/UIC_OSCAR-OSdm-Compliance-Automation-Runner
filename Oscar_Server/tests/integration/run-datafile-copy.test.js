@@ -224,7 +224,9 @@ describe('what is kept of the data files has a size', () => {
     storeDatafile(c, datafileOf(0.5, 'SIZED'));
     const text = JSON.stringify(datafileOf(0.5, 'SIZED')).length;
     const [first, second] = await Promise.all([runDatafile.forChecks(c.filePath), runDatafile.forChecks(c.filePath)]);
-    expect([first.from, second.from]).toEqual(['file', 'memory']);
+    // One of the two reads the file and the other takes what that one read. Which
+    // of them it is follows the order the file system answered their two stats in.
+    expect([first.from, second.from]).toEqual(expect.arrayContaining(['file', 'memory']));
     expect(second.value).toBe(first.value);
     expect(runDatafile.stats().checks).toEqual({ entries: 1, chars: text });
     expect((await runDatafile.forChecks(c.filePath)).from).toBe('memory');

@@ -518,6 +518,7 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
   - A test that opens a file must close it before removing it, and the test databases are removed by Jest's global teardown
   - Mutation-check any test written as a regression guard
   - A wait measured across two threads starts from one event, never from the two ends of a message
+  - Two calls started together are answered in an order the test does not choose: a test says what holds in both orders
   - A test file passes alone, as the first Jest run of a fresh copy: what a server's start makes on the disk, `tests/setup.js` makes
 - Sonar code-smell backlog: five behaviour-neutral PRs, tracked in #523
   - #528's method, for a library rewrite:
