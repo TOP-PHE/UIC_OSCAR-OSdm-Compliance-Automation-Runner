@@ -422,6 +422,46 @@ describe('sharing runs', () => {
     expect(await text('TMD', 'html_report')).toBe(`<p>run by ${emailOf('TD')}</p>`);
   });
 
+  // #1614: a report's file is a text of any size.
+  test('a report\'s file of any size is rewritten for the company shared with an address at a turn of the thread: the same text', async () => {
+    const view = require('../../src/utils/sharedRunView');
+    const row = `{"by":"${emailOf('TMD').toUpperCase()}","for":"${emailOf('TD')}","detail":"${'x'.repeat(200)}"},`;
+    // Long enough to be a long text still once the name is written in.
+    const content = `[${row.repeat(Math.ceil((2 * view.TURN_CHARS) / row.length))}{}]`;
+    const file = path.join(ARTIFACTS_DIR, ids.run1, 'large.json');
+    fs.writeFileSync(file, atRest.encryptBuffer(Buffer.from(content, 'utf8')));
+    const id = uuidv4();
+    run('INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?,?,?,?,?)', [id, ids.run1, 'json_results', 'large.json', file]);
+    const inTurns = jest.spyOn(view, 'replaceEmailsInTurns');
+    const atOnce = jest.spyOn(view, 'replaceEmails');
+    const turn = jest.spyOn(global, 'setImmediate');
+    const asText = (asked) => asked.buffer().parse((res, cb) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks).toString('utf8')));
+    });
+    try {
+      const shared = await asText(request(app).get(`/v1/runs/${ids.run1}/artifacts/${id}`).set(as('TMO')));
+      expect(shared.status).toBe(200);
+      expect(shared.body).toBe(content.replaceAll(emailOf('TMD').toUpperCase(), distributorName).replaceAll(emailOf('TD'), distributorName));
+      expect(Number(shared.headers['content-length'])).toBe(Buffer.byteLength(shared.body));
+      expect(inTurns).toHaveBeenCalledTimes(1);
+      expect(atOnce).not.toHaveBeenCalled();
+      // A turn for each of the distributor's two people.
+      expect(turn.mock.calls.length).toBeGreaterThanOrEqual(2);
+      // The distributor reads its file as it is: nothing is rewritten.
+      const own = await asText(request(app).get(`/v1/runs/${ids.run1}/artifacts/${id}`).set(as('TMD')).set('X-Provider-Id', ids.P));
+      expect(own.body).toBe(content);
+      expect(inTurns).toHaveBeenCalledTimes(1);
+    } finally {
+      inTurns.mockRestore();
+      atOnce.mockRestore();
+      turn.mockRestore();
+      run('DELETE FROM run_artifacts WHERE id = ?', [id]);
+      fs.rmSync(file, { force: true });
+    }
+  });
+
   test('the distributor still sees its own run as it is', async () => {
     const res = await readRun('TMD', 'run1');
     expect(res.status).toBe(200);

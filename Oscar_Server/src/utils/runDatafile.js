@@ -30,6 +30,11 @@
  * it, so a count alone would not bound what is kept. A file over an eighth of
  * the room is not kept: it is read again when asked. Never across companies:
  * the copy is kept under the company the run's secret was issued for.
+ *
+ * A parsed file is counted for what its text holds, not for its layout on
+ * disk (textHeld(), #1614): OSCAR writes a data file indented, a third of the
+ * file and more, and the parsed file holds none of that. A run's copy is the
+ * bytes it is served: it is counted for them.
  */
 
 const fs = require('node:fs');
@@ -52,6 +57,25 @@ const reading = new Map();
  */
 function fileVersion(stat) {
   return `${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}:${stat.ino}`;
+}
+
+/**
+ * What the text of a data file holds, however it is laid out: its length
+ * less each line break and the blanks and tabs that follow it. A line break
+ * is never inside a JSON string, so nothing of a value is left out, and a
+ * file written without a layout is counted for its length. One search a
+ * line: 3 ms for 7 MB.
+ */
+function textHeld(buf) {
+  let layout = 0;
+  let at = buf.indexOf(0x0a);
+  while (at !== -1) {
+    let next = at + 1;
+    while (buf[next] === 0x20 || buf[next] === 0x09) next += 1;
+    layout += next - at;
+    at = buf.indexOf(0x0a, next);
+  }
+  return buf.length - layout;
 }
 
 /** Freezes a parsed value and everything in it, without recursion. */
@@ -79,8 +103,8 @@ async function forChecks(path) {
   if (underWay?.version === version) return { value: await underWay.promise, from: 'memory' };
   const promise = decryptFromFileAsync(path).then((buf) => {
     const value = deepFreeze(JSON.parse(buf.toString('utf8')));
-    // Counted for the text it was parsed from.
-    forChecksByPath.set(path, { version, value }, buf.length);
+    // Counted for the text it was parsed from, less its layout.
+    forChecksByPath.set(path, { version, value }, textHeld(buf));
     return value;
   });
   const entry = { version, promise };
@@ -116,4 +140,4 @@ function forgetAll() {
 /** What is kept: { checks, copies }, each { entries, chars } (tests). */
 const stats = () => ({ checks: forChecksByPath.stats(), copies: runCopyByCompany.stats() });
 
-module.exports = { forChecks, runCopy, fileVersion, deepFreeze, forgetAll, stats, MAX_ENTRIES, MAX_KEPT_CHARS };
+module.exports = { forChecks, runCopy, fileVersion, deepFreeze, textHeld, forgetAll, stats, MAX_ENTRIES, MAX_KEPT_CHARS };
