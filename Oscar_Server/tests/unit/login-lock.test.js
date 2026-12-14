@@ -289,21 +289,21 @@ describe('wrong passwords typed a few at a time', () => {
     return seen;
   }
 
-  test('thirty days of nineteen wrong passwords and a day without one: the owner is told at the second round, and 67 are compared where 570 were', () => {
+  test('nineteen wrong passwords a day for thirty days: the owner is told on the second day, and 67 are compared', () => {
     const seen = rounds(19, DAY + 60, 30);
     expect(seen).toMatchObject({ rounds: 30, typed: 570, told: 1, toldInRound: 1 });
     expect(seen.compared).toBe(67);
     expect(seen.pauses).toBe(29);
   });
 
-  test('thirty days of 126 wrong passwords in 3 hours and a day without one: told once, and 155 are compared where 3,402 were', () => {
+  test('126 wrong passwords in 3 hours a day for thirty days: the owner is told on the first day, and 155 are compared', () => {
     const seen = rounds(126, DAY + 60, 30);
     expect(seen).toMatchObject({ rounds: 27, typed: 3402, told: 1, toldInRound: 0 });
     expect(seen.compared).toBe(155);
     expect(seen.pauses).toBe(29);
   });
 
-  test('nineteen wrong passwords and thirty days without one, again and again: nobody is told, and nothing is paused', () => {
+  test('a series its owner was not told of ends after thirty days without a wrong one, each time it does', () => {
     expect(rounds(19, 30 * DAY, 90)).toMatchObject({ rounds: 3, typed: 57, compared: 57, told: 0, pauses: 0 });
   });
 
