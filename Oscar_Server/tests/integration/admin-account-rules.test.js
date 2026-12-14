@@ -211,12 +211,14 @@ describe("a company's only Test Manager", () => {
     expect(mailer.sendAccountNotice.mock.calls[0][0].lines.join(' ')).toContain(`named ${pendingManager.email} Test Manager`);
   });
 
-  test('deleted with nobody left in the company: nobody to tell', async () => {
+  test('deleted with nobody left in the company: the address deleted is told, and no account of a company', async () => {
     const company = addCompany('Empty');
     const manager = addUser('test_manager', company);
     expect((await as(ADMIN).del(`/users/${manager.id}`)).status).toBe(200);
     expect(lastLine(ADMIN).event_type).toBe(`user_deleted:${manager.email}:test_manager:only_test_manager`);
-    expect(mailer.sendAccountNotice).not.toHaveBeenCalled();
+    // The other administrators too (admin-account-notices.test.js), never the one who acts.
+    const administrators = all(`SELECT email FROM users WHERE role = 'administrator' AND id != ?`, [ADMIN]).map(r => r.email);
+    expect(sentTo()).toEqual([manager.email, ...administrators].sort((a, b) => a.localeCompare(b)));
   });
 
   test('a notice that cannot be sent undoes nothing', async () => {
@@ -234,7 +236,7 @@ describe("a company's only Test Manager", () => {
 });
 
 describe('the audit line of a deletion', () => {
-  test('says the role the account had; a tester or one of two Test Managers is told to the Test Managers, a certifier to nobody', async () => {
+  test('says the role the account had; a tester or one of two Test Managers is told to the Test Managers, a certifier to its address and the administrators', async () => {
     const company = addCompany('Audit');
     const manager = addUser('test_manager', company);
     const stays = addUser('test_manager', company);
@@ -250,7 +252,8 @@ describe('the audit line of a deletion', () => {
     mailer.sendAccountNotice.mockClear();
     expect((await as(ADMIN).del(`/users/${certifier.id}`)).status).toBe(200);
     expect(lastLine(ADMIN).event_type).toBe(`user_deleted:${certifier.email}:certification_user`);
-    expect(mailer.sendAccountNotice).not.toHaveBeenCalled();
+    const administrators = all(`SELECT email FROM users WHERE role = 'administrator'`).map(r => r.email);
+    expect(sentTo()).toEqual([certifier.email, ...administrators].sort((a, b) => a.localeCompare(b)));
   });
 });
 

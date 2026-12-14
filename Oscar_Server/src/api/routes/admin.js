@@ -188,9 +188,12 @@ router.post('/users',
     AccessRequests.noticeAssigned(placed, company, managers);
     return res.status(202).json({ placed: true, detail: `${company.name}'s Test Managers confirm who joins it: they have been told.` });
   }
+  if (AccessRequests.awaitsTestManager(company.id)) {
+    return res.status(409).json({ status: 409, title: 'Conflict', detail: AccessRequests.awaitedDetail(company.name) });
+  }
   if (resolvedRole !== 'test_manager' || !AccessRequests.isNewCompany(company.id)) {
     return res.status(409).json({ status: 409, title: 'Conflict',
-      detail: `${company.name} has no active Test Manager. Only a new company (no user, no test data, no endpoint) gets its first Test Manager from you; otherwise name one of its users Test Manager.` });
+      detail: `${company.name} has no active Test Manager. Only a new company (no user, no test data, no endpoint, no link with another company) gets its first Test Manager from you; otherwise name one of its users Test Manager.` });
   }
   const done = await AccessRequests.invite({ email: lowerEmail, companyId: company.id, role: 'test_manager' });
   auditLog(req.user.id, company.id, req.user.email, `access_first_test_manager:${lowerEmail}`);
@@ -256,7 +259,9 @@ function platformAccountRefusal(user, companyId) {
 
 const ONLY_TEST_MANAGER = 'This is the company\'s only Test Manager: they name another Test Manager first. Where the person has left, delete the account, then name one of the company\'s users Test Manager.';
 
-// True for the one active Test Manager of a company.
+// True for the one Test Manager a company has, as activeTestManagers()
+// counts them: active, with a password its owner chose. An account invited
+// and not taken up yet leaves the one who is there the only one.
 function isOnlyTestManager(user) {
   if (normalizeRole(user.role) !== 'test_manager' || user.status !== 'active') return false;
   return AccessRequests.activeTestManagers(user.company_id).every(manager => manager.id === user.id);
@@ -269,19 +274,21 @@ const OWN_ROLE = 'Your own role is not yours to change: another administrator ch
 const OWN_FACTOR = 'Your own second factor is not yours to reset here: another administrator resets it, or the command on the server for the last administrator.';
 
 // A company is told what an administrator changed among its Test Managers:
-// every active account of the company, and `also`. Never awaited. A company
-// with no account left is told nothing: it has nobody to tell.
+// every account of the company its owner uses (active, its password chosen),
+// and `also`. Never awaited. Answers how many of the company were told: a
+// company with no such account is told nothing, it has nobody to tell.
 function tellCompany(req, companyId, noticeFor, also = []) {
   const company = get('SELECT name FROM companies WHERE id = ?', [companyId]);
-  if (!company) return;
-  const people = all(`SELECT email, role FROM users WHERE company_id = ? AND status = 'active'`, [companyId])
+  if (!company) return 0;
+  const people = all(`SELECT email, role FROM users WHERE company_id = ? AND ${AccessRequests.IN_USE_SQL}`, [companyId])
     .filter(member => COMPANY_ROLES.has(normalizeRole(member.role)))
     .map(member => member.email);
-  if (people.length === 0) return;
+  if (people.length === 0) return 0;
   for (const to of new Set([...people, ...also])) {
     sendAccountNotice({ to, ...noticeFor(company.name), url: linkTo(req, '/index.html') })
       .catch(err => log.warn({ err: err.message }, 'Test Manager notice not sent'));
   }
+  return people.length;
 }
 
 function namedTestManagerNotice(req, user) {
@@ -294,7 +301,7 @@ function namedTestManagerNotice(req, user) {
 }
 
 function onlyTestManagerDeletedNotice(req, user) {
-  tellCompany(req, user.company_id, companyName => ({
+  return tellCompany(req, user.company_id, companyName => ({
     subject: `OSCAR — ${companyName} has no Test Manager`,
     heading: `${companyName} has no Test Manager`,
     lines: [`An OSCAR administrator deleted the account of ${user.email}, the only Test Manager of ${companyName}.`,
@@ -320,13 +327,14 @@ function roleChangeNotice(req, user, nextRole) {
 }
 
 // The other administrators are told what one of them does among the accounts
-// of the platform: an administrator or a certifier invited, one made the
-// other. Every active administrator but the one who acts, and but the
-// account concerned, which has an e-mail of its own (its invitation,
-// roleChangeNotice()). Never awaited. The notice names who acted: its
+// of the platform: an administrator or a certifier invited, deleted, one
+// made the other. Every administrator whose account is in use (active, its
+// password chosen) but the one who acts, and but the account concerned,
+// which has an e-mail of its own (its invitation, roleChangeNotice(), the
+// notice of its deletion). Never awaited. The notice names who acted: its
 // readers are administrators, who read the same in the audit log.
 function tellAdministrators(req, concernedId, notice) {
-  const others = all(`SELECT id, email FROM users WHERE role = 'administrator' AND status = 'active'`)
+  const others = all(`SELECT id, email FROM users WHERE role = 'administrator' AND ${AccessRequests.IN_USE_SQL}`)
     .filter(other => other.id !== req.user.id && other.id !== concernedId);
   for (const other of others) {
     sendAccountNotice({ to: other.email, ...notice, url: linkTo(req, '/admin.html?tab=users') })
@@ -334,8 +342,22 @@ function tellAdministrators(req, concernedId, notice) {
   }
 }
 
-const TOLD_AS_ADMINISTRATOR = 'Every OSCAR administrator is told when an administrator or a certifier is invited, or made the other. If you did not expect this, ask the administrator named above.';
+const TOLD_AS_ADMINISTRATOR = 'Every OSCAR administrator is told when an administrator or a certifier is invited, deleted, or made the other. If you did not expect this, ask the administrator named above.';
 const asHeading = (words) => `${words[0].toUpperCase()}${words.slice(1)}`;
+
+// The administrator who acts on an administrator's or a certifier's account
+// is told as well, at its own address: the owner of the account reads there
+// what was done from it. Never awaited.
+const NOT_YOU = 'If it was not you, reset your password from the sign-in page, which ends every session of your account, and tell the other OSCAR administrators at once.';
+function tellActing(req, done) {
+  sendAccountNotice({
+    to: req.user.email,
+    subject: 'OSCAR — a change made from your administrator account',
+    heading: 'A change was made from your administrator account',
+    lines: [`From your account, ${req.user.email}: ${done}.`, NOT_YOU],
+    url: linkTo(req, '/admin.html?tab=users'),
+  }).catch(err => log.warn({ err: err.message }, 'Notice to the administrator who acts not sent'));
+}
 
 function platformInvitedNotice(req, invited) {
   const invitedAs = ROLE_WORDS[invited.role];
@@ -344,6 +366,7 @@ function platformInvitedNotice(req, invited) {
     heading: asHeading(`${invitedAs} was invited`),
     lines: [`${req.user.email} invited ${invited.email} as ${invitedAs}.`, TOLD_AS_ADMINISTRATOR],
   });
+  tellActing(req, `${invited.email} was invited as ${invitedAs}`);
 }
 
 function platformRoleNotice(req, user, before, after) {
@@ -353,6 +376,27 @@ function platformRoleNotice(req, user, before, after) {
     heading: asHeading(`${ROLE_WORDS[before]} was made ${ROLE_WORDS[after]}`),
     lines: [`${req.user.email} changed the account of ${user.email} from ${ROLE_WORDS[before]} to ${ROLE_WORDS[after]}.`, TOLD_AS_ADMINISTRATOR],
   });
+  tellActing(req, `the account of ${user.email} was changed from ${ROLE_WORDS[before]} to ${ROLE_WORDS[after]}`);
+}
+
+// An administrator's or a certifier's account deleted: its address, the
+// other administrators, and the administrator who acts.
+function platformDeletedNotice(req, user) {
+  const was = ROLE_WORDS[normalizeRole(user.role)];
+  sendAccountNotice({
+    to: user.email,
+    subject: 'OSCAR — your account was deleted',
+    heading: 'Your account was deleted',
+    lines: [`An OSCAR administrator deleted your account, ${user.email}: you were ${was} of OSCAR.`,
+      'If you did not expect this, tell the OSCAR administrators at once.'],
+    url: linkTo(req, '/index.html'),
+  }).catch(err => log.warn({ err: err.message }, 'Deletion notice not sent'));
+  tellAdministrators(req, user.id, {
+    subject: `OSCAR — the account of ${was} was deleted`,
+    heading: asHeading(`the account of ${was} was deleted`),
+    lines: [`${req.user.email} deleted the account of ${user.email}, ${was}.`, TOLD_AS_ADMINISTRATOR],
+  });
+  tellActing(req, `the account of ${user.email}, ${was}, was deleted`);
 }
 
 // A company's active Test Managers are told what an administrator did to an
@@ -363,11 +407,13 @@ function platformRoleNotice(req, user, before, after) {
 // UIC for an administrator's or a certifier's account.
 function tellTestManagers(req, companyId, noticeFor) {
   const company = get('SELECT name FROM companies WHERE id = ?', [companyId]);
-  if (!company) return;
-  for (const manager of AccessRequests.activeTestManagers(companyId)) {
+  if (!company) return 0;
+  const managers = AccessRequests.activeTestManagers(companyId);
+  for (const manager of managers) {
     sendAccountNotice({ to: manager.email, ...noticeFor(company.name), url: linkTo(req, '/index.html') })
       .catch(err => log.warn({ err: err.message }, 'Test Manager notice not sent'));
   }
+  return managers.length;
 }
 
 const COMPANY_ROLE_WORDS = { test_manager: 'a Test Manager', company_user: 'a tester' };
@@ -382,12 +428,46 @@ function companyRoleNotice(req, user, before, after) {
 }
 
 function companyAccountDeletedNotice(req, user) {
-  tellTestManagers(req, user.company_id, companyName => ({
+  return tellTestManagers(req, user.company_id, companyName => ({
     subject: `OSCAR — an administrator deleted an account of ${companyName}`,
     heading: `An administrator deleted an account of ${companyName}`,
     lines: [`An OSCAR administrator deleted the account of ${user.email}, ${COMPANY_ROLE_WORDS[normalizeRole(user.role)]} of ${companyName}, with the runs that account had started.`,
       'If you did not expect this, tell the OSCAR administrators at once.'],
   }));
+}
+
+// An account deleted in a company that has nobody to tell (its only account,
+// or no Test Manager and nobody else in use): the address deleted and the
+// other administrators are told instead, so that no deletion goes untold.
+function untoldDeletionNotice(req, user) {
+  const companyName = get('SELECT name FROM companies WHERE id = ?', [user.company_id])?.name || 'its company';
+  const was = COMPANY_ROLE_WORDS[normalizeRole(user.role)] || 'an account';
+  sendAccountNotice({
+    to: user.email,
+    subject: `OSCAR — your account of ${companyName} was deleted`,
+    heading: 'Your account was deleted',
+    lines: [`An OSCAR administrator deleted your account, ${user.email}, ${was} of ${companyName}, with the runs it had started.`,
+      'If you did not expect this, tell the OSCAR administrators at once.'],
+    url: linkTo(req, '/index.html'),
+  }).catch(err => log.warn({ err: err.message }, 'Deletion notice not sent'));
+  tellAdministrators(req, user.id, {
+    subject: `OSCAR — an account of ${companyName} was deleted`,
+    heading: `An account of ${companyName} was deleted`,
+    lines: [`${req.user.email} deleted the account of ${user.email}, ${was} of ${companyName}, which has nobody to be told of it.`,
+      'Every OSCAR administrator is told when an account is deleted in a company that has nobody to tell. If you did not expect this, ask the administrator named above.'],
+  });
+}
+
+// Who is told of an account deleted, besides the audit line. An
+// administrator's or a certifier's: its address, the other administrators
+// and the administrator who acts. A company's: the whole company and the
+// address deleted where it was its only Test Manager, else its Test
+// Managers; and where the company has nobody to tell, the address deleted
+// and the other administrators.
+function tellOfDeletion(req, user, onlyTestManager) {
+  if (ROLE_WORDS[normalizeRole(user.role)]) return platformDeletedNotice(req, user);
+  const told = onlyTestManager ? onlyTestManagerDeletedNotice(req, user) : companyAccountDeletedNotice(req, user);
+  if (!told) untoldDeletionNotice(req, user);
 }
 
 // Who is told of a change of role, besides the audit line: the owner of an
@@ -615,6 +695,8 @@ router.post('/users/:id/mfa/reset', (req, res) => {
       'If you did not ask for this, tell the OSCAR administrators at once.'],
     url: linkTo(req, '/index.html'),
   }).catch(err => log.warn({ err: err.message }, 'Two-factor reset notice not sent'));
+  const platformRole = ROLE_WORDS[normalizeRole(user.role)];
+  if (platformRole) tellActing(req, `the second factor of ${user.email}, ${platformRole}, was reset`);
   return res.json({ id: user.id, email: user.email, mfa_reset: true });
 });
 
@@ -675,13 +757,10 @@ router.delete('/users/:id', (req, res) => {
 
   deleteUserAccount(userId);
 
-  // The line says the role the account had; a company left without a Test
-  // Manager is told, and so is the address of the account deleted. Any other
-  // account of a company: its Test Managers are told.
+  // The line says the role the account had; who is told is tellOfDeletion().
   auditLog(req.user.id, user.company_id, req.user.email,
     `user_deleted:${user.email}:${normalizeRole(user.role)}${onlyTestManager ? ':only_test_manager' : ''}`);
-  if (onlyTestManager) onlyTestManagerDeletedNotice(req, user);
-  else companyAccountDeletedNotice(req, user);
+  tellOfDeletion(req, user, onlyTestManager);
   return res.json({ deleted: true, id: userId, email: user.email });
 });
 
