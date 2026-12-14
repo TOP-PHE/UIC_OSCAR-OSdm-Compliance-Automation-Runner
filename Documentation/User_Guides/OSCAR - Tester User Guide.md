@@ -65,6 +65,15 @@ Company  ──►  Test Framework  ──►  Scenario(s)  ──►  Run  ─�
 | `certification_user` *(certifier)* | UIC‑side reviewer, no company of their own. | Only the reports a `test_manager` has **explicitly shared**. |
 | `administrator` | Platform operations & security. | Manages users/companies/config. **Does not read test data** (privacy‑strict, issue #60). |
 
+**What an administrator changes among your company's accounts is told to
+its Test Managers** (server 1.11.640): when an OSCAR administrator changes
+the role of an account of your company, or deletes one, each active Test
+Manager of the company receives an e-mail naming the account and what
+changed. Where the company's only Test Manager is deleted, or an
+administrator names a Test Manager where the company had none, every active
+account of the company is told instead (server 1.11.633). If you receive
+such an e-mail and did not expect it, tell the OSCAR administrators.
+
 If you are a tester, you live mostly in sections **3–6** below.
 
 **New provider? Start with §3.0.** The provider fills in a checklist, OSCAR

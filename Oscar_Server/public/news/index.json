@@ -1,5 +1,21 @@
 [
   {
+    "id": "2026-12-14-two-factor-for-certifiers",
+    "date": "December 14, 2026",
+    "tag": "Security",
+    "title": "Two-factor authentication: required for certifiers too",
+    "summary": "Certifiers sign in with their password, then the six-digit code of an authenticator app, as administrators do. A certifier without one sets it up at the next sign-in.",
+    "content": "Since November, OSCAR's administrators sign in with a second factor: after the password, the six-digit code that an authenticator app on the phone shows (Google or Microsoft Authenticator, 1Password and the like). The same holds for certifiers from this update: a certifier reads the reports that several companies share with certifiers.\n\nIf you are a certifier and have no second factor yet, this update signed you out. At your next sign-in, after your password, OSCAR shows a QR code: scan it with the app (or type the key shown under it), then type the first code the app shows. From then on every sign-in asks for a code. Have your phone at hand. A certifier who had already turned two-factor authentication on notices nothing.\n\nA certifier's second factor stays on. If you lose your phone, ask an OSCAR administrator: they reset it, you are told by e-mail, and you set it up again at the next sign-in.\n\nFor Test Managers and testers it stays your choice, from My account (your e-mail at the right of the menu bar)."
+  },
+  {
+    "id": "2026-12-14-told-of-administrator-changes",
+    "date": "December 14, 2026",
+    "tag": "Security",
+    "title": "You are told by e-mail what an administrator changes among your company's accounts",
+    "summary": "When an OSCAR administrator changes the role of an account of your company, or deletes one, the company's Test Managers receive an e-mail. Administrators are told when an administrator or a certifier is invited.",
+    "content": "An OSCAR administrator manages accounts and companies, not tests. What an administrator changes among accounts is told by e-mail, besides the audit log.\n\nTest Managers: when an administrator changes the role of an account of your company, or deletes one, each active Test Manager of the company receives an e-mail naming the account and what changed. When the company's only Test Manager is deleted (the person has left), or an administrator then names one of the company's users Test Manager, every active account of the company is told.\n\nA company's only Test Manager keeps that role: to hand it over, name another Test Manager first, from your own Manage Users.\n\nAdministrators: each of you receives an e-mail when another administrator invites an administrator or a certifier, or makes one the other, with who did it. An administrator's own role and own two-factor authentication are another administrator's to change.\n\nNothing is required of you. If you receive such an e-mail and did not expect it, tell the OSCAR administrators."
+  },
+  {
     "id": "2026-12-13-batch-reports-download-progress",
     "date": "December 13, 2026",
     "tag": "Improvement",

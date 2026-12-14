@@ -171,6 +171,7 @@ router.post('/users',
     const done = await AccessRequests.invite({ email: lowerEmail, companyId: platform.id, role: resolvedRole });
     auditLog(req.user.id, platform.id, req.user.email, `user_invited:${lowerEmail}:${resolvedRole}`);
     AccessRequests.noticeActivated(done.user, 'the UIC', done.activationUrl);
+    platformInvitedNotice(req, done.user);
     return res.status(201).json({ invited: true, user: sanitizeUserRow(userRowOf(done.user.id)) });
   }
   if (!company_id) {
@@ -318,6 +319,89 @@ function roleChangeNotice(req, user, nextRole) {
   }).catch(err => log.warn({ err: err.message }, 'Role change notice not sent'));
 }
 
+// The other administrators are told what one of them does among the accounts
+// of the platform: an administrator or a certifier invited, one made the
+// other. Every active administrator but the one who acts, and but the
+// account concerned, which has an e-mail of its own (its invitation,
+// roleChangeNotice()). Never awaited. The notice names who acted: its
+// readers are administrators, who read the same in the audit log.
+function tellAdministrators(req, concernedId, notice) {
+  const others = all(`SELECT id, email FROM users WHERE role = 'administrator' AND status = 'active'`)
+    .filter(other => other.id !== req.user.id && other.id !== concernedId);
+  for (const other of others) {
+    sendAccountNotice({ to: other.email, ...notice, url: linkTo(req, '/admin.html?tab=users') })
+      .catch(err => log.warn({ err: err.message }, 'Administrators notice not sent'));
+  }
+}
+
+const TOLD_AS_ADMINISTRATOR = 'Every OSCAR administrator is told when an administrator or a certifier is invited, or made the other. If you did not expect this, ask the administrator named above.';
+const asHeading = (words) => `${words[0].toUpperCase()}${words.slice(1)}`;
+
+function platformInvitedNotice(req, invited) {
+  const invitedAs = ROLE_WORDS[invited.role];
+  tellAdministrators(req, invited.id, {
+    subject: `OSCAR — ${invitedAs} was invited`,
+    heading: asHeading(`${invitedAs} was invited`),
+    lines: [`${req.user.email} invited ${invited.email} as ${invitedAs}.`, TOLD_AS_ADMINISTRATOR],
+  });
+}
+
+function platformRoleNotice(req, user, before, after) {
+  if (!ROLE_WORDS[before] || !ROLE_WORDS[after]) return;
+  tellAdministrators(req, user.id, {
+    subject: `OSCAR — ${ROLE_WORDS[before]} was made ${ROLE_WORDS[after]}`,
+    heading: asHeading(`${ROLE_WORDS[before]} was made ${ROLE_WORDS[after]}`),
+    lines: [`${req.user.email} changed the account of ${user.email} from ${ROLE_WORDS[before]} to ${ROLE_WORDS[after]}.`, TOLD_AS_ADMINISTRATOR],
+  });
+}
+
+// A company's active Test Managers are told what an administrator did to an
+// account of their company: its role changed, the account deleted. Where
+// the whole company is told (tellCompany()), that e-mail stands instead.
+// Never awaited; the administrator is not named, as in tellCompany(). A
+// company with no active Test Manager has nobody to tell, and so has the
+// UIC for an administrator's or a certifier's account.
+function tellTestManagers(req, companyId, noticeFor) {
+  const company = get('SELECT name FROM companies WHERE id = ?', [companyId]);
+  if (!company) return;
+  for (const manager of AccessRequests.activeTestManagers(companyId)) {
+    sendAccountNotice({ to: manager.email, ...noticeFor(company.name), url: linkTo(req, '/index.html') })
+      .catch(err => log.warn({ err: err.message }, 'Test Manager notice not sent'));
+  }
+}
+
+const COMPANY_ROLE_WORDS = { test_manager: 'a Test Manager', company_user: 'a tester' };
+
+function companyRoleNotice(req, user, before, after) {
+  tellTestManagers(req, user.company_id, companyName => ({
+    subject: `OSCAR — an administrator changed a role in ${companyName}`,
+    heading: `An administrator changed a role in ${companyName}`,
+    lines: [`An OSCAR administrator changed the account of ${user.email}, of ${companyName}, from ${COMPANY_ROLE_WORDS[before]} to ${COMPANY_ROLE_WORDS[after]}, and every session of that account ended.`,
+      'If you did not expect this, tell the OSCAR administrators at once.'],
+  }));
+}
+
+function companyAccountDeletedNotice(req, user) {
+  tellTestManagers(req, user.company_id, companyName => ({
+    subject: `OSCAR — an administrator deleted an account of ${companyName}`,
+    heading: `An administrator deleted an account of ${companyName}`,
+    lines: [`An OSCAR administrator deleted the account of ${user.email}, ${COMPANY_ROLE_WORDS[normalizeRole(user.role)]} of ${companyName}, with the runs that account had started.`,
+      'If you did not expect this, tell the OSCAR administrators at once.'],
+  }));
+}
+
+// Who is told of a change of role, besides the audit line: the owner of an
+// administrator's or a certifier's account and the other administrators; the
+// company whose Test Manager is named where it had none; else the company's
+// Test Managers.
+function tellOfRoleChange(req, user, before, after) {
+  if (after === before) return;
+  roleChangeNotice(req, user, after);
+  platformRoleNotice(req, user, before, after);
+  if (after === 'test_manager') namedTestManagerNotice(req, user);
+  else if (COMPANY_ROLES.has(after)) companyRoleNotice(req, user, before, after);
+}
+
 router.patch('/users/:id',
   validate([
     v.param('id').matches(/^[0-9a-fA-F-]{36}$/).withMessage('id must be a UUID'),
@@ -419,8 +503,7 @@ router.patch('/users/:id',
   // The line says what changed: the account by its address, and both roles.
   auditLog(req.user.id, null, req.user.email,
     after === before ? `user_updated:${userId}` : `user_role_changed:${user.email}:${before}:${after}`);
-  roleChangeNotice(req, user, role ? resolveRole(role) : null);
-  if (after === 'test_manager' && before !== 'test_manager') namedTestManagerNotice(req, user);
+  tellOfRoleChange(req, user, before, after);
 
   const updated = get(
     `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at, u.mfa_enabled_at,
@@ -593,10 +676,12 @@ router.delete('/users/:id', (req, res) => {
   deleteUserAccount(userId);
 
   // The line says the role the account had; a company left without a Test
-  // Manager is told, and so is the address of the account deleted.
+  // Manager is told, and so is the address of the account deleted. Any other
+  // account of a company: its Test Managers are told.
   auditLog(req.user.id, user.company_id, req.user.email,
     `user_deleted:${user.email}:${normalizeRole(user.role)}${onlyTestManager ? ':only_test_manager' : ''}`);
   if (onlyTestManager) onlyTestManagerDeletedNotice(req, user);
+  else companyAccountDeletedNotice(req, user);
   return res.json({ deleted: true, id: userId, email: user.email });
 });
 

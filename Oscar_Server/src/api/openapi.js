@@ -362,7 +362,7 @@ module.exports = {
         parameters: [{ name: 'q', in: 'query', schema: { type: 'string' } }],
         responses: { 200: { description: 'User list' }, 403: { description: 'Administrator only' } } },
       post: { tags: ['Admin'], summary: 'Invite a user (no password is set)', security: [{ bearerAuth: [] }],
-        description: 'Body: { email, role, company_id? }; a password is refused. An administrator or certifier belongs to the UIC (the platform company) and receives a link to choose a password. A company account goes to the company\'s Test Manager as an access request (202); only a new company gets its first Test Manager from the administrator (201): one that holds nothing, no user, no test data, no endpoint or header of its own, no provider. An invitation never taken up (its link ran out before a password was chosen) does not hold its address: that account goes and the address is invited.',
+        description: 'Body: { email, role, company_id? }; a password is refused. An administrator or certifier belongs to the UIC (the platform company) and receives a link to choose a password. A company account goes to the company\'s Test Manager as an access request (202); only a new company gets its first Test Manager from the administrator (201): one that holds nothing, no user, no test data, no endpoint or header of its own, no provider. An invitation never taken up (its link ran out before a password was chosen) does not hold its address: that account goes and the address is invited. When an administrator or a certifier is invited, every other active administrator is told by e-mail who invited whom.',
         responses: { 201: { description: 'Invited: { invited, user }' }, 202: { description: 'Placed with the company\'s Test Manager: { placed, detail }' }, 400: { description: 'A field refused, or a password sent' }, 404: { description: 'No such company' }, 409: { description: 'Email already used, or a company that is not new has no Test Manager' } } },
     },
     '/v1/admin/backup-status': {
@@ -753,6 +753,7 @@ module.exports = {
       patch: {
         tags: ['Company'],
         summary: 'Update a user in this company (email or role)',
+        description: 'A change of role ends the sessions of the account, and is audited with the account and both roles (company_user_role_changed:<e-mail>:<role before>:<role after>).',
         security: [{ bearerAuth: [] }],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         responses: {

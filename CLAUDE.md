@@ -103,6 +103,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - An administrator or a certifier is placed in no company
   - A company's only active Test Manager keeps the role
   - The audit line says what changed
+  - What an administrator changes among accounts is told by e-mail to others than the one who acts
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them

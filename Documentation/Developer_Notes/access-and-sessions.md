@@ -343,7 +343,29 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     before>:<role after>` (under no company, as `user_updated` is), and
     `user_deleted:<e-mail>:<role>`, with `:only_test_manager` where it was;
     `user_approved:<e-mail>:<role>`. A new line about an account names it by its address: an id says
-    nothing once the account is gone.
+    nothing once the account is gone. A Test Manager's change of role says
+    the same under its company (`company-users.js`, 1.11.640):
+    `company_user_role_changed:<e-mail>:<role before>:<role after>`, and
+    `company_user_updated:<id>` only where no role changed.
+  - **What an administrator changes among accounts is told by e-mail to
+    others than the one who acts** (#1612, 1.11.640), never awaited, besides
+    the audit line. **The other active administrators**
+    (`tellAdministrators()`: not the one who acts, not the account
+    concerned, which has an e-mail of its own) when an administrator or a
+    certifier is invited (`platformInvitedNotice()`) or made the other
+    (`platformRoleNotice()`); the notice names who acted, its readers being
+    administrators. **A company's active Test Managers**
+    (`tellTestManagers()`) when the role of an account of their company
+    changes (`companyRoleNotice()`) or the account is deleted
+    (`companyAccountDeletedNotice()`), unless `tellCompany()` tells the
+    whole company; the notice does not name the administrator, as none sent
+    to a company does. A change of role is told from one place,
+    `tellOfRoleChange()`. A Test Manager's own change is the company's:
+    audited, told to nobody. **A new admin route that makes, raises or
+    removes an account tells the same people**, or says why it need not.
+    Deleting an administrator's or a certifier's account, and resetting a
+    second factor, tell the other administrators nothing: not asked for
+    yet.
   - **A provider is not a company of `PATCH` / `DELETE
     /v1/admin/companies/:id`** (`TOP_COMPANY_SQL`, 404), as it is not one of
     the list: its distributor's Test Managers rename it
@@ -357,7 +379,9 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     on without a factor until they expire.
   - Pinned by `admin-account-rules.test.js`, the certifier's block of
     `two-factor.test.js` and migration 70's test in `db-migrations.test.js`:
-    32 changes that each take a rule away fail one of them.
+    32 changes that each take a rule away fail one of them. The e-mails of
+    1.11.640 and the Test Manager's audit line: `admin-account-notices.test.js`
+    (26 changes that each take a rule away fail it).
 - **The mail server's settings are the server's environment's; no page
   writes them** (#1363, 1.11.565, maintainer decision 2026-11-22: the mail
   server is part of the deployment). `utils/mailSettings.js` (pure):

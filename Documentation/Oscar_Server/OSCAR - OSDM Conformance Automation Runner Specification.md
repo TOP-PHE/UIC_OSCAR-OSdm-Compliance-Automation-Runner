@@ -438,8 +438,9 @@ Security-relevant operations are recorded in the `auth_events` table:
 | `credential_update:{fields}` | Company API config changes (token, OAuth, subscription key) |
 | `datafile_uploaded` / `datafile_deleted` | Test configuration file changes |
 | `user_created:{email}:{role}` | Admin creates a user |
-| `user_updated:{userId}` | Admin modifies a user |
-| `user_deleted:{email}` | Admin deletes a user |
+| `user_role_changed:{email}:{role before}:{role after}` | Admin changes a user's role (`user_updated:{userId}` where no role changed) |
+| `user_deleted:{email}:{role}` | Admin deletes a user |
+| `company_user_role_changed:{email}:{role before}:{role after}` | A Test Manager changes a role in their company (`company_user_updated:{userId}` where no role changed) |
 | `password_reset:{email}` | Admin resets a user's password |
 
 All events record the acting user's ID, email, company context, and timestamp.
