@@ -68,6 +68,10 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   `HOME=/tmp`. **A new place they write is a volume first**, or it fails with
   `EROFS`. The kind job runs the real compose file (isolated mode, the job's
   image, `smoke.sh` with `OSCAR_CONTAINER=oscar`) and checks it.
+- **Both images say `NODE_ENV=production`** (#221, 1.11.635), as the
+  compose file and the manifests already did for the containers they start.
+  What a developer's server alone does, and why a container started by hand
+  must not be one, is in `access-and-sessions.md`.
 - **Deploy:** VPS Docker image; `Bruno_Collection/` + `compatibility.json` are
   **bind-mounted, not baked into the image**. **The VPS checkout moves to the
   release the promotion names, and to no other** (#1510; until then, the

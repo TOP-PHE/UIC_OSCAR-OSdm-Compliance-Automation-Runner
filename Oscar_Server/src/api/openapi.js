@@ -156,7 +156,7 @@ module.exports = {
           } } },
         },
         responses: {
-          200: { description: 'The same message in every case (or, without mail configured, the link)' },
+          200: { description: 'The same message in every case (or, on a developer\'s server with no mail server, the link)' },
           400: { description: 'A field refused', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
           503: { description: 'The e-mail could not be sent' },
         },
@@ -385,7 +385,7 @@ module.exports = {
         description: 'server_info.alerting_mode says how Alertmanager gets the alerting settings: file (a shared volume, the Apply button) or kubernetes (a Secret the administrator makes; server_info.alerting_commands gives the commands, #1175). The mail server\'s settings (SMTP_*) carry read_only: true (#1363): they are the server\'s environment\'s. server_info.mail_source says where the ones in use come from: environment, stored (saved from Server Config by an earlier version, still used while the environment names no mail server) or none; server_info.mail_replaced names the settings saved earlier that the environment replaces with another value (names only); server_info.mail_warnings holds hints on the sender address. A sensitive value is answered masked.',
         responses: { 200: { description: 'Current config and server info' } } },
       patch: { tags: ['Admin'], summary: 'Update one or more config values (takes effect immediately)', security: [{ bearerAuth: [] }],
-        description: 'Body: { KEY: value, … }. A mail setting (SMTP_*) is never written here (#1363): sent as it is shown it asks for nothing, any other value is refused and named in errors. The answer\'s config is the one a read gives, sensitive values masked.',
+        description: 'Body: { KEY: value, … }. A key is one of the settings a read lists, by its own name; any other is refused and named in errors. A mail setting (SMTP_*) is never written here (#1363): sent as it is shown it asks for nothing, any other value is refused and named in errors. The answer\'s config is the one a read gives, sensitive values masked.',
         responses: { 200: { description: '{ updated, errors, warnings, config }' }, 400: { description: 'Nothing saved: every value sent was refused' } } },
     },
     '/v1/admin/rotate-jwt-secret': {

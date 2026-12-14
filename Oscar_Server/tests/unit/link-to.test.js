@@ -45,10 +45,20 @@ describe('linkTo()', () => {
     }
   });
 
-  test('outside production with no APP_URL: the server names itself as the request does', () => {
-    process.env.NODE_ENV = 'test';
+  test('on a developer\'s server with no APP_URL: the server names itself as the request does', () => {
     delete process.env.APP_URL;
-    expect(linkTo(req('localhost:3001', 'http'), '/index.html')).toBe('http://localhost:3001/index.html');
+    for (const env of ['test', 'development']) {
+      process.env.NODE_ENV = env;
+      expect(linkTo(req('localhost:3001', 'http'), '/index.html')).toBe('http://localhost:3001/index.html');
+    }
+  });
+
+  test('with no APP_URL and a NODE_ENV that is not set, or names no developer\'s server: no link', () => {
+    delete process.env.APP_URL;
+    for (const env of [undefined, '', 'staging']) {
+      if (env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = env;
+      expect(linkTo(req(), '/index.html')).toBeUndefined();
+    }
   });
 });
 

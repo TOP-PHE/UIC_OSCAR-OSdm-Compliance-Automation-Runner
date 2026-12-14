@@ -27,3 +27,6 @@ COPY --chown=0:0 compatibility.json /app/compatibility.json
 # The server image's user, named again (#1453): an image that names its user
 # says so itself, whatever its base image did.
 USER 1000
+
+# Its mode too: a production server.
+ENV NODE_ENV=production

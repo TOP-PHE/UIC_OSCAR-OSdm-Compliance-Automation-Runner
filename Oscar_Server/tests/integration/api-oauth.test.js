@@ -232,4 +232,17 @@ describe('OSCAR\'s address', () => {
       process.env.NODE_ENV = before.NODE_ENV;
     }
   });
+
+  // The Host header is the client's to write: OSCAR reads its own address
+  // from it on a developer's server only.
+  test('only a developer\'s server reads its address from the request', () => {
+    const Tokens = require('../../src/utils/apiAccessTokens');
+    const req = { protocol: 'http', get: name => (name === 'host' ? 'somewhere.example' : undefined) };
+    expect(Tokens.oscarBase(req, { NODE_ENV: 'development' })).toBe('http://somewhere.example');
+    expect(Tokens.oscarBase(req, { NODE_ENV: 'test' })).toBe('http://somewhere.example');
+    for (const mode of [undefined, '', 'production', 'staging', 'Development']) {
+      expect(Tokens.oscarBase(req, { NODE_ENV: mode })).toBeNull();
+    }
+    expect(Tokens.oscarBase(req, { APP_URL: 'https://oscar.example/' })).toBe('https://oscar.example');
+  });
 });

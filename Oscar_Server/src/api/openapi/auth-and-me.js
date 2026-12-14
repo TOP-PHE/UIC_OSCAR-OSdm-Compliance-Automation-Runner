@@ -36,7 +36,7 @@ module.exports = {
   },
   '/v1/auth/password-reset/request': {
     post: { tags: ['Auth'], summary: 'Send a password-reset link by e-mail', security: open,
-      description: 'Body: { email }. Answers the same message whether or not an account has that address. A new link replaces the previous reset link and is valid 24 hours; the link of an invitation stays valid next to it (#1497). One address is sent three e-mails an hour at most, whatever addresses ask: past that nothing is sent, the answer is the same, and the last link sent stays valid. Without mail configured (development), the answer holds the link. At most 5 requests an hour per address.',
+      description: 'Body: { email }. Answers the same message whether or not an account has that address. A new link replaces the previous reset link and is valid 24 hours; the link of an invitation stays valid next to it (#1497). One address is sent three e-mails an hour at most, whatever addresses ask: past that nothing is sent, the answer is the same, and the last link sent stays valid. On a developer\'s server (NODE_ENV development or test) with no mail server, the answer holds the link; on any other server the link is sent by e-mail only. At most 5 requests an hour per address.',
       requestBody: jsonBody('{ email }'),
       responses: { 200: { description: 'The same message in every case' }, 400: { description: 'Not an e-mail address' }, 429: { description: 'Too many requests' } } },
   },

@@ -274,6 +274,27 @@ describe('the challenge of a sign-in', () => {
     expect((await request(app).post('/v1/auth/mfa/verify').send({ mfa_token: settingUp, code: '123456' })).status).toBe(401);
   });
 
+  test('has no key without the session secret: none is signed, and none is read', () => {
+    const { signChallenge, readChallenge } = require('../../src/api/helpers/mfa');
+    const crypto = require('node:crypto');
+    const admin = addUser('administrator');
+    // What a key made from an empty secret would sign.
+    const emptyKey = crypto.createHmac('sha256', '').update('oscar-mfa-challenge-v1').digest();
+    const fromEmpty = jwt.sign({ sub: admin.id, purpose: 'setup', jti: randomUUID() }, emptyKey, { algorithm: 'HS256', audience: 'oscar-mfa', expiresIn: '5m' });
+    const savedSecret = process.env.JWT_SECRET;
+    try {
+      for (const none of [undefined, '']) {
+        if (none === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = none;
+        expect(() => signChallenge(admin.id, 'setup')).toThrow('JWT_SECRET is not set');
+        expect(readChallenge(fromEmpty, 'setup')).toBeNull();
+      }
+    } finally {
+      process.env.JWT_SECRET = savedSecret;
+    }
+    expect(readChallenge(fromEmpty, 'setup')).toBeNull();
+    expect(readChallenge(signChallenge(admin.id, 'setup'), 'setup')).toMatchObject({ id: admin.id });
+  });
+
   test('ends with the account\'s sessions', async () => {
     const admin = addUser('administrator');
     const { secret } = await setUpAdministrator(admin);

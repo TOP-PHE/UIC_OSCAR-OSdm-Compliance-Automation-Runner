@@ -108,6 +108,9 @@ if (bootstrapStart) log[bootstrapStart.level](bootstrapStart.text);
 const { generalJsonParser, tooLargeText } = require('./utils/bodyLimits');
 const { allowPrivate: privateTargetsAllowed, PRIVATE_TARGETS_WARNING } = require('./utils/urlPolicy');
 if (privateTargetsAllowed()) log.warn(PRIVATE_TARGETS_WARNING);
+// A server whose NODE_ENV names neither production nor a developer's says so.
+const modeNotice = require('./utils/serverMode').startNotice();
+if (modeNotice) log.warn(modeNotice);
 
 // ── Attach queue event listeners ──────────────────────────────────────────────
 const queue = require('./worker/queue');

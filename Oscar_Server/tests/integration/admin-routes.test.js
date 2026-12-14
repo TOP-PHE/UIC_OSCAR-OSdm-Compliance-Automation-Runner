@@ -1157,6 +1157,25 @@ describe('PATCH /v1/admin/config', () => {
     expect(res.body.detail).toMatch(/Unknown config key/);
   });
 
+  // A setting is a name the schema holds itself: a name every object
+  // inherits is no setting, and nothing is stored under it.
+  test('400 for a name every object inherits, sent alone or with a setting, and nothing is stored under it', async () => {
+    const token = makeToken('administrator');
+    const patch = (body) => request(app).patch('/v1/admin/config')
+      .set('Authorization', `Bearer ${token}`).set('Content-Type', 'application/json').send(body);
+    const names = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'isPrototypeOf'];
+    for (const name of names) {
+      const res = await patch(`{"${name}":"stored"}`);
+      expect([name, res.status]).toEqual([name, 400]);
+      expect(res.body.detail).toBe(`Unknown config key: ${name}`);
+    }
+    const mixed = await patch('{"constructor":"stored","MAX_CONCURRENT_RUNS":6}');
+    expect(mixed.status).toBe(200);
+    expect(mixed.body.updated).toEqual([{ key: 'MAX_CONCURRENT_RUNS', value: '6' }]);
+    expect(mixed.body.errors).toEqual(['Unknown config key: constructor']);
+    for (const name of names) expect(get('SELECT COUNT(*) AS n FROM server_config WHERE key = ?', [name]).n).toBe(0);
+  });
+
   test('400 when numeric value is out of range', async () => {
     const token = makeToken('administrator');
     const res = await request(app)

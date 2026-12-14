@@ -91,8 +91,13 @@ function stateOf(row, role) {
   return { enabled: isOn(row), required: isRequired(role), enabled_at: isOn(row) ? row.mfa_enabled_at : null };
 }
 
+// The challenge's key is made from the session secret, and there is no key
+// without it: no challenge is signed or read then (utils/sessionSecret.js
+// sets it at start).
 function challengeKey() {
-  return crypto.createHmac('sha256', String(process.env.JWT_SECRET || '')).update('oscar-mfa-challenge-v1').digest();
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error('JWT_SECRET is not set');
+  return crypto.createHmac('sha256', String(secret)).update('oscar-mfa-challenge-v1').digest();
 }
 
 /** A challenge for the next step of a sign-in: 'verify' or 'setup'. */

@@ -145,6 +145,11 @@ RUN chmod -R go-w /app && \
     chmod -R g=u /app/data /app/run-workspaces
 USER 1000
 
+# The image is a production server: a container started without NODE_ENV
+# runs as one (src/utils/serverMode.js). The compose file and the Kubernetes
+# settings name it too.
+ENV NODE_ENV=production
+
 EXPOSE 3001
 
 CMD ["node", "src/server.js"]

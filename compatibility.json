@@ -4,6 +4,22 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.683",
+      "date": "2026-12-13",
+      "server": "1.11.635",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.635 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.635 (#221 review): a developer's server is one whose NODE_ENV is development (or test, which Jest sets). It alone answers and logs a link when no mail server is configured, and it alone reads OSCAR's address from the request when APP_URL is not set. Every other server, production or one whose NODE_ENV is not set, sends its links by e-mail only and builds them from APP_URL only; without APP_URL the administrator's reset link and POST /v1/api/oauth/token answer 503.",
+        "Both images set NODE_ENV=production (Oscar_Server/Dockerfile, OSCAR_Deploy/kubernetes/Dockerfile.bundle), as the compose file and the Kubernetes settings already did: a container started by hand is a production server. A start whose NODE_ENV names neither mode says so in one line of the log. For a developer: NODE_ENV=development in .env to go on reading the links without a mail server.",
+        "Unchanged, to decide at review: the HTTPS redirect, the secure cookies, the refusal of every origin without ALLOWED_ORIGINS and the JSON log lines are production's alone.",
+        "The key of the second factor's challenges needs the session secret (no challenge is signed or read without JWT_SECRET), and PATCH /v1/admin/config takes the names a read lists and no other: the names every object has are refused as unknown keys.",
+        "Documentation: the API document, Server Admin Guide 3.2 and 7, Solution Architecture 14.11.7, .env.example, Developer Notes (access-and-sessions.md, a line in deployment.md). Tests: server-mode.test.js and developer-links.test.js, new; link-to.test.js, api-oauth.test.js, two-factor.test.js, admin-routes.test.js. No collection change: Bruno_Collection/VERSION stays OTST_V2.0.289."
+      ]
+    },
+    {
       "release": "2026.682",
       "date": "2026-12-13",
       "server": "1.11.634",

@@ -125,14 +125,16 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   with the generic answer, then do everything in `afterAnswer()`
   (`setImmediate`): the user lookup, the row, the mail. No 503 any more: a
   mail that fails is logged, and an access request that was not sent is
-  dropped (`dropUnsent()`). Development with no mail server is the one
-  exception (`linkIsAnswered()`: the link is the answer). Tests wait with
+  dropped (`dropUnsent()`). A developer's server with no mail server is the
+  one exception (`linkIsAnswered()`: the link is the answer; what a
+  developer's server is, further down). Tests wait with
   `authRouter._afterAnswers()`. **The sign-in pause (#1421) is unchanged**:
   its rules are the maintainer's (a reset is the only way to lift it).
 - **Small rules from the review's low findings** (#1482, 1.11.599):
   - **A link in an e-mail is `linkTo(req, '/page.html')`** (`helpers/shared.js`):
-    `APP_URL`, never the request's host in production (no `APP_URL` there =
-    no link). `link-to.test.js` counts the `req.get('host')` left.
+    `APP_URL`, and the request's host on a developer's server only (no
+    `APP_URL` elsewhere = no link). `link-to.test.js` counts the
+    `req.get('host')` left.
   - **Every refusal of `GET /data/<name>` is 404**, a company's like a
     provider's, on both ports.
   - **A finding's `created_by` is the signed-in person**; a body's
@@ -380,6 +382,49 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   decides where OSCAR sends something belongs to the environment the same
   way; `mail-settings.test.js` lists the files of `src/` that write
   `server_config`, and a new writer fails it.
+- **A developer's server is one whose `NODE_ENV` says so; the images say
+  `production`** (#221, 1.11.635). `utils/serverMode.js` `isDeveloperMode()`
+  is true for `development` and `test`, written exactly so, and for nothing
+  else: a `NODE_ENV` that is not set is not a developer's. **What only a
+  developer's server does asks `isDeveloperMode()`, never `NODE_ENV !==
+  'production'`**:
+  - **A link is answered, or written in the log, instead of sent** when no
+    mail server is configured: `linkIsAnswered()` (`routes/auth.js`) for the
+    two public forms, and the four senders of `utils/mailer.js`
+    (`sendVerificationEmail`, `sendPendingApprovalEmail`,
+    `sendPasswordResetEmail`, `sendNotice`), which throw on any other
+    server: the forms still answer their generic message, and a notice that
+    is not sent is a line of the log without its link.
+  - **OSCAR's address is read from the request** when `APP_URL` is not set:
+    `linkTo()`, the administrator's reset link (`generate-reset-link`, 503
+    elsewhere) and `Tokens.oscarBase()`, the address an API account's
+    assertion names (503 elsewhere). The Host header is the caller's to
+    write.
+  - **`ENV NODE_ENV=production` is in every image** (`Oscar_Server/Dockerfile`
+    and `OSCAR_Deploy/kubernetes/Dockerfile.bundle` since this change,
+    `Dockerfile.run` before it), so a container started by hand is in
+    production like the ones the compose file and the manifests start. A start whose `NODE_ENV` names neither mode says so in one line
+    (`startNotice()`).
+  - **A developer sets `NODE_ENV=development`** (`.env.example`) to get the
+    links without a mail server; Jest sets `test` (`tests/setup.js`).
+  - **What `production` alone decides is unchanged**: the HTTPS redirect,
+    the `Secure` cookies and their `__Host-` names, the refusal of every
+    origin when `ALLOWED_ORIGINS` is empty, JSON log lines at `info`. Whether
+    a `NODE_ENV` that is not set should get those too is the maintainer's to
+    say: it would close `http://localhost` to a server started without it.
+  - **The key of the second factor's challenges needs the session secret**:
+    `challengeKey()` (`helpers/mfa.js`) throws without `JWT_SECRET`, so no
+    challenge is signed or read with a key anyone could compute. The server
+    does not start without the secret; the rule holds for a script or a
+    test that loads the helper alone.
+  - **A setting of `PATCH /v1/admin/config` is a name `CONFIG_SCHEMA` has of
+    its own** (`Object.hasOwn`): `constructor`, `toString` and the other
+    names every object inherits are unknown keys, refused and named in
+    `errors` like any other.
+  - Pinned by `server-mode.test.js`, `developer-links.test.js`,
+    `link-to.test.js`, the last test of `api-oauth.test.js`, and tests of
+    `two-factor.test.js` and `admin-routes.test.js`: 32 changes that each
+    take a rule away fail one of them.
 - **The bootstrap route creates the first administrator only** (#1365,
   1.11.566). `POST /v1/auth/bootstrap/platform-user` is the one route that
   makes an account with a password sent, on the word of

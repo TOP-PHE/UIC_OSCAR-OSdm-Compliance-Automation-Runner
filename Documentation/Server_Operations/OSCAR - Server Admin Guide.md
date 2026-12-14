@@ -63,6 +63,8 @@ node --watch src/server.js
 
 Use this during development only. The process restarts automatically when any source file changes.
 
+**A developer's server says so: `NODE_ENV=development`** (server 1.11.635). With that line in `.env` and no mail server configured, the links OSCAR would send by e-mail (access request, password reset) are answered to the page that asked and written in the server's log, and they are built from the address the browser used when `APP_URL` is not set. A server whose `NODE_ENV` is not set does neither: it sends its links by e-mail only and builds them from `APP_URL` only, as a production server does, and says so in one line at each start. The container images set `NODE_ENV=production` themselves.
+
 ### 3.3 Keeping the PowerShell window open
 
 The server process is attached to the PowerShell window. **Do not close the window** while the server needs to be running. If you close it, the server stops immediately.
@@ -259,8 +261,8 @@ MAX_CONCURRENT_RUNS=1
 | `RUN_FIRST_LINE_TIMEOUT_MS` | `180000` | **Run pod first line limit** (#1336), on a cluster only (`RUN_ISOLATION=pod`). A run whose pod, once it holds the run, writes no line for this long is stopped and its pod given up; the run reads *Run not finished*, to run again. Applied whatever the silent run limit says, expiry tests included: every scenario writes its first lines at once. The pod's work folder and Bruno's start took 28 s at most in the campaigns measured. `0` turns it off. Also editable in the admin panel (Server Config → "Run Pod First Line Limit (ms)"). |
 | `TOKEN_WATCHDOG_INTERVAL_MS` | `300000` | **OAuth token watchdog tick interval** (#204). While a Bruno run is in flight, the runner ticks every N ms and calls `resolveAccessToken` on the cached per-tester token — the cache's own safety-margin check then decides whether to refetch from the OAuth server or no-op against cache. Keeps the cached token fresh under long-running scenario series. Default 5 min. Set to `0` to disable. Skipped automatically for bearer-mode runs. |
 | `ALLOWED_ORIGINS` | (all) | Comma-separated CORS whitelist |
-| `APP_URL` | `http://localhost:3001` | Base URL for email verification links |
-| `NODE_ENV` | (unset) | Set to `production` for SMTP email sending |
+| `APP_URL` | `http://localhost:3001` | Base URL of the links OSCAR sends, and the address a Company API account names in its sign-in. Required on every server but a developer's (`NODE_ENV=development`): without it the administrator's reset link and the API's token endpoint answer `503` |
+| `NODE_ENV` | (unset; `production` in the container images since server 1.11.635) | `production` on a server people use: HTTPS redirect, secure cookies, JSON logs. `development` on a developer's machine only: without a mail server, links are answered and logged instead of sent, and built from the request's address when `APP_URL` is not set (section 3.2). Not set, or any other word: neither of the two, with a line saying so at each start |
 | `PLATFORM_BOOTSTRAP_TOKEN` | (unset) | Token for creating the first administrator. The route creates no other account once one exists (server 1.11.566); remove the token afterwards. While it is still set, the server says so at each start and *Server Config* shows it |
 
 #### SMTP (required for invitations, password resets and alerts)

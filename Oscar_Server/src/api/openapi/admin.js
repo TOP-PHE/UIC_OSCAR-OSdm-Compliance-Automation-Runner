@@ -100,7 +100,7 @@ module.exports = {
   },
   '/v1/admin/users/{id}/generate-reset-link': {
     post: { tags, summary: 'A password-reset link to hand to the user, on a server that sends no e-mail', security: bearer,
-      description: `${ADMIN} Only on a server with no mail server configured (issue #15), and only for an administrator's or a certifier's account: where OSCAR sends e-mail it answers 403 (#1460; use send-reset), and for a company account always. Replaces any earlier link of the user. The link is single-use and expires after 24 hours. In production it is built from APP_URL (503 without it). Audited. Answer: { id, email, resetUrl, expires_at, note }.`,
+      description: `${ADMIN} Only on a server with no mail server configured (issue #15), and only for an administrator's or a certifier's account: where OSCAR sends e-mail it answers 403 (#1460; use send-reset), and for a company account always. Replaces any earlier link of the user. The link is single-use and expires after 24 hours. It is built from APP_URL (503 without it), but on a developer's server (NODE_ENV development or test), where the request's host is used when APP_URL is not set. Audited. Answer: { id, email, resetUrl, expires_at, note }.`,
       parameters: [userId],
       responses: { 200: { description: 'The link' }, 401: r401, 403: { description: 'Administrators only; a platform account only; never where the server sends e-mail' }, 404: r404User, 429: r429, 503: { description: 'APP_URL is not set' } } },
   },
