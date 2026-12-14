@@ -241,6 +241,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
 - An answer is looked at before anything reads it, and what is kept of a run names no secret
   - Bruno runs a request's own after-response script before the collection's
   - The look reads what a script reads
+  - The offer of a sale is kept as the object it is, by `keepOffer()` alone
   - A token and a credential are text
   - Lines and checks are kept masked
   - A company's dedicated headers are masked in what is kept
@@ -258,6 +259,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   - A name taken from a module is one it exports
   - To know whether a name is there at a step
 - A request a script routes to is a request that exists
+- A request sent from a script names its options as the engine reads them: `headers`, a name → value object, and `data`
 
 ### `coverage-findings-and-ai.md`: The coverage report, test findings and the AI analysis
 
@@ -330,6 +332,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A launch reads its data file through `launchDatafile()`
   - A batch's reports are sent as the archive is made
   - An answer that lasts as long as its reader asks again what its route checked, cuts a reader that takes nothing, and is counted per account
+  - Every wait of such an answer ends, and it reads nothing before it has its connection
 - A read of a run's requests names its columns, and none stored after the bodies unless it needs it
 - Versioned SQLite migrations
 - An index a migration makes is counted in the same step when the database holds statistics
@@ -337,6 +340,8 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
 - What a run costs the server's one thread is measured
 - A file of a run is read and written a part at a time, no reader parses one whole past 16 MB, and the results files in memory together have a budget
   - The file helpers
+  - A route that serves a file of a run reads it through `readRunFile()`
+  - A text is put in lower case once per address found, never once per place found; a whole report is rewritten an address at a turn
   - The entries of a results file are found by their bytes
   - `extractStructuredResults()`
   - `resultsRoom`

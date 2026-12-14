@@ -123,7 +123,11 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
     nothing. The real discriminator was the route pattern itself
     (`app.router.stack` → `layer.route.path` / `layer.match('/')`) — a
     deliberate, documented coupling to an Express internal, because it is
-    the only place the difference is observable.
+    the only place the difference is observable. **A guard must also fail
+    short**: a test that says a file of 100 MB is not read counts the bytes
+    of the answer (`.buffer().parse()` in supertest) instead of keeping its
+    text, or the rule taken away makes Jest print the file (#1614). A run of
+    `server.test.js` alone needs `--forceExit` and a time limit (below).
   - **A wait measured across two threads starts from one event, never from
     the two ends of a message** (`db-statistics.test.js`, the busy timeout's
     test; seen on #1562's check, 2026-12-10). A worker held SQLite's write

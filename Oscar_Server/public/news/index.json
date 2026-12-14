@@ -24,6 +24,14 @@
     "content": "A company that tests against the OSDM simulator enters one of its providers as its OSDM endpoint: the simulator's address followed by the provider's name, and that address followed by /token as the token URL.\n\nThe simulator also has an administration address (its address, then /admin), which OSCAR's administrators use from Admin → OSDM Simulator. From this update API Config refuses it as an OSDM endpoint and as a token URL, with a message that says so; a run on an endpoint saved before the update is not started, and says why.\n\nNothing changes for the simulator's providers, nor for any other provider."
   },
   {
+    "id": "2026-12-14-shared-reports-and-offer-authorization-check",
+    "date": "December 14, 2026",
+    "tag": "Improvement",
+    "title": "Runs: a shared run's large report opens sooner, and the offer step's authorization check carries the request's headers",
+    "summary": "The report of a run shared with your company opens in a fraction of a second where a large one took several. Before the first offer request of a run, the check of your token leaves with the request's headers and body (collection OTST_V2.0.290).",
+    "content": "Two changes to runs. There is nothing to do on your side.\n\nShared runs. When a distributor shares a run with your company, its report and its log are shown with the distributor's e-mail addresses replaced by its name. For a large report this now takes a fraction of a second, and the server answers other requests meanwhile. What you read is the same.\n\nThe offer step (collection OTST_V2.0.290). At the start of a run where no earlier request was answered with your token, OSCAR sends the offer request once to see whether the token is accepted. That request carries the offer request's headers and body. A provider sees one authorized POST /offers there; a run's checks and their number are the same.\n\nOSCAR also reads an answer more closely before a run uses it: a text inside an answer is read as the run would read it, and an offer that is not a JSON object makes the answer malformed (the check \"Offers found in response\" fails). An answer that follows OSDM is not concerned."
+  },
+  {
     "id": "2026-12-14-two-factor-for-certifiers",
     "date": "December 14, 2026",
     "tag": "Security",

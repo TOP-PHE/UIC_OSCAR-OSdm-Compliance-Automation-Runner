@@ -7,16 +7,18 @@
       "release": "2026.689",
       "date": "2026-12-14",
       "server": "1.11.641",
-      "collection": "OTST_V2.0.289",
+      "collection": "OTST_V2.0.290",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Listed, not current: server 1.11.641 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Listed, not current: server 1.11.641 with collection OTST_V2.0.290. current_release stays 2026.680; the release is made with other PRs.",
         "Server 1.11.641 (#1614): the rules of the review of December 2026 held in more cases. Accounts and administration: a company is new while nothing names it either (its providers, the \"Operated by\" links, its link code); an account counts, as a Test Manager and as someone to write to, once its owner has chosen a password, and a company whose only Test Manager is invited and not there yet answers 409 with the reason to an invitation or a request placed there (migration 73 marks the accounts invited before migration 72 whose invitation's link is still kept).",
         "Who is told by e-mail, besides the audit log: an administrator's or a certifier's account deleted (its address and the other administrators); a deletion in a company that has nobody to tell (the address deleted and the other administrators); and the administrator who acts on an account of the platform, at its own address (invited, deleted, made the other, its second factor reset). No e-mail is waited for.",
         "Wrong passwords and codes typed a few at a time: a series its owner was not told of ends after 30 days without a wrong one (24 hours before); a series its owner was told of no longer ends by time, and is kept until a right password or a reset. What pauses the sign-in, for how long, and what lifts a pause are unchanged.",
         "The administration address of the OSDM simulator registered on the server (its address, then /admin) is refused as a company's OSDM endpoint and as a tester's token URL (400), and a run on one stored before is not started; the simulator's providers are endpoints as before. DELETE /v1/admin/companies/:id answers for a company the audit trail names: its lines stay, under no company.",
-        "Three news entries. The API document, the Server Admin Guide (13.1, 13.5, 13.6), the Security Operations Policy, the Tester User Guide, the specification and the Developer Notes (access-and-sessions.md, providers-and-credentials.md) say the same."
+        "Collection OTST_V2.0.290 (#1614): the look at an answer reads what each string of it decodes to as JSON, four levels from the body at most; the offer of a sale is kept as the object it is, by keepOffer() alone, and an entry of offers[] that is not a JSON object makes the answer malformed; a request sent from a script names headers (a name → value object) and data, the names the engine reads (the offer step's authorization check, the offer request parameter check). No check moves on the simulator's 221 _38 scenarios and on the 21 direct booking scenarios of _312, replayed before and after; the catalogue and Checks by scenario are unchanged.",
+        "Archive and reads: every wait of a batch's reports archive ends (the answer's event, the close of the request's connection, the answer destroyed, the look of each minute), and a file started and not closed whole is cut, whatever ended it; the two routes that serve a file of a run read it off the thread, a part at a time; a shared run's report is rewritten an address at a turn of the thread (15.5 MB naming an address 438 times: 8.6 s before, 32 ms now); a parsed data file is counted for what its text holds, so a data file of 4.9 MB written indented is kept. No answer of a route changes.",
+        "Four news entries. The API document, the Server Admin Guide (13.1, 13.5, 13.6), the Security Operations Policy, the Tester User Guide, the specification and the Developer Notes (access-and-sessions.md, providers-and-credentials.md, collection-library.md, database-and-performance.md) say the same."
       ]
     },
     {
