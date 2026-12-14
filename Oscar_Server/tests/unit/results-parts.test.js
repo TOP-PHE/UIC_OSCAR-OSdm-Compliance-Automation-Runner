@@ -112,6 +112,20 @@ describe('the list of entries is found where the file holds it', () => {
     expect(memberOf(Buffer.from('{"a":1 "b":2}'), 0, 'b', 13)).toEqual({ unknown: true });
     expect(memberOf(Buffer.from('{"a":tru'), 0, 'b', 8)).toEqual({ unknown: true });
   });
+
+  test('memberOf reads an object written as one: a name, a colon, a value, a comma between two', () => {
+    const member = (text, name, limit = text.length) => memberOf(Buffer.from(text), 0, name, limit);
+    expect(member('{"a":1,"b":2}', 'b')).toEqual({ at: 11 });
+    expect(member('{x":1,"b":2}', 'b')).toEqual({ unknown: true });
+    expect(member('{"a"x1,"b":2}', 'b')).toEqual({ unknown: true });
+    expect(member('{"a":"v"x"b":2}', 'b')).toEqual({ unknown: true });
+    // A name or a value that does not close is not passed over.
+    expect(member('{":1}', 'b')).toEqual({ unknown: true });
+    expect(member('{"a":"}', 'b')).toEqual({ unknown: true });
+    // A value that begins at the limit is not known yet.
+    expect(member('{"a":1}', 'a', 5)).toEqual({ unknown: true });
+    expect(member('{"a":1}', 'a', 6)).toEqual({ at: 5 });
+  });
 });
 
 describe('the entries of a list are the ones JSON.parse gives', () => {
@@ -165,6 +179,13 @@ describe('the entries of a list are the ones JSON.parse gives', () => {
     expect(rest.map(([from, to]) => text.slice(from, to).trim())).toEqual(['"two"', '[3]']);
     expect(reader.done).toBe(true);
     expect(reader.read(1000)).toEqual([]);
+  });
+
+  test('an entry begins at its own first byte, and a list that holds space only has no entry', () => {
+    expect(spanReader(Buffer.from('[ 1 , {"a":2} ]'), 0).read(100)).toEqual([[2, 4], [6, 14]]);
+    const empty = spanReader(Buffer.from('[ \n ]'), 0);
+    expect(empty.read(100)).toEqual([]);
+    expect(empty.done).toBe(true);
   });
 
   test('a read looks at no more bytes than it is given', () => {

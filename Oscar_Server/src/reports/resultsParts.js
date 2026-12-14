@@ -101,6 +101,29 @@ function nameAt(buf, from, to) {
   }
 }
 
+// The member that begins at `i`: its name and where its value begins. Null
+// when it is not written as a member is, or not whole before `limit`: a name
+// that does not close gives -1, where no colon stands.
+function memberAt(buf, i, limit) {
+  if (buf[i] !== QUOTE) return null;
+  const keyEnd = afterString(buf, i, limit);
+  const colon = afterSpace(buf, keyEnd);
+  if (buf[colon] !== COLON) return null;
+  return { key: nameAt(buf, i, keyEnd), value: afterSpace(buf, colon + 1) };
+}
+
+// After the member whose value begins at `value`: where the next member
+// begins, OBJECT_END when the object closes there, or NOT_READ (past every
+// limit) when the value does not end before `limit` or nothing an object
+// holds follows it. A value that does not end gives -1, where nothing stands.
+const OBJECT_END = -1;
+const NOT_READ = Infinity;
+function afterMember(buf, value, limit) {
+  const i = afterSpace(buf, afterValue(buf, value, limit));
+  if (buf[i] === CLOSE_OBJECT) return OBJECT_END;
+  return buf[i] === COMMA ? afterSpace(buf, i + 1) : NOT_READ;
+}
+
 /**
  * The member `name` of the object that opens at `from`: { at } where its
  * value begins, { absent: true } when the object has no such member, or
@@ -112,20 +135,11 @@ function memberOf(buf, from, name, limit) {
   let i = afterSpace(buf, from + 1);
   if (buf[i] === CLOSE_OBJECT) return { absent: true };
   while (i < limit) {
-    if (buf[i] !== QUOTE) return unknown;
-    const keyEnd = afterString(buf, i, limit);
-    if (keyEnd < 0) return unknown;
-    const key = nameAt(buf, i, keyEnd);
-    i = afterSpace(buf, keyEnd);
-    if (buf[i] !== COLON) return unknown;
-    const value = afterSpace(buf, i + 1);
-    if (key === name) return value < limit ? { at: value } : unknown;
-    const valueEnd = afterValue(buf, value, limit);
-    if (valueEnd < 0) return unknown;
-    i = afterSpace(buf, valueEnd);
-    if (buf[i] === CLOSE_OBJECT) return { absent: true };
-    if (buf[i] !== COMMA) return unknown;
-    i = afterSpace(buf, i + 1);
+    const member = memberAt(buf, i, limit);
+    if (!member) return unknown;
+    if (member.key === name) return member.value < limit ? { at: member.value } : unknown;
+    i = afterMember(buf, member.value, limit);
+    if (i === OBJECT_END) return { absent: true };
   }
   return unknown;
 }
@@ -165,8 +179,9 @@ function layoutOf(buf, budget = LAYOUT_BYTES) {
 
 class ResultsFileError extends Error {}
 
-// What a byte is to the reader outside a string.
-const OTHER = 0;
+// What a byte is to the reader outside a string. Any other byte (of a number,
+// of a name, a colon) is 0. The order is used: up to SPACE a byte changes
+// nothing inside an entry, from CLOSE on it may end one.
 const SPACE = 1;
 const STRING = 2;
 const OPEN = 3;
@@ -246,38 +261,72 @@ function entryEnd(buf, start, i, kind, spans) {
   return kind === NEXT ? DUE : NONE;
 }
 
-// Outside a string: until one opens, the list ends or `limit` is reached.
-// Returns whether the list has ended. This loop is the cost of reading a
-// file: it works on its own variables and calls nothing a byte.
-function passOutside(buf, st, limit, spans) {
-  let { i, start, depth } = st;
+// Between two entries: until one begins (`start` is then its place, and its
+// first byte is not passed), the list ends or `limit` is reached. Returns
+// whether the list has ended.
+function passBetween(buf, st, limit, spans) {
+  let i = st.i;
   let ended = false;
   while (i < limit) {
     const kind = KIND[buf[i]];
-    if (kind === SPACE || (kind === OTHER && start >= 0)) {
+    if (kind === SPACE) {
       i += 1;
-    } else if (depth === 0 && kind >= CLOSE) {
-      start = entryEnd(buf, start, i, kind, spans);
-      i += 1;
-      if (kind === CLOSE) {
-        ended = true;
-        break;
-      }
-    } else {
-      if (start < 0) start = i;
-      i += 1;
-      if (kind === STRING) {
-        st.opened = i - 1;
-        break;
-      }
-      if (kind === OPEN) depth += 1;
-      else if (kind === CLOSE) depth -= 1;
+      continue;
     }
+    if (kind >= CLOSE) {
+      // The list's end; a comma here, or an end after one, is refused.
+      st.start = entryEnd(buf, st.start, i, kind, spans);
+      i += 1;
+      ended = true;
+    } else {
+      st.start = i;
+    }
+    break;
   }
   st.i = i;
-  st.start = start;
+  return ended;
+}
+
+// What a byte of an entry adds to the lists and objects open inside it.
+const DEPTH_STEP = new Int8Array(NEXT + 1);
+DEPTH_STEP[OPEN] = 1;
+DEPTH_STEP[CLOSE] = -1;
+
+// Inside an entry, outside a string: until a string opens, the entry ends or
+// `limit` is reached. Returns whether the list has ended with the entry.
+// This loop is the cost of reading a file: it works on its own variables and
+// calls nothing a byte.
+function passEntry(buf, st, limit, spans) {
+  let { i, depth } = st;
+  let ended = false;
+  while (i < limit) {
+    const kind = KIND[buf[i]];
+    i += 1;
+    if (kind <= SPACE) continue;
+    if (kind === STRING) {
+      st.opened = i - 1;
+      break;
+    }
+    if (depth > 0 || kind === OPEN) {
+      depth += DEPTH_STEP[kind];
+      continue;
+    }
+    // A comma or an end at the entry's own level: the entry's end.
+    st.start = entryEnd(buf, st.start, i - 1, kind, spans);
+    ended = kind === CLOSE;
+    break;
+  }
+  st.i = i;
   st.depth = depth;
   return ended;
+}
+
+// Outside a string: until one opens, an entry ends, the list ends or `limit`
+// is reached. Returns whether the list has ended. Between two entries at
+// `limit`, passEntry() has nothing left to read.
+function passOutside(buf, st, limit, spans) {
+  if (st.start < 0 && passBetween(buf, st, limit, spans)) return true;
+  return passEntry(buf, st, limit, spans);
 }
 
 /**
