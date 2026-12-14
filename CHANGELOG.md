@@ -67,6 +67,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The Tester User Guide's PDF is the guide as it is today** (14 December 2026; the guide at server 1.11.640). Documentation only, no version.
+  - `Documentation/User_Guides/OSCAR - Tester User Guide.pdf` was the guide of May 2026 (7 pages, server 1.11.55). It is now the 44 pages of `OSCAR - Tester User Guide.md`: every section, table and diagram. The entries below that say "its PDF follows at the next release" are met by this one.
+  - **Made by hand**, as the Quick Start's PDF is since #546, with the tools that made the first one: HTML through xhtml2pdf, with the same style sheet. What differs:
+    - the Markdown is read by pandoc as GitHub reads it: a list that follows a paragraph is a list, and a line that starts with an issue number is not a heading;
+    - the fonts of the text are in the file (Liberation Sans and Mono, DejaVu for the symbols they lack), so that a non-breaking hyphen, `≥`, an arrow or a line of a diagram is drawn; the bullets of the lists are the standard Symbol font every reader has;
+    - the pages' icons, which no text font draws, are small pictures made from the Noto Color Emoji font (60, of 28 kinds). Left out, the name of the button staying: the icon of **Duplicate** in Test Data (twice), which that font lacks, and the four icons that stand inside two of the diagrams, whose two columns stay empty;
+    - a heading stays with what it heads, and a line that announces a list with the list's first item: neither is left alone at the foot of a page;
+    - a table's columns follow their content, a word wider than its cell is broken instead of drawn over the next cell, and the table of the scenario parameters (7.1) is set at 7pt so that its names stay whole;
+    - the guide's own links work, a link to another file of the repository goes to GitHub, and the footer says the day the PDF was made.
+  - **Checked:** no word outside the margins, none drawn over another, and every word of the guide in the PDF (99,634 letters and digits compared, none missing; what differs is the order in which the first diagram, a few table cells and the words beside an icon are read back, and the heading a table repeats on each page). The 44 pages were looked at one by one.
+  - **Not changed:** the guide's text. Its opening note still says collection OTST_V2.0.204, server 1.11.371 and release 2026.406.
+
 - **Who is told by e-mail of what an administrator changes among accounts** (#1612; server 1.11.640, listed as 2026.688). Besides the audit log, and never waited for: the change is made whether the e-mail leaves or not.
   - **The other administrators.** Every active administrator but the one who acts receives an e-mail when an administrator invites an administrator or a certifier (`POST /v1/admin/users`), or makes one the other (`PATCH /v1/admin/users/:id`). It names who did it and the account. The account concerned receives its own e-mail as before (its invitation, or the notice of its new role), and not this one.
   - **A company's Test Managers.** Each active Test Manager of a company receives an e-mail when an administrator changes the role of an account of that company (one of several Test Managers made a tester) or deletes one of its accounts (`DELETE /v1/admin/users/:id`), naming the account and what changed; it says that an administrator did it, not which one. Where the whole company is told since 1.11.633 (its only Test Manager deleted, a Test Manager named where there was none), that e-mail stands and no second one is sent. A company with no active Test Manager is told nothing.
