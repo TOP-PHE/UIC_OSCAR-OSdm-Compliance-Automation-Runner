@@ -65,6 +65,18 @@ Company  ──►  Test Framework  ──►  Scenario(s)  ──►  Run  ─�
 | `certification_user` *(certifier)* | UIC‑side reviewer, no company of their own. | Only the reports a `test_manager` has **explicitly shared**. |
 | `administrator` | Platform operations & security. | Manages users/companies/config. **Does not read test data** (privacy‑strict, issue #60). |
 
+**What an administrator changes among your company's accounts is told to
+its Test Managers** (server 1.11.640): when an OSCAR administrator changes
+the role of an account of your company, or deletes one, each active Test
+Manager of the company receives an e-mail naming the account and what
+changed. Where the company's only Test Manager is deleted, or an
+administrator names a Test Manager where the company had none, every active
+account of the company is told instead (server 1.11.633). An account
+counts, as a Test Manager and as someone to write to, once its owner has
+chosen a password: an invitation not taken up yet is neither (server
+1.11.641). If you receive such an e-mail and did not expect it, tell the
+OSCAR administrators.
+
 If you are a tester, you live mostly in sections **3–6** below.
 
 **New provider? Start with §3.0.** The provider fills in a checklist, OSCAR
@@ -425,8 +437,9 @@ passwords typed since your last right one, however slowly they come. At
 the 20th you receive an e-mail; nothing is paused. If a wrong password is
 typed 3 hours after that e-mail, or later, sign-in is paused as above, and
 again after each wrong password that follows. Signing in with the right
-password ends the count, and so do a new password, or a day without a
-wrong one.
+password ends the count, and so does a new password. Before that e-mail,
+30 days without a wrong password end it too; once you have received it,
+time alone does not (server 1.11.641).
 
 - **To sign in at once:** *Forgot password?* on the sign-in page. Setting a
   new password from the link lifts the pause, and the browser you set it
@@ -1979,6 +1992,7 @@ shown. A company whose shared reports were all withdrawn leaves the list.
 | Saving, uploading or copying answers **This data file cannot be saved: scenario 4, its code …** (or **…, passengersListId …**) | From 1.11.591 a scenario code is plain text (not `< > " ' \` &`, 200 characters at most), and the id of a trip, passenger list, purchaser or fulfillment list a whole number or a short word. Only what the save adds is checked: what the data file already holds is left alone. | Correct the code or id at the place named, then save again. |
 | Saving or uploading answers **… in systemInfoParameters, "…" is not a system information parameter** | That section of the data file holds the two ids the System Info requests read, `coachId` and `productId`, each empty (`null`), a number or plain text. Each of its keys becomes a variable of every run, so no other name may stand there. | Remove the key named from the file. A key the file already held is ignored by the runs, with one WARNING line in the run log. |
 | API Config answers **The OSDM API endpoint contains "{{"** | The endpoint is an address. The test engine would replace `{{…}}` with the value of a variable in every request. | Enter the address itself. |
+| API Config answers **… is under the administration address of the OSDM simulator registered on this server** (or a run fails at once with it) | From 1.11.641 that address is not an OSDM endpoint nor a token URL: OSCAR's administrators alone use it. | Enter the address of one of the simulator's providers: the simulator's address followed by the provider's name (for a token URL, then `/token`). |
 | API Config answers **client_id contains "{{"** (or another credential field) | A credential is text. The test engine would replace `{{…}}` with one of its own values in every request (#1467). | Enter the value without them. Only the custom token request keeps placeholders such as `{{client_id}}`, which OSCAR fills in itself. |
 | A run fails at once with **This run was not started: your requestor (API Config) contains "{{"** (or your subscription key, your extra credential) | The same, in a value saved before this rule existed. | Open API Config and save the value again without them. |
 | A run fails with **The access token contains "{{"** | The token your token endpoint answered, or the one typed in API Config, holds them. It is not sent. | Correct the token in API Config, or have the token endpoint corrected. |

@@ -28,6 +28,11 @@
  *     cuts the connection once the file has started.
  *   - the answer says about how large the file will be, for a page's label:
  *     what its reports take where they are kept, asked off the thread.
+ *   - every wait ends (#1614): when the answer is destroyed, whether or not
+ *     it says so, and when its request's connection closes; an answer that
+ *     has not its connection yet reads nothing until its turn comes; a file
+ *     that started and was not closed is cut, whatever ended it.
+ *     batch-reports-connection.test.js holds the same on real connections.
  *
  * batch-reports-zip.test.js (#405) keeps who may ask.
  */
@@ -46,7 +51,7 @@ const { run } = require('../../src/db/db');
 const atRest = require('../../src/utils/at-rest');
 const zipFile = require('../../src/utils/zip');
 const logger = require('../../src/utils/logger');
-const { sendBatchReports, archiveName, entryName, SIZE_HEADER } = require('../../src/api/helpers/batchReports');
+const { sendBatchReports, archivePlace, archiveName, entryName, SIZE_HEADER, IDLE_MS, ARCHIVES_AT_ONCE } = require('../../src/api/helpers/batchReports');
 
 const app = buildAppWithRoute('/v1/runs', '../../src/api/routes/runs');
 
@@ -341,10 +346,10 @@ describe('about how large the file will be', () => {
 function fakeAnswer({ takes = () => true } = {}) {
   const res = new EventEmitter();
   Object.assign(res, {
-    log: [], headers: {}, code: null, body: null, ended: false, destroyed: false, headersSent: false,
+    log: [], headers: {}, code: null, body: null, ended: false, writableEnded: false, destroyed: false, headersSent: false,
     status(code) { res.code = code; return res; },
     setHeader(name, value) { res.headers[name] = value; },
-    json(body) { res.body = body; res.headersSent = true; res.ended = true; return res; },
+    json(body) { res.body = body; res.headersSent = true; res.ended = true; res.writableEnded = true; return res; },
     write(chunk) {
       if (res.destroyed || res.ended) throw new Error('write after the end');
       res.headersSent = true;
@@ -356,6 +361,7 @@ function fakeAnswer({ takes = () => true } = {}) {
       res.headersSent = true;
       res.log.push(`end ${chunk ? chunk.length : 0}`);
       res.ended = true;
+      res.writableEnded = true;
       return res;
     },
     destroy() { res.destroyed = true; res.log.push('destroy'); res.emit('close'); return res; },
@@ -536,6 +542,493 @@ describe('one report at a time', () => {
       await expect(res.arrayBuffer()).rejects.toThrow();
     } finally {
       await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});
+
+// The file takes the time its reader takes (#221 review): what the route
+// checked when the request came is asked again as the file is made.
+describe('the caller\'s right to a run is asked again before each of its reports is read', () => {
+  const batch = newBatch();
+  const runs = [];
+  beforeAll(() => {
+    for (let i = 0; i < 4; i += 1) {
+      const r = makeRun(batch, `OTST_RIGHT_${i}`);
+      runs.push({ id: r.id, scenario_code: r.scenario_code, env_name_used: 'OTST_brs_Env', queued_at: null, started_at: '2026-06-02 10:00:00' });
+      makeArtifact(r.id, 'html_report', 'report.html', `<html>${i}</html>`);
+    }
+    // The second run has two reports: each is asked for.
+    makeArtifact(runs[1].id, 'json_results', 'results.json', '{"results":[]}');
+  });
+  const readsOf = (res) => {
+    const real = atRest.decryptFromFileAsync;
+    return jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+      res.log.push('read');
+      return real(file);
+    });
+  };
+
+  test('asked once per report, with its run, before the report is read', async () => {
+    const res = fakeAnswer();
+    readsOf(res);
+    const asked = [];
+    await sendBatchReports(res, runs, batch, { mayRead: (run) => { asked.push(run.id); res.log.push('asked'); return true; } });
+    expect(asked).toEqual([runs[0].id, runs[1].id, runs[1].id, runs[2].id, runs[3].id]);
+    expect(res.log.filter((l) => l === 'asked' || l === 'read')).toEqual(['asked', 'read', 'asked', 'read', 'asked', 'read', 'asked', 'read', 'asked', 'read']);
+    expect(res.ended).toBe(true);
+  });
+
+  test('a run no longer the caller\'s once the file has started: the connection is cut, nothing more is read, and it is logged', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = fakeAnswer();
+    readsOf(res);
+    const done = sendBatchReports(res, runs, batch, { mayRead: (run) => run.id !== runs[2].id });
+    await expect(done).resolves.toBeUndefined();
+    expect(res.log.filter((l) => l === 'read')).toHaveLength(3);          // the first run's report and the second's two
+    expect(res.log.at(-1)).toBe('destroy');
+    expect(res.ended).toBe(false);
+    expect(res.body).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toEqual({ runId: runs[2].id });
+  });
+
+  test('the last run of the batch no longer the caller\'s: cut as well, the file is not closed as a whole archive', async () => {
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = fakeAnswer();
+    readsOf(res);
+    await expect(sendBatchReports(res, runs, batch, { mayRead: (run) => run.id !== runs[3].id })).resolves.toBeUndefined();
+    expect(res.log.filter((l) => l === 'read')).toHaveLength(4);
+    expect(res.log.at(-1)).toBe('destroy');
+    expect(res.log.some((l) => l.startsWith('end'))).toBe(false);
+    expect(res.ended).toBe(false);
+  });
+
+  test('a run no longer the caller\'s before anything was sent is left out, and the file holds the others', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = fakeAnswer();
+    readsOf(res);
+    let first = true;
+    await sendBatchReports(res, runs, batch, { mayRead: () => { const was = first; first = false; return !was; } });
+    expect(res.code).toBe(200);
+    expect(res.ended).toBe(true);
+    expect(res.log.filter((l) => l === 'read')).toHaveLength(4);          // all but the first run's
+    expect(res.log).not.toContain('destroy');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test('no run the caller may read any more: 404, and nothing is read', async () => {
+    const res = fakeAnswer();
+    const read = readsOf(res);
+    await sendBatchReports(res, runs, batch, { mayRead: () => false });
+    expect(res.code).toBe(404);
+    expect(res.body.title).toBe('No reports');
+    expect(read).not.toHaveBeenCalled();
+    expect(res.log).toEqual([]);
+  });
+
+  // Over HTTP, on a real connection: what `change` does while the second
+  // report is read is seen before the third is.
+  async function downloadWhile(change) {
+    const real = atRest.decryptFromFileAsync;
+    let reads = 0;
+    jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+      reads += 1;
+      if (reads === 2) change();
+      return real(file);
+    });
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const server = app.listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/v1/runs/batch/${batch}/reports.zip`, { headers: { Authorization: auth } });
+      const body = await res.arrayBuffer().then((b) => Buffer.from(b), () => null);
+      return { status: res.status, body, reads };
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  test('nothing changes: the whole file', async () => {
+    const whole = await downloadWhile(() => {});
+    expect(whole.status).toBe(200);
+    expect(namesOf(whole.body)).toHaveLength(5);
+    expect(whole.reads).toBe(5);
+  });
+
+  test('the caller\'s session ends while the file is made: the download fails, and no report is read after it', async () => {
+    try {
+      const cut = await downloadWhile(() => run(`UPDATE users SET status = 'inactive' WHERE id = ?`, [tmId]));
+      expect(cut.status).toBe(200);
+      expect(cut.body).toBeNull();
+      expect(cut.reads).toBe(2);
+    } finally {
+      run(`UPDATE users SET status = 'active' WHERE id = ?`, [tmId]);
+    }
+  });
+
+  test('a run of the batch is deleted while the file is made: the download fails at that run', async () => {
+    try {
+      const cut = await downloadWhile(() => run(`UPDATE runs SET status = 'DELETED' WHERE id = ?`, [runs[2].id]));
+      expect(cut.body).toBeNull();
+      expect(cut.reads).toBe(3);                                         // the second run's two reports were its own to read
+    } finally {
+      run(`UPDATE runs SET status = 'COMPLETED' WHERE id = ?`, [runs[2].id]);
+    }
+  });
+});
+
+describe('a reader that takes nothing is no longer waited for', () => {
+  const batch = newBatch();
+  const runs = [];
+  beforeAll(() => {
+    for (let i = 0; i < 3; i += 1) {
+      const r = makeRun(batch, `OTST_IDLE_${i}`);
+      runs.push({ id: r.id, scenario_code: r.scenario_code, env_name_used: 'OTST_brs_Env', queued_at: null, started_at: '2026-06-02 10:00:00' });
+      makeArtifact(r.id, 'html_report', 'report.html', crypto.randomBytes(800));
+    }
+  });
+  const idleMs = 40;
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  test('the default is a minute', () => {
+    expect(IDLE_MS).toBe(60 * 1000);
+  });
+
+  test('what waits stays what it was for the time allowed: the connection is cut, once, and it is logged', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = fakeAnswer({ takes: (written) => written !== 2 });
+    res.writableLength = 5000;
+    const started = Date.now();
+    await expect(sendBatchReports(res, runs, batch, { idleMs })).resolves.toBeUndefined();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(idleMs - 5);
+    expect(res.log.at(-1)).toBe('destroy');
+    expect(res.ended).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toEqual({ waiting: 5000, idleMs });
+    // The look is not taken again once the waiting is over.
+    await pause(3 * idleMs);
+    expect(res.log.filter((l) => l === 'destroy')).toHaveLength(1);
+    expect(res.listenerCount('drain') + res.listenerCount('close')).toBe(0);
+  });
+
+  test('a reader that takes some at each look is waited for, however slow, then the file goes on', async () => {
+    const res = fakeAnswer({ takes: (written) => written !== 2 });
+    res.writableLength = 5000;
+    const taking = setInterval(() => { res.writableLength -= 100; }, 10);
+    try {
+      const done = sendBatchReports(res, runs, batch, { idleMs });
+      await pause(5 * idleMs);
+      expect(res.log).not.toContain('destroy');
+      expect(res.ended).toBe(false);
+      res.emit('drain');
+      await done;
+      expect(res.ended).toBe(true);
+    } finally {
+      clearInterval(taking);
+    }
+    // No look is left behind: nothing is cut afterwards.
+    await pause(3 * idleMs);
+    expect(res.log).not.toContain('destroy');
+  });
+
+  test('a reader that took some, then nothing more, is cut at the look after', async () => {
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = fakeAnswer({ takes: (written) => written !== 2 });
+    res.writableLength = 5000;
+    const done = sendBatchReports(res, runs, batch, { idleMs });
+    await pause(idleMs / 2);
+    res.writableLength = 4000;                                           // took some before the first look
+    const started = Date.now();
+    await expect(done).resolves.toBeUndefined();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(idleMs);         // not at the first look: at the second
+    expect(res.log.at(-1)).toBe('destroy');
+  });
+
+  test('a buffer that only grew is a reader that took nothing', async () => {
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = fakeAnswer({ takes: (written) => written !== 2 });
+    res.writableLength = 5000;
+    const done = sendBatchReports(res, runs, batch, { idleMs });
+    await pause(idleMs / 2);
+    res.writableLength = 6000;
+    await expect(done).resolves.toBeUndefined();
+    expect(res.log.at(-1)).toBe('destroy');
+  });
+});
+
+// An answer says 'drain' or 'close' only while it has its connection: one that
+// follows another on the same connection has none until that one has ended.
+describe('every wait ends', () => {
+  const batch = newBatch();
+  const runs = [];
+  beforeAll(() => {
+    for (let i = 0; i < 3; i += 1) {
+      const r = makeRun(batch, `OTST_ENDS_${i}`);
+      runs.push({ id: r.id, scenario_code: r.scenario_code, env_name_used: 'OTST_brs_Env', queued_at: null, started_at: '2026-06-02 10:00:00' });
+      makeArtifact(r.id, 'html_report', 'report.html', crypto.randomBytes(800));
+    }
+  });
+  const idleMs = 40;
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const turn = () => new Promise((r) => setImmediate(r));
+  const countReads = () => jest.spyOn(atRest, 'decryptFromFileAsync');
+  // An answer that says nothing when it is destroyed, as one without its connection.
+  function silentWhenDestroyed(res) {
+    res.destroy = () => { res.destroyed = true; res.log.push('destroy'); return res; };
+    return res;
+  }
+  // The connection a request came on, as far as the archive looks at it.
+  function withConnection(res) {
+    res.req = { socket: Object.assign(new EventEmitter(), { destroyed: false }) };
+    return res.req.socket;
+  }
+
+  test('an answer destroyed for a reader that took nothing is no longer waited for, even when it does not say it closed', async () => {
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = silentWhenDestroyed(fakeAnswer({ takes: (written) => written !== 2 }));
+    res.writableLength = 5000;
+    const reads = countReads();
+    await expect(sendBatchReports(res, runs, batch, { idleMs })).resolves.toBeUndefined();
+    expect(res.log.at(-1)).toBe('destroy');
+    expect(reads).toHaveBeenCalledTimes(1);
+    // The look is not taken again, and nothing listens any more.
+    await pause(3 * idleMs);
+    expect(res.log.filter((l) => l === 'destroy')).toHaveLength(1);
+    expect(res.listenerCount('drain') + res.listenerCount('close')).toBe(0);
+  });
+
+  test('the request\'s connection closes while the server waits for the reader: the wait ends, nothing more is read or written, and the file is cut', async () => {
+    const res = fakeAnswer({ takes: (written) => written !== 2 });
+    const connection = withConnection(res);
+    const reads = countReads();
+    const done = sendBatchReports(res, runs, batch);
+    await until(() => res.log.length >= 2, 'the second write');
+    await andAfter();
+    expect(connection.listenerCount('close')).toBe(1);
+    const waiting = [...res.log];
+    connection.destroyed = true;
+    connection.emit('close');
+    await expect(done).resolves.toBeUndefined();
+    // The answer was not told: the file it had started is cut here.
+    expect(res.log).toEqual([...waiting, 'destroy']);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(res.ended).toBe(false);
+    expect(res.listenerCount('drain') + res.listenerCount('close') + connection.listenerCount('close')).toBe(0);
+  });
+
+  test('a connection that closed between two reports: the next is not read, though the answer was not told', async () => {
+    const res = fakeAnswer();
+    const connection = withConnection(res);
+    const real = atRest.decryptFromFileAsync;
+    const reads = jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+      const data = await real(file);
+      if (reads.mock.calls.length === 2) connection.destroyed = true;     // closed while the second was read
+      return data;
+    });
+    await expect(sendBatchReports(res, runs, batch)).resolves.toBeUndefined();
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(res.log.filter((l) => l.startsWith('write'))).toHaveLength(3);   // the first report only
+    expect(res.ended).toBe(false);
+  });
+
+  test('a wait that starts on a connection already closed ends at once', async () => {
+    const res = fakeAnswer({ takes: () => false });
+    const connection = withConnection(res);
+    // Closed during the first write: the answer was not told, and no event is to come.
+    const write = res.write;
+    res.write = (chunk) => { connection.destroyed = true; return write(chunk); };
+    await expect(sendBatchReports(res, runs, batch, { idleMs: 60 * 1000 })).resolves.toBeUndefined();
+    expect(res.log.filter((l) => l.startsWith('write'))).toHaveLength(1);
+    expect(connection.listenerCount('close')).toBe(0);
+  });
+
+  test('an answer that has not its connection yet reads nothing until its turn comes, then the file is whole', async () => {
+    const res = fakeAnswer();
+    res.socket = null;
+    const reads = countReads();
+    const stat = jest.spyOn(fs.promises, 'stat');
+    const done = sendBatchReports(res, runs, batch);
+    await andAfter();
+    expect(reads).not.toHaveBeenCalled();
+    expect(stat).not.toHaveBeenCalled();
+    expect(res.log).toEqual([]);
+    res.socket = {};
+    res.emit('socket', res.socket);
+    await done;
+    expect(reads).toHaveBeenCalledTimes(3);
+    expect(res.ended).toBe(true);
+    expect(res.log).not.toContain('destroy');
+    expect(res.listenerCount('socket') + res.listenerCount('close')).toBe(0);
+  });
+
+  test('its turn does not come in the time allowed a reader: it is destroyed and no longer waited for, once, nothing read, and it is logged', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = silentWhenDestroyed(fakeAnswer());
+    res.socket = null;
+    const reads = countReads();
+    const started = Date.now();
+    await expect(sendBatchReports(res, runs, batch, { idleMs })).resolves.toBeUndefined();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(idleMs - 5);
+    expect(res.log).toEqual(['destroy']);
+    expect(reads).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]).toEqual([{ idleMs }, 'a batch\'s reports archive was cut: its turn on its connection did not come']);
+    await pause(3 * idleMs);
+    expect(res.log).toEqual(['destroy']);
+    expect(res.listenerCount('socket') + res.listenerCount('close')).toBe(0);
+  });
+
+  // In the two tests below the look is not to come before the wait ends: it
+  // is a minute away, and the test says that it was put away.
+  test('the connection closes before its turn comes: nothing is read, nothing is logged, and the look is put away', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const putAway = jest.spyOn(global, 'clearInterval');
+    const res = fakeAnswer();
+    res.socket = null;
+    const connection = withConnection(res);
+    const reads = countReads();
+    const done = sendBatchReports(res, runs, batch);
+    await turn();
+    expect(connection.listenerCount('close')).toBe(1);
+    expect(putAway).not.toHaveBeenCalled();
+    connection.destroyed = true;
+    connection.emit('close');
+    await expect(done).resolves.toBeUndefined();
+    expect(reads).not.toHaveBeenCalled();
+    expect(res.log).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(putAway).toHaveBeenCalledTimes(1);
+    expect(res.listenerCount('socket') + res.listenerCount('close') + connection.listenerCount('close')).toBe(0);
+  });
+
+  test('an answer that was destroyed before its turn came is answered nothing, for a batch with no report either', async () => {
+    const putAway = jest.spyOn(global, 'clearInterval');
+    const res = fakeAnswer();
+    res.socket = null;
+    const done = sendBatchReports(res, [{ id: 'a-run-with-no-report', scenario_code: 'OTST_NONE' }], batch);
+    await turn();
+    res.destroy();
+    await expect(done).resolves.toBeUndefined();
+    expect(res.code).toBeNull();
+    expect(res.body).toBeNull();
+    expect(res.log).toEqual(['destroy']);
+    expect(putAway).toHaveBeenCalledTimes(1);
+  });
+
+  test('an error once the file has started: the file is cut, and the error is the caller\'s', async () => {
+    const res = fakeAnswer();
+    let asked = 0;
+    const mayRead = () => {
+      asked += 1;
+      if (asked === 2) throw new Error('the stored user could not be read');
+      return true;
+    };
+    await expect(sendBatchReports(res, runs, batch, { mayRead })).rejects.toThrow('the stored user could not be read');
+    expect(res.log.filter((l) => l.startsWith('write'))).toHaveLength(3);
+    expect(res.log.at(-1)).toBe('destroy');
+    expect(res.ended).toBe(false);
+  });
+
+  test('an error before anything was sent cuts nothing: the caller answers it', async () => {
+    const res = fakeAnswer();
+    const mayRead = () => { throw new Error('the stored user could not be read'); };
+    await expect(sendBatchReports(res, runs, batch, { mayRead })).rejects.toThrow('the stored user could not be read');
+    expect(res.log).toEqual([]);
+    expect(res.destroyed).toBe(false);
+  });
+
+  test('a file that ended, or an answer that is not the file, is not cut', async () => {
+    const whole = fakeAnswer();
+    await sendBatchReports(whole, runs, batch);
+    expect(whole.ended).toBe(true);
+    expect(whole.log).not.toContain('destroy');
+    const none = fakeAnswer();
+    await sendBatchReports(none, runs, batch, { mayRead: () => false });
+    expect(none.code).toBe(404);
+    expect(none.log).not.toContain('destroy');
+  });
+});
+
+describe('one account is sent a few files at a time', () => {
+  const batch = newBatch();
+  beforeAll(() => {
+    const r = makeRun(batch, 'OTST_PLACE');
+    makeArtifact(r.id, 'html_report', 'report.html', '<html>place</html>');
+  });
+
+  test('two at a time for an account; a place given back is a place again, and giving it back twice gives it back once', () => {
+    expect(ARCHIVES_AT_ONCE).toBe(2);
+    const account = crypto.randomUUID();
+    const first = archivePlace(account);
+    const second = archivePlace(account);
+    expect(typeof first).toBe('function');
+    expect(typeof second).toBe('function');
+    expect(archivePlace(account)).toBeNull();
+    // Another account has its own.
+    const other = archivePlace(crypto.randomUUID());
+    expect(typeof other).toBe('function');
+    first();
+    first();
+    const third = archivePlace(account);
+    expect(typeof third).toBe('function');
+    expect(archivePlace(account)).toBeNull();
+    second();
+    third();
+    other();
+    // All given back: two places again.
+    const again = [archivePlace(account), archivePlace(account)];
+    expect(again.every((place) => typeof place === 'function')).toBe(true);
+    again.forEach((place) => place());
+  });
+
+  test('a third file asked while two are being sent: 429 with what to do, and nothing is read; once one has ended, the file', async () => {
+    const places = [archivePlace(tmId), archivePlace(tmId)];
+    const read = jest.spyOn(atRest, 'decryptFromFileAsync');
+    const stat = jest.spyOn(fs.promises, 'stat');
+    try {
+      const refused = await request(app).get(`/v1/runs/batch/${batch}/reports.zip`).set('Authorization', auth);
+      expect(refused.status).toBe(429);
+      expect(refused.headers['retry-after']).toBe('30');
+      expect(refused.body).toEqual({ status: 429, title: 'Too Many Requests', detail: '2 archives of reports are already being sent to this account. Wait for one to end.' });
+      expect(read).not.toHaveBeenCalled();
+      expect(stat).not.toHaveBeenCalled();
+      places.pop()();
+      const res = await download(batch);
+      expect(res.status).toBe(200);
+      expect(namesOf(res.body).map((e) => e.name)).toEqual(['OTST_PLACE.html']);
+    } finally {
+      places.forEach((place) => place());
+    }
+  });
+
+  test('a file that ended, one that was refused and one that was cut each give their place back', async () => {
+    // More files than places, one after another: each has ended before the next is asked.
+    for (let i = 0; i < ARCHIVES_AT_ONCE + 2; i += 1) expect((await download(batch)).status).toBe(200);
+    const empty = newBatch();
+    makeRun(empty, 'OTST_NO_REPORT');
+    for (let i = 0; i < ARCHIVES_AT_ONCE + 1; i += 1) {
+      expect((await request(app).get(`/v1/runs/batch/${empty}/reports.zip`).set('Authorization', auth)).status).toBe(404);
+    }
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const real = zipFile.zipWriter;
+    jest.spyOn(zipFile, 'zipWriter').mockImplementation(() => {
+      const writer = real();
+      return { entry() { throw new RangeError('a ZIP holds 4 GB at most'); }, end: () => writer.end(), get entries() { return writer.entries; } };
+    });
+    for (let i = 0; i < ARCHIVES_AT_ONCE + 1; i += 1) {
+      expect((await request(app).get(`/v1/runs/batch/${batch}/reports.zip`).set('Authorization', auth)).status).toBe(500);
+    }
+    jest.restoreAllMocks();
+    expect((await download(batch)).status).toBe(200);
+  });
+
+  test('a batch the caller may not read takes no place', async () => {
+    const places = [archivePlace(tmId), archivePlace(tmId)];
+    try {
+      const res = await request(app).get(`/v1/runs/batch/${crypto.randomUUID()}/reports.zip`).set('Authorization', auth);
+      expect(res.status).toBe(404);
+    } finally {
+      places.forEach((place) => place());
     }
   });
 });

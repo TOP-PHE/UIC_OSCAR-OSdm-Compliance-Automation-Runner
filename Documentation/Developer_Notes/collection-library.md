@@ -49,9 +49,18 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
       set. **Never `JSON.stringify` there**: the look reads the strings as a
       script reads them, whatever the depth of the value. Bytes are read as
       UTF-8 text.
-    - `lookAtBody()` also reads what a text decodes to as JSON, four times
-      at most: the engine decodes an answer once, and a script that sends a
-      request decodes a text answer once more.
+    - `lookAtBody()` also reads what each string decodes to as JSON, four
+      levels from the body at most (`MAX_DECODINGS`; every string since
+      #1614, OTST_V2.0.290, a text body alone before): the engine decodes
+      an answer once, and a script decodes a text once more, whether a text
+      answer to a request it sent or a value it kept and reads back
+      (`parseEnvJson()`, `fromEnv()`). Only a text that starts and ends as
+      the JSON of an object, a list or a string is given to the decoder
+      (`readsAsJson()`): any other costs no decoding. **A loop over the
+      values of one level, then of the next: no function of the look calls
+      itself**, and a level holds no more text than the answer. Measured:
+      about 3 µs for a string that reads as JSON and is not; an honest wide
+      answer, 81 ms where 67.
     - Template text is looked for in every header's name and value. **Markup
       is looked for in the body only**: a `Link` header holds angle
       brackets, and a false positive suspends a provider's endpoint.
@@ -75,6 +84,19 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
       copies as a control (the tests that name the module:
       `bruno-answer-threats`, `bruno-answer-refused`,
       `bruno-request-files`, `trace-context`).
+  - **The offer of a sale is kept as the object it is, by `keepOffer()`
+    alone** (#1614, OTST_V2.0.290; `envUtils.js`). The later steps read
+    `offer` back through helpers that decode a text, so what is kept is the
+    value the answer held and the look saw: a JSON object, or nothing (it
+    throws, and says what the value is, never what it holds). The three
+    steps that choose an offer go through it (`offers.js`, `fares.js`,
+    `directBooking.js`), and an entry of `offers[]` that is not an object
+    makes the envelope malformed ("Offers found in response" fails).
+    `bruno-kept-values.test.js` fails for another writer of `offer` or
+    `offerId`. Of the 105 names the library reads back decoded, `offer` was
+    the only value of an answer kept as it came. **A new value of an answer
+    that a later step reads decoded is kept through one function that says
+    what it must be.**
   - **A token and a credential are text**: `resolveAccessToken()` refuses a
     token holding `{{`; `credentialsInput.js` refuses it in every field but
     the custom token request (the server fills that one in); the runner
@@ -298,3 +320,22 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   **A request renamed is renamed in every script that names it**: the test
   says where. A name built at run time (a variable, a template with a value in
   it) is not seen by it.
+
+- **A request sent from a script names its options as the engine reads
+  them: `headers`, a name → value object, and `data`** (#1614,
+  OTST_V2.0.290; `bruno-script-requests.test.js`). The pinned CLI hands
+  `bru.sendRequest()`'s options to its HTTP client as they are written: an
+  option under another name (`header`, `body`), or headers written as a list
+  of `{ key, value }`, is not read, without a word. The test reads every
+  `bru.sendRequest` call of the request files and of the library, and fails
+  for an option outside `url`, `method`, `headers`, `data`, `proxy`,
+  `maxRedirects` and `timeout`, for a call without a `url` and a `method`,
+  and for one that follows a redirect. `req.getHeaders()` gives a plain
+  object in that engine, not a list: the offer step's authorization check
+  reads both forms and leaves out a header whose variable is not set (#692).
+  Its answer gets `stopOnScriptAnswer()` before its status is read, as every
+  request sent from a script. The engine gives an answer that is not 2xx as
+  an error: a branch that reads such a status in the callback's answer is not
+  reached. **A request sent from a script is proved by what the provider
+  receives** (a local provider that records it), not by a script that ends
+  without an error.

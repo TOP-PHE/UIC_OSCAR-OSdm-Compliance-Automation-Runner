@@ -983,6 +983,117 @@ describe('GET /artifacts/:runId/:filename', () => {
     }
   });
 
+  // #1614: a file of a run holds up to 100 MB, and is read as every file of a
+  // run is since #1607 (run-file-reads.test.js holds the reader itself).
+  test('the file is read off the thread, a part at a time, with the ceiling of a run\'s file: never in one piece', async () => {
+    const atRest = require('../../src/utils/at-rest');
+    const { MAX_RESULT_BYTES } = require('../../src/utils/runResults');
+    const { companyId, userId } = seedCompanyUser();
+    const runId = uuidv4();
+    run(`INSERT INTO runs (id, company_id, user_id, status) VALUES (?, ?, ?, 'COMPLETED')`, [runId, companyId, userId]);
+    const token = makeToken('company_user', userId, companyId);
+    const runDir = path.join(ARTIFACTS_DIR, runId);
+    fs.mkdirSync(runDir, { recursive: true });
+    const filePath = path.join(runDir, 'results.json');
+    encryptToFile(Buffer.from('{"kept":true}'), filePath);
+    const whole = jest.spyOn(atRest, 'decryptFromFile');
+    const sync = jest.spyOn(fs, 'readFileSync');
+    const parts = jest.spyOn(atRest, 'decryptFromFileInParts');
+    try {
+      const res = await request(app).get(`/artifacts/${runId}/results.json`).set('Cookie', `oscar_session=${token}`);
+      expect(res.status).toBe(200);
+      expect(res.text).toBe('{"kept":true}');
+      expect(parts).toHaveBeenCalledTimes(1);
+      expect(parts).toHaveBeenCalledWith(filePath, { maxBytes: MAX_RESULT_BYTES + atRest.HEADER_LEN });
+      expect(whole).not.toHaveBeenCalled();
+      expect(sync.mock.calls.filter(([name]) => name === filePath)).toEqual([]);
+    } finally {
+      jest.restoreAllMocks();
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
+  test('a file that holds more than a run\'s file is not read: 500, as a file that cannot be read', async () => {
+    const atRest = require('../../src/utils/at-rest');
+    const { MAX_RESULT_BYTES } = require('../../src/utils/runResults');
+    const { companyId, userId } = seedCompanyUser();
+    const runId = uuidv4();
+    run(`INSERT INTO runs (id, company_id, user_id, status) VALUES (?, ?, ?, 'COMPLETED')`, [runId, companyId, userId]);
+    const token = makeToken('company_user', userId, companyId);
+    const runDir = path.join(ARTIFACTS_DIR, runId);
+    fs.mkdirSync(runDir, { recursive: true });
+    const filePath = path.join(runDir, 'results.json');
+    // As long as that on disk, and nothing written: the file is looked at, never read.
+    fs.writeFileSync(filePath, '');
+    fs.truncateSync(filePath, MAX_RESULT_BYTES + atRest.HEADER_LEN + 1);
+    try {
+      // The answer is counted, not kept: were the file read, the test would
+      // fail on a number and not on a hundred megabytes of text.
+      const res = await request(app).get(`/artifacts/${runId}/results.json`).set('Cookie', `oscar_session=${token}`)
+        .buffer().parse((answer, done) => {
+          let bytes = 0;
+          answer.on('data', (chunk) => { bytes += chunk.length; });
+          answer.on('end', () => done(null, bytes));
+        });
+      expect(res.status).toBe(500);
+      expect(res.body).toBe('Artifact decryption failed'.length);
+    } finally {
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
+  // #901, #1614: a report of a run shared with the company that operates the
+  // provider names the distributor's people by the distributor; the file is
+  // a text of any size.
+  test('a report of a shared run is rewritten for the company it is shared with, an address at a turn of the thread', async () => {
+    const view = require('../../src/utils/sharedRunView');
+    const distributor = seedCompanyUser('test_manager');
+    const operator = seedCompanyUser('test_manager');
+    const providerId = uuidv4();
+    const runId = uuidv4();
+    run(`UPDATE companies SET name = 'A & B Rail' WHERE id = ?`, [distributor.companyId]);
+    run(`INSERT INTO companies (id, name, slug, parent_id) VALUES (?, 'A provider', ?, ?)`, [providerId, `servertest-p-${providerId.slice(0, 8)}`, distributor.companyId]);
+    run(`INSERT INTO runs (id, company_id, user_id, status) VALUES (?, ?, ?, 'COMPLETED')`, [runId, providerId, distributor.userId]);
+    run(`INSERT INTO provider_operator (provider_id, operator_id, status) VALUES (?, ?, 'accepted')`, [providerId, operator.companyId]);
+    run(`INSERT INTO run_share (run_id, company_id, shared_by) VALUES (?, ?, ?)`, [runId, operator.companyId, distributor.userId]);
+    const address = `tester@server-test.com-${distributor.userId.slice(0, 8)}`;
+    const row = `<p>run by ${address.toUpperCase()}</p>${'<p>a line of the report</p>'.repeat(8)}`;
+    // Long enough to be a long text still once the name is written in.
+    const html = `<html><body>${row.repeat(Math.ceil((2 * view.TURN_CHARS) / row.length))}</body></html>`;
+
+    const runDir = path.join(ARTIFACTS_DIR, runId);
+    fs.mkdirSync(runDir, { recursive: true });
+    encryptToFile(Buffer.from(html), path.join(runDir, 'report.html'));
+    encryptToFile(Buffer.from(`{"by":"${address}"}`), path.join(runDir, 'results.json'));
+    const inTurns = jest.spyOn(view, 'replaceEmailsInTurns');
+    const atOnce = jest.spyOn(view, 'replaceEmails');
+    const turn = jest.spyOn(global, 'setImmediate');
+    try {
+      const reader = `oscar_session=${makeToken('test_manager', operator.userId, operator.companyId)}`;
+      const report = await request(app).get(`/artifacts/${runId}/report.html`).set('Cookie', reader);
+      expect(report.status).toBe(200);
+      // The name as an HTML file takes it.
+      expect(report.text).toBe(html.replaceAll(address.toUpperCase(), 'A &amp; B Rail'));
+      expect(Number(report.headers['content-length'])).toBe(Buffer.byteLength(report.text));
+      // One address of the distributor, one turn of the thread.
+      expect(turn.mock.calls.length).toBeGreaterThanOrEqual(1);
+      const results = await request(app).get(`/artifacts/${runId}/results.json`).set('Cookie', reader);
+      expect(results.text).toBe('{"by":"A & B Rail"}');
+      expect(inTurns).toHaveBeenCalledTimes(2);
+      expect(atOnce).not.toHaveBeenCalled();
+      // The distributor reads its report as it is.
+      const own = await request(app).get(`/artifacts/${runId}/report.html`)
+        .set('Cookie', `oscar_session=${makeToken('test_manager', distributor.userId, distributor.companyId)}`);
+      expect(own.text).toBe(html);
+      expect(inTurns).toHaveBeenCalledTimes(2);
+    } finally {
+      inTurns.mockRestore();
+      atOnce.mockRestore();
+      turn.mockRestore();
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
   test('500 when an on-disk artifact fails to decrypt (tamper/corruption alert)', async () => {
     const { companyId, userId } = seedCompanyUser();
     const runId = uuidv4();

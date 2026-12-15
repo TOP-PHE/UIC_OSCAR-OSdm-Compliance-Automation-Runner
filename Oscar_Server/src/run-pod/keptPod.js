@@ -224,11 +224,8 @@ async function oneRun(run, o) {
     cwd: workDir, env: { ...podEnv, ...credentials }, log: o.log, onOutput: output.push,
     deadlineMs: deadlineSeconds * 1000, killGraceMs: o.killGraceMs,
   });
-  const results = path.join(workDir, L.REPORTS_DIR, L.bruResultsName(runId));
   const merge = path.join(workDir, 'library-bruno', 'mergeReport.js');
-  const copied = fs.existsSync(merge)
-    && await R.ignoreMissing(fs.promises.copyFile(results, path.join(workDir, L.REPORTS_DIR, L.MERGE_RESULTS_NAME)).then(() => true));
-  if (copied) {
+  if (await R.resultsForMerge(workDir, runId, o.log, '[kept-pod]')) {
     const mergeCode = await R.runProcess(o.node, [merge, input.envName], {
       cwd: workDir, env: podEnv, log: o.log, onOutput: output.push, killGraceMs: o.killGraceMs,
     });

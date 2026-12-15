@@ -349,7 +349,7 @@ describe('the parameter check looks at the answer to each probe (#1560)', () => 
     mockChecks.length = 0;
     const calls = [];
     const lines = [];
-    const env = { library_base: LIBRARY, loggingType: 'DEBUG', OfferCollectionRequest: JSON.stringify({ tripSpecifications: [], anonymousPassengerSpecifications: [] }) };
+    const env = { library_base: LIBRARY, loggingType: 'DEBUG', access_token: 'tok-1', requestor: 'req-1', OfferCollectionRequest: JSON.stringify({ tripSpecifications: [], anonymousPassengerSpecifications: [] }) };
     const vars = {};
     let sent = 0;
     const bru = {
@@ -361,7 +361,7 @@ describe('the parameter check looks at the answer to each probe (#1560)', () => 
       sendRequest: (options, callback) => {
         const next = answers[Math.min(sent, answers.length - 1)];
         sent += 1;
-        calls.push(['sendRequest', options.url]);
+        calls.push(['sendRequest', options.url, options]);
         callback(next.error || null, next.error ? undefined : next);
       },
       runner: { stopExecution: () => { calls.push(['stop']); } },
@@ -372,7 +372,7 @@ describe('the parameter check looks at the answer to each probe (#1560)', () => 
     global.validationLogger = (line) => lines.push(line);
     const printing = jest.spyOn(console, 'log').mockImplementation((...parts) => { lines.push(parts.join(' ')); });
     const res = { status: 200, headers: {}, body: { offers: [] }, getStatus: () => 200, getBody: () => ({ offers: [] }), getHeaders: () => ({}) };
-    const req = { getName: () => 'POST Offer-Req param chk', getUrl: () => 'https://provider.example/gamma/offers', getMethod: () => 'POST', getHeaders: () => ({ getAll: () => [{ key: 'Accept', value: 'application/json' }] }) };
+    const req = { getName: () => 'POST Offer-Req param chk', getUrl: () => 'https://provider.example/gamma/offers', getMethod: () => 'POST', getHeaders: () => ({ getAll: () => [{ key: 'Accept', value: 'application/json' }, { key: 'Authorization', value: `Bearer ${OPEN}access_token}}` }, { key: 'Requestor', value: `${OPEN}requestor}}` }] }) };
     const quiet = { log: () => {}, warn: () => {}, error: () => {}, info: () => {} };
     vm.runInNewContext(`(async () => {\n${script}\n})()`, { bru, req, res, require, console: quiet, expect: chaiExpect, test: () => {} });
     // The probes are sent from a function the script does not wait for.
@@ -424,6 +424,24 @@ describe('the parameter check looks at the answer to each probe (#1560)', () => 
     expect(third.sent).toBe(3);
     expect(stopped(third.calls)).toBe(1);
     expect(kept(third.calls)).toEqual([]);
+  });
+
+  test('each probe is sent with the request\'s headers, as the engine reads them, a trace of its own and its body (#1614)', async () => {
+    const { calls, sent } = await run([{ status: 200, headers: {}, data: { offers: [] } }]);
+    const probes = calls.filter(([what]) => what === 'sendRequest').map(([, , options]) => options);
+    expect(sent).toBe(18);
+    expect(probes).toHaveLength(18);
+    for (const options of probes) {
+      expect(Object.keys(options).sort((a, b) => a.localeCompare(b))).toEqual(['data', 'headers', 'maxRedirects', 'method', 'proxy', 'url']);
+      expect(Array.isArray(options.headers)).toBe(false);
+      expect(options.headers).toEqual({
+        Accept: 'application/json', Authorization: 'Bearer tok-1', Requestor: 'req-1',
+        traceparent: expect.stringMatching(/^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$/),
+      });
+      expect(options.data).toEqual(expect.objectContaining({ tripSpecifications: [], anonymousPassengerSpecifications: [] }));
+    }
+    // Each probe a traceparent of its own.
+    expect(new Set(probes.map((options) => options.headers.traceparent)).size).toBe(18);
   });
 
   test('a probe that could not be sent is still a transport error, not a refused answer', async () => {

@@ -19,7 +19,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { randomUUID, randomBytes } = require('node:crypto');
 const {
-  runPod, runInputs, reasonOf, tcpConnect, hostAndPort, waitForServer,
+  runPod, runInputs, reasonOf, tcpConnect, hostAndPort, waitForServer, readPlainFile, copyPlainFile, copyParts, resultsForMerge,
   RUN_CREDENTIALS, BASE_ENV, RETRY_DELAYS_MS, NOT_CONNECTED, CONNECT_RETRY_DELAYS_MS,
 } = require('../../src/run-pod/runPod');
 const L = require('../../src/run-pod/runLayout');
@@ -223,10 +223,211 @@ describe('a run in its pod', () => {
     expect(lines).toContain('[run-pod] linked_Report.html not sent: not a plain file');
   });
 
+  test('results left as a link: mergeReport.js is not run, and nothing of the file named is sent', async () => {
+    const outside = path.join(root, 'outside-results.json');
+    fs.writeFileSync(outside, '{"outside":"of the run"}');
+    let linked = true;
+    try { fs.symlinkSync(outside, path.join(root, 'probe-results-link'), 'file'); } catch { linked = false; }
+    if (!linked) return;                                        // Windows without Developer Mode; CI runs it
+    // A Bruno that leaves its results as a link to its first argument.
+    const linkingBru = path.join(root, 'linking-bru.js');
+    fs.writeFileSync(linkingBru, `
+const fs = require('fs');
+const [target, ...args] = process.argv.slice(2);
+fs.symlinkSync(target, args[args.indexOf('--reporter-json') + 1], 'file');
+`);
+    n += 1;
+    const workDir = path.join(root, `work-${n}`);
+    const lines = [];
+    const code = await runPod({
+      env: podEnv(), collectionDir, workDir, bru: [process.execPath, linkingBru, outside],
+      stdio: 'ignore', log: (l) => lines.push(l), retryDelaysMs: [], sleep: async () => {}, connectRetryDelaysMs: [],
+    });
+    expect(code).toBe(0);
+    expect(fs.existsSync(path.join(workDir, 'merge-call.json'))).toBe(false);
+    expect(lines).toContain('[run-pod] mergeReport.js not run: the results are not read (not a plain file)');
+    expect(received.some((r) => r.body.includes('of the run'))).toBe(false);
+    expect(fs.readFileSync(outside, 'utf8')).toBe('{"outside":"of the run"}');
+  });
+
   test('Bruno that cannot start ends the pod with 127', async () => {
     n += 1;
     const code = await runPod({ env: podEnv(), collectionDir, workDir: path.join(root, `work-${n}`), bru: [path.join(root, 'no-such-bru')], stdio: 'ignore', log: () => {} });
     expect(code).toBe(127);
+  });
+});
+
+describe('a file of the run copied under another name', () => {
+  const dir = path.join(root, 'copies');
+  const at = (name) => path.join(dir, name);
+  let links = true;
+  beforeAll(() => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(at('outside.txt'), 'outside');
+    try { fs.symlinkSync(at('outside.txt'), at('probe-link'), 'file'); } catch { links = false; }   // Windows without Developer Mode; CI runs them
+  });
+
+  test('a plain file is copied whole, a part at a time, as a file of its own', async () => {
+    const content = randomBytes(2 * 1024 * 1024 + 517);
+    fs.writeFileSync(at('results.json'), content);
+    expect(await copyPlainFile(at('results.json'), at('copy.json'))).toEqual({ copied: true });
+    expect(fs.readFileSync(at('copy.json')).equals(content)).toBe(true);
+    expect(fs.lstatSync(at('copy.json')).isFile()).toBe(true);
+    if (process.platform !== 'win32') expect(fs.statSync(at('copy.json')).mode & 0o777).toBe(0o600);
+    // Copied again over itself: the copy of now.
+    fs.writeFileSync(at('results.json'), 'shorter');
+    expect(await copyPlainFile(at('results.json'), at('copy.json'))).toEqual({ copied: true });
+    expect(fs.readFileSync(at('copy.json'), 'utf8')).toBe('shorter');
+  });
+
+  test('no such file: nothing is copied, and the reason is ENOENT', async () => {
+    expect(await copyPlainFile(at('none.json'), at('none-copy.json'))).toEqual({ why: 'ENOENT' });
+    expect(fs.existsSync(at('none-copy.json'))).toBe(false);
+  });
+
+  test('a link is not read as the file it names, nor a folder as a file', async () => {
+    if (!links) return;
+    fs.symlinkSync(at('outside.txt'), at('linked.json'), 'file');
+    expect(await copyPlainFile(at('linked.json'), at('linked-copy.json'))).toEqual({ why: 'not a plain file' });
+    expect(fs.existsSync(at('linked-copy.json'))).toBe(false);
+    fs.mkdirSync(at('folder.json'));
+    expect(await copyPlainFile(at('folder.json'), at('folder-copy.json'))).toEqual({ why: 'not a plain file' });
+    expect(fs.existsSync(at('folder-copy.json'))).toBe(false);
+  });
+
+  test('a pipe is not waited on', async () => {
+    if (process.platform === 'win32') return;
+    require('node:child_process').execFileSync('mkfifo', [at('pipe.json')]);
+    expect(await copyPlainFile(at('pipe.json'), at('pipe-copy.json'))).toEqual({ why: 'not a plain file' });
+    expect(fs.existsSync(at('pipe-copy.json'))).toBe(false);
+  });
+
+  test('a write that takes a part of what it is given is gone on with: the copy is whole', async () => {
+    // Ten bytes read as 7 then 3, written 4 at most at a time.
+    const content = Buffer.from('0123456789');
+    let read = 0;
+    const source = {
+      read: async (buffer, offset, length) => {
+        const n = Math.min(read === 0 ? 7 : 3, content.length - read, length);
+        content.copy(buffer, offset, read, read + n);
+        read += n;
+        return { bytesRead: n };
+      },
+    };
+    const written = [];
+    const target = {
+      write: async (buffer, offset, length) => {
+        const n = Math.min(4, length);
+        written.push(Buffer.from(buffer.subarray(offset, offset + n)));
+        return { bytesWritten: n };
+      },
+    };
+    await copyParts(source, target);
+    expect(written.map((w) => w.length)).toEqual([4, 3, 3]);
+    expect(Buffer.concat(written).toString()).toBe('0123456789');
+  });
+
+  test('a result file is read when it holds something, and no more than a run\'s file may', async () => {
+    fs.writeFileSync(at('empty.json'), '');
+    expect(await readPlainFile(at('empty.json'))).toEqual({ why: '0 bytes' });
+    fs.writeFileSync(at('sized.json'), 'abcde');
+    expect((await readPlainFile(at('sized.json'))).content.toString()).toBe('abcde');
+    // One byte past the 100 MB of a run's file: a length, nothing is written.
+    fs.truncateSync(at('sized.json'), 100 * 1024 * 1024 + 1);
+    // The reason alone is compared: a failure here must not print the file.
+    expect((await readPlainFile(at('sized.json'))).why).toBe('104857601 bytes');
+    fs.rmSync(at('sized.json'));
+  });
+
+  test('what was under the new name is removed, never written through: a link, a folder', async () => {
+    if (!links) return;
+    fs.writeFileSync(at('fresh.json'), 'the results');
+    fs.writeFileSync(at('kept.txt'), 'kept as it is');
+    fs.symlinkSync(at('kept.txt'), at('to-link.json'), 'file');
+    expect(await copyPlainFile(at('fresh.json'), at('to-link.json'))).toEqual({ copied: true });
+    expect(fs.readFileSync(at('kept.txt'), 'utf8')).toBe('kept as it is');
+    expect(fs.lstatSync(at('to-link.json')).isSymbolicLink()).toBe(false);
+    expect(fs.readFileSync(at('to-link.json'), 'utf8')).toBe('the results');
+    fs.mkdirSync(at('to-folder.json'));
+    fs.writeFileSync(path.join(at('to-folder.json'), 'inside'), 'x');
+    expect(await copyPlainFile(at('fresh.json'), at('to-folder.json'))).toEqual({ copied: true });
+    expect(fs.readFileSync(at('to-folder.json'), 'utf8')).toBe('the results');
+  });
+
+  test('the file opened is closed, copied or not, and so is the copy when the writing fails', async () => {
+    const opened = [];
+    const real = fs.promises.open;
+    const spy = jest.spyOn(fs.promises, 'open').mockImplementation(async (...args) => {
+      const handle = await real(...args);
+      const entry = { file: path.basename(String(args[0])), closed: false };
+      opened.push(entry);
+      const close = handle.close.bind(handle);
+      handle.close = async () => { entry.closed = true; return close(); };
+      return handle;
+    });
+    try {
+      fs.writeFileSync(at('closing.json'), 'to close');
+      await copyPlainFile(at('closing.json'), at('closing-copy.json'));
+      await copyPlainFile(dir, at('never.json'));                       // a folder: opened, not read
+      expect(opened.map((o) => [o.file, o.closed])).toEqual([['closing.json', true], ['closing-copy.json', true], ['copies', true]]);
+      // The writing fails: both are closed, and the failure is the caller's to see.
+      opened.length = 0;
+      const realRm = fs.promises.rm;
+      jest.spyOn(fs.promises, 'rm').mockImplementation(async (...args) => {
+        await realRm(...args);
+        fs.mkdirSync(args[0]);                                           // the name is taken again before the copy is opened
+      });
+      await expect(copyPlainFile(at('closing.json'), at('taken.json'))).rejects.toThrow(/EEXIST/);
+      expect(opened.map((o) => [o.file, o.closed])).toEqual([['closing.json', true]]);
+    } finally {
+      spy.mockRestore();
+      jest.restoreAllMocks();
+    }
+  });
+});
+
+describe('Bruno\'s results under the name mergeReport.js reads', () => {
+  const workOf = (name, { merge = true } = {}) => {
+    const workDir = path.join(root, `merge-${name}`);
+    fs.mkdirSync(path.join(workDir, L.REPORTS_DIR), { recursive: true });
+    fs.mkdirSync(path.join(workDir, 'library-bruno'), { recursive: true });
+    if (merge) fs.writeFileSync(path.join(workDir, 'library-bruno', 'mergeReport.js'), '');
+    return workDir;
+  };
+  const runId = randomUUID();
+  const resultsOf = (workDir) => path.join(workDir, L.REPORTS_DIR, L.bruResultsName(runId));
+  const mergeOf = (workDir) => path.join(workDir, L.REPORTS_DIR, L.MERGE_RESULTS_NAME);
+
+  test('copied when the script is there: it can be run', async () => {
+    const workDir = workOf('plain');
+    fs.writeFileSync(resultsOf(workDir), '{"results":[]}');
+    const lines = [];
+    expect(await resultsForMerge(workDir, runId, (l) => lines.push(l))).toBe(true);
+    expect(fs.readFileSync(mergeOf(workDir), 'utf8')).toBe('{"results":[]}');
+    expect(lines).toEqual([]);
+  });
+
+  test('no script, or no results: nothing to run, and not a word', async () => {
+    const without = workOf('no-script', { merge: false });
+    fs.writeFileSync(resultsOf(without), '{}');
+    const lines = [];
+    expect(await resultsForMerge(without, runId, (l) => lines.push(l))).toBe(false);
+    expect(fs.existsSync(mergeOf(without))).toBe(false);
+    expect(await resultsForMerge(workOf('no-results'), runId, (l) => lines.push(l))).toBe(false);
+    expect(lines).toEqual([]);
+  });
+
+  test('results that are a link: the script is not run, and the log says why', async () => {
+    const workDir = workOf('link');
+    const outside = path.join(root, 'merge-outside.txt');
+    fs.writeFileSync(outside, 'outside the run');
+    try { fs.symlinkSync(outside, resultsOf(workDir), 'file'); } catch { return; }   // Windows without Developer Mode
+    const lines = [];
+    expect(await resultsForMerge(workDir, runId, (l) => lines.push(l))).toBe(false);
+    expect(fs.existsSync(mergeOf(workDir))).toBe(false);
+    expect(lines).toEqual(['[run-pod] mergeReport.js not run: the results are not read (not a plain file)']);
+    expect(await resultsForMerge(workDir, runId, (l) => lines.push(l), '[kept-pod]')).toBe(false);
+    expect(lines[1]).toBe('[kept-pod] mergeReport.js not run: the results are not read (not a plain file)');
   });
 });
 

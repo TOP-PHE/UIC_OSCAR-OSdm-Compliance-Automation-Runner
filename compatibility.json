@@ -4,17 +4,65 @@
   "current_release": "2026.680",
   "releases": [
     {
-      "release": "2026.687",
+      "release": "2026.690",
+      "date": "2026-12-15",
+      "server": "1.11.642",
+      "collection": "OTST_V2.0.290",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.642 with collection OTST_V2.0.290. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.642: the server keeps what it listens on and gives it to the tests (_httpServers on what src/server.js exports: one http.Server, two with INTERNAL_PORT). Nothing a running server does changes: it listens on the same ports, closes nothing, and ends as before.",
+        "Tests: server.test.js, run alone, gave its results and never returned (Jest needed --forceExit). It loads the server three times, and each load listens on a port and starts the database's checkpoint thread; either keeps a process open. The file now loads the server through tests/helpers/loaded-server.js and closes each load when it ends. loaded-server.test.js, new: a process that loads the server and closes it ends by itself, and a test file that loads the server does so through the helper.",
+        "Not in this change: seven integration test files load the server themselves and still stay open when run alone (named in loaded-server.test.js, a list that may only get shorter), and a full run still prints Jest's 'A worker process has failed to exit gracefully' line, which it would with every file closed too: a worker of this suite takes 0.6 to 1 s to end, past Jest's 500 ms. Documentation: Developer Notes (tests-and-code-quality.md, database-and-performance.md)."
+      ]
+    },
+    {
+      "release": "2026.689",
       "date": "2026-12-14",
+      "server": "1.11.641",
+      "collection": "OTST_V2.0.290",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.641 with collection OTST_V2.0.290. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.641 (#1614): the rules of the review of December 2026 held in more cases. Accounts and administration: a company is new while nothing names it either (its providers, the \"Operated by\" links, its link code); an account counts, as a Test Manager and as someone to write to, once its owner has chosen a password, and a company whose only Test Manager is invited and not there yet answers 409 with the reason to an invitation or a request placed there (migration 73 marks the accounts invited before migration 72 whose invitation's link is still kept).",
+        "Who is told by e-mail, besides the audit log: an administrator's or a certifier's account deleted (its address and the other administrators); a deletion in a company that has nobody to tell (the address deleted and the other administrators); and the administrator who acts on an account of the platform, at its own address (invited, deleted, made the other, its second factor reset). No e-mail is waited for.",
+        "Wrong passwords and codes typed a few at a time: a series its owner was not told of ends after 30 days without a wrong one (24 hours before); a series its owner was told of no longer ends by time, and is kept until a right password or a reset. What pauses the sign-in, for how long, and what lifts a pause are unchanged.",
+        "The administration address of the OSDM simulator registered on the server (its address, then /admin) is refused as a company's OSDM endpoint and as a tester's token URL (400), and a run on one stored before is not started; the simulator's providers are endpoints as before. DELETE /v1/admin/companies/:id answers for a company the audit trail names: its lines stay, under no company.",
+        "Collection OTST_V2.0.290 (#1614): the look at an answer reads what each string of it decodes to as JSON, four levels from the body at most; the offer of a sale is kept as the object it is, by keepOffer() alone, and an entry of offers[] that is not a JSON object makes the answer malformed; a request sent from a script names headers (a name → value object) and data, the names the engine reads (the offer step's authorization check, the offer request parameter check). No check moves on the simulator's 221 _38 scenarios and on the 21 direct booking scenarios of _312, replayed before and after; the catalogue and Checks by scenario are unchanged.",
+        "Archive and reads: every wait of a batch's reports archive ends (the answer's event, the close of the request's connection, the answer destroyed, the look of each minute), and a file started and not closed whole is cut, whatever ended it; the two routes that serve a file of a run read it off the thread, a part at a time; a shared run's report is rewritten an address at a turn of the thread (15.5 MB naming an address 438 times: 8.6 s before, 32 ms now); a parsed data file is counted for what its text holds, so a data file of 4.9 MB written indented is kept. No answer of a route changes.",
+        "Four news entries. The API document, the Server Admin Guide (13.1, 13.5, 13.6), the Security Operations Policy, the Tester User Guide, the specification and the Developer Notes (access-and-sessions.md, providers-and-credentials.md, collection-library.md, database-and-performance.md) say the same."
+      ]
+    },
+    {
+      "release": "2026.688",
+      "date": "2026-12-14",
+      "server": "1.11.640",
+      "collection": "OTST_V2.0.289",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.640 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.640 (#1612): who is told by e-mail of what an administrator changes among accounts, besides the audit log. The other active administrators receive an e-mail when an administrator invites an administrator or a certifier, or makes one the other: it names who did it and the account; the administrator who acts and the account concerned (which has its invitation, or the notice of its new role) receive none.",
+        "A company's active Test Managers receive an e-mail when an administrator changes the role of an account of their company (one of several Test Managers made a tester) or deletes one of its accounts. Where the whole company is told since 1.11.633 (its only Test Manager deleted, a Test Manager named where there was none), that e-mail stands and no second one is sent. No e-mail is waited for: the change is made whether it leaves or not.",
+        "The audit line of a role a Test Manager changes names the account and both roles, as the administrator's does: company_user_role_changed:<e-mail>:<role before>:<role after> (company_user_updated:<id> only where no role changed).",
+        "Two news entries: certifiers sign in with a second factor (server 1.11.633, migration 70), and who is told of what an administrator changes. No migration, no setting, no answer of a route changed. Tests: admin-account-notices.test.js, new. The API document, the Server Admin Guide (13.1), the Security Operations Policy, the Tester User Guide (1) and the Developer Notes say the same."
+      ]
+    },
+    {
+      "release": "2026.687",
+      "date": "2026-12-13",
       "server": "1.11.639",
       "collection": "OTST_V2.0.289",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
         "Listed, not current: server 1.11.639 with collection OTST_V2.0.289. current_release stays 2026.680; the release is made with other PRs.",
-        "Server 1.11.639: the server keeps what it listens on and gives it to the tests (_httpServers on what src/server.js exports: one http.Server, two with INTERNAL_PORT). Nothing a running server does changes: it listens on the same ports, closes nothing, and ends as before.",
-        "Tests: server.test.js, run alone, gave its results and never returned (Jest needed --forceExit). It loads the server three times, and each load listens on a port and starts the database's checkpoint thread; either keeps a process open. The file now loads the server through tests/helpers/loaded-server.js and closes each load when it ends. loaded-server.test.js, new: a process that loads the server and closes it ends by itself, and a test file that loads the server does so through the helper.",
-        "Not in this change: seven integration test files load the server themselves and still stay open when run alone (named in loaded-server.test.js, a list that may only get shorter), and a full run still prints Jest's 'A worker process has failed to exit gracefully' line, which it would with every file closed too: a worker of this suite takes 0.6 to 1 s to end, past Jest's 500 ms. Documentation: Developer Notes (tests-and-code-quality.md, database-and-performance.md)."
+        "Server 1.11.639 (#221 review): the archive of a batch's reports takes the time its reader takes. The caller's right to each run is asked again before each report is read, as a request made at that moment would be answered: a run no longer the caller's, or a session that ended, cuts the download. A reader that takes nothing for a minute is cut. One account is sent two archives at a time; a third is 429 with Retry-After.",
+        "What is kept in memory of the data files has a size: 48 MB of data file text for the parsed files and for the runs' copies each, besides the count of 32. A data file over 6 MB is read at each use.",
+        "In a run's pod and in a kept pod, Bruno's results are copied for mergeReport.js from the file itself, never from what a link names, and as a new file; results that are not a plain file are not copied and the pod's log says so.",
+        "Admin, OSDM Simulator: the text shown when the simulator answers 429 says what simulator 0.83.0 does (a wrong key is refused for 15 minutes after ten, the right key is answered)."
       ]
     },
     {

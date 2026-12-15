@@ -71,7 +71,16 @@ through the web UI. **Cannot read vendor test data** — that constraint
 is enforced in code since v1.10.0 (issue #60 Phase 1).
 
 **Authorized count:** at most three named individuals. Reviewed twice
-yearly to remove inactive admins.
+yearly to remove inactive admins. Since server 1.11.640 every other active
+administrator is told by e-mail when an administrator or a certifier is
+invited, or when one is made the other; a company's active Test Managers
+are told when an administrator changes the role of one of its accounts or
+deletes one. Since server 1.11.641 the same holds when an administrator's
+or a certifier's account is deleted, the administrator who acts on such an
+account (its second factor reset included) is told at its own address what
+was done from its account, and a deletion in a company that has nobody to
+tell is told to the other administrators (*OSCAR - Server Admin Guide*,
+13.1).
 
 **Access mechanism:** OSCAR e-mail and password, then the code of an
 authenticator app (TOTP, RFC 6238), required for every administrator since

@@ -18,6 +18,7 @@ const { get, all, run } = require('../../db/db');
 const { stripTrailingSlashes } = require('../../utils/osdm-client');
 const { normalizeRole } = require('../middleware/auth');
 const { isDeveloperMode } = require('../../utils/serverMode');
+const { administrationRefusal } = require('../../services/simulatorAdmin');
 
 // ── Constants ────────────────────────────────────────────────────────────────
 const ALLOWED_ROLES = new Set(['administrator', 'certification_user', 'test_manager', 'company_user']);
@@ -139,6 +140,10 @@ function companyEndpointChange(role, requested, stored) {
   if (role === 'test_manager' && endpoint.includes('{{')) {
     return { status: 400, detail: 'The OSDM API endpoint contains "{{", which the test engine would replace with the value of a variable in every request. Enter the address itself.' };
   }
+  // The administration path of the registered simulator is no OSDM endpoint
+  // (services/simulatorAdmin.js); its providers are.
+  const reserved = role === 'test_manager' ? administrationRefusal(endpoint, 'OSDM API endpoint') : null;
+  if (reserved) return { status: 400, detail: reserved };
   if (role === 'test_manager') return { write: endpoint };
   if (endpoint === (stored || '')) return { write: null, echoed: true };
   return { status: 403, detail: 'Only Test Managers can change the OSDM API endpoint.' };

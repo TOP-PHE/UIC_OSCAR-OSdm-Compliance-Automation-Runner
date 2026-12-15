@@ -378,6 +378,47 @@ describe('DB migrations — upgrade from an existing DB (the #208 regression cla
     }
   });
 
+  // An account invited before migration 72 whose invitation's link is still
+  // kept has not chosen its password: it gets the time that link runs out.
+  // An account with a reset link only, with no link, or that already has a
+  // time, stays as it is.
+  test('an account of before whose invitation\'s link is kept gets that link\'s time (migration 73)', () => {
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    {
+      const d = new DatabaseSync(dbFile);
+      d.exec(`DELETE FROM schema_version WHERE version >= 73;
+              INSERT INTO companies (id, name, slug) VALUES ('mig73-co', 'Mig 73', 'mig-73');
+              INSERT INTO users (id, company_id, email, password_hash, role, invited_until) VALUES
+                ('mig73-invited', 'mig73-co', 'invited@mig73.example', 'x', 'test_manager', NULL),
+                ('mig73-lapsed', 'mig73-co', 'lapsed@mig73.example', 'x', 'test_manager', NULL),
+                ('mig73-reset', 'mig73-co', 'reset@mig73.example', 'x', 'test_manager', NULL),
+                ('mig73-there', 'mig73-co', 'there@mig73.example', 'x', 'test_manager', NULL),
+                ('mig73-since', 'mig73-co', 'since@mig73.example', 'x', 'company_user', '2026-12-20T10:00:00.000Z');
+              INSERT INTO password_reset_tokens (id, user_id, token, expires_at, welcome) VALUES
+                ('mig73-t1', 'mig73-invited', 'mig73-token-1', '2099-01-01T00:00:00.000Z', 1),
+                ('mig73-t2', 'mig73-lapsed', 'mig73-token-2', '2026-11-01T00:00:00.000Z', 1),
+                ('mig73-t3', 'mig73-reset', 'mig73-token-3', '2099-01-01T00:00:00.000Z', 0),
+                ('mig73-t4', 'mig73-since', 'mig73-token-4', '2099-01-01T00:00:00.000Z', 1);`);
+      d.close();
+    }
+    bootDbAgainst(dbFile);
+    const d = new DatabaseSync(dbFile);
+    try {
+      const after = d.prepare('SELECT id, invited_until FROM users WHERE id LIKE ? ORDER BY id').all('mig73-%');
+      expect(after.map(r => [r.id, r.invited_until])).toEqual([
+        ['mig73-invited', '2099-01-01T00:00:00.000Z'],
+        ['mig73-lapsed', '2026-11-01T00:00:00.000Z'],
+        ['mig73-reset', null],
+        ['mig73-since', '2026-12-20T10:00:00.000Z'],
+        ['mig73-there', null],
+      ]);
+      expect(d.prepare('SELECT 1 AS x FROM schema_version WHERE version = 73').get()).toEqual({ x: 1 });
+    } finally {
+      d.close();
+    }
+  });
+
   // Maintainer 2026-12-10: every count of the sign-in keeps a series typed a
   // few at a time beside its own four numbers. The counts and pauses going
   // on stay as they were, and their series starts empty.

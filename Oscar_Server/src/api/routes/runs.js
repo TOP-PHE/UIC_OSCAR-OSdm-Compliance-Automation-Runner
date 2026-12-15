@@ -39,20 +39,20 @@ const path    = require('node:path');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = require('express-rate-limit');
 const { get, all, run: dbRun, transaction, colDecrypt } = require('../../db/db');
-const { requireAuth, isPlatformRole } = require('../middleware/auth');
+const { requireAuth, isPlatformRole, userFromRequest } = require('../middleware/auth');
 const { enforceTenant, scopedCompanyId } = require('../middleware/tenant');
 const { auditLog } = require('../helpers/shared');
 const queue = require('../../worker/queue');
 const { resolveRunList, visibleCodes } = require('../../utils/datafileOwnership');
 const { getRunSelection } = require('../../utils/runSelections');
-const { asRunDocument, withInlineIcon } = require('../../utils/runDocument');
+const { asRunDocument, withInlineIcon, readRunFile } = require('../../utils/runDocument');
 const runner = require('../../worker/runner');
 const { flushRunLogs } = require('../../worker/runLog');
 const RF = require('../../utils/runFilters');
 const { queuePlaces } = require('../../utils/queuePlaces');
 const { facetsFor } = require('../helpers/runCandidates');
 const { launchReadiness, launchDatafile, enqueueBatch, waitingRoomRefusal } = require('../helpers/runLaunch');
-const { sendBatchReports } = require('../helpers/batchReports');
+const { sendBatchReports, archivePlace, ARCHIVES_AT_ONCE } = require('../helpers/batchReports');
 
 const router = express.Router();
 router.use(requireAuth, enforceTenant);
@@ -127,15 +127,26 @@ function readableRun(req) {
 
 // What a text of a shared run becomes for the company it is shared with: the
 // distributor's people named by the distributor. Identity for an own run.
-// `kind` says where the text goes ('html' or 'json' for a report's file):
-// the name is written as that kind of text takes it (utils/sharedRunView.js).
-function sharedTextOf(runRow, kind) {
+// For a value the answer encodes itself: a report's file is sharedFileOf()'s.
+function sharedTextOf(runRow) {
   const view = runRow?.sharedView;
   if (!view) return (text) => text;
   const { replaceEmails, nameAs } = require('../../utils/sharedRunView');
   const emails = require('../helpers/run-shares').distributorEmails(view.distributor.id);
-  const name = nameAs(view.distributor.name, kind);
+  const name = nameAs(view.distributor.name);
   return (text) => replaceEmails(text, emails, name);
+}
+
+// A report's file of a shared run, for the company it is shared with: a text
+// of any size, rewritten an address at a turn of the thread (#1614). `kind`
+// says what the file is ('html' or 'json'): the name is written as that kind
+// of text takes it (utils/sharedRunView.js).
+async function sharedFileOf(runRow, kind, bytes) {
+  const view = runRow?.sharedView;
+  if (!view) return bytes;
+  const { replaceEmailsInTurns, nameAs } = require('../../utils/sharedRunView');
+  const emails = require('../helpers/run-shares').distributorEmails(view.distributor.id);
+  return Buffer.from(await replaceEmailsInTurns(bytes.toString('utf8'), emails, nameAs(view.distributor.name, kind)), 'utf8');
 }
 
 // The texts of a check and of its request that a run's data may have filled:
@@ -971,7 +982,23 @@ router.get('/batch/:batchId/reports.zip', bulkDownloadLimiter, async (req, res) 
   const runs = batchRuns.filter(r => canUserSeeRun(r.id, req.user));
   if (!runs.length) return res.status(404).json({ status: 404, title: 'Batch not found.' });
 
-  return sendBatchReports(res, runs, req.params.batchId);
+  // The file takes the time its reader takes: one account is sent a few at a
+  // time, and each report is read for the caller as stored then, as a request
+  // made at that moment would be answered.
+  const done = archivePlace(req.user.id);
+  if (!done) {
+    res.setHeader('Retry-After', '30');
+    return res.status(429).json({ status: 429, title: 'Too Many Requests', detail: `${ARCHIVES_AT_ONCE} archives of reports are already being sent to this account. Wait for one to end.` });
+  }
+  const mayRead = (run) => {
+    const user = userFromRequest(req);
+    return Boolean(user && canUserSeeRun(run.id, user));
+  };
+  try {
+    return await sendBatchReports(res, runs, req.params.batchId, { mayRead });
+  } finally {
+    done();
+  }
 });
 
 // ── GET /v1/runs/:id ──────────────────────────────────────────────────────────
@@ -1264,7 +1291,7 @@ const artifactReadLimiter = rateLimit({
   legacyHeaders: false,
   message: { status: 429, title: 'Too Many Requests', detail: 'Too many file downloads in a short window. Slow down or wait a minute.' }
 });
-router.get('/:id/artifacts/:aid', artifactReadLimiter, (req, res) => {
+router.get('/:id/artifacts/:aid', artifactReadLimiter, async (req, res) => {
   const runRow = readableRun(req);
   if (!runRow) return res.status(404).json({ status: 404, title: 'Run not found.' });
 
@@ -1281,10 +1308,10 @@ router.get('/:id/artifacts/:aid', artifactReadLimiter, (req, res) => {
 
   // Phase 2 of issue #60 (v1.11.0) — artifacts are encrypted at rest. The
   // helper handles both new (encrypted) and legacy plaintext files
-  // transparently via the OSCAR1 magic-header check.
-  const { decryptFromFile } = require('../../utils/at-rest');
+  // transparently via the OSCAR1 magic-header check. A file of a run holds
+  // up to 100 MB: it is read off the thread, a part at a time (#1614).
   let plaintext;
-  try { plaintext = decryptFromFile(safePath); }
+  try { plaintext = await readRunFile(safePath); }
   catch (err) {
     // The reason goes to the server's log: it can hold a path of the machine.
     require('../../utils/logger').warn({ err: err.message, run: req.params.id }, 'a stored report could not be read');
@@ -1292,10 +1319,7 @@ router.get('/:id/artifacts/:aid', artifactReadLimiter, (req, res) => {
   }
 
   const mime = artifact.type === 'html_report' ? 'text/html' : 'application/json';
-  if (runRow.sharedView) {
-    const shown = sharedTextOf(runRow, mime === 'text/html' ? 'html' : 'json');
-    plaintext = Buffer.from(shown(plaintext.toString('utf8')), 'utf8');
-  }
+  plaintext = await sharedFileOf(runRow, mime === 'text/html' ? 'html' : 'json', plaintext);
   if (mime === 'text/html') plaintext = withInlineIcon(plaintext);
   res.setHeader('Content-Type', mime);
   asRunDocument(res);

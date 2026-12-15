@@ -102,13 +102,16 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - Its own role and its own second factor are another administrator's
   - An administrator or a certifier is placed in no company
   - A company's only active Test Manager keeps the role
+  - An account counts once its owner has chosen a password
   - The audit line says what changed
+  - What an administrator changes among accounts is told by e-mail to others than the one who acts
+  - No deletion goes untold, and the administrator who acts on an account of the platform is told at its own address
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
 - A new company holds nothing, and an invitation never taken up does not hold its address
   - `isNewCompany()` reads three lists
-  - A table with a `company_id` is named in `HELD_IN` or in `NOT_HELD`
+  - A column linked to `companies(id)` is named in `HELD_IN`, `HELD_BY` or `NOT_HELD`
   - An account made by invitation keeps `users.invited_until`
   - A lapsed invitation gives way
   - A link sent again by an administrator or a Test Manager keeps the invitation going
@@ -238,6 +241,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
 - An answer is looked at before anything reads it, and what is kept of a run names no secret
   - Bruno runs a request's own after-response script before the collection's
   - The look reads what a script reads
+  - The offer of a sale is kept as the object it is, by `keepOffer()` alone
   - A token and a credential are text
   - Lines and checks are kept masked
   - A company's dedicated headers are masked in what is kept
@@ -255,6 +259,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   - A name taken from a module is one it exports
   - To know whether a name is there at a step
 - A request a script routes to is a request that exists
+- A request sent from a script names its options as the engine reads them: `headers`, a name → value object, and `data`
 
 ### `coverage-findings-and-ai.md`: The coverage report, test findings and the AI analysis
 
@@ -326,6 +331,8 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A queued run's place is found once for the list
   - A launch reads its data file through `launchDatafile()`
   - A batch's reports are sent as the archive is made
+  - An answer that lasts as long as its reader asks again what its route checked, cuts a reader that takes nothing, and is counted per account
+  - Every wait of such an answer ends, and it reads nothing before it has its connection
 - A read of a run's requests names its columns, and none stored after the bodies unless it needs it
 - Versioned SQLite migrations
 - An index a migration makes is counted in the same step when the database holds statistics
@@ -333,6 +340,8 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
 - What a run costs the server's one thread is measured
 - A file of a run is read and written a part at a time, no reader parses one whole past 16 MB, and the results files in memory together have a budget
   - The file helpers
+  - A route that serves a file of a run reads it through `readRunFile()`
+  - A text is put in lower case once per address found, never once per place found; a whole report is rewritten an address at a turn
   - The entries of a results file are found by their bytes
   - `extractStructuredResults()`
   - `resultsRoom`
@@ -423,6 +432,7 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
 - Auth-profile dispatcher
 - Credentials go to the endpoint they were saved for
 - The company's OSDM endpoint is the Test Manager's to change
+- The administration path of the registered simulator is no company's OSDM endpoint and no tester's token URL
 - API Config is one page for the company and all its providers; "Working on" is for the working pages only
   - Every request of a section names its company or provider
   - The own company is read with an empty `X-Provider-Id`.
@@ -461,6 +471,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - A character is decoded once whole, where bytes become text
   - A known deviation's line is one the run's company declares
   - The server's comparison and its line are the collection's.
+- In a run's pod too, a file the run's processes wrote is read as the file it is, and copied as a new file
 
 ### `server-routes.md`: Rules for any server route
 
@@ -515,6 +526,7 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
   - A test that opens a file must close it before removing it, and the test databases are removed by Jest's global teardown
   - Mutation-check any test written as a regression guard
   - A wait measured across two threads starts from one event, never from the two ends of a message
+  - Two calls started together are answered in an order the test does not choose: a test says what holds in both orders
   - A test file passes alone, as the first Jest run of a fresh copy: what a server's start makes on the disk, `tests/setup.js` makes
   - A test file that loads the server loads it through `loadServer()` and ends with `afterAll(closeLoadedServers)`
 - Sonar code-smell backlog: five behaviour-neutral PRs, tracked in #523
@@ -685,7 +697,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 | `tests/unit/db-migrations.test.js` | runs the **real** migration path against throwaway DBs — the #208 regression-class guard |
 | `tests/unit/runner.test.js` | `worker/runner.js` coverage — `child_process.spawn` fully mocked via a `makeFakeProc()` EventEmitter + `waitForSpawnCalls()` polling helper (never a fixed sleep) |
 | `tests/unit/server.test.js` | `src/server.js` coverage — supertest against the real exported `app`; one isolated `NODE_ENV=production` re-require covers the HTTPS-redirect middleware; the `SPA fallback` block guards the Express 5 `/{*splat}` route pattern (#492) |
-| `tests/helpers/loaded-server.js` + `tests/unit/loaded-server.test.js` | how a test file loads `src/server.js` (`loadServer()`) and ends what the load started (`afterAll(closeLoadedServers)`: listeners and checkpoint thread), or its process never ends when it is run alone; the test runs a process that must end by itself and reads the test files for the rule, 1.11.639 |
+| `tests/helpers/loaded-server.js` + `tests/unit/loaded-server.test.js` | how a test file loads `src/server.js` (`loadServer()`) and ends what the load started (`afterAll(closeLoadedServers)`: listeners and checkpoint thread), or its process never ends when it is run alone; the test runs a process that must end by itself and reads the test files for the rule, 1.11.642 |
 | `tests/integration/company-places.test.js` | Places API: refresh pagination/dedupe (stubbed `fetch`), ranked `?q=` search, role gating |
 | `OSDM_Simulator/src/app.js` | the simulator's routing: provider from the path, token endpoint, Bearer check, per-client scope, 501 for what it does not provide (#575) |
 | `OSDM_Simulator/src/osdm/offers.js`, `bookings.js` | the simulated answers: a trip built from the request, three offers, PREBOOKED → FULFILLED |

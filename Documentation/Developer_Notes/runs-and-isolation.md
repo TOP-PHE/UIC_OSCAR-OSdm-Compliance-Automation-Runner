@@ -648,3 +648,21 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
     of steps. **A line the server reads back from a run's log is checked
     against what the server knows before it is stored, or carries the run's
     tag** (as `[INTRUSION]` lines do, `utils/intrusion.js`).
+- **In a run's pod too, a file the run's processes wrote is read as the file
+  it is, and copied as a new file** (#221 review, 1.11.639;
+  `run-pod/runPod.js`). The run's processes write the work folder, so
+  nothing there is followed as a link: what `worker/runFolder.js` is to the
+  server, `openPlainFile()` is to the pod (`O_NOFOLLOW | O_NONBLOCK`, a
+  plain file; Windows: lstat compared with the open file).
+  `readPlainFile()` sends a result from it, and `copyPlainFile(from, to)`
+  copies Bruno's results under the name `mergeReport.js` reads: a part at a
+  time from the file opened, to a name removed first and opened with
+  `O_EXCL`, never written through. `resultsForMerge()` is the one place
+  both pods ask (`runPod()`, `keptPod.js`): results that are not a plain
+  file are not copied, `mergeReport.js` is not run for that run and the
+  log says why; a run that left no results says nothing, as before. **Never
+  `fs.copyFile`, `fs.cp` or `fs.readFile` on a path of the work folder once
+  Bruno has run.** A stream over a `FileHandle` opened that way did not end
+  (`pipeline()` with `autoClose: false`): the copy reads and writes the two
+  handles.
+

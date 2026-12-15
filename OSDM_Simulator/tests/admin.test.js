@@ -226,14 +226,25 @@ test('a request names its administrator in printable text', async () => {
   }
 });
 
-test('wrong keys are limited per address: after ten, the right key is refused for 15 minutes', async () => {
+test('wrong keys are limited per address: after ten, a wrong key gets 429 for 15 minutes, and the right key is answered', async () => {
   const sim = await startWithData();
   try {
-    for (let i = 0; i < 10; i += 1) assert.equal((await request(sim.base, 'GET', '/admin/api/accounts', { key: `wrong${i}` })).status, 401);
-    const blocked = await request(sim.base, 'GET', '/admin/api/accounts');
+    const wrong = (key = 'wrong') => request(sim.base, 'GET', '/admin/api/accounts', { key });
+    for (let i = 0; i < 10; i += 1) assert.equal((await wrong(`wrong${i}`)).status, 401);
+    const blocked = await wrong();
     assert.equal(blocked.status, 429);
+    assert.equal(blocked.body.code, 'TOO_MANY_ATTEMPTS');
     assert.equal(blocked.headers.get('retry-after'), '900');
+    // A missing key is refused as a wrong one is.
+    assert.equal((await wrong(null)).status, 429);
+    // The right key is answered: its address may be another caller's too...
+    const right = await request(sim.base, 'GET', '/admin/api/accounts');
+    assert.equal(right.status, 200);
+    assert.ok(right.body.providers, 'the accounts, as on any day');
+    // ... and it does not end the count of that address.
+    assert.equal((await wrong()).status, 429);
     sim.clock.ms += 15 * 60 * 1000;
+    assert.equal((await wrong()).status, 401, 'the window turned');
     assert.equal((await request(sim.base, 'GET', '/admin/api/accounts')).status, 200);
   } finally {
     await sim.close();
@@ -479,8 +490,11 @@ test('refused keys: the audit takes the first of an address and the one that blo
     for (let i = 0; i < 12; i += 1) await request(sim.base, 'GET', '/admin/api/accounts', { key: 'wrong' });
     const refusals = sim.accounts.auditTail().filter((e) => e.action === 'admin_key_refused');
     assert.equal(refusals.length, 2, 'twelve refused keys, two lines');
-    // Blocked as before: the right key gets 429 from that address.
-    assert.equal((await request(sim.base, 'GET', '/admin/api/accounts')).status, 429);
+    // Blocked as before: a wrong key gets 429 from that address.
+    assert.equal((await request(sim.base, 'GET', '/admin/api/accounts', { key: 'wrong' })).status, 429);
+    // The right key from it is answered, and leaves no line of a refusal.
+    assert.equal((await request(sim.base, 'GET', '/admin/api/accounts')).status, 200);
+    assert.equal(sim.accounts.auditTail().filter((e) => e.action === 'admin_key_refused').length, 2);
   } finally {
     await sim.close();
   }

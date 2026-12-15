@@ -130,7 +130,8 @@ runtime:
               {
                 url: resolvedUrl,
                 method: resolvedMethod,
-                header: probeHeaders,
+                // #1614: the engine sends `headers`, a name → value object.
+                headers: Object.fromEntries(probeHeaders.map(h => [h.key, h.value])),
                 data: body,
                 proxy: false,
                 maxRedirects: 0

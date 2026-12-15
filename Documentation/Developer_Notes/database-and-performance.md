@@ -39,7 +39,20 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - **What is kept in memory has a size, not only a count**
     (`utils/sizedCache.js`: entries and characters of JSON, a value over an
     eighth of the room not kept). `runDetail.js` uses it (5,000 runs,
-    32 MB). A new cache of values of any size uses it too.
+    32 MB), and `runDatafile.js` since 1.11.639 (32 entries and 48 MB of
+    data file text, for the parsed files and for the runs' copies each: a
+    data file is of the size its company gives it). A caller that knows a
+    value's size without writing its JSON gives it: `set(key, value, size)`
+    (a file just parsed: the length of its text; a promise has no JSON, so
+    the reads under way are a `Map` beside the cache, emptied as each ends).
+    A new cache of values of any size uses it too. **A parsed data file is
+    counted for what its text holds, not for its layout on disk** (#1614,
+    1.11.641; `runDatafile.textHeld()`): the spaces and line ends between
+    two values are not in the parsed file. A data file of 4.88 MB of JSON
+    is 7.40 MB written indented by four, over the 6 MB a value may take,
+    and was read at each use (31 to 48 ms a read, measured); counted
+    5.26 MB, it is kept. A run's copy with nothing added is still made at
+    each run when the file on disk is over 6 MB (65 to 75 ms).
   - **The place lookup reads no JSON per keystroke** (`utils/placesCache.js`):
     `indexFor(companyId, cached_at, readJson)` parses once per version, keeps
     four companies; the refresh calls `forget()` (two refreshes within one
@@ -101,6 +114,43 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     lint's record one short: `npm run lint:baseline`. Since 1.11.631 the
     answer says about how large the file will be
     (`X-Archive-Size-Estimate`), for the page that receives it: `pages.md`.
+  - **An answer that lasts as long as its reader asks again what its route
+    checked, cuts a reader that takes nothing, and is counted per account**
+    (#221 review, 1.11.639; `helpers/batchReports.js`). The archive of a
+    batch takes the time its reader takes, so the route's checks are not
+    made once. `mayRead(run)` is asked before each report is read: the
+    route gives `userFromRequest(req)` then `canUserSeeRun()`, what a
+    request made at that moment would be answered (a session ended, a role
+    or a company changed, a provider withdrawn, a run deleted). A run no
+    longer the caller's is left out while nothing was sent and cuts the
+    connection after (`stillRead()`), as the format's limits do.
+    `readerTook()` looks every `IDLE_MS` (a minute) at
+    `res.writableLength`: no less waiting than at the look before is a
+    reader that took nothing, and the connection is cut; `drain` alone
+    would wait for a whole report, which a slow reader may take longer
+    than a minute to read. `archivePlace(account)` gives one account
+    `ARCHIVES_AT_ONCE` (2) files at a time, given back in the route's
+    `finally`; a third is 429 with `Retry-After`. **A new route that
+    streams what it reads as it goes does the three.**
+  - **Every wait of such an answer ends, and it reads nothing before it has
+    its connection** (#1614, 1.11.641; `helpers/batchReports.js`). An answer
+    that follows another on its connection has no socket of its own until
+    that one has ended (`res.socket` is `null`), and says neither `drain`
+    nor `close` meanwhile. So a wait (`waitOn()`) ends on the answer's
+    event, on the close of the request's connection (`connectionOf()`), once
+    the answer is destroyed (`gone()`), and at the look of each `IDLE_MS`;
+    `turnCame()` waits for the answer's turn, for the time allowed a reader,
+    before the first report is read. `sendBatchReports()` ends in a
+    `finally` that cuts a file started and not closed as a whole archive:
+    whatever ended it, the route's own `finally` gives the place back and
+    nothing of the archive stays held. **Its tests are on raw sockets**
+    (`batch-reports-connection.test.js`: `app.listen(0)` and `net`, several
+    requests written on one connection): supertest opens a connection a
+    request. A stand-in for the answer needs `writableEnded` and
+    `socket: null`; a test where the look must not come uses the route's
+    own minute and checks `clearInterval`. Not reached through
+    `OSCAR_Deploy/nginx/oscar.conf.example` as written (one connection to
+    OSCAR a request), reached by a client that speaks to Node itself.
 - **A read of a run's requests names its columns, and none stored after the
   bodies unless it needs it** (#221 review, P9; 1.11.627). `run_requests`
   holds a request's two bodies, its two sets of headers and its context,
@@ -419,6 +469,24 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     for the disk between two parts leaves the thread to other requests.
     **A new reader of a file of a run uses it**, with a `maxBytes`;
     `decryptFromFileAsync()` stays for the files OSCAR sizes itself.
+  - **A route that serves a file of a run reads it through `readRunFile()`**
+    (#1614, 1.11.641; `utils/runDocument.js`): the helper above, with the
+    ceiling of a run's file. `GET /v1/runs/:id/artifacts/:aid` and
+    `GET /artifacts/:runId/:filename` did the last reads of a run's file in
+    one block (15.5 MB: 22 ms of the thread, 5 at most now; 100 MB: 249 ms,
+    40 at most). A file past the ceiling is the 500 of a file that cannot
+    be read. `health-checks.test.js` pins the first line of the second
+    route: a line added before it moves that test.
+  - **A text is put in lower case once per address found, never once per
+    place found; a whole report is rewritten an address at a turn** (#1614,
+    1.11.641; `utils/sharedRunView.js`). A run shared with another company
+    is shown with the distributor's addresses replaced. `replaceEmails()`
+    lower-cased the whole text again after each place it replaced: 8.6 s of
+    the thread for a report of 15.5 MB with 438 places, 32 ms now.
+    `replaceEmails()` is for a field, `replaceEmailsInTurns()` for a file
+    (`TURN_CHARS`, 256 KB, then a turn of the thread). The one-pass
+    replacement is held to the former loop, kept as `replacedOneAtATime()`,
+    by a test on texts drawn at random: **change both or neither**.
   - **The entries of a results file are found by their bytes**
     (`reports/resultsParts.js`): `layoutOf()` finds the list (the CLI's
     `[ { "results": [`, a list of entries, an object with `results` or

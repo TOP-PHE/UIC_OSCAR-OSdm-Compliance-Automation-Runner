@@ -53,6 +53,7 @@ const runSecrets = require('../utils/runSecrets');
 const { holdRunSecrets, forgetRunSecrets, maskRunSecrets } = require('./runLineSecrets');
 const runTimeline = require('./runTimeline');
 const { usableUrlRefusal } = require('../utils/urlPolicy');
+const { administrationRefusal } = require('../services/simulatorAdmin');
 const { versionRefusal } = require('../utils/osdmVersion');
 const { frameworkConfigOf } = require('../api/helpers/configurationStore');
 const { runSettingsOf: traceRunSettingsOf } = require('../../public/js/trace-context');
@@ -780,6 +781,10 @@ async function refusedApiBase(apiBase) {
   if (String(apiBase).includes('{{')) {
     return 'This run was not started: the OSDM endpoint (API Config) contains "{{", which the test engine would replace with the value of a variable in every request. Ask your Test Manager to enter the address itself.';
   }
+  // The administration path of the registered simulator is no OSDM endpoint:
+  // one stored before that rule starts no run either.
+  const reserved = administrationRefusal(apiBase, 'OSDM endpoint (API Config)');
+  if (reserved) return `This run was not started. ${reserved}`;
   const refusal = await usableUrlRefusal(apiBase, 'OSDM endpoint (API Config)');
   if (!refusal) return null;
   if (refusal.includes('could not be resolved')) return `This run was not started. ${refusal}`;
@@ -1976,4 +1981,4 @@ function noteEndReason(run, exitCode, noChecks) {
   }
 }
 
-module.exports = { executeRun, killRun, refusedRunScope, podOutcomeOf, computeEffectiveRunTimeoutMs, LogParser, inferLevel, buildEnvYml, yamlQuoted, refusedScenarioCode, CHILD_ENV_ALLOWLIST, runIdleLimitMs, runFirstLineLimitMs, WORKSPACES_DIR, serverUrls };
+module.exports = { executeRun, killRun, refusedRunScope, refusedApiBase, podOutcomeOf, computeEffectiveRunTimeoutMs, LogParser, inferLevel, buildEnvYml, yamlQuoted, refusedScenarioCode, CHILD_ENV_ALLOWLIST, runIdleLimitMs, runFirstLineLimitMs, WORKSPACES_DIR, serverUrls };

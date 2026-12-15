@@ -45,6 +45,27 @@ describe('a cache with a size', () => {
     expect(cache.stats()).toEqual({ entries: 0, chars: 0 });
   });
 
+  test('a value is counted for the size its caller gives, and its JSON is then not written', () => {
+    const cache = createSizedCache({ maxEntries: 10, maxChars: 800 });
+    const loop = {};
+    loop.self = loop;                                   // has no JSON
+    expect(cache.set('given', loop, 60)).toBe(true);
+    expect(cache.stats()).toEqual({ entries: 1, chars: 60 });
+    expect(cache.get('given')).toBe(loop);
+    // Too large by the size given, whatever its JSON would take.
+    expect(cache.set('large', 'x', 101)).toBe(false);
+    expect(cache.has('large')).toBe(false);
+    // The room is held to the sizes given.
+    for (let i = 0; i < 9; i += 1) cache.set(`k${i}`, 'x', 100);
+    expect(cache.stats().chars).toBeLessThanOrEqual(800);
+    expect(cache.has('given')).toBe(false);
+    // Set again under its key: counted for its new size, not both.
+    cache.clear();
+    cache.set('again', 'x', 50);
+    cache.set('again', 'x', 70);
+    expect(cache.stats()).toEqual({ entries: 1, chars: 70 });
+  });
+
   test('the run details are kept within 32 MB of JSON', () => {
     const D = require('../../src/api/helpers/runDetail');
     expect([D.MAX_KEPT, D.MAX_KEPT_CHARS]).toEqual([5000, 32 * 1024 * 1024]);

@@ -22,6 +22,8 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const atRest = require('./at-rest');
+const { MAX_RESULT_BYTES } = require('./runResults');
 
 // The one image a report loads from OSCAR (reportGenerator.js writes it in the
 // title). A sandboxed document has an origin of its own, for which the
@@ -54,6 +56,20 @@ function withInlineIcon(html) {
   return Buffer.from(text.split(ICON_SOURCE).join(inlineIcon()), 'utf8');
 }
 
+/**
+ * The bytes of a file a run wrote, as it is kept (a report, Bruno's
+ * results), for the routes that serve one (#1614). Read off the thread and a
+ * part at a time, as every reader of a file of a run: such a file holds up to
+ * the 100 MB of a run's file. One that holds more is not a run's: it is not
+ * read, and the error's code is 'ETOOBIG'. Rejects as the read or the
+ * cipher's check would.
+ * @param {string} filePath a path the caller has checked
+ * @returns {Promise<Buffer>}
+ */
+function readRunFile(filePath) {
+  return atRest.decryptFromFileInParts(filePath, { maxBytes: MAX_RESULT_BYTES + atRest.HEADER_LEN });
+}
+
 function asRunDocument(res) {
   const policy = res.getHeader('Content-Security-Policy');
   const text = Array.isArray(policy) ? policy.join('; ') : String(policy || '');
@@ -61,4 +77,4 @@ function asRunDocument(res) {
   res.setHeader('Content-Security-Policy', text ? `${text}; sandbox` : 'sandbox');
 }
 
-module.exports = { asRunDocument, withInlineIcon, ICON_SOURCE };
+module.exports = { asRunDocument, withInlineIcon, readRunFile, ICON_SOURCE };

@@ -54,15 +54,18 @@ describe('a platform account whose role changes', () => {
     const email = mail('cert');
     add(cert, 'certification_user', email);
     expect((await patch(cert, { role: 'administrator' })).status).toBe(200);
-    expect(mailer.sendAccountNotice).toHaveBeenCalledTimes(1);
-    const sent = mailer.sendAccountNotice.mock.calls[0][0];
-    expect(sent.to).toBe(email);
+    // Two e-mails: the owner's, and the one the administrator who acts
+    // receives at its own address (admin-account-notices.test.js).
+    const acting = get('SELECT email FROM users WHERE id = ?', [ADMIN]).email;
+    const toOwner = () => mailer.sendAccountNotice.mock.calls.map(([notice]) => notice).filter(notice => notice.to === email);
+    expect(mailer.sendAccountNotice.mock.calls.map(([notice]) => notice.to).sort()).toEqual([acting, email].sort());
+    const [sent] = toOwner();
     expect(sent.subject).toContain('role of your account changed');
     expect(sent.lines.join(' ')).toContain('from a certifier to an administrator');
-    expect(JSON.stringify(sent)).not.toContain(get('SELECT email FROM users WHERE id = ?', [ADMIN]).email);
+    expect(JSON.stringify(sent)).not.toContain(acting);
     mailer.sendAccountNotice.mockClear();
     expect((await patch(cert, { role: 'certification_user' })).status).toBe(200);
-    expect(mailer.sendAccountNotice.mock.calls[0][0].lines.join(' ')).toContain('from an administrator to a certifier');
+    expect(toOwner()[0].lines.join(' ')).toContain('from an administrator to a certifier');
   });
 
   test('the same role again, or a change that is refused, sends nothing', async () => {
