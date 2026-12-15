@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.680",
+  "current_release": "2026.692",
   "releases": [
     {
       "release": "2026.692",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Listed, not current: server 1.11.644 with collection OTST_V2.0.290. current_release stays 2026.680; the release is made with other PRs.",
+        "Release 2026.692 (current_release): everything merged since 2026.680, the work of the #221 code review. Servers 1.11.633 to 1.11.644 (the entries 2026.681 to 2026.692, PRs #1599 to #1621) and collection OTST_V2.0.290 (2026.689, PR #1615). Dependencies of the server, without version (PR #1608): helmet 9.0.0, express-rate-limit 8.7.6, nodemailer 10.6.6; Grafana 13.4.0 on the VPS and in the k3s stack. Simulator 0.83.0 is released on its own. Four migrations, 70 to 73, at the first start; migration 70 ends the sessions of the certifiers who have no second factor. No setting to change.",
         "Server 1.11.644 (#1620): the download of an AI analysis leaves the endpoint's host out of every body it writes whatever its case and whatever the letters of the body, among them a letter whose lower case is not as long as the letter is; each host is replaced by <host> where it is in the body.",
         "The places of a text and of its lower case are read by utils/lowerCasePlaces.js (replacedWhereItIs()), moved out of utils/sharedRunView.js (#1616) and shared by the addresses of a shared run and the hosts of the download. What a shared run shows is unchanged; shared-run-view.test.js passes as it is.",
         "Unchanged: what the file holds and leaves out otherwise (headers never read, credentials in the query or in a member named like one, 20 KB a body, 4 MB a file), which hosts are left out (hostsOf()), and what a body as long as its lower case is written as. 15.5 MB naming a host 438 times: about 50 ms before and after for such a body, about 0.2 s for one that is not.",

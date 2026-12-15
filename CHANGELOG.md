@@ -1279,6 +1279,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.644] / [collection-OTST_V2.0.290] — 2026-12-15
+
+Release 2026.692 (`current_release`). Servers 1.11.633 to 1.11.644 and collection OTST_V2.0.290, listed since 2026.681, are released with it. Simulator 0.83.0 is released on its own (its section below).
+
+**Release 2026.692 (`current_release`)**, with everything merged since 2026.680, the work of the #221 code review:
+- Server:
+  - 1.11.633 (2026.681, PR #1599): certifiers sign in with a second factor; what an administrator leaves to another administrator, to a company's Test Managers and to a distributor;
+  - 1.11.634 (2026.682, PR #1600): wrong passwords and codes typed a few at a time are counted: the owner is told by e-mail, then the count is paused;
+  - 1.11.635 (2026.683, PR #1601): a developer's server is one whose `NODE_ENV` says so; the images say `production`;
+  - 1.11.636 (2026.684, PR #1605): a new company holds nothing; an invitation never taken up does not hold its address;
+  - 1.11.637 (2026.685, PR #1606): a line of a run's output is logged once it is whole; a known deviation's line is one the run's company declares;
+  - 1.11.638 (2026.686, PR #1607): a run's results file is read in parts; a large file of a run is written and read a part at a time;
+  - 1.11.639 (2026.687, PR #1611): the archive of a batch's reports asks again what its route checked; what is kept of the data files has a size; a pod copies its results as the file they are;
+  - 1.11.640 (2026.688, PR #1613): who is told by e-mail of what an administrator changes among accounts;
+  - 1.11.641, with collection OTST_V2.0.290 (2026.689, PR #1615): the rules of the pull requests 1599 to 1613 held in more cases;
+  - 1.11.642 (2026.690, PR #1619): the server gives its listeners to the tests; nothing a running server does changes;
+  - 1.11.643 (2026.691, PR #1618): a shared run: an address is replaced where it is in the text, whatever the letters around it;
+  - 1.11.644 (2026.692, PR #1621): the download of an AI analysis: a host is left out of a body whatever its case and whatever the letters around it.
+- Collection OTST_V2.0.290 (2026.689, PR #1615): the look at an answer reads what each string of it decodes to as JSON; the offer of a sale is kept as the object it is; a request sent from a script names its headers and body as the engine reads them.
+- Dependencies, without version (PR #1608): helmet 9.0.0, express-rate-limit 8.7.6, nodemailer 10.6.6; Grafana 13.4.0 (the table below).
+- Without version:
+  - `server.test.js` passes when it is the first test file run in a fresh copy (PR #1610);
+  - the Tester User Guide's PDF is the guide as it is today (PR #1617).
+- Simulator 0.83.0 (PR #1609), released on its own: its section below.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before this PR is merged:** approve the waiting *Release · auto-tag on merge* run of #1621's merge (`a7ffb1a`). It tags `server-v1.11.644`, and *Publish · server image to GHCR* gives the image that tag. A run still waiting when this PR is merged is closed by this PR's own run, and that tag is then not made. The runs of #1599 to #1619 were closed that way: 1.11.633 to 1.11.643 have no tag of their own, as versions released together.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.692`.
+- **Tell your certifiers before the update.** Migration 70 ends the sessions of the certifiers who have no second factor: at the next sign-in each sets one up (an authenticator app, *OSCAR - Server Admin Guide* 13.5) and cannot turn it off. A certifier whose factor is on keeps its sessions; every other role is unchanged.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The image it builds holds helmet 9.0.0, express-rate-limit 8.7.6 and nodemailer 10.6.6, and the VPS's checkout moves to collection OTST_V2.0.290.
+- **At the start:** migrations 70 to 73, once, nothing to do. 70 ends the certifiers' sessions above; 71 adds the three numbers of a series of wrong attempts to every count of the sign-in (`login_lock`, `known_browser`, `users`); 72 adds `users.invited_until`, empty for every account of before; 73 gives it, to an account invited before whose invitation link is still kept, the time that link runs out. **No setting to change:** the compose file and the Kubernetes settings already say `NODE_ENV=production`, and the images now say it too.
+- **After it, to read once:**
+  - the start's log names the four migrations: `sudo docker logs oscar 2>&1 | grep "migration v7"` answers `[db] migration v70 "two-factor-for-certifiers" applied` to `[db] migration v73 "invitation-until-of-before" applied`;
+  - *Server Config → Send Test Email* (nodemailer 10.6.6). The e-mails new since 2026.680 need it: the owner of a series of wrong passwords or codes at its 20th, and the administrators for what another administrator changes among accounts;
+  - the first run at a real provider: at the start of a run where no earlier request was answered with the tester's token, the offer step's authorization check is one `POST /offers` with the request's headers and body.
+- **The VPS's monitoring stack** moves to Grafana 13.4.0 only when Grafana is started again: `cd /opt/OSCAR/OSCAR_Deploy && sudo docker compose -f docker-compose.yml -f docker-compose.metrics.yml up -d grafana`. Nothing is lost if it waits.
+- **The simulator** does not move with this release. Its own *Simulator · update the installed simulator* run, started by the merge of #1609 on 14 December, still waits: approving it installs 0.83.0 and clears every booking and token of the installed simulator, as any update does.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*, with its monitoring block: Grafana moves to 13.4.0.
+
+### Dependencies (PR #1608)
+
+Merged on 2026-12-14 without a version or an entry of their own, released here so that they reach the running server: a dependency-only merge does not deploy by itself.
+
+| Package | From | To | Used for | PR |
+|---|---|---|---|---|
+| helmet | 8.3.0 | 9.0.0 | the server's security headers | #1608 (Dependabot's #1603) |
+| express-rate-limit | 8.7.5 | 8.7.6 | the rate limits | #1608 (Dependabot's #1602) |
+| nodemailer | 10.6.4 | 10.6.6 | e-mail | #1608 (Dependabot's #1602) |
+| grafana/grafana | 13.3.2 | 13.4.0 | the VPS's monitoring and the k3s stack (`13.4.0-distroless`) | #1608 (Dependabot's #1604) |
+
+- **helmet 9.0.0** is a major version: it needs Node 22 (OSCAR's own minimum), takes a Content-Security-Policy directive as a string, an array or a Set, limits the `max-age` of Strict-Transport-Security to about 100 years, and refuses an empty Referrer-Policy. OSCAR's settings (`src/server.js`) give arrays, one year, and no Referrer-Policy of their own: the 12 headers it sets were compared with 8.3.0 and 9.0.0, value for value, and are the same.
+
+#### How it was checked
+- **Each PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar), and so did `main` at `a7ffb1a`, the commit this release names.
+- **The migrations** by the real migration path on test databases (`db-migrations.test.js`), each in its PR.
+- **This PR:** the lint and the whole Jest suite.
+- **Not verified:** on production's data. No news entry here: each change that users see has its own.
+
+---
+
 ## [simulator-0.83.0] — 2026-12-14
 
 Issue #221 (the review). Simulator 0.83.0. Server and collection unchanged. Three rules of what the simulator keeps and of who it answers: the size an offer is counted for, the administration key read before the refusals of its address, a train category looked up among the profile's own names.
