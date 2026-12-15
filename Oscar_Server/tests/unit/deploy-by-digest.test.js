@@ -334,6 +334,25 @@ describe('refresh-collection.sh', () => {
     expect(r.out).toContain(`deployed ${IMAGE}@${D_NEW}`);
   });
 
+  bashTest('a move names the first 20 files it changes, whatever their number, and goes on to its image', () => {
+    // More names than a pipe holds: the list is read to its end, never cut short by its reader.
+    const many = path.join(seed, 'OSCAR_Deploy', 'many');
+    fs.mkdirSync(many);
+    for (let i = 0; i < 2000; i++) {
+      fs.writeFileSync(path.join(many, `a-file-whose-name-is-long-enough-to-fill-a-pipe-${String(i).padStart(4, '0')}.txt`), '');
+    }
+    commitAndTag('release-2026.003', 'three');
+    const r = run(`${INSTALLED} release-2026.003 ${D_NEW}`);
+    expect(r.out).toContain(`deployed ${IMAGE}@${D_NEW}: oscar is healthy`);
+    expect(r.code).toBe(0);
+    expect(git(repo, 'describe', '--tags')).toBe('release-2026.003');
+    const moved = r.out.split('\n').find((line) => line.startsWith('moved '));
+    expect(moved).toMatch(/\(release-2026\.003; changed: [^)]*\)$/);
+    const changed = moved.slice(moved.indexOf('changed: ') + 'changed: '.length, -1).split(',');
+    expect(changed).toHaveLength(20);
+    expect(changed[0]).toBe('OSCAR_Deploy/many/a-file-whose-name-is-long-enough-to-fill-a-pipe-0000.txt');
+  });
+
   bashTest('a pull that fails changes nothing in .env and starts nothing', () => {
     const r = run(`${INSTALLED} release-2026.002 ${D_NEW}`, { PULL_FAILS: '1' });
     expect(r.code).toBe(1);
