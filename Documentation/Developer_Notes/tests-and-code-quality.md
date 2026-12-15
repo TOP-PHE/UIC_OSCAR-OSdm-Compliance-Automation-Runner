@@ -177,10 +177,68 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
     each** (`rm -rf data`, then `npx jest --runTestsByPath <file>
     --forceExit`, in a `git archive` copy; four copies sharing one
     `node_modules` through a link took 20 minutes for the 429 files):
-    `server.test.js` was the only one. `--forceExit`, because that file run
-    alone gives its results and then stays open: nothing closes the listeners
-    it starts (`--detectOpenHandles` names three, and the checkpoint threads'
-    ports). Not changed here; in a full run Jest ends its worker processes.
+    `server.test.js` was the only one. `--forceExit`, because a test file
+    that loads the server and closes nothing gives its results and then stays
+    open: `server.test.js` did until 1.11.642, and seven integration files
+    still do (the next entry).
+  - **A test file that loads the server loads it through `loadServer()` and
+    ends with `afterAll(closeLoadedServers)`**
+    (`tests/helpers/loaded-server.js`; 1.11.642, seen 2026-12-14).
+    `server.test.js` run alone gave its 92 results, then "Jest did not exit
+    one second after the test run has completed", and never returned. A load
+    of `src/server.js` starts two things nothing ended, and **either one keeps
+    a process open** (checked by leaving each in turn): its listeners, and the
+    checkpoint thread of the `db.js` loaded with it. The server gives the
+    first, for the tests alone, as `_httpServers` on what it exports: one
+    `http.Server`, two with `INTERNAL_PORT`. Not `listeners`: the app is an
+    EventEmitter, which has a method of that name. `stopCheckpointThread()`
+    ends the second. **The thread's `unref()` does not hold**:
+    `startCheckpointThread()` adds its `message` listener after it, and a
+    `message` listener added to a Worker refs its port again (plain Node 22,
+    no Jest: `unref()` then `on('message')` stays open, the other order ends).
+    `db.js` is left as it is, that order included: it is part of a real
+    server's start (a server whose port is in use says "started" all the same,
+    Express 5 giving the error to the callback of `listen()`, and that port of
+    the thread is then all that keeps its process: seen on `main`, not
+    changed). **A thread left running is more than an open handle.** Its
+    messages are handled after Jest has torn the file's modules down, and
+    `checkpointMetric()` requires the metrics at each: Jest prints "You are
+    trying to `require` a file after the Jest environment has been torn down"
+    and sets the exit code of its process to 1 (`bailIfTornDown` in
+    `jest-runtime`). **After `jest.resetModules()` a load of the server has a
+    `db.js` of its own**, with a thread only that `db.js` can stop.
+    `loadServer()` takes it with the server, so the helper is required once,
+    at the top of the file, and called for each load (`server.test.js` loads
+    three). `loaded-server.test.js` holds the rule twice. A process of its own
+    (`tests/helpers/loaded-server-process.js`, plain Node) loads the server as
+    a test file does, on both ports and twice as after `jest.resetModules()`,
+    closes it and must end by itself: no test can show from inside a Jest file
+    that the file's process ends. What still keeps it 10 s later it names
+    (`process.getActiveResourcesInfo()`) and ends with code 3. And the test
+    files are read: none requires the server itself. **Seven integration files
+    still do, named there in a list that may only get shorter**
+    (`internal-run-port`, `kept-pod-end-to-end`, `kept-pods-port`,
+    `kept-run-pool-end-to-end`, `provider-data-route`,
+    `provider-refresh-revoked`, `run-datafile-copy`): each run alone stays
+    open as `server.test.js` did. **In a full run such a file fails nothing.**
+    It shows in the "torn down" lines (32 on `main`, four from each of the
+    eight files that loaded the server; none from `server.test.js` since, none
+    at all without the seven), and in "A worker process has failed to exit
+    gracefully and has been force exited". **That line alone does not tell
+    them: a full run prints it with nothing left open too.** Jest gives a
+    worker 500 ms to end (`workerGracefulExitTimeout`). A worker of this suite
+    has run some 140 test files and holds 1.5 to 1.8 GB: asked to end with
+    nothing open but its own output, it fires `exit` within 2 ms and its
+    process is gone 0.6 to 1 s later (a probe put in `jest-worker` for four
+    runs, then taken out). With the delay at 10 s the line is gone without
+    those files; with them, the two workers that had run them still held their
+    listeners and their threads' ports and were ended by force. One more file
+    outlives its results, by 5 s: `alertmanagerConfig.test.js` (`reload()` in
+    `utils/alertmanagerConfig.js` leaves its timer when `fetch` fails). The
+    other 423 test files, run alone, end by themselves. **To look at one file:
+    `timeout -s KILL 60 npx jest <file>`, then the same with
+    `--detectOpenHandles`.** A file that stays open fails no test: only the
+    time limit tells it.
 - **Sonar code-smell backlog: five behaviour-neutral PRs, tracked in #523**
   (started 2026-10-05; 1,333 smells on `main`, 0 bugs, gate green). PR 1,
   server code, is #524 (v1.11.199, merged). PR 2, the "possible defect"

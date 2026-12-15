@@ -4,6 +4,20 @@
   "current_release": "2026.680",
   "releases": [
     {
+      "release": "2026.690",
+      "date": "2026-12-15",
+      "server": "1.11.642",
+      "collection": "OTST_V2.0.290",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.642 with collection OTST_V2.0.290. current_release stays 2026.680; the release is made with other PRs.",
+        "Server 1.11.642: the server keeps what it listens on and gives it to the tests (_httpServers on what src/server.js exports: one http.Server, two with INTERNAL_PORT). Nothing a running server does changes: it listens on the same ports, closes nothing, and ends as before.",
+        "Tests: server.test.js, run alone, gave its results and never returned (Jest needed --forceExit). It loads the server three times, and each load listens on a port and starts the database's checkpoint thread; either keeps a process open. The file now loads the server through tests/helpers/loaded-server.js and closes each load when it ends. loaded-server.test.js, new: a process that loads the server and closes it ends by itself, and a test file that loads the server does so through the helper.",
+        "Not in this change: seven integration test files load the server themselves and still stay open when run alone (named in loaded-server.test.js, a list that may only get shorter), and a full run still prints Jest's 'A worker process has failed to exit gracefully' line, which it would with every file closed too: a worker of this suite takes 0.6 to 1 s to end, past Jest's 500 ms. Documentation: Developer Notes (tests-and-code-quality.md, database-and-performance.md)."
+      ]
+    },
+    {
       "release": "2026.689",
       "date": "2026-12-14",
       "server": "1.11.641",
