@@ -114,6 +114,12 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   line (`deploy-by-digest.test.js` pins both, and runs the script on a real
   git checkout with a stub docker; Linux only, `OSCAR_TEST_BASH=1` under Git
   Bash). A changed script reaches the VPS only when copied by hand.
+  **A pipe of the script is read to its end** (first promotion of 2026.692):
+  under `set -o pipefail`, a reader that stops early (`head`, `grep -q`)
+  makes the writer's SIGPIPE the pipeline's status whenever the writer has
+  more to say, and `set -e` then stops the script with 141 and no line. The
+  changed files are cut with `sed -n '1,20p'`; a pipe that may stop early
+  ends in `|| true` when its status does not matter.
 - **Kubernetes and OpenShift: one pod** (#1059, 1.11.443). `OSCAR_Deploy/kubernetes/`
   and *OSCAR - Kubernetes and OpenShift Deployment Guide*. On a cluster the
   collection is **in the image**: `build-images.sh` builds the server image

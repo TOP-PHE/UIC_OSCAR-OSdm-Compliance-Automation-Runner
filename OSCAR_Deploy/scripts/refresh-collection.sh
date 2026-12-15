@@ -133,7 +133,10 @@ fi
 if [ "$BEFORE" = "$AFTER" ]; then
   log "no-op: already at $AFTER ($TAG)"
 else
-  CHANGED_FILES=$(git diff --name-only "$BEFORE" "$AFTER" | head -20 | tr '\n' ',' | sed 's/,$//')
+  # The list is read to its end: sed, not head. Under pipefail, a reader that
+  # stops at 20 names makes git's SIGPIPE the pipeline's status when git has
+  # more to write, and the script would stop there (141), its image not started.
+  CHANGED_FILES=$(git diff --name-only "$BEFORE" "$AFTER" | sed -n '1,20p' | tr '\n' ',' | sed 's/,$//')
   log "moved $BEFORE → $AFTER ($TAG; changed: $CHANGED_FILES)"
 fi
 
