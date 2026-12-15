@@ -490,7 +490,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     is: the next entry).
   - **An address is replaced where it is in the text, whatever the letters
     before it: a place found in the lower case is brought back to the text**
-    (#1616, 1.11.642; `utils/sharedRunView.js`). An address is looked for in
+    (#1616, 1.11.643; `utils/sharedRunView.js`). An address is looked for in
     the text's lower case, and a letter may take more characters there than
     it is (one does today, and takes two). For a text that is not as long as
     its lower case, `Places` reads the two side by side, each character
