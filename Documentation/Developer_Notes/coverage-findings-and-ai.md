@@ -193,7 +193,11 @@ Known deviations and the findings suggested from runs; the AI analysis of result
   in a body member named like one (`isConnectionName()`). The JSON walk
   is a loop. Fences are longer than any backtick run of the body. Body
   20 KB, file 4 MB. The page puts only a UUID (`analysisIdOf()`) in the
-  button and the address.
+  button and the address. **A host is left out of a body where it is,
+  whatever its case and whatever the letters of the body** (#1620,
+  1.11.644): `withoutHosts()` goes through `utils/lowerCasePlaces.js`
+  (`replacedWhereItIs()`, the reading of #1616, shared with a shared
+  run's addresses), never through a split of the exact case.
 - **Coverage of what the framework declares** (#956, PR 1 = 1.11.395).
   `utils/frameworkCoverage.js` (pure): `declaredFunctions()` makes one row
   per *explicit* declaration (`id` like `salesFlow:SALE`,

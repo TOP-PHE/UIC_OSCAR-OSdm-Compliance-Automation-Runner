@@ -490,8 +490,9 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     is: the next entry).
   - **An address is replaced where it is in the text, whatever the letters
     before it: a place found in the lower case is brought back to the text**
-    (#1616, 1.11.643; `utils/sharedRunView.js`). An address is looked for in
-    the text's lower case, and a letter may take more characters there than
+    (#1616, 1.11.643; `utils/lowerCasePlaces.js` since #1620). An address
+    is looked for in the text's lower case, and a letter may take more
+    characters there than
     it is (one does today, and takes two). For a text that is not as long as
     its lower case, `Places` reads the two side by side, each character
     asked the length of its own lower case (no letter is named), and the
@@ -511,6 +512,11 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     test compares a long text as a whole** (`===`), never through
     `toBe()`, which prints both; the names written in are tried in a
     process of its own, with a time allowed.
+    Since #1620 (1.11.644) the reading and the two ways of replacing are
+    `utils/lowerCasePlaces.js` (`replacedWhereItIs()`), moved out of
+    `sharedRunView.js` unchanged, and the hosts of an AI analysis's
+    download go through it too: `shared-run-view.test.js` and
+    `ai-analysis-download.test.js` both hold a change of it.
   - **The entries of a results file are found by their bytes**
     (`reports/resultsParts.js`): `layoutOf()` finds the list (the CLI's
     `[ { "results": [`, a list of entries, an object with `results` or
