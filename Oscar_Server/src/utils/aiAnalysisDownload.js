@@ -27,6 +27,8 @@
  * adding requests at MAX_FILE_CHARS, and both say so.
  */
 
+const { replacedWhereItIs } = require('./lowerCasePlaces');
+
 const MAX_PER_GROUP = 3;
 const MAX_BODY_CHARS = 20 * 1024;
 const MAX_FILE_CHARS = 4 * 1024 * 1024;
@@ -79,27 +81,19 @@ function pathOf(url) {
   return parsed.pathname + (pairs.length ? '?' + pairs.join('&') : '');
 }
 
-// Each host replaced, whatever its case. No regular expression: a host is data.
+// Each host replaced where it is, whatever its case and whatever the letters
+// of the text (#1620; lowerCasePlaces.js). No regular expression: a host is
+// data. The text is put in lower case again only after a host was found.
 function withoutHosts(text, hosts) {
   let out = text;
+  let lower = null;
   for (const host of hosts || []) {
     if (!host) continue;
-    const lower = out.toLowerCase();
-    // A few characters change length when lower-cased: then the case is kept as it is.
-    if (lower.length !== out.length) {
-      out = out.split(host).join(HOST);
-      continue;
-    }
-    let at = lower.indexOf(host);
-    if (at < 0) continue;
-    let built = '';
-    let from = 0;
-    while (at >= 0) {
-      built += out.slice(from, at) + HOST;
-      from = at + host.length;
-      at = lower.indexOf(host, from);
-    }
-    out = built + out.slice(from);
+    const needle = String(host).toLowerCase();
+    lower ??= out.toLowerCase();
+    if (!lower.includes(needle)) continue;
+    out = replacedWhereItIs(out, lower, needle, HOST);
+    lower = null;
   }
   return out;
 }
