@@ -50,10 +50,11 @@ function lowerLengthOf(point) {
  * read once.
  */
 class Places {
+  at = 0;
+  lower = 0;
+
   constructor(text) {
     this.text = text;
-    this.at = 0;
-    this.lower = 0;
   }
 
   // Reads on, a character at a time, while the place is before `end` in the
@@ -103,9 +104,7 @@ class Places {
 // place of the other. No character is shorter in lower case, so none is
 // longer in such a text (shared-run-view.test.js asks every character).
 class SamePlaces {
-  constructor() {
-    this.lower = 0;
-  }
+  lower = 0;
 
   reach(place) {
     this.lower = place;
