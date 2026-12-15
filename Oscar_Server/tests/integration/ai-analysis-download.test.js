@@ -121,6 +121,23 @@ test('never a header, the endpoint\'s host or a credential in the file', async (
   expect(t).toContain('"self": "https://<host>/alpha/bookings/B-1"');
 });
 
+test('the endpoint\'s host is left out of a body whatever its case and whatever the letters around it', async () => {
+  const batch = 'batch-dl-letters';
+  const id = analysis(companyId, 'done', { summary: 's', groups: [{ title: 'Letters', cause: 'c', owner: 'provider', why: 'w', action: 'a',
+    steps: ['02. POST Booking'], scenarios: ['OTST_DL_L'] }] }, batch);
+  const upper = HOST.toUpperCase();
+  const mixed = HOST.split('.').map((p) => p[0].toUpperCase() + p.slice(1)).join('.');
+  failingRun({ step: '02. POST Booking', scenario: 'OTST_DL_L', batch, sent: { origin: 'İx', to: `https://${upper}/alpha` },
+    got: { origin: 'İx', _links: { self: `https://${upper}/alpha/bookings/B-2`, next: `https://${mixed}/alpha/bookings/B-3` } } });
+  const res = await download(id);
+  expect(res.status).toBe(200);
+  expect(res.text.toLowerCase()).not.toContain('secret-provider');
+  expect(res.text).toContain('"to": "https://<host>/alpha"');
+  expect(res.text).toContain('"self": "https://<host>/alpha/bookings/B-2"');
+  expect(res.text).toContain('"next": "https://<host>/alpha/bookings/B-3"');
+  expect(res.text).toContain('"origin": "İx"');
+});
+
 test('a body over 20 KB is cut, saying where; the others are counted as left out; other batches and passed checks are not read', async () => {
   const t = (await download(doneId)).text;
   expect(t).toContain(`_The request body is cut here: ${DL.MAX_BODY_CHARS} of its`);

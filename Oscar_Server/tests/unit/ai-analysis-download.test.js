@@ -198,3 +198,137 @@ this.analysisIdOf = analysisIdOf; this.downloadButtonHtml = downloadButtonHtml; 
     expect(src).toContain("else if (act === 'an-download') job = downloadAnalysis(el.dataset.id);");
   });
 });
+
+// A draw of its own seed: the same bodies at every run.
+function drawing(seed) {
+  let state = seed;
+  return (n) => {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    return Math.floor((state / 4294967296) * n);
+  };
+}
+
+// Every character whose lower case is not as long as the character is, in
+// the Node that runs the tests: asked of each one.
+const OTHER_LENGTH = (() => {
+  const found = [];
+  for (let point = 0; point <= 0x10ffff; point += 1) {
+    const char = String.fromCodePoint(point);
+    if (char.toLowerCase().length !== char.length) found.push(char);
+  }
+  return found;
+})();
+const sameLength = (text) => text.toLowerCase().length === text.length;
+
+const HOSTS = ['api.provider.example', 'auth.provider.example'];
+// A host as a body may write it: in lower case, in upper case, in mixed case.
+const casesOf = (host) => [host, host.toUpperCase(), host.split('.').map((p) => p[0].toUpperCase() + p.slice(1)).join('.')];
+
+// What withoutHosts() wrote of a body as long as its lower case, before #1620.
+function formerWithoutHosts(text, hosts) {
+  let out = text;
+  for (const host of hosts) {
+    const lower = out.toLowerCase();
+    let at = lower.indexOf(host);
+    let built = '';
+    let from = 0;
+    while (at >= 0) {
+      built += out.slice(from, at) + DL.HOST;
+      from = at + host.length;
+      at = lower.indexOf(host, from);
+    }
+    out = built + out.slice(from);
+  }
+  return out;
+}
+
+describe('#1620 a host is left out of a body whatever its case and whatever the letters around it', () => {
+  test('the letters tried are those whose lower case is not as long as they are', () => {
+    expect(OTHER_LENGTH.length).toBeGreaterThan(0);
+  });
+
+  test.each([1, 2, 40, 1000])('a host is left out of a body whatever its case and whatever the letters before it: %i of them', (n) => {
+    const [lower, upper, mixed] = casesOf(HOSTS[0]);
+    for (const letter of OTHER_LENGTH) {
+      const before = letter.repeat(n);
+      expect(DL.bodyText(`${before} https://${upper}/a ${lower} ${mixed}/b end`, HOSTS).text)
+        .toBe(`${before} https://<host>/a <host> <host>/b end`);
+    }
+  });
+
+  test('whatever the letters after it and between two hosts, in a body of text and in a JSON body', () => {
+    const [a, upperA, mixedA] = casesOf(HOSTS[0]);
+    const [, upperB, mixedB] = casesOf(HOSTS[1]);
+    for (const letter of OTHER_LENGTH) {
+      expect(DL.bodyText(`${upperA}${letter}${mixedB}${letter.repeat(3)}${a} ${upperB}${letter}`, HOSTS).text)
+        .toBe(`<host>${letter}<host>${letter.repeat(3)}<host> <host>${letter}`);
+      const sent = { origin: `${letter}x`, links: [`https://${upperA}/bookings/1`, `https://${mixedA}/bookings/2`, `https://${upperB}/b`], note: `${letter} ${mixedB} ${letter}` };
+      const written = DL.bodyText(JSON.stringify(sent), HOSTS);
+      expect(written.json).toBe(true);
+      expect(written.text).toBe(JSON.stringify({ origin: `${letter}x`, links: ['https://<host>/bookings/1', 'https://<host>/bookings/2', 'https://<host>/b'],
+        note: `${letter} <host> ${letter}` }, null, 2));
+    }
+  });
+
+  test('a host given in another case is left out the same', () => {
+    expect(DL.bodyText('a api.provider.example b API.PROVIDER.EXAMPLE c', ['API.Provider.Example']).text).toBe('a <host> b <host> c');
+    for (const letter of OTHER_LENGTH) {
+      expect(DL.bodyText(`${letter} api.provider.example ${letter}`, ['Api.Provider.Example']).text).toBe(`${letter} <host> ${letter}`);
+    }
+  });
+
+  test('a body drawn at random keeps every character but the hosts, each left out where it is', () => {
+    const draw = drawing(1620);
+    const others = [...OTHER_LENGTH, ' ', '/', '-', '\n', 'q', 'é', 'Σ', 'σ', 'K', '😀'];
+    let otherLength = 0;
+    for (let i = 0; i < 2000; i += 1) {
+      const pieces = [];
+      const expected = [];
+      const count = 1 + draw(12);
+      for (let p = 0; p < count; p += 1) {
+        if (draw(3) === 0) {
+          const forms = casesOf(HOSTS[draw(HOSTS.length)]);
+          pieces.push(forms[draw(forms.length)]);
+          expected.push(DL.HOST);
+        } else {
+          const other = others[draw(others.length)].repeat(1 + draw(3));
+          pieces.push(other);
+          expected.push(other);
+        }
+      }
+      const text = pieces.join('');
+      if (!sameLength(text)) otherLength += 1;
+      expect(DL.bodyText(text, HOSTS).text).toBe(expected.join(''));
+    }
+    expect(otherLength).toBeGreaterThan(300);
+  });
+
+  test('a body whose letters are each as long in lower case is written as before', () => {
+    const draw = drawing(643);
+    const pieces = ['api.', 'provider', '.example', 'API.PROVIDER.EXAMPLE', 'Api.Provider.Example', 'auth.provider.example', 'x', 'é', 'Σ', 'K', '😀', ' ', '/'];
+    const hostLists = [HOSTS, ['provider.example', 'api.provider.example'], ['x'], ['api.provider.example', 'provider.example', 'e']];
+    for (let i = 0; i < 2000; i += 1) {
+      let text = '';
+      const count = 1 + draw(15);
+      for (let p = 0; p < count; p += 1) text += pieces[draw(pieces.length)];
+      const hosts = hostLists[draw(hostLists.length)];
+      expect(sameLength(text)).toBe(true);
+      expect(DL.bodyText(text, hosts).text).toBe(formerWithoutHosts(text, hosts));
+    }
+  });
+
+  test('a body is rewritten in a time that grows with it, whatever its letters', () => {
+    const letter = OTHER_LENGTH[0];
+    const row = (self, next) => `{"origin":"${letter}x","self":"https://${self}/b/1","next":"https://${next}/b/2"},`;
+    const rows = 20000;
+    const text = row('API.Provider.Example', 'api.provider.example').repeat(rows);
+    const expected = row(DL.HOST, DL.HOST).repeat(rows);
+    const started = Date.now();
+    const written = DL.bodyText(text, HOSTS);
+    const took = Date.now() - started;
+    // Long texts are compared whole, not printed.
+    expect(written.chars).toBe(expected.length);
+    expect(written.text === expected.slice(0, DL.MAX_BODY_CHARS)).toBe(true);
+    expect(took).toBeLessThan(2000);
+  });
+});
