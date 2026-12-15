@@ -2,7 +2,7 @@
 
 *How to point OSCAR at an OSDM provider and build, run, and read a conformance test.*
 
-> Reflects collection **OTST_V2.0.204** / server **1.11.371** / release **2026.406**.
+> Reflects collection **OTST_V2.0.290** / server **1.11.641** / release **2026.689**.
 > Labels in **bold** match the on‑screen controls. When the UI and this guide
 > disagree, the UI wins — please open an issue so we can update the guide.
 

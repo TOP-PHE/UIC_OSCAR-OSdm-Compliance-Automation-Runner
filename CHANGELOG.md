@@ -67,6 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The Tester User Guide's opening note names the versions the guide reflects** (15 December 2026). Documentation only, no version.
+  - The note at the top of `Documentation/User_Guides/OSCAR - Tester User Guide.md` says collection OTST_V2.0.290, server 1.11.641 and release 2026.689: the release entry of `compatibility.json` whose server is the last one the guide describes. It said collection OTST_V2.0.204, server 1.11.371 and release 2026.406.
+  - The guide's PDF is rendered again from it, the same way as in the entry below: its first page and the day in its footer change.
+
 - **The Tester User Guide's PDF is the guide as it is today** (14 December 2026; the guide at server 1.11.641). Documentation only, no version.
   - `Documentation/User_Guides/OSCAR - Tester User Guide.pdf` was the guide of May 2026 (7 pages, server 1.11.55). It is now the 45 pages of `OSCAR - Tester User Guide.md`: every section, table and diagram. The entries below that say "its PDF follows at the next release" are met by this one.
   - **Made by hand**, as the Quick Start's PDF is since #546, with the tools that made the first one: HTML through xhtml2pdf, with the same style sheet. What differs:
@@ -77,7 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - a table's columns follow their content, a word wider than its cell is broken instead of drawn over the next cell, and the table of the scenario parameters (7.1) is set at 7pt so that its names stay whole;
     - the guide's own links work, a link to another file of the repository goes to GitHub, and the footer says the day the PDF was made.
   - **Checked:** no word outside the margins, none drawn over another, and every word of the guide in the PDF (100,142 letters and digits compared, none missing; what differs is the order in which the first diagram, a few table cells and the words beside an icon are read back, and the heading a table repeats on each page). The 45 pages were looked at one by one.
-  - **Not changed:** the guide's text. Its opening note still says collection OTST_V2.0.204, server 1.11.371 and release 2026.406.
+  - **Not changed:** the guide's text.
 
 - **Review of December 2026, follow-up: the same rules in more cases** (#1614; server 1.11.641 and collection OTST_V2.0.290, listed as 2026.689). The rules of the pull requests 1599 to 1613 are held in cases they did not reach. Nothing is released: `current_release` stays 2026.680.
   - **Accounts and administration.**
