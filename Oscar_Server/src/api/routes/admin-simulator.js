@@ -19,6 +19,8 @@
  * POST   /v1/admin/simulator/accounts/:provider               — { clientId } or { kind }: a new account and its secret, once
  * DELETE /v1/admin/simulator/accounts/:provider/:clientId     — delete it
  * POST   /v1/admin/simulator/accounts/:provider/:clientId/reset-secret — a new secret, once
+ * POST   /v1/admin/simulator/accounts/:provider/:clientId/subscription-key — { alone }: a new subscription key, once (#1631)
+ * DELETE /v1/admin/simulator/accounts/:provider/:clientId/subscription-key — the account sends no key any more (#1631)
  * GET    /v1/admin/simulator/audit                            — the simulator's audit
  * GET    /v1/admin/simulator/stats?days=1|7|30|90|365         — what each account did, per provider and per day
  * GET    /v1/admin/simulator/runs?days=1|7|30|90|365          — the test sets OSCAR sent to the simulator, per provider and user (#930 PR 4)
@@ -55,6 +57,7 @@ router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
 const PROVIDER = /^[a-z][a-z0-9-]{1,30}$/;
 const CLIENT_ID = /^[\x21-\x39\x3B-\x7E]{3,64}$/;
 const KINDS = new Set(['tst', 'tstmgr']);
+const KEY_STATES = new Set(['none', 'withToken', 'alone']);
 
 const problem = (res, status, detail) => res.status(status).json({ status, title: status === 400 ? 'Bad Request' : 'Simulator', detail });
 
@@ -75,7 +78,11 @@ function accountsView(body) {
       osdmVersion: text(p.osdmVersion, 20),
       accounts: (Array.isArray(p.accounts) ? p.accounts : [])
         .filter((a) => typeof a?.clientId === 'string' && CLIENT_ID.test(a.clientId))
-        .map((a) => ({ clientId: a.clientId, createdAt: text(a.createdAt, 40), lastTokenAt: text(a.lastTokenAt, 40) })),
+        .map((a) => ({
+          clientId: a.clientId, createdAt: text(a.createdAt, 40), lastTokenAt: text(a.lastTokenAt, 40),
+          // #1631: none, beside the token, or alone; null from a simulator before 0.86.0.
+          subscriptionKey: KEY_STATES.has(a.subscriptionKey) ? a.subscriptionKey : null,
+        })),
     })),
   };
 }
@@ -88,6 +95,14 @@ function secretView(body) {
   return { provider: text(body.provider, 40), clientId: body.clientId, clientSecret: body.clientSecret };
 }
 
+// #1631: a new subscription key, as the simulator answers it: shown this once.
+function keyView(body) {
+  if (typeof body?.clientId !== 'string' || typeof body?.subscriptionKey !== 'string' || !/^[0-9a-f]{64}$/.test(body.subscriptionKey)) {
+    throw new S.SimulatorError(502, 'The simulator answered without a usable subscription key.');
+  }
+  return { provider: text(body.provider, 40), clientId: body.clientId, subscriptionKey: body.subscriptionKey, alone: body.alone === true };
+}
+
 function auditView(body) {
   const entries = Array.isArray(body?.entries) ? body.entries.slice(0, 200) : [];
   return {
@@ -95,6 +110,7 @@ function auditView(body) {
       at: text(e?.at, 40), by: text(e?.by, 120), action: text(e?.action, 40),
       provider: text(e?.provider, 40), clientId: text(e?.clientId, 64),
       count: Number.isInteger(e?.count) ? e.count : null, address: text(e?.address, 64),
+      alone: typeof e?.alone === 'boolean' ? e.alone : null,
     })),
   };
 }
@@ -129,7 +145,7 @@ router.delete('/config', (req, res) => {
 });
 
 // #1010: what each simulator version brings that OSCAR relies on.
-const NEEDS = Object.freeze({ trustedAddress: '0.56.0', metrics: '0.57.0' });
+const NEEDS = Object.freeze({ trustedAddress: '0.56.0', metrics: '0.57.0', subscriptionKeys: '0.86.0' });
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
 /** a >= b, both "N.N.N". */
@@ -216,6 +232,37 @@ router.post('/accounts/:provider/:clientId/reset-secret', async (req, res) => {
   }
 });
 
+// #1631: an account's subscription key, beside its token or alone (the
+// *Subscription key only* mode of API Config); shown once, like a secret.
+router.post('/accounts/:provider/:clientId/subscription-key', async (req, res) => {
+  const { provider, clientId } = req.params;
+  const { alone = false } = req.body || {};
+  try {
+    checkProvider(provider);
+    checkClient(clientId);
+    if (typeof alone !== 'boolean') throw new S.SimulatorError(400, '"alone" is true or false.');
+    const answer = await S.call({ method: 'POST', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}/subscription-key`, body: { alone }, actor: actorOf(req) });
+    const view = keyView(answer.body);
+    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_set:${provider}/${clientId}:${view.alone ? 'alone' : 'with_token'}`);
+    return res.json(view);
+  } catch (err) {
+    return failed(res, err);
+  }
+});
+
+router.delete('/accounts/:provider/:clientId/subscription-key', async (req, res) => {
+  const { provider, clientId } = req.params;
+  try {
+    checkProvider(provider);
+    checkClient(clientId);
+    await S.call({ method: 'DELETE', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}/subscription-key`, actor: actorOf(req) });
+    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_removed:${provider}/${clientId}`);
+    return res.json({ provider, clientId, subscriptionKey: 'none' });
+  } catch (err) {
+    return failed(res, err);
+  }
+});
+
 router.get('/audit', async (req, res) => {
   try {
     const answer = await S.call({ method: 'GET', path: 'audit', actor: actorOf(req) });
@@ -294,4 +341,4 @@ router.get('/runs', (req, res) => {
 });
 
 module.exports = router;
-module.exports.views = { accountsView, secretView, auditView, statsView, periodOf, versionView, atLeast };
+module.exports.views = { accountsView, secretView, keyView, auditView, statsView, periodOf, versionView, atLeast };

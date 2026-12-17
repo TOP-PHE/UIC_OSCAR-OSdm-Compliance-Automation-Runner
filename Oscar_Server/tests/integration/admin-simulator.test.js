@@ -69,6 +69,8 @@ beforeAll(async () => {
     metrics,
     providers,
     clients: accounts.clients,
+    subscriptionKeys: accounts.subscriptionKeys,
+    keyOnly: accounts.keyOnly,
     accounts,
     admin: createAdmin({ keySha256: crypto.createHash('sha256').update(KEY).digest('hex'), accounts, stats, metrics }),
     tokens: createTokenService(),
@@ -165,7 +167,8 @@ test('the accounts list, then an account added, reset and deleted, as the simula
   expect(list.headers['cache-control']).toBe('no-store');
   const gamma = list.body.providers.find((p) => p.provider === 'gamma');
   expect(gamma.accounts.map((a) => a.clientId)).toEqual(['gamma-one']);
-  expect(Object.keys(gamma.accounts[0]).sort()).toEqual(['clientId', 'createdAt', 'lastTokenAt']);
+  expect(Object.keys(gamma.accounts[0]).sort()).toEqual(['clientId', 'createdAt', 'lastTokenAt', 'subscriptionKey']);
+  expect(gamma.accounts[0].subscriptionKey).toBe('none');
 
   const added = await asAdmin(request(app).post('/v1/admin/simulator/accounts/gamma')).send({ kind: 'tstmgr' });
   expect(added.status).toBe(201);
@@ -277,7 +280,7 @@ test('#1010: the simulator\'s version, read from its /healthz without the key; a
     expect(res.status).toBe(200);
     const { version } = require(path.join(SIM, '..', 'package.json'));
     expect(res.body.version).toBe(version);
-    expect(res.body.supports).toEqual({ trustedAddress: true, metrics: true });
+    expect(res.body.supports).toEqual({ trustedAddress: true, metrics: true, subscriptionKeys: true });
   } finally {
     global.fetch = realFetch;
   }
@@ -285,8 +288,9 @@ test('#1010: the simulator\'s version, read from its /healthz without the key; a
   expect(seen[0].headers.Authorization).toBeUndefined();
   expect(JSON.stringify(seen)).not.toContain(KEY);
   const { versionView, atLeast } = require('../../src/api/routes/admin-simulator').views;
-  expect(versionView({ version: '0.9.10' }).supports).toEqual({ trustedAddress: false, metrics: false });
-  expect(versionView({ version: '1.0.0' }).supports).toEqual({ trustedAddress: true, metrics: true });
+  expect(versionView({ version: '0.9.10' }).supports).toEqual({ trustedAddress: false, metrics: false, subscriptionKeys: false });
+  expect(versionView({ version: '1.0.0' }).supports).toEqual({ trustedAddress: true, metrics: true, subscriptionKeys: true });
+  expect(versionView({ version: '0.85.0' }).supports.subscriptionKeys).toBe(false);
   expect(versionView({ version: '0.57.0-beta' }).version).toBeNull();
   expect(atLeast('0.100.0', '0.57.0')).toBe(true);
   expect(atLeast('0.56.9', '0.57.0')).toBe(false);
@@ -340,4 +344,3 @@ test('past ten wrong keys the simulator refuses a wrong key for a time, which OS
   expect((await asAdmin(request(app).get('/v1/admin/simulator/accounts'))).status).toBe(200);
   await asAdmin(request(app).delete('/v1/admin/simulator/config'));
 });
-

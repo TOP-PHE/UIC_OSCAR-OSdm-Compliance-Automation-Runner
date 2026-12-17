@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A simulator account's subscription key, given from OSCAR; the key field says when it is required** (#1631, a follow-up of #1624; server 1.11.647, listed as 2026.695 without moving `current_release`; simulator 0.86.0, released on its own; the collection does not change).
+  - **Seen:** to try API Config's *Subscription key only* mode on the installed simulator, an account needed a key and `key_only`. The simulator reads them from `clients.json` only at its first start with a data folder, so the only way left was to edit `accounts.json` on its host by hand. And the key field of API Config read "(optional — Azure APIM sandboxes)" in the mode where the key is required.
+  - **Admin → OSDM Simulator:** a *Subscription key* column per account says what it sends besides its token (*none*, *beside its token*, *alone*). *Key beside token* gives it a key sent with its token (the token alone is refused from then on), *Key alone* a key sent with no token, *Remove key* takes it back; each asks first. A new key replaces the earlier one at once. The key is shown once at the top of the page, like a secret, and says where it goes in API Config. A simulator before 0.86.0 reads *not known*, offers no key button, and the version line says it is too old.
+  - **Routes:** `POST /v1/admin/simulator/accounts/{provider}/{clientId}/subscription-key` (`{ alone }`, a boolean) and `DELETE` on the same path, administrators only, as the other account routes. The answer is built field by field (`keyView()`: the key 64 hex, else 502). OSCAR's audit names the change (`simulator_subscription_key_set:<provider>/<client>:alone|with_token`, `simulator_subscription_key_removed:…`), never the key. In the OpenAPI document.
+  - **API Config:** the key field's note follows the mode (`subscriptionKeyNote()`): "required in this mode — the credential of every request" in *Subscription key only*, "optional — Azure APIM sandboxes" otherwise, with `aria-required`.
+  - **Checked:** a throwaway OSCAR and a simulator 0.86.0 with a data folder, in a browser: the column, *Key alone* (the key shown once; the simulator answered 200 to that key alone and 401 to another; its SHA-256 only in `accounts.json`, the key in no file), *Remove key*, and the audit tab's lines.
+  - **Documentation:** *OSCAR - OSDM Simulator* §5 (the page's way, for a simulator already installed; the administration API), *Tester User Guide* (§1 and §9.1), the developer note `simulator.md`.
+  - **Tests:** `admin-simulator-keys.test.js` (new, against the real simulator; a file of its own: the route allows 60 calls a minute), `admin-simulator.test.js`, `admin-simulator-page.test.js`, `profile-endpoint.test.js`; simulator `admin.test.js` (two more).
+
 - **A test holds every request a script routes to: it is a request that exists** (#221 review, C4). `bru.runner.setNextRequest(name)` finds a request by its name, and Bruno takes a name no request carries without a word: it goes on to the next request of the folder, so a step renamed or a name mistyped makes a branch that silently never runs. It happened once, before the May review. All the names were right when this test was written (54 requests; 73 names given to `setNextRequest` as a literal, 24 different ones; 117 names written in code); nothing held them. `bruno-routing-targets.test.js` reads every request file, the collection's own scripts and every module of the library: a name given to `setNextRequest` as a literal is a request's name; so is a string written like one on a line of code, which is how a function returns a name, a ternary chooses one and a step compares itself with one; two requests never share a name. Checked by breaking the collection in seven ways, one at a time (a target renamed in a request file, one mistyped in the library, a name a ternary chooses, a name a function returns, a request renamed without its callers, two requests with one name, a log label of a step that does not exist): each fails the test, which names the file and the line. A name built at run time is not seen by it. The rule is an entry of `Documentation/Developer_Notes/collection-library.md`. Tests only: no collection or server version.
 - **The developer's tools: one command for what CI runs, the Node version said once, editor settings, a pre-push hook** (developer environment, #221 review). Tooling and tests, no version: nothing the server runs changes.
   - **`npm run check`**, in `Oscar_Server`, runs the steps of the required job "Lint, audit, test": the server's lint, audit and tests, then the lint and tests of the simulator, the MCP server and the API test tool.
@@ -1306,6 +1315,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [simulator-0.86.0] — 2026-12-17
+
+Issue #1631. Simulator 0.86.0. Released on its own; the server of #1631 is listed in `compatibility.json` (2026.695) without moving `current_release`. OSCAR's administrators give an account a subscription key, beside its token or alone, and take it back.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.86.0; the installed simulator then reports 0.86.0 on `/healthz`. Its restart clears every booking and token, as any update does.
+- **At the start:** no setting. The accounts keep their keys; a key put in `accounts.json` by hand is read as before.
+
+### Simulator 0.86.0
+- **An account's subscription key by the administration API**: `POST /admin/api/accounts/<provider>/<client id>/subscription-key` with `{ "alone": false }` (beside the token) or `{ "alone": true }` draws a new key like a secret, keeps its SHA-256 (with `keyOnly` when alone) and answers it this once; it replaces the earlier key, which stops working at once. `DELETE` on the same path removes it: the account sends its token alone again. `alone` other than a boolean: 400; an unknown account or provider: 404.
+- **The accounts list** names each account's `subscriptionKey`: `none`, `withToken` or `alone`.
+- **The audit** has `subscription_key_set` (with `alone`) and `subscription_key_removed`, with the administrator, never the key.
+- **Tests:** `admin.test.js` (two more).
 
 ---
 

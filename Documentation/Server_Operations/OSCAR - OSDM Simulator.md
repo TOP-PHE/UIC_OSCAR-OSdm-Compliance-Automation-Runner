@@ -306,9 +306,23 @@ from OSCAR. Use it only while OSCAR is not yet connected to the simulator
 **An account behind a subscription key (#1624, simulator 0.84.0).** Some
 providers sit behind Azure API Management, which asks every request for an
 `Ocp-Apim-Subscription-Key` header. To test that OSCAR sends it on every
-request of a run, give an account a `subscription_key` in `clients.json`,
-beside its secret, before the first start with a data folder (32 characters
-or more, like a secret):
+request of a run, an account is given a key.
+
+**From OSCAR** (#1631, simulator 0.86.0), the way for a simulator already
+installed: *Admin → OSDM Simulator*, the account's *Subscription key* column.
+*Key beside token* gives it a key sent beside its token (the token alone is
+refused from then on), *Key alone* a key sent with no token at all (API
+Config's *Subscription key only* mode), *Remove key* takes it back. A new key
+replaces the earlier one, which stops working at once. Like a secret, the key
+is shown once, at the top of the page, and the simulator keeps only its
+SHA-256: lost, give the account a new one. The column reads *not known* for a
+simulator before 0.86.0, and the version line says it is too old. Give a key
+to an account of its own (*Add* first): a tester's account that gets a key
+beside its token is refused until the key is in that tester's API Config.
+
+**In the clients file**, before the first start with a data folder only: a
+`subscription_key` beside its secret (32 characters or more, like a
+secret):
 
 ```json
 { "client_id": "gamma.tst02", "client_secret": "…", "subscription_key": "…" }
@@ -319,13 +333,13 @@ The simulator keeps its SHA-256 only (`subscriptionKeySha256` in
 tester's subscription key of API Config; a request without it is refused with
 401 `SUBSCRIPTION_KEY_MISSING`, one with another key with 401
 `SUBSCRIPTION_KEY_INVALID`, in API Management's words. The token endpoint
-asks no key, and the other accounts are answered as before. An account made
-or given a new secret from OSCAR has no key: the key is given in the clients
-file only.
+asks no key, and the other accounts are answered as before. A new secret
+keeps the account's key.
 
 **An account that sends its key alone** (#1624 part B, simulator 0.85.0), for
-a company on API Config's *Subscription key only* mode: add `"key_only": true`
-beside its `subscription_key`. That account is then answered on its key with
+a company on API Config's *Subscription key only* mode: *Key alone* on the
+page, or in the clients file `"key_only": true` beside its
+`subscription_key`. That account is then answered on its key with
 no token at all (`keyOnly` in `accounts.json`); a key sent alone that no such
 account has is refused with 401 `SUBSCRIPTION_KEY_INVALID`. In OSCAR, give the
 company's tester that key in API Config, in the *Subscription key only* mode.
@@ -467,6 +481,15 @@ the host, with the key in `KEY`:
 ```bash
 curl -s -H "Authorization: Bearer $KEY" -H 'X-Admin-Actor: <your-name>' http://127.0.0.1:3002/admin/api/accounts
 ```
+
+An account's subscription key (0.86.0): `POST
+/admin/api/accounts/<provider>/<client id>/subscription-key` with
+`{ "alone": false }` (beside the token) or `{ "alone": true }` answers
+`{ provider, clientId, subscriptionKey, alone }`, the key this once;
+`DELETE` on the same path removes it. The accounts list names each account's
+`subscriptionKey`: `none`, `withToken` or `alone`. Both changes are lines
+of the audit (`subscription_key_set`, with `alone`; `subscription_key_removed`),
+never with the key.
 
 **Statistics** (0.52.0). The simulator counts, per day, provider and account,
 the tokens, requests, offers, bookings, confirmations, refunds, exchanges and

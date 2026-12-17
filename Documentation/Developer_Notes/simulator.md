@@ -276,7 +276,7 @@
     address through `S.health()`, which sends no key (`send()` adds
     `Authorization` and `X-Admin-Actor` only with a secret). `versionView()`
     keeps `N.N.N` only and says which of `NEEDS` (trusted address 0.56.0,
-    Grafana 0.57.0) it has; the page's `VERSION_NEEDS` is pinned to it. A
+    Grafana 0.57.0, subscription keys 0.86.0) it has; the page's `VERSION_NEEDS` is pinned to it. A
     new OSCAR feature that needs a newer simulator adds its line to both.
   - **An account may hold a subscription key** (#1624, 0.84.0): `subscription_key`
     beside its secret in the clients file (the secret's rules), kept as
@@ -285,8 +285,16 @@
     (401 `SUBSCRIPTION_KEY_MISSING` / `_INVALID`, API Management's words); an
     account without one is answered as before. `createApp()` takes
     `subscriptionKeys` (provider → client → digest), which `accounts.js` keeps in
-    step like `clients`. Given in the clients file only: the administration API
-    makes accounts without one. The replay passes the account's key to Bruno.
+    step like `clients`. The replay passes the account's key to Bruno. **Given
+    from OSCAR since 0.86.0** (#1631): `setSubscriptionKey()` /
+    `removeSubscriptionKey()` (`accounts.js`), route
+    `POST|DELETE /admin/api/accounts/<p>/<id>/subscription-key` (`{ alone }`),
+    the key drawn like a secret and answered once; `list()` says
+    `subscriptionKey` `none` / `withToken` / `alone` (`keyStateOf()`). OSCAR's
+    `admin-simulator.js` relays both (`keyView()`, audit
+    `simulator_subscription_key_set:<p>/<id>:alone|with_token`), and its
+    tests are a file of their own (`admin-simulator-keys.test.js`): the route
+    allows 60 calls a minute.
     **`key_only: true`** (#1624 part B, 0.85.0, needs the key): the account
     is answered on its key alone, no token (`keyOnlyAccount()` before the
     token check, every key-only account of the provider compared);

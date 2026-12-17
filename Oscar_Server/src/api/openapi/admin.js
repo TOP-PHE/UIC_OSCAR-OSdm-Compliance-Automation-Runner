@@ -162,7 +162,7 @@ module.exports = {
   },
   '/v1/admin/simulator/accounts': {
     get: { tags, summary: 'Every simulator provider and its accounts (#930)', security: bearer,
-      description: `${SIM_CALL} { providers: [{ provider, name, osdmVersion, accounts: [{ clientId, createdAt, lastTokenAt }] }] }; no secret.`,
+      description: `${SIM_CALL} { providers: [{ provider, name, osdmVersion, accounts: [{ clientId, createdAt, lastTokenAt, subscriptionKey }] }] }, subscriptionKey none, withToken or alone (#1631, null before simulator 0.86.0); no secret, no key.`,
       responses: { 200: { description: 'Accounts' }, ...simErrors } },
   },
   '/v1/admin/simulator/accounts/{provider}': {
@@ -183,9 +183,20 @@ module.exports = {
       parameters: [provider, clientId],
       responses: { 200: { description: 'The new secret' }, 400: { description: 'Provider or client id refused' }, 404: { description: 'Refused by the simulator' }, ...simErrors } },
   },
+  '/v1/admin/simulator/accounts/{provider}/{clientId}/subscription-key': {
+    post: { tags, summary: 'Give a simulator account a subscription key, shown once (#1631)', security: bearer,
+      description: `${SIM_CALL} Body { alone }: false, the key is sent beside the account's token; true, alone (the Subscription key only mode of API Config). A new key replaces the earlier one. Answer: { provider, clientId, subscriptionKey, alone }; the key cannot be shown again. Simulator 0.86.0 or later.`,
+      parameters: [provider, clientId],
+      requestBody: { required: false, content: { 'application/json': { schema: { type: 'object', properties: { alone: { type: 'boolean', default: false } } } } } },
+      responses: { 200: { description: 'The new subscription key' }, 400: { description: 'Provider, client id or alone refused' }, 404: { description: 'Refused by the simulator' }, ...simErrors } },
+    delete: { tags, summary: 'Take a simulator account\'s subscription key back (#1631)', security: bearer,
+      description: `${SIM_CALL} The account sends its token alone again; the key stops working at once. Answer: { provider, clientId, subscriptionKey: 'none' }.`,
+      parameters: [provider, clientId],
+      responses: { 200: { description: 'Removed' }, 400: { description: 'Provider or client id refused' }, 404: { description: 'Refused by the simulator' }, ...simErrors } },
+  },
   '/v1/admin/simulator/audit': {
     get: { tags, summary: 'The simulator\'s audit of account changes (#930)', security: bearer,
-      description: `${SIM_CALL} { entries: [{ at, by, action, provider, clientId, count, address }] }, at most 200; never a secret.`,
+      description: `${SIM_CALL} { entries: [{ at, by, action, provider, clientId, count, address, alone }] }, at most 200; never a secret.`,
       responses: { 200: { description: 'Audit' }, ...simErrors } },
   },
   '/v1/admin/simulator/stats': {

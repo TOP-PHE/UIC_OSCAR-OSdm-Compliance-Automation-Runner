@@ -4,6 +4,19 @@
   "current_release": "2026.694",
   "releases": [
     {
+      "release": "2026.695",
+      "date": "2026-12-17",
+      "server": "1.11.647",
+      "collection": "OTST_V2.0.292",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1631, a follow-up of #1624. Listed without moving current_release; released by a release PR. The collection does not change (OTST_V2.0.292). Simulator 0.86.0 is released on its own.",
+        "Admin → OSDM Simulator gives an account a subscription key, beside its token or alone (API Config's Subscription key only mode), or takes it back: routes POST and DELETE /v1/admin/simulator/accounts/{provider}/{clientId}/subscription-key, administrators only, audited without the key. The key is shown once, like a secret. The accounts list says each account's key (none, beside its token, alone); a simulator before 0.86.0 reads \"not known\" and the version line says it is too old.",
+        "API Config: the subscription key field says \"required in this mode\" in the Subscription key only mode, \"optional\" in the others."
+      ]
+    },
+    {
       "release": "2026.694",
       "date": "2026-12-17",
       "server": "1.11.646",
