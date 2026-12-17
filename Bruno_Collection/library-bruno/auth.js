@@ -136,6 +136,29 @@ function authRejectionExemption(status, reqName, reqUrl, name) {
   return null;
 }
 
+// #1624: what a 401/403 says was refused. With no token set (the
+// subscription key mode, or a standalone run without one) it is the
+// subscription key; otherwise the token, as before.
+function rejectionWords(status, reqName) {
+  const head = `AUTHENTICATION REJECTED (HTTP ${status}) on "${reqName || 'request'}". `;
+  if (String(bru.getEnvVar('access_token') ?? '').trim() === '') {
+    return {
+      cause: 'a missing, invalid or inactive subscription key',
+      stop: head
+        + 'No access token is sent in this run: your subscription key (Ocp-Apim-Subscription-Key) is most likely missing, invalid or inactive. '
+        + 'Check it in Profile → API Configuration and re-run. '
+        + 'The run is stopped here so the rejected key does not cascade into failures on every following request.',
+    };
+  }
+  return {
+    cause: 'an expired/invalid token',
+    stop: head
+      + 'Your access / bearer token is most likely invalid or expired. '
+      + 'Update the token (or OAuth credentials) in Profile → API Configuration and re-run. '
+      + 'The run is stopped here so the rejected token does not cascade into failures on every following request.',
+  };
+}
+
 function checkAuthRejection(res, reqName, reqUrl) {
   const name = String(reqName || '').toLowerCase();
   if (name.includes('token') || name.includes('access')) return false; // token step handles itself
@@ -156,17 +179,15 @@ function checkAuthRejection(res, reqName, reqUrl) {
   //       CONTINUE to see the whole flow despite failures); or
   //   (c) the tester has baselined this step+status as a known deviation; or
   //   (d) a 403 on an optional read-only request (#613 F9, see above).
+  const words = rejectionWords(status, reqName);
   const why = authRejectionExemption(status, reqName, reqUrl, name);
   if (why) {
     validationLogger(`[WARNING] ⚠️ HTTP ${status} on "${reqName || 'request'}" — run continues (${why}). `
-      + `If this is an expired/invalid token rather than an unsupported endpoint, the following requests will also 401/403.`);
+      + `If this is ${words.cause} rather than an unsupported endpoint, the following requests will also 401/403.`);
     return false; // flagged, but no hard stop
   }
 
-  const msg = `AUTHENTICATION REJECTED (HTTP ${status}) on "${reqName || 'request'}". `
-    + `Your access / bearer token is most likely invalid or expired. `
-    + `Update the token (or OAuth credentials) in Profile → API Configuration and re-run. `
-    + `The run is stopped here so the rejected token does not cascade into failures on every following request.`;
+  const msg = words.stop;
 
   validationLogger(`[ERROR] ❌ ${msg}`);
   bruTest(`Authentication accepted on "${reqName || 'request'}"`, function () {
@@ -250,6 +271,8 @@ async function refreshAccessTokenIfNeeded(opts) {
   opts = opts || {};
   const force        = opts.force === true;
   const callerLabel  = opts.callerLabel || 'request';
+  // #1624: the subscription key mode has no token to renew.
+  if (bru.getEnvVar('__authMode') === 'subscription_key') return false;
   const runId        = bru.getEnvVar('__runId');
   const loopbackBase = bru.getEnvVar('oscar_loopback_base') || 'http://127.0.0.1:3001';
   if (!runId) {

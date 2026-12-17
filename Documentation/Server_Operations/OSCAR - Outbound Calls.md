@@ -38,7 +38,8 @@ generated from those files), and a body that does not conform fails a check
 reported as OSCAR's own.
 
 The address is the company's or provider's OSDM endpoint (`api_base`), set by
-its Test Manager. Every request carries the tester's bearer token, the
+its Test Manager. Every request carries the tester's bearer token (none in
+the subscription key mode, #1624, where the key is the credential), the
 `Content-Type` / `Accept` of the scenario's OSDM version, the optional
 `Requestor` and subscription-key headers saved with the credentials, the
 company's dedicated headers, and W3C `traceparent` (and `tracestate` when the

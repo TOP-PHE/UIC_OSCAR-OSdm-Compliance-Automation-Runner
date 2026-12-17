@@ -67,6 +67,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A third authentication mode: the subscription key alone** (#1624, part B; server 1.11.646 and collection OTST_V2.0.292, listed as 2026.694; simulator 0.85.0, released on its own). For a provider behind Azure API Management that asks each request for a subscription key and nothing else. Three modes (maintainer, 2026-12-17): bearer token, OAuth2, subscription key; in the last the key is required, and no run starts without a credential.
+  - **API Config** offers *Subscription key only* (`auth_mode: "subscription_key"`) beside the bearer token and OAuth2. No token is asked or sent: the section's subscription key is the credential, and every request carries it with the company's dedicated headers (part A). The bearer token and OAuth2 modes are unchanged, a key saved there still going beside the token.
+  - **The key is required.** A save that would leave the mode without a key is refused (400), whatever the body names: the mode, the key or both (`keyModeRefusal()`, `credentialsInput.js`, for a tester's credentials and a Company API account's). `POST /v1/runs` names the key as missing. The runner refuses a run whose key is missing or cannot be read: `resolveAccessToken()` answers no token only once the key decrypts. The dedicated headers alone are no credential.
+  - **A run in that mode:** no `OSCAR_ACCESS_TOKEN`, `__authMode` in the environment file, so the collection asks no token renewal (`refreshAccessTokenIfNeeded()`) and the refresh route answers `no_token`; the token watchdog is OAuth2's only, as before. The request files' `Authorization` template is left out (part A). A 401 stops the run as before (`TOKEN_AUTH_ERROR`), and the collection's stop line, the 401 lines of the system requests and of an optional read, and the run's log say the subscription key was refused when no token is set (`rejectionWords()`, `credentialHint()`); the checks keep their names, which findings and drafts are keyed on (#735).
+  - **Test my credentials** asks `GET /versions` with the key alone and says whether the provider accepted it; with no key it calls nothing and says so. Timetable Discovery, the place lookup and the journey probe send no `Authorization` without a token (`osdm-client.js`, `credentialTest.js`).
+  - **Standalone Bruno:** leave out `00-Access Token` and give the key alone (`Bruno_Collection/README.md`).
+  - **Proved on simulator 0.85.0**, with an account that sends its key alone (`key_only`), on 14 scenarios that send requests from a script (offers by trip id, Idempotency-Key, the after-sale probes, the seat choices, the refund per fulfilment, the offer option discovery, the sales without a trip, a fault scenario). **Standalone Bruno** (no `00-Access Token`, the key alone): scenario by scenario, the same checks and warnings as the same scenarios run with a token and the key, but for the token request's two checks. **Through a throwaway OSCAR** in the new mode: the same numbers of checks as standalone, none failed but the two of `SIM_FAULT_ANSWER_HTML_38`, its fault's; the run's log says no token is used.
+  - **Refusals proved through OSCAR:** the mode without a key is refused (400); with a wrong key, *Test my credentials* says the provider refused the subscription key, and the run stops at its first request (`TOKEN_AUTH_ERROR`), its 401 lines naming the subscription key. The key is in no line kept of the runs.
+  - **Documentation:** *Tester User Guide* (Authentication Mode), *OSCAR - Outbound Calls*, the *Specification* §8d, *OSCAR - OSDM Simulator* §5, the collection's README, the developer notes `providers-and-credentials.md` and `simulator.md` (and their list in CLAUDE.md); a news entry.
+  - **Tests:** `subscription-key-mode.test.js` (new), `access-token.test.js`, `runner.test.js`, `me-credentials-routes.test.js`, `me-credentials-test.test.js`, `bruno-osdm38-checks.test.js`, `bruno-token-renewal.test.js`, `profile-endpoint.test.js`; the simulator's `subscription-key.test.js`.
+
 - **A request a script sends carries what the request files' requests carry** (#1624, part A; collection OTST_V2.0.291 and server 1.11.645, listed as 2026.693; simulator 0.84.0, released on its own). Asked by a user whose provider sits behind Azure API Management with a subscription key.
   - **Seen:** the collection's before-request puts the subscription key (`Ocp-Apim-Subscription-Key`) and the company's dedicated headers on the requests of the request files. The requests a step sends from its own script (`bru.sendRequest`) built their headers by hand, with the token and the Requestor only: the offer parameter check's probes, the after-sale refusal probes, the Idempotency-Key replays, the offer option discovery and the lookups of a sale without a trip (`osdmPost.js`), the refund asked one fulfilment at a time, the availabilities (seat preferences, seat map, nearby place, the reference booking) and the trip search by trip id. A provider whose gateway asks the key refused them all, and a dedicated header a provider asks for was missing there too. Only `osdmPost.js` sent the scenario's simulator faults.
   - **Now:** one function gives those headers, `providerHeaders(getVar, { body, extra })` (`requestHeaders.js`): `Content-Type` with the scenario's OSDM version when there is a body, `Accept`, the token when one is set, the Requestor rule (#692), the subscription key and the dedicated headers (`accessHeaders()`, which the collection's before-request now uses too, templates filled in from the run's variables), the scenario's simulator faults, then the call's own (`Idempotency-Key`). A later header replaces an earlier one of the same name, whatever its case. The eight senders and the parameter check use it, inside `withTrace()` as before.
@@ -1295,6 +1306,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [simulator-0.85.0] — 2026-12-17
+
+Issue #1624, part B. Simulator 0.85.0. Released on its own; the server and the collection of part B are listed in `compatibility.json` (2026.694) without moving `current_release`. An account may send its subscription key alone, with no token, as a company does in OSCAR's *Subscription key only* mode.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.85.0; the installed simulator then reports 0.85.0 on `/healthz`. Its restart clears every booking and token, as any update does.
+- **At the start:** no setting. The accounts are answered as before: none is key-only until the clients file says so.
+
+### Simulator 0.85.0
+- **An account may send its key alone**: `"key_only": true` beside its `subscription_key` in the clients file (it needs the key). Such an account is answered on its key with no token at all; the key of an account that goes with a token is not enough alone. With a data folder it is kept as `keyOnly` in `accounts.json`, read back at each start, and goes with the account.
+- **A key sent alone that no key-only account holds** is refused with 401 `SUBSCRIPTION_KEY_INVALID`, where the provider has key-only accounts; elsewhere a request without a token is refused as before (401 `UNAUTHORIZED`).
+- **Tests:** `subscription-key.test.js` (four more).
 
 ---
 

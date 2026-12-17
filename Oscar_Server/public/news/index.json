@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-17-subscription-key-mode",
+    "date": "December 17, 2026",
+    "tag": "New Feature",
+    "title": "A provider that asks only a subscription key: a third authentication mode",
+    "summary": "API Config offers Subscription key only, beside the bearer token and OAuth2, for a provider behind Azure API Management that asks a subscription key and no token. Runs then send the key alone, on every request.",
+    "content": "Some providers sit behind Azure API Management and ask each request for a subscription key (Ocp-Apim-Subscription-Key), and nothing else. Until now OSCAR started no run without an access token, so such a provider could not be tested.\n\nIn API Config, Authentication Mode now offers Subscription key only. In that mode no token is asked or sent: every request of a run carries your subscription key, and your company's dedicated headers as before. The key is required: the mode cannot be saved without one, and a run is not started when it is missing.\n\nTest my credentials asks the provider's GET /versions with the key alone, and says whether the provider accepted or refused it. A run whose key the provider refuses stops at the first refusal, and its log says the subscription key was refused.\n\nNothing changes for the bearer token and OAuth2 modes. To use the new mode, choose it in API Config, enter the key the provider gave you, and save."
+  },
+  {
     "id": "2026-12-17-provider-headers-on-every-request",
     "date": "December 17, 2026",
     "tag": "Improvement",

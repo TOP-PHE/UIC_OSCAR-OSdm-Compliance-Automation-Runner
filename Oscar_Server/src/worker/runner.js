@@ -1338,7 +1338,10 @@ async function takeAccessToken(run) {
   run.tokenExpiresAt = null;
   try {
     run.accessToken = await resolveAccessToken(userRow, _authLogger(runId), { onExpiry: (at) => { run.tokenExpiresAt = at; } });
-    if (userRow.auth_mode !== 'oauth2') {
+    if (userRow.auth_mode === 'subscription_key') {
+      // #1624: the key is the credential; the requests carry no Authorization.
+      logEvent(runId, 'info', '[runner] No access token: the subscription key is the credential of this run.');
+    } else if (userRow.auth_mode !== 'oauth2') {
       logEvent(runId, 'info', '[runner] Bearer token resolved.');
     }
     return null;
@@ -1466,6 +1469,8 @@ async function writeEnvironment(run) {
     ...envVar('__runId', runId),
     ...envVar('__intrusionTag', intrusionTag),
     ...envVar('oscar_loopback_base', serverUrls().loopback),
+    // #1624: no token to renew in this mode; the collection asks for none.
+    ...(run.userRow?.auth_mode === 'subscription_key' ? envVar('__authMode', 'subscription_key') : []),
     // #1327: ms since the epoch; the collection renews before it.
     ...(Number.isFinite(Date.parse(run.tokenExpiresAt)) ? envVar('__tokenExpiresAt', Date.parse(run.tokenExpiresAt)) : []),
   ].join('\n') + '\n';
@@ -1651,7 +1656,8 @@ function processEnvOf({ runId, companyRow, accessToken, subscriptionKey, oauthEx
   // Bruno's runtime vars with bru.getProcessEnv(), only while the runtime
   // var is still empty — so a mid-run loopback token refresh (#204) is
   // never clobbered by the stale spawn-time value.
-  safeEnv.OSCAR_ACCESS_TOKEN = accessToken;
+  // #1624: none in the subscription key mode, where the key is the credential.
+  if (accessToken) safeEnv.OSCAR_ACCESS_TOKEN = accessToken;
   if (subscriptionKey) safeEnv.OSCAR_SUBSCRIPTION_KEY = subscriptionKey;
   if (oauthExtra)      safeEnv.OSCAR_OAUTH_EXTRA      = String(oauthExtra);
   // S8-loopback: the secret that lets this child — and only while it runs —
@@ -1951,8 +1957,10 @@ function noteEndReason(run, exitCode, noChecks) {
       '[runner] ⚠️ YAML parse error in the run environment file — a configured value (e.g. API base URL or requestor) contains invalid characters such as a stray quote. Please check and re-save your API Config.');
   } else if (authErrorDetected) {
     dbRun(`UPDATE runs SET error_message = 'TOKEN_AUTH_ERROR' WHERE id = ?`, [runId]);
-    logEvent(runId, 'error',
-      '[runner] ⚠️ HTTP 401 detected — the API token configured in your profile is invalid or has expired. Please update it.');
+    // #1624: in the subscription key mode the key is what was refused.
+    logEvent(runId, 'error', userRow?.auth_mode === 'subscription_key'
+      ? '[runner] ⚠️ HTTP 401 detected — the subscription key saved in API Config was refused. Please check it.'
+      : '[runner] ⚠️ HTTP 401 detected — the API token configured in your profile is invalid or has expired. Please update it.');
     // #680: a refused token is not served again from the cache. Never fails
     // the end of the run: the status is already written.
     try {

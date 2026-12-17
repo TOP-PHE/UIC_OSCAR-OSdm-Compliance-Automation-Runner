@@ -101,6 +101,13 @@ Do these once before your first run.
    own script (the offer parameter check, the after-sale refusal probes, the
    Idempotency-Key replays, the availabilities, the search by trip id, the
    offer option discovery) alike (#1624).
+   **Authentication Mode** offers three ways: a **Bearer Token** you paste,
+   **OAuth2 Client Credentials** (OSCAR asks the token), or **Subscription
+   key only**, for a provider behind Azure API Management that asks nothing
+   else. In that mode no token is asked or sent: every request carries the
+   subscription key, which the mode cannot be saved without, and a run is
+   not started when the key is missing. **🔌 Test my credentials** then asks
+   `GET /versions` with the key alone.
 3. **Confirm the company `api_base`** points at the right sandbox (e.g.
    `https://osdm-5.platform.bileto.zone/api`). It is shown on the API config
    page as **OSDM API Endpoint**. This is company‑level config, shared by every

@@ -50,7 +50,9 @@ function cachedLifetime(userId, companyId) {
 // Step 1: a token, the way a run gets one.
 async function tokenStep(userId, companyId) {
   const userRow = credentialsFor(userId, companyId);
-  const mode = userRow?.auth_mode === 'oauth2' ? 'oauth2' : 'bearer';
+  // #1624: in the subscription key mode no token is asked; the key is checked
+  // to be there and readable, and GET /versions is asked with it alone.
+  const mode = ['oauth2', 'subscription_key'].includes(userRow?.auth_mode) ? userRow.auth_mode : 'bearer';
   const profile = mode === 'oauth2' ? (userRow.oauth_profile || 'oauth2_basic') : null;
   const result = { ok: false, mode, profile };
   let token = null;
@@ -61,6 +63,7 @@ async function tokenStep(userId, companyId) {
     return { result, token: null, userRow };
   }
   result.ok = true;
+  if (mode === 'subscription_key') return { result, token, userRow };
   const lifetime = mode === 'oauth2' ? cachedLifetime(userId, companyId) : O.bearerExpiry(token);
   if (lifetime !== null) result.expiresInSeconds = lifetime;
   return { result, token, userRow };
@@ -85,7 +88,7 @@ async function askVersions(apiBase, token, headers) {
   try {
     const res = await fetch(url, {
       method: 'GET',
-      headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/json', ...headers },
+      headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}), 'Accept': 'application/json', ...headers },
       redirect: 'manual',
       signal: controller.signal,
     });
@@ -104,7 +107,9 @@ async function askVersions(apiBase, token, headers) {
 async function apiStep(companyId, userRow, token) {
   const company = get('SELECT id, api_base, extra_headers FROM companies WHERE id = ?', [companyId]);
   if (!company?.api_base) return { ok: false, outcome: 'no_endpoint' };
-  if (!token) return { ok: false, outcome: 'not_tried' };
+  // No token step that went through, no call. #1624: the subscription key
+  // mode's step gives '' when its key reads, null when it does not.
+  if (token === null || token === undefined) return { ok: false, outcome: 'not_tried' };
   // #1070: with the W3C trace context a run sends.
   const headers = withTraceHeaders(mergeDedicatedHeaders(buildTesterHeaders(userRow), company, token), traceSettingsFor(companyId));
   const answer = await askVersions(company.api_base, token, headers);

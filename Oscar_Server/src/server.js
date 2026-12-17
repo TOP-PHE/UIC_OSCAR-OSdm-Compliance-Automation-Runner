@@ -752,6 +752,9 @@ const refreshAccessTokenHandler = ({ runCaller }) => async (req, res) => {
     // #1327: the seconds the token has left, when known, so the run renews it
     // before it expires instead of at a few fixed steps only.
     const body = { access_token: accessToken, forced: force };
+    // #1624: the subscription key mode has no token; the collection asks for
+    // none (__authMode), and an older one is told so.
+    if (userRow.auth_mode === 'subscription_key') body.no_token = true;
     const left = secondsLeft(expiresAt, Date.now());
     if (left !== null) body.expires_in = left;
     return res.json(body);

@@ -292,7 +292,9 @@ GET /v1/reports/comparisons/:id   — retrieve specific comparison
 
 ## 8d. Company Profile — Subscription Key
 
-The company profile supports an optional `subscription_key` field (Azure API Management subscription key). This value is encrypted at rest using the same AES-256-GCM encryption as other credentials. When a run is executed, the subscription key is passed to the Bruno environment as the `Ocp-Apim-Subscription-Key` variable.
+The company profile supports an optional `subscription_key` field (Azure API Management subscription key). This value is encrypted at rest using the same AES-256-GCM encryption as other credentials. When a run is executed, the subscription key is passed to the Bruno environment as the `Ocp-Apim-Subscription-Key` variable, and every request of the run carries it, those a step sends from its own script included (#1624).
+
+**The subscription key mode** (#1624): `auth_mode` `subscription_key`, beside `bearer` and `oauth2`, for a provider that asks the key and nothing else. The key is then required: a save that would leave the mode without one is refused (400), a run without one is not started (`missingCredentials()` at launch, the runner before any process). No token is asked, cached or sent: no `Authorization` header, no `OSCAR_ACCESS_TOKEN`, no token watchdog; the run's environment names the mode (`__authMode`), so the collection asks no token refresh, and a 401 or 403 is reported as the key's. *Test my credentials* and Timetable Discovery call the provider with the key alone.
 
 ---
 

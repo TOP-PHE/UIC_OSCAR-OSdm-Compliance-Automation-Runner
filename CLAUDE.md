@@ -432,6 +432,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
 One company with several OSDM systems; whose the endpoint is to change; the API Config page; the token adapters; credentials tied to the endpoint they were saved for. Code: `Oscar_Server/src/api/helpers/provider-access.js`, `Oscar_Server/src/api/routes/company-providers.js`, `Oscar_Server/src/worker/auth-profiles.js` and `access-token.js`, `Oscar_Server/public/profile.html`.
 
 - Auth-profile dispatcher
+- Three authentication modes: bearer, oauth2, subscription_key
 - Credentials go to the endpoint they were saved for
 - The company's OSDM endpoint is the Test Manager's to change
 - The administration path of the registered simulator is no company's OSDM endpoint and no tester's token URL

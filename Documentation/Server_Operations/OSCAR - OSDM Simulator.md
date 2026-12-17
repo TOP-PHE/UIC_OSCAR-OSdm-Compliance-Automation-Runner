@@ -323,6 +323,13 @@ asks no key, and the other accounts are answered as before. An account made
 or given a new secret from OSCAR has no key: the key is given in the clients
 file only.
 
+**An account that sends its key alone** (#1624 part B, simulator 0.85.0), for
+a company on API Config's *Subscription key only* mode: add `"key_only": true`
+beside its `subscription_key`. That account is then answered on its key with
+no token at all (`keyOnly` in `accounts.json`); a key sent alone that no such
+account has is refused with 401 `SUBSCRIPTION_KEY_INVALID`. In OSCAR, give the
+company's tester that key in API Config, in the *Subscription key only* mode.
+
 ## 6. Several providers for one distributor (#540)
 
 In OSCAR, one company or provider has one endpoint, and each user has one set

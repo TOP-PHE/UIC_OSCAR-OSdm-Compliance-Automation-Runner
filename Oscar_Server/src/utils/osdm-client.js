@@ -55,7 +55,8 @@ async function osdmGet(apiBase, path, token, extraHeaders = {}, timeoutMs = DEFA
     const res = await fetch(url, {
       method: 'GET',
       headers: {
-        'Authorization': `Bearer ${token}`,
+        // #1624: no token in the subscription key mode.
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         'Accept': 'application/json',
         ...extraHeaders
       },

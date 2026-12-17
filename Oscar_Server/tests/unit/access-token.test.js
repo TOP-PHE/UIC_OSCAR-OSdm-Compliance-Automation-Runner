@@ -52,6 +52,23 @@ describe('resolveAccessToken — bearer mode', () => {
 // S5 (v1.11.211): the token URL is re-checked at use time, before the fetch.
 // The suite allows private targets (tests/setup.js); off here. A structurally
 // internal URL needs no DNS, so dns is not mocked in this file.
+// #1624: the subscription key is the credential, and no token is asked.
+describe('resolveAccessToken — subscription key mode', () => {
+  test('no token: an empty one once the stored key reads, and no token endpoint is asked', async () => {
+    const tok = await resolveAccessToken({ auth_mode: 'subscription_key', subscription_key_enc: 'enc:key-1', access_token_enc: 'enc:stale' }, log);
+    expect(tok).toBe('');
+    expect(fetchToken).not.toHaveBeenCalled();
+  });
+
+  test('refused without a key, or with one that does not decrypt: no run without a credential', async () => {
+    await expect(resolveAccessToken({ auth_mode: 'subscription_key', subscription_key_enc: null }, log))
+      .rejects.toThrow(/Subscription key not configured/);
+    db.decrypt.mockImplementationOnce(() => { throw new Error('bad tag'); });
+    await expect(resolveAccessToken({ auth_mode: 'subscription_key', subscription_key_enc: 'enc:x' }, log))
+      .rejects.toThrow(/Subscription key not configured, or it cannot be read/);
+  });
+});
+
 describe('resolveAccessToken — S5 URL policy at use time', () => {
   const PRIOR = process.env.ALLOW_PRIVATE_TARGETS;
   beforeEach(() => { process.env.ALLOW_PRIVATE_TARGETS = ''; });

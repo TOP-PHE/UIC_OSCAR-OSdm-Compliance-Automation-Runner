@@ -724,6 +724,50 @@ function subscriptionKeysOf(key, list) {
   return byId;
 }
 
+/**
+ * #1624 part B: the clients of one provider that send their subscription key
+ * alone, without a token (`key_only: true`), as a provider behind API
+ * Management that asks nothing else. Such a client needs a key.
+ */
+function keyOnlyIdsOf(key, list) {
+  const ids = new Set();
+  for (const entry of Array.isArray(list) ? list : []) {
+    if (entry?.key_only === undefined || entry.key_only === false) continue;
+    if (entry.key_only !== true) throw new ConfigError(`clients of "${key}": key_only of "${entry.client_id}" is true or false`);
+    if (entry.subscription_key === undefined) throw new ConfigError(`clients of "${key}": "${entry.client_id}" is key_only without a subscription_key`);
+    ids.add(entry.client_id);
+  }
+  return ids;
+}
+
+/** #1624 part B: the clients file's key-only clients: provider → Set of client_id. */
+function loadKeyOnly(file, providers) {
+  const keyOnly = new Map();
+  for (const [key, list] of Object.entries(readJson(file, 'the clients file') || {})) {
+    if (!providers.has(key)) continue;
+    const ids = keyOnlyIdsOf(key, list);
+    if (ids.size > 0) keyOnly.set(key, ids);
+  }
+  return keyOnly;
+}
+
+/**
+ * #1624 part B: the key-only client of this provider whose key this is, or
+ * null. Every key-only client of the provider is compared, in constant time
+ * each, so the answer takes the same time whichever matches.
+ */
+function keyOnlyAccount(keys, keyOnly, providerKey, given) {
+  const ids = keyOnly.get(providerKey);
+  if (!ids || typeof given !== 'string' || given === '') return null;
+  const asked = digest(given);
+  let found = null;
+  for (const id of ids) {
+    const stored = keys.get(providerKey)?.get(id);
+    if (stored && crypto.timingSafeEqual(stored, asked) && found === null) found = id;
+  }
+  return found;
+}
+
 /** #1624: the clients file's subscription keys: provider → client_id → SHA-256 of the key. */
 function loadSubscriptionKeys(file, providers) {
   const keys = new Map();
@@ -854,5 +898,5 @@ function loadSettings(env, baseDir) {
 
 module.exports = {
   ConfigError, loadProviders, loadClients, clientMatches, loadSettings, checkProvider, clientsOf, readJson, byCodeUnit, CLIENT_ID, MIN_SECRET_LENGTH,
-  subscriptionKeysOf, loadSubscriptionKeys, subscriptionKeyMatches,
+  subscriptionKeysOf, loadSubscriptionKeys, subscriptionKeyMatches, keyOnlyIdsOf, loadKeyOnly, keyOnlyAccount,
 };

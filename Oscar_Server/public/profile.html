@@ -161,7 +161,16 @@ details.target.current{box-shadow:0 0 0 2px #0090D4,0 1px 4px rgba(0,0,0,.08)}
         <select id="auth_mode" data-f="auth_mode">
           <option value="bearer">Bearer Token (pre-obtained)</option>
           <option value="oauth2">OAuth2 Client Credentials</option>
+          <option value="subscription_key">Subscription key only (Azure API Management, no token)</option>
         </select>
+      </div>
+
+      <!-- Subscription key mode (#1624) -->
+      <div data-f="mode-subscription_key" class="mode-section">
+        <p class="hint">
+          No token is asked or sent: every request of a run carries the subscription key below,
+          which this mode requires.
+        </p>
       </div>
 
       <!-- Bearer mode -->

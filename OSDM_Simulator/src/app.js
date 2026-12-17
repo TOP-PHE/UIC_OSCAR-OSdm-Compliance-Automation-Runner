@@ -23,7 +23,7 @@
 const crypto = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 const { HttpError, BASE_HEADERS, sendJson, sendProblem, readBody, parseJsonObject } = require('./http');
-const { clientMatches, subscriptionKeyMatches } = require('./config');
+const { clientMatches, subscriptionKeyMatches, keyOnlyAccount } = require('./config');
 const { charsOf } = require('./store');
 const { plainAddress, callerKey } = require('./addresses');
 const { buildOfferCollection, productsOf } = require('./osdm/offers');
@@ -236,7 +236,7 @@ function servesTripSearch(provider, resource) {
 // #1464: `adminAddresses`, when it lists any, are the only addresses the
 // administration API answers; `workClock` measures the working time.
 function createApp({
-  providers, clients, subscriptionKeys = new Map(), accounts = null, admin = null, stats = null, metrics = null, tokens, store, limits,
+  providers, clients, subscriptionKeys = new Map(), keyOnly = new Map(), accounts = null, admin = null, stats = null, metrics = null, tokens, store, limits,
   trustProxy = false, adminAddresses = [], now = Date.now, workClock = () => performance.now(), log = () => {},
 }) {
   const trusted = new Set(limits.trustedAddresses || []);
@@ -310,8 +310,20 @@ function createApp({
 
   // ── OSDM routes ───────────────────────────────────────────────────────────
   function authenticate(req, provider) {
+    const given = req.headers['ocp-apim-subscription-key'];
+    const bearer = bearerToken(req.headers.authorization);
+    // #1624 part B: an account that sends its key alone, with no token.
+    if (bearer === '') {
+      const clientId = keyOnlyAccount(subscriptionKeys, keyOnly, provider.key, given);
+      if (clientId && clients.get(provider.key)?.has(clientId)) return { provider: provider.key, clientId };
+      // A key given alone where some account sends one so, and no account has it.
+      if (given && keyOnly.has(provider.key)) {
+        throw new HttpError(401, 'SUBSCRIPTION_KEY_INVALID', 'Access denied due to invalid subscription key',
+          'Make sure to provide a valid key for an active subscription.');
+      }
+    }
     // Checked whatever the header holds: what is not a token of ours is null.
-    const claims = tokens.verify(bearerToken(req.headers.authorization));
+    const claims = tokens.verify(bearer);
     const known = claims?.provider === provider.key && clients.get(provider.key)?.has(claims.clientId)
       // #930: a token asked with a secret since reset, or of an account deleted
       // and made again, is refused.
@@ -322,7 +334,6 @@ function createApp({
     }
     // #1624: an account that holds a subscription key sends it beside its
     // token, as behind Azure API Management; refused in its words otherwise.
-    const given = req.headers['ocp-apim-subscription-key'];
     if (!subscriptionKeyMatches(subscriptionKeys, provider.key, claims.clientId, given)) {
       throw given
         ? new HttpError(401, 'SUBSCRIPTION_KEY_INVALID', 'Access denied due to invalid subscription key',

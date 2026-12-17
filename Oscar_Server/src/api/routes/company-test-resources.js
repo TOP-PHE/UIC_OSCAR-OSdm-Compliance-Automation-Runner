@@ -113,7 +113,8 @@ async function _postJson(apiBase, path, token, body, extraHeaders) {
     const res = await fetch(url, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${token}`,
+        // #1624: no token in the subscription key mode.
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         'Content-Type': 'application/json',
         'Accept': 'application/json',
         ...extraHeaders

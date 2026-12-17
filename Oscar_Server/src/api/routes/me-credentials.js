@@ -56,7 +56,8 @@ router.get('/', (req, res) => {
 router.patch('/', (req, res) => {
   // The checks and stored fields are those of credentialsInput.js, shared
   // with the credentials a Test Manager keeps for a Company API account.
-  const input = credentialFieldsOf(req.body);
+  // #1624: read against what is stored, for the subscription key mode's rule.
+  const input = credentialFieldsOf(req.body, credentialsFor(req.user.id, scopedCompanyId(req)));
   if (input.error) return res.status(400).json({ status: 400, title: 'Bad Request', detail: input.error });
 
   // Written for the company this request acts in (#540), never another's.

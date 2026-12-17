@@ -117,6 +117,8 @@ function waitingRoomRefusal(userId, wanted, companyId = null) {
 function missingCredentials(c) {
   const missing = [];
   if (c.auth_mode === 'bearer' && !c.access_token_enc) missing.push('Bearer token (your credentials)');
+  // #1624: the key is the credential of this mode; no token is asked.
+  if (c.auth_mode === 'subscription_key' && !c.subscription_key_enc) missing.push('Subscription key (your credentials)');
   if (c.auth_mode === 'oauth2') {
     if (!c.token_url)         missing.push('OAuth2 token URL (your credentials)');
     if (!c.client_id_enc)     missing.push('OAuth2 client_id (your credentials)');

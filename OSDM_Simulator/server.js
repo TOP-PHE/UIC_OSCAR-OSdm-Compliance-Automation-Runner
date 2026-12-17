@@ -19,7 +19,7 @@
 
 const http = require('node:http');
 const { setInterval, clearInterval } = require('node:timers');
-const { ConfigError, loadProviders, loadClients, loadSubscriptionKeys, loadSettings } = require('./src/config');
+const { ConfigError, loadProviders, loadClients, loadSubscriptionKeys, loadKeyOnly, loadSettings } = require('./src/config');
 const { createTokenService } = require('./src/tokens');
 const { createStore } = require('./src/store');
 const { createApp } = require('./src/app');
@@ -54,6 +54,7 @@ function accountsOf(settings, providers, metrics = null) {
     return {
       clients: loadClients(settings.clientsFile, providers),
       subscriptionKeys: loadSubscriptionKeys(settings.clientsFile, providers),
+      keyOnly: loadKeyOnly(settings.clientsFile, providers),
       accounts: null, admin: null, stats: null,
     };
   }
@@ -66,10 +67,10 @@ function accountsOf(settings, providers, metrics = null) {
   const stats = createStats({ dataDir: settings.dataDir, providers, retentionDays: settings.statsRetentionDays });
   if (!settings.adminKeySha256) {
     console.log('No administration key (SIM_ADMIN_KEY_SHA256): the administration API is closed.');
-    return { clients: accounts.clients, subscriptionKeys: accounts.subscriptionKeys, accounts, admin: null, stats };
+    return { clients: accounts.clients, subscriptionKeys: accounts.subscriptionKeys, keyOnly: accounts.keyOnly, accounts, admin: null, stats };
   }
   return {
-    clients: accounts.clients, subscriptionKeys: accounts.subscriptionKeys, accounts,
+    clients: accounts.clients, subscriptionKeys: accounts.subscriptionKeys, keyOnly: accounts.keyOnly, accounts,
     admin: createAdmin({ keySha256: settings.adminKeySha256, accounts, stats, metrics }), stats,
   };
 }
@@ -90,11 +91,12 @@ function start(env = process.env, baseDir = __dirname) {
   sweeper.unref();
   // #1005: read by OSCAR through the administration API only.
   const metrics = createMetrics({ version, store, dataDir: settings.dataDir, hostProc: settings.hostProc });
-  const { clients, subscriptionKeys, accounts, admin, stats } = accountsOf(settings, providers, metrics);
+  const { clients, subscriptionKeys, keyOnly, accounts, admin, stats } = accountsOf(settings, providers, metrics);
   const app = createApp({
     providers,
     clients,
     subscriptionKeys,
+    keyOnly,
     accounts,
     admin,
     stats,

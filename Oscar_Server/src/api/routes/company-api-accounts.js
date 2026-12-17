@@ -110,6 +110,7 @@ function providersOf(accountId, distributorId) {
 function credentialsSet(c) {
   if (!c) return false;
   if (c.auth_mode === 'oauth2') return !!(c.token_url && c.client_id_enc && c.client_secret_enc);
+  if (c.auth_mode === 'subscription_key') return !!c.subscription_key_enc;
   return !!c.access_token_enc;
 }
 
@@ -319,7 +320,8 @@ router.get('/:id/credentials', (req, res) => {
 router.patch('/:id/credentials', (req, res) => {
   const place = credentialsPlace(req, res);
   if (!place) return;
-  const input = credentialFieldsOf(req.body);
+  // #1624: read against what is stored, for the subscription key mode's rule.
+  const input = credentialFieldsOf(req.body, credentialsFor(place.row.id, place.companyId));
   if (input.error) return bad(res, input.error);
   const shown = saveCredentialFields(place.row.id, place.companyId, input.fields);
   auditLog(req.user.id, place.companyId, req.user.email, `api_account_credentials_update:${place.row.id}:${input.changed.join(',')}`);

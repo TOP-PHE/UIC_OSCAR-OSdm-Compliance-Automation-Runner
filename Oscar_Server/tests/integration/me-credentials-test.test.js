@@ -362,3 +362,47 @@ describe('POST /v1/me/credentials/test (#872)', () => {
     expect((await post(other)).status).toBe(200);
   });
 });
+
+// ── #1624: the subscription key mode ─────────────────────────────────────────
+describe('POST /v1/me/credentials/test — the subscription key mode (#1624)', () => {
+  const KEY = 'stored-subscription-key-0123456789';
+  const keyed = (uid) => setCredentials(uid, companyId, {
+    auth_mode: 'subscription_key', subscription_key_enc: encrypt(KEY), requestor_enc: encrypt('req-of-tester'),
+  });
+
+  test('no token is asked: GET /versions carries the key and the dedicated headers, no Authorization', async () => {
+    const uid = newUser();
+    keyed(uid);
+    apiReply = () => ({ status: 200, json: [{ version: '3.8.0' }] });
+    const res = await post(uid);
+    expect(res.status).toBe(200);
+    expect(res.body.token).toEqual({ ok: true, mode: 'subscription_key', profile: null });
+    expect(res.body.api.outcome).toBe('accepted');
+    expect(res.body.summary).toMatch(/^The provider accepted the subscription key \(GET \/versions answered 200\)/);
+    expect(calls.filter((c) => c.url === '/token')).toHaveLength(0);
+    const sent = apiCalls()[0].headers;
+    expect(sent.authorization).toBeUndefined();
+    expect(sent['ocp-apim-subscription-key']).toBe(KEY);
+    expect(sent['x-dedicated']).toBe('for req-of-tester');
+    expect(JSON.stringify(res.body)).not.toContain(KEY);
+  });
+
+  test('the key refused is said as the key', async () => {
+    const uid = newUser();
+    keyed(uid);
+    apiReply = () => ({ status: 401, json: { title: 'Access denied due to invalid subscription key' } });
+    const res = await post(uid);
+    expect(res.body.api.outcome).toBe('token_refused');
+    expect(res.body.summary).toBe('The provider refused the subscription key: GET /versions answered 401.');
+  });
+
+  test('no key stored: the API is not called, and the answer says the key is missing', async () => {
+    const uid = newUser();
+    setCredentials(uid, companyId, { auth_mode: 'subscription_key' });
+    const res = await post(uid);
+    expect(res.body.token.ok).toBe(false);
+    expect(res.body.token.mode).toBe('subscription_key');
+    expect(res.body.summary).toMatch(/^No subscription key: Subscription key not configured/);
+    expect(apiCalls()).toHaveLength(0);
+  });
+});
