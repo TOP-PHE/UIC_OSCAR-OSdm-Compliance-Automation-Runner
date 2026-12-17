@@ -18,12 +18,17 @@ const { HttpError } = require('../http');
 
 const DAY_MS = 86400000;
 
-/** Whole days from today (UTC) to the date written in a trip's start time. */
-function daysAhead(startTime, nowMs) {
+/**
+ * Whole days from today to the date written in a trip's start time. Today
+ * is the provider's: in its horizon's `timeZone` (#1625), else UTC.
+ */
+function daysAhead(startTime, nowMs, timeZone = 'UTC') {
   const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(startTime));
   if (!date) return 0;
-  const now = new Date(nowMs);
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(new Date(nowMs));
+  const part = (type) => Number(parts.find((p) => p.type === type).value);
+  const today = Date.UTC(part('year'), part('month') - 1, part('day'));
   return Math.round((Date.UTC(Number(date[1]), Number(date[2]) - 1, Number(date[3])) - today) / DAY_MS);
 }
 
@@ -35,7 +40,7 @@ function horizonProblem(trips, provider, nowMs) {
   const horizon = provider.salesHorizon;
   if (!horizon) return null;
   const own = trips.filter((t) => t.origin?.stopPlaceRef === horizon.from);
-  const ahead = own.map((t) => daysAhead(t.startTime, nowMs));
+  const ahead = own.map((t) => daysAhead(t.startTime, nowMs, horizon.timeZone));
   if (ahead.some((d) => d < 0)) {
     throw new HttpError(400, 'DEPARTURE_IN_PAST', 'The departure is in the past', 'A trip that has already departed cannot be sold.');
   }

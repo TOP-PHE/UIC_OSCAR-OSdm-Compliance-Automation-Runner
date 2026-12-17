@@ -45,12 +45,45 @@ describe('the departure date of a scenario', () => {
     expect(at(-1).logs[0]).toMatch(/1 day\(s\) ago .* 2026-10-10/);
   });
 
+  // #1625: on the provider's calendar when the run names its zone.
+  test('days from the provider\'s today, in the zone the run was handed', () => {
+    const at = (n, zone) => withBru({ providerTimeZone: zone }, () => scenarioTripDate({ departureDaysFromToday: n }, '2026-10-20', null, NOW));
+    // 23:30 UTC is 01:30 on the 12th in Prague (summer time), 19:30 on the 11th in New York.
+    expect(at(91, 'Europe/Prague').result).toBe('2027-01-11');
+    expect(at(-1, 'Europe/Prague').result).toBe('2026-10-11');
+    expect(at(91, 'America/New_York').result).toBe('2027-01-10');
+    expect(at(91, 'Europe/Prague').logs[0]).toContain('today is 2026-10-12 in Europe/Prague');
+    expect(at(91, undefined).logs[0]).toContain('today is 2026-10-11 in UTC');
+  });
+
+  test('a zone that is not one: UTC, and one WARNING a run', () => {
+    const vars = { providerTimeZone: 'Mars/Olympus' };
+    const first = withBru(vars, () => scenarioTripDate({ departureDaysFromToday: 1 }, '2026-10-20', null, NOW));
+    expect(first.result).toBe('2026-10-12');
+    expect(first.logs.filter((l) => l.startsWith('[WARNING] providerTimeZone'))).toHaveLength(1);
+    const again = withBru(vars, () => scenarioTripDate({ departureDaysFromToday: 1 }, '2026-10-20', null, NOW));
+    expect(again.logs.filter((l) => l.startsWith('[WARNING]'))).toHaveLength(0);
+  });
+
   test('absent, not a whole number or out of range: the usual date', () => {
     for (const n of [undefined, null, '90', 2.5, -367, 1001]) {
       const r = withBru({}, () => scenarioTripDate({ departureDaysFromToday: n }, '2026-10-20', null, NOW));
       expect(r.result).toBe('2026-10-20');
     }
     expect(withBru({}, () => scenarioTripDate(null, '2026-10-20', null, NOW)).result).toBe('2026-10-20');
+  });
+});
+
+// #1625: the date of a trip that names no day: today plus the lead time, on
+// the provider's calendar, no longer the calendar of the machine running Bruno.
+describe('the default trip date', () => {
+  const { defaultTripDay } = withBru({}, () => require(path.join(LIB, 'scenarioParser.js'))).result;
+  const NOW = new Date('2026-10-11T23:30:00Z');
+
+  test('ten days from the provider\'s today, or the run\'s lead time', () => {
+    expect(withBru({}, () => defaultTripDay(NOW)).result).toBe('2026-10-21');
+    expect(withBru({ providerTimeZone: 'Europe/Prague' }, () => defaultTripDay(NOW)).result).toBe('2026-10-22');
+    expect(withBru({ providerTimeZone: 'Europe/Prague', departureDateFromToday: '3' }, () => defaultTripDay(NOW)).result).toBe('2026-10-15');
   });
 });
 

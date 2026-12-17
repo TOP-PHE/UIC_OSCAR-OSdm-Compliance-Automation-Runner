@@ -227,6 +227,22 @@ describe('test-framework — PUT create/update + GET', () => {
     expect((await put(undefined)).status).toBe(200);
   });
 
+  // #1625: the zone in which the provider counts its days, an IANA name.
+  test('400 for a time zone that is not one; an IANA name is stored', async () => {
+    const put = (timeZone) => request(app).put('/v1/company/test-framework')
+      .set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`)
+      .send({ config: { profile: 'OTST', salesFlows: ['sale'], _salesFlowsMigratedAt: '2026-01-01T00:00:00.000Z', timeZone } });
+    for (const wrong of ['+02:00', 'Mars/Olympus', '', 'Europe/Prague{{x}}', 2]) {
+      const refused = await put(wrong);
+      expect(refused.status).toBe(400);
+      expect(refused.body.detail).toMatch(/is not a time zone|contains "\{\{"/);
+    }
+    expect((await put('Europe/Prague')).status).toBe(200);
+    const stored = await request(app).get('/v1/company/test-framework').set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`);
+    expect(stored.body.config.timeZone).toBe('Europe/Prague');
+    expect((await put(undefined)).status).toBe(200);
+  });
+
   test('200 GET returns the decrypted config for a tester', async () => {
     const res = await request(app).get('/v1/company/test-framework')
       .set('Authorization', `Bearer ${makeToken('company_user', testerId)}`);

@@ -57,6 +57,7 @@ const { administrationRefusal } = require('../services/simulatorAdmin');
 const { versionRefusal } = require('../utils/osdmVersion');
 const { frameworkConfigOf } = require('../api/helpers/configurationStore');
 const { runSettingsOf: traceRunSettingsOf } = require('../../public/js/trace-context');
+const { runZoneOf } = require('../../public/js/provider-time-zone');
 const RunExit = require('../../public/js/run-exit');
 
 // Inline UUID regex (see comment in reports/diff.js). Sonar's taint
@@ -1455,7 +1456,10 @@ async function writeEnvironment(run) {
   const { runId, companyRow, requestor, datafileUrl, scenarioOverride, extraHeaders, podMode, workspaceDir, runRealDir } = run;
   const runIdShort = runId.slice(0, 8);
   const envName    = `OTST_${companyRow.slug}_${runIdShort}_Env`;
-  const traceSettings = traceRunSettingsOf(frameworkConfigOf(companyRow.id) || {});
+  const framework  = frameworkConfigOf(companyRow.id) || {};
+  const traceSettings = traceRunSettingsOf(framework);
+  // #1625: the zone in which the provider counts its days; none = UTC.
+  const providerZone = runZoneOf(framework);
   const envYml     = buildEnvYml(envName, companyRow.api_base, requestor, datafileUrl, scenarioOverride || null, extraHeaders, traceSettings);
   const _runBudget = await runBudgetOf(run);
   // #204: inject the runId so 06.yml can call the loopback refresh-access-token
@@ -1473,6 +1477,7 @@ async function writeEnvironment(run) {
     ...(run.userRow?.auth_mode === 'subscription_key' ? envVar('__authMode', 'subscription_key') : []),
     // #1327: ms since the epoch; the collection renews before it.
     ...(Number.isFinite(Date.parse(run.tokenExpiresAt)) ? envVar('__tokenExpiresAt', Date.parse(run.tokenExpiresAt)) : []),
+    ...(providerZone ? envVar('providerTimeZone', providerZone) : []),
   ].join('\n') + '\n';
   const envsDir    = workspaceDir ? path.join(workspaceDir, 'environments') : ENVS_DIR;
   const envFilePath = path.join(envsDir, `${envName}.yml`);

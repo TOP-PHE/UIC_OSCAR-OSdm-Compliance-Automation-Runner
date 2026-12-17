@@ -1,4 +1,4 @@
-/* global OscarScenarioAccess, OscarTripApply, OscarJourneyPlanner, OscarTraceContext, logout, oscarToast, parseServerTs */  // defined in other public/ files (S11b: public/ is now linted)
+/* global OscarScenarioAccess, OscarTripApply, OscarJourneyPlanner, OscarTraceContext, OscarProviderTimeZone, logout, oscarToast, parseServerTs */  // defined in other public/ files (S11b: public/ is now linted)
 // Copyright [2026] [International Union of Railways (UIC)]
 //
 //    Licensed under the Apache License, Version 2.0 (the "License");
@@ -5809,6 +5809,11 @@ ${traceContextPanelHtml(fw)}
           <span style="font-weight:400;color:#b0bec5;text-transform:none;letter-spacing:0"> — how far ahead the provider sells; the date scenarios of the catalogue ask for its last day and the day after (empty = not declared)</span>
         </label>
         <input type="number" id="fw-sales-horizon" min="1" max="1000" value="${Number.isInteger(fw.salesHorizonDays) ? fw.salesHorizonDays : ''}" data-action="fw-sales-horizon" style="width:90px">
+        <label class="fw-subsection-label" for="fw-time-zone" style="display:block;margin:14px 0 8px">
+          Time zone of the provider's days
+          <span style="font-weight:400;color:#b0bec5;text-transform:none;letter-spacing:0"> — the zone in which the provider counts "today": an IANA name such as Europe/Prague or America/New_York (empty = UTC). The date scenarios ask for their days in it</span>
+        </label>
+        <input type="text" id="fw-time-zone" maxlength="64" placeholder="UTC" value="${esc(typeof fw.timeZone === 'string' ? fw.timeZone : '')}" data-action="fw-time-zone" style="width:220px">
         <div style="margin-top:14px">${fwProductsHtml(fw)}</div>
         <div style="margin-top:14px">${fwGroupProductsHtml(fw)}</div>
         <div style="margin-top:14px">${fwOfferOptionsHtml(fw)}</div>
@@ -9857,6 +9862,22 @@ function changeFwSalesHorizon(el) {
   saveFrameworkDebounced();
 }
 
+function changeFwTimeZone(el) {
+  // #1625: the zone in which the provider counts its days; empty = UTC.
+  const value = String(el.value ?? '').trim();
+  const problem = value === '' ? null : OscarProviderTimeZone.timeZoneProblem(value);
+  if (problem) {
+    const stored = wizData.framework?.timeZone;
+    el.value = typeof stored === 'string' ? stored : '';
+    oscarToast(problem, 'error');
+    return;
+  }
+  if (value === '') delete wizData.framework.timeZone;
+  else wizData.framework.timeZone = value;
+  el.value = value;
+  saveFrameworkDebounced();
+}
+
 function changeFwMaxPax(el) {
   // #699: the provider's maximum number of passengers; empty = not declared.
   const value = fwMaxPassengers(el.value);
@@ -9924,6 +9945,7 @@ const CHANGE_ACTIONS = {
   'fw-toggle-mode': (el) => { fwToggleMode(el.dataset.mode, el.checked); saveFrameworkDebounced(); },
   'fw-toggle-seatmap': (el) => { fwToggleSeatMap(el.checked); saveFrameworkDebounced(); },
   'fw-sales-horizon': changeFwSalesHorizon,
+  'fw-time-zone': changeFwTimeZone,
   'fw-max-pax': changeFwMaxPax,
   'fw-pax-age': changeFwPaxAge,
   // ── Step 3 change handlers ────────────────────────────────────────────────

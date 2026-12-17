@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The provider's time zone: "today" is the provider's day** (#1625; server 1.11.648 and collection OTST_V2.0.293, listed as 2026.696 without moving `current_release`; simulator 0.87.0).
+  - **Seen:** a user testing a provider in UTC+2 saw `NHF_SALE_BEYOND_SALES_HORIZON` fail on a run started just after midnight. The collection counted `departureDaysFromToday` on the UTC calendar, where it was still the day before: the scenario asked for the provider's last sellable day, and the provider rightly gave offers. West of UTC the same happens in the evening to `OTST_SALE_AT_SALES_HORIZON` (one day beyond the horizon) and `NHF_SALE_DEPARTURE_IN_PAST` (the provider's today). The default trip date counted in the zone of the machine running Bruno: on OSCAR UTC, in a standalone run the PC's.
+  - **Test Framework:** `timeZone`, an IANA name (`Europe/Prague`, `America/New_York`, `UTC`), so summer time follows by itself; under 💶 *Tariff Flexibility*, beside the sales horizon. **Absent = UTC** (maintainer, 2026-12-17): no run changes until a Test Manager declares one. One rule (`public/js/provider-time-zone.js`) for the editor, the three framework writers (a 400 for a name that is not a zone: letters, digits and `/ _ + -`, one that `Intl` knows) and the runner, which writes `providerTimeZone` in the run's environment file. The checklist does not ask it yet (decision 2 of #1625).
+  - **Collection:** `scenarioTripDate()` and `defaultTripDay()` count from the provider's today (`library-bruno/providerDay.js`); the departure line says it ("today is 2026-12-18 in Europe/Prague"). A name that is not a zone: one WARNING a run, and UTC. A standalone run sets `providerTimeZone` in its environment (`Bruno_Collection/README.md`).
+  - **Checked:** a local simulator of this branch whose gamma counts its horizon in `Pacific/Kiritimati` (UTC+14), at 17:00 UTC (already the next day there): with main's collection `SIM_NHF_BEYOND_SALES_HORIZON_38` failed "no offer is given"; with this one and `providerTimeZone=Pacific/Kiritimati`, the three date scenarios passed (256, 90 and 92 checks, none failed); without a zone, as before; with a name that is not a zone, as before plus the WARNING.
+  - **Documentation:** *Tester User Guide* §3.1, *OSCAR - OSDM Simulator scenarios* (departure dates), `Bruno_Collection/README.md`, the developer note `collection-checks.md`.
+  - **Tests:** `provider-time-zone.test.js` (new: the rule, the collection's held to the server's, the provider's today either side of midnight and on the days summer time starts and ends), `bruno-departure-limit.test.js`, `company-test-framework-routes.test.js`, `runner.test.js`.
+
 - **A simulator account's subscription key, given from OSCAR; the key field says when it is required** (#1631, a follow-up of #1624; server 1.11.647, listed as 2026.695 without moving `current_release`; simulator 0.86.0, released on its own; the collection does not change).
   - **Seen:** to try API Config's *Subscription key only* mode on the installed simulator, an account needed a key and `key_only`. The simulator reads them from `clients.json` only at its first start with a data folder, so the only way left was to edit `accounts.json` on its host by hand. And the key field of API Config read "(optional — Azure APIM sandboxes)" in the mode where the key is required.
   - **Admin → OSDM Simulator:** a *Subscription key* column per account says what it sends besides its token (*none*, *beside its token*, *alone*). *Key beside token* gives it a key sent with its token (the token alone is refused from then on), *Key alone* a key sent with no token, *Remove key* takes it back; each asks first. A new key replaces the earlier one at once. The key is shown once at the top of the page, like a secret, and says where it goes in API Config. A simulator before 0.86.0 reads *not known*, offers no key button, and the version line says it is too old.
@@ -1317,6 +1325,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ids included: no simulator version, nothing to install.
 
 ---
+
+## [simulator-0.87.0] — 2026-12-17
+
+Issue #1625. Simulator 0.87.0. Released on its own; the server and collection of #1625 are listed in `compatibility.json` (2026.696) without moving `current_release`. A provider's sales horizon may name the time zone in which it counts its days.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.87.0; the installed simulator then reports 0.87.0 on `/healthz`. Its restart clears every booking and token, as any update does.
+- **At the start:** no setting. No shipped profile names a zone: every provider counts its horizon in UTC, as before.
+
+### Simulator 0.87.0
+- **`salesHorizon.timeZone`** in a profile (an IANA name; absent = UTC): today is counted in that zone for the horizon and the past (`daysAhead()`), as a real provider does. A name that is not a zone stops the start (`checkSalesHorizon()`).
+- A simulated provider's reference declares the zone its profile names (`withProviderTimeZone()`); none does yet, so no reference moved.
+- **Tests:** `sales-horizon.test.js` (three more).
 
 ## [simulator-0.86.0] — 2026-12-17
 

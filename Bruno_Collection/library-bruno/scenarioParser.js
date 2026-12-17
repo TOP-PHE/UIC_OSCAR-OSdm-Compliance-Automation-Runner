@@ -21,6 +21,7 @@ const { simulatorFaultsValue } = require('./requestHeaders.js');
 const { getComplianceVersion } = require('./osdmVersion.js');
 const { cardsOfPassenger, ratesOfPassengers } = require('./reductionCards.js');
 const { birthDateFor, expectedTypesOf } = require('./passengerAges.js');
+const { providerToday, addDays } = require('./providerDay.js');
 const {
   normaliseReturnModel, normaliseReturnFulfillments, returnUsesInboundDate, combinedReturnDefined,
 } = require('./returnJourney.js');
@@ -116,6 +117,7 @@ module.exports = {
   featureNotDeclaredWarning,
   applyExternalRefFormat,
   scenarioTripDate,
+  defaultTripDay,
   tripDateFor,
   productCategoryOf,
   arrivalAfterDeparture,
@@ -352,13 +354,25 @@ function subTripDate(value, replacement, fieldLabel, ctx) {
 function scenarioTripDate(scenario, baseIso, departureDay, now = new Date()) {
   const n = scenario ? scenario.departureDaysFromToday : undefined;
   if (!Number.isInteger(n) || n < -366 || n > 1000) return resolveTripDateForWeekday(baseIso, departureDay);
-  // Counted on the UTC calendar, so that a server in any time zone names the
-  // same day.
-  const d = new Date(now);
-  d.setUTCDate(d.getUTCDate() + n);
-  const out = d.toISOString().slice(0, 10);
-  validationLogger('[INFO] 📅 Departure ' + (n >= 0 ? n + ' day(s) from today' : (-n) + ' day(s) ago') + ' (departureDaysFromToday) → ' + out);
+  // #1625: counted on the provider's calendar (its declared time zone, else
+  // UTC), so that a run on any machine, at any hour, names the provider's day.
+  const today = providerDayNow(now);
+  const out = addDays(today.date, n);
+  validationLogger('[INFO] 📅 Departure ' + (n >= 0 ? n + ' day(s) from today' : (-n) + ' day(s) ago') + ' (departureDaysFromToday; today is ' + today.date + ' in ' + today.zone + ') → ' + out);
   return out;
+}
+
+// #1625: today on the provider's calendar, in the zone the run was handed
+// (`providerTimeZone`: the Test Framework's, or a standalone environment's),
+// else UTC. A zone that is not one is said once a run, and UTC is used.
+function providerDayNow(now = new Date()) {
+  const asked = bru.getEnvVar("providerTimeZone");
+  const today = providerToday(asked, now);
+  if (today.unknown && !bru.getEnvVar("__providerZoneWarned")) {
+    bru.setEnvVar("__providerZoneWarned", "true");
+    validationLogger('[WARNING] providerTimeZone ' + JSON.stringify(String(asked)).slice(0, 70) + ' is not a time zone: the days are counted in UTC. Name an IANA zone such as Europe/Prague.');
+  }
+  return today;
 }
 
 // #717: the trip date, on a day the trip's Test Data trains run (OSCAR's
@@ -565,10 +579,6 @@ async function getScenarioData() {
   }
 }
 
-function pad(n) {
-  return String(n).padStart(2, '0');
-}
-
 // A value of a scenario left empty ("" or the word "null") reads as none.
 function filledOrNull(value) {
   return ["", "null"].includes(value) ? null : value;
@@ -598,14 +608,10 @@ function waitMinutes(value) {
 
 // The day a trip is dated on when neither the scenario nor its trip names
 // one: today plus departureDateFromToday days (10 when unset), as YYYY-MM-DD.
-function defaultTripDay() {
+function defaultTripDay(now = new Date()) {
   const plusDays = Number.parseInt(bru.getEnvVar("departureDateFromToday"), 10) || 10;
-  const today = new Date();
-  today.setDate(today.getDate() + plusDays);
-
-  return today.getFullYear() + "-" +
-    pad(today.getMonth() + 1) + "-" +
-    pad(today.getDate());
+  // #1625: from the provider's today, no longer the machine's.
+  return addDays(providerDayNow(now).date, plusDays);
 }
 
 // The codes scenariosToRun names, in its order. It throws when the data

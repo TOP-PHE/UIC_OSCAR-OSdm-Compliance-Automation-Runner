@@ -118,6 +118,16 @@ Name the folders: `bru run` on the whole collection leaves out
 `--env-var api_base=https://<simulator-host>/gamma` for the installed
 simulator, and `--reporter-json <file>` for Bruno's own results.
 
+**The provider's time zone** (#1625). A provider counts "today", its sales
+horizon and the past, on its own calendar. The date scenarios
+(`departureDaysFromToday`) and the default trip date count from today in
+the zone named by the environment variable `providerTimeZone`, an IANA name
+such as `Europe/Prague` or `America/New_York`; without it, in UTC. Through
+OSCAR it is the Test Framework's *Time zone of the provider's days*. On the
+command line add `--env-var providerTimeZone=Europe/Prague`; in Bruno
+desktop, add the variable to the environment. A name that is not a zone is
+said once a run, at WARNING, and UTC is used.
+
 **`bru run` writes the run's variables back into the environment file**
 (about 800 lines: the data file, the booking, the passengers; never the
 secret variables nor the token). Do not commit that; put the file back with

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-17-provider-time-zone",
+    "date": "December 17, 2026",
+    "tag": "Improvement",
+    "title": "The provider's time zone: date scenarios ask for the provider's day, whatever the hour",
+    "summary": "The Test Framework can name the time zone in which the provider counts its days. The date scenarios (the last day of the sales horizon, the day after, yesterday) then count today in that zone, so a run started around the provider's midnight asks for the right day. Empty, today is counted in UTC as before.",
+    "content": "A provider sells up to so many days ahead, and refuses a departure in the past, on its own calendar. OSCAR counted today in UTC. For a provider east of UTC, just after its midnight it is already the next day there while UTC is still the day before: NHF_SALE_BEYOND_SALES_HORIZON then asked for the provider's last sellable day, the provider rightly gave offers, and the test failed. West of UTC, OTST_SALE_AT_SALES_HORIZON could ask one day beyond the horizon in the evening.\n\nIn the Test Framework, under Tariff Flexibility, Time zone of the provider's days takes the zone's IANA name, such as Europe/Prague or America/New_York, so summer time follows by itself. A run then counts today in that zone for the date scenarios and for the date of a trip that names no day. A name that is not a time zone is not saved.\n\nEmpty, nothing changes: today is counted in UTC. In a standalone Bruno run, set the environment variable providerTimeZone to the same name.\n\nTo use it, ask your Test Manager to fill the field with your provider's time zone."
+  },
+  {
     "id": "2026-12-17-simulator-subscription-keys",
     "date": "December 17, 2026",
     "tag": "Improvement",

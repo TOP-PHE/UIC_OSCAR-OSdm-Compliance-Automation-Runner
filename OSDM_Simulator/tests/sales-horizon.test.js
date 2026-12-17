@@ -44,6 +44,28 @@ test('days ahead count from today in UTC to the date written in the trip', () =>
   assert.equal(daysAhead('not a date', NOW), 0);
 });
 
+// #1625: a provider counts its days in its own zone; UTC when it names none.
+test('days ahead count from today in the horizon\'s time zone', () => {
+  // 23:30 UTC is already the 12th in Prague, still the 11th in New York.
+  assert.equal(daysAhead('2026-10-12T08:00:00+02:00', NOW, 'Europe/Prague'), 0);
+  assert.equal(daysAhead('2026-10-11T08:00:00+02:00', NOW, 'Europe/Prague'), -1);
+  assert.equal(daysAhead('2026-10-11T08:00:00-04:00', NOW, 'America/New_York'), 0);
+  assert.equal(daysAhead('2026-10-11T08:00:00+02:00', NOW, 'UTC'), 0);
+  // Kiritimati (UTC+14) is a day ahead of UTC from 10:00 UTC, Pago Pago (UTC-11) behind until 11:00.
+  const morning = Date.parse('2026-10-11T10:30:00Z');
+  assert.equal(daysAhead('2026-10-12T08:00:00+14:00', morning, 'Pacific/Kiritimati'), 0);
+  assert.equal(daysAhead('2026-10-10T08:00:00-11:00', morning, 'Pacific/Pago_Pago'), 0);
+});
+
+test('a horizon in a time zone: the provider\'s last day is sold, the next is not', () => {
+  const east = { ...gamma, salesHorizon: { ...gamma.salesHorizon, timeZone: 'Europe/Prague' } };
+  // In Prague it is the 12th: its 90th day is 2027-01-10, which UTC would call the 91st.
+  assert.ok(buildOfferCollection(on('2027-01-10'), east, NOW).response.offers.length > 0);
+  assert.deepEqual(buildOfferCollection(on('2027-01-11'), east, NOW).response.offers, []);
+  // And the 11th is already the past there.
+  assert.throws(() => buildOfferCollection(on('2026-10-11'), east, NOW), (e) => e.status === 400 && e.code === 'DEPARTURE_IN_PAST');
+});
+
 test('the last day of the horizon is sold, today too', () => {
   for (const date of ['2026-10-11', '2027-01-09']) {
     const { response } = buildOfferCollection(on(date), gamma, NOW);
@@ -77,7 +99,8 @@ test('the profile check', () => {
   const base = JSON.parse(JSON.stringify(require('../providers/gamma.json')));
   const check = (salesHorizon) => checkProvider('gamma', { ...base, salesHorizon });
   assert.deepEqual(check({ from: 'urn:uic:stn:1', days: 1 }).salesHorizon, { from: 'urn:uic:stn:1', days: 1 });
-  for (const wrong of [null, 'x', {}, { from: '', days: 9 }, { from: 'a', days: 0 }, { from: 'a', days: 1001 }, { from: 'a', days: 2.5 }]) {
+  assert.deepEqual(check({ from: 'urn:uic:stn:1', days: 1, timeZone: 'Pacific/Kiritimati' }).salesHorizon, { from: 'urn:uic:stn:1', days: 1, timeZone: 'Pacific/Kiritimati' });
+  for (const wrong of [null, 'x', {}, { from: '', days: 9 }, { from: 'a', days: 0 }, { from: 'a', days: 1001 }, { from: 'a', days: 2.5 }, { from: 'a', days: 9, timeZone: '+02:00' }, { from: 'a', days: 9, timeZone: 'Mars/Olympus' }, { from: 'a', days: 9, timeZone: 2 }]) {
     assert.throws(() => check(wrong), /salesHorizon/);
   }
 });
