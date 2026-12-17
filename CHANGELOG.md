@@ -67,6 +67,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A request a script sends carries what the request files' requests carry** (#1624, part A; collection OTST_V2.0.291 and server 1.11.645, listed as 2026.693; simulator 0.84.0, released on its own). Asked by a user whose provider sits behind Azure API Management with a subscription key.
+  - **Seen:** the collection's before-request puts the subscription key (`Ocp-Apim-Subscription-Key`) and the company's dedicated headers on the requests of the request files. The requests a step sends from its own script (`bru.sendRequest`) built their headers by hand, with the token and the Requestor only: the offer parameter check's probes, the after-sale refusal probes, the Idempotency-Key replays, the offer option discovery and the lookups of a sale without a trip (`osdmPost.js`), the refund asked one fulfilment at a time, the availabilities (seat preferences, seat map, nearby place, the reference booking) and the trip search by trip id. A provider whose gateway asks the key refused them all, and a dedicated header a provider asks for was missing there too. Only `osdmPost.js` sent the scenario's simulator faults.
+  - **Now:** one function gives those headers, `providerHeaders(getVar, { body, extra })` (`requestHeaders.js`): `Content-Type` with the scenario's OSDM version when there is a body, `Accept`, the token when one is set, the Requestor rule (#692), the subscription key and the dedicated headers (`accessHeaders()`, which the collection's before-request now uses too, templates filled in from the run's variables), the scenario's simulator faults, then the call's own (`Idempotency-Key`). A later header replaces an earlier one of the same name, whatever its case. The eight senders and the parameter check use it, inside `withTrace()` as before.
+  - **No token set** (a standalone run without one): the request files' `Authorization: Bearer {{access_token}}` is left out of the request (`dropUnsetAuthorization()`, before the dedicated headers, so a dedicated `Authorization` stays), and the run says so once at INFO. Bruno sent the template as text. Any other `Authorization` (a token request's `Basic`) is left alone.
+  - **The simulator's faults** (#833) now reach every request of a fault scenario, those a script sends included (maintainer, 2026-12-17). They are sent only by a scenario that names faults, which only the `SIM_FAULT_*` scenarios do: a provider never receives the header.
+  - **Standalone and through OSCAR alike:** the functions read the run's variables, whoever set them (the environment file of a standalone run, or the run's environment written by OSCAR).
+  - **Replay, accounts without a key** (70 scenarios that send requests from a script, `_38` and their copies, before on `main`, after on the branch): the same 18,047 checks and the same warnings.
+  - **Replay, an account whose gateway asks the key** (gamma, simulator 0.84.0, 14 of those scenarios): on `main`, 10 lost a request a script sends to a 401: offers by trip id, the Idempotency-Key replays, the seat preferences, the named place, the reference booking of a nearby place, the refund asked one fulfilment at a time, the lookups of a sale without a trip, the offer option discovery and the confirm-again probe (a 401 read as its refusal). On the branch, the 14 give the same checks and warnings as with an account without a key.
+  - **The key is not written back** into the environment file by `bru run` (checked on one run).
+  - **Server 1.11.645:** a news entry and tests, no other change.
+  - **Documentation:** *Tester User Guide* §2, *OSCAR - Outbound Calls* 2.1, *OSCAR - OSDM Simulator* §5, the developer notes `collection-library.md` and `simulator.md` (and their list in CLAUDE.md).
+  - **Tests:** `bruno-request-headers.test.js` (the function's rules, the collection's order, and a scan: every `bru.sendRequest` to the provider takes its headers from `providerHeaders()`), `bruno-answer-refused.test.js` (the parameter check's probes carry the key and a dedicated header); the simulator's `subscription-key.test.js`, new.
+  - **Not here (part B):** a company's `subscription_key` mode, with the key and no token. Until then OSCAR starts no run without a token.
+
+### Changed
+
 - **The VPS's deploy script reads the list of changed files to its end** (seen at the first promotion of release 2026.692). Deployment script and a test; no version.
   - **Seen:** after moving the checkout, `refresh-collection.sh` logs the first 20 files the move changes: `git diff --name-only … | head -20`. Under `set -o pipefail`, `head` stops reading after 20 names; when `git` still had names to write, it ended on SIGPIPE, the pipeline's status was 141, and the script stopped there, without a line, its image not started. The move from 2026.680 to 2026.692 changes 160 files (7 KB of names): the promotion's step said `exit 141` with no output, the checkout at 2026.692 and the server still on 2026.680's image. On one processor, the same line on that list failed 4 times in 200; a list longer than a pipe holds fails every time. Run again, the promotion finds the checkout at its release (`no-op: already at …`) and starts the image.
   - **Now:** the list is cut by `sed -n '1,20p'`, which reads every line: the log line names the same 20 files, and the script goes on whatever their number.
@@ -1282,6 +1298,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [simulator-0.84.0] — 2026-12-17
+
+Issue #1624, part A. Simulator 0.84.0. Released on its own; the collection and the server of part A are listed in `compatibility.json` (2026.693) without moving `current_release`. An account may hold a subscription key, which it sends beside its token, as behind Azure API Management.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.84.0; the installed simulator then reports 0.84.0 on `/healthz`. Its restart clears every booking and token, as any update does.
+- **At the start:** no setting. The accounts are answered as before: none holds a key until one is given in the clients file.
+
+### Simulator 0.84.0
+- **An account may hold a subscription key**: `subscription_key` beside its secret in the clients file (32 characters or more, not the example's placeholder). With a data folder it is kept as its SHA-256 (`subscriptionKeySha256` in `accounts.json`), imported at the first start like the secrets; it stays through a new secret and goes with the account.
+- **Such an account sends it in `Ocp-Apim-Subscription-Key` beside its token**: without it, 401 `SUBSCRIPTION_KEY_MISSING` ("Access denied due to missing subscription key"), with another, 401 `SUBSCRIPTION_KEY_INVALID`, in API Management's words. Compared in constant time. The token endpoint asks no key; a key is no token.
+- **The replay** (`scripts/replay.js`) passes the account's key to Bruno, so a recording made with such an account shows whether every request of a scenario carries it.
+- **Not given from OSCAR:** an account made or given a new secret through the administration API holds no key. *OSCAR - OSDM Simulator* §5 says how to give one.
+- **Tests:** `subscription-key.test.js`, new.
 
 ---
 
