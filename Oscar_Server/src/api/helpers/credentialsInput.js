@@ -105,24 +105,33 @@ function keyModeRefusal(stored, fields) {
   return key ? null : 'The subscription key mode needs a subscription key: enter one, or choose another authentication mode.';
 }
 
-function credentialFieldsOf(body, stored = null) {
-  const b = body || {};
-  const refusal = settingsRefusal(b) || templateRefusal(b);
-  if (refusal) return { error: refusal };
-  const secret = (value) => (value ? encrypt(String(value).trim()) : null);
+// A secret as it is stored: trimmed and encrypted, or null when emptied.
+function storedSecret(value) {
+  return value ? encrypt(String(value).trim()) : null;
+}
+
+// The columns a body names, each as it is stored.
+function fieldsOfBody(b) {
   const fields = {};
   if (b.auth_mode)     fields.auth_mode = b.auth_mode;
   if (b.token_url)     fields.token_url = String(b.token_url).trim();
   if (b.oauth_profile) fields.oauth_profile = b.oauth_profile;
   if (b.oauth_scope !== undefined) fields.oauth_scope = b.oauth_scope ? String(b.oauth_scope).trim() : null;
-  if (b.oauth_extra !== undefined) fields.oauth_extra_enc = secret(b.oauth_extra);
+  if (b.oauth_extra !== undefined) fields.oauth_extra_enc = storedSecret(b.oauth_extra);
   if (b.oauth_custom_template !== undefined) fields.oauth_custom_template = b.oauth_custom_template || null;
-  if (b.access_token  !== undefined) fields.access_token_enc  = secret(b.access_token);
-  if (b.client_id     !== undefined) fields.client_id_enc     = secret(b.client_id);
-  if (b.client_secret !== undefined) fields.client_secret_enc = secret(b.client_secret);
-  if (b.requestor !== undefined) fields.requestor_enc = secret(b.requestor);
-  if (b.subscription_key !== undefined) fields.subscription_key_enc = secret(b.subscription_key);
+  if (b.access_token  !== undefined) fields.access_token_enc  = storedSecret(b.access_token);
+  if (b.client_id     !== undefined) fields.client_id_enc     = storedSecret(b.client_id);
+  if (b.client_secret !== undefined) fields.client_secret_enc = storedSecret(b.client_secret);
+  if (b.requestor !== undefined) fields.requestor_enc = storedSecret(b.requestor);
+  if (b.subscription_key !== undefined) fields.subscription_key_enc = storedSecret(b.subscription_key);
+  return fields;
+}
 
+function credentialFieldsOf(body, stored = null) {
+  const b = body || {};
+  const refusal = settingsRefusal(b) || templateRefusal(b);
+  if (refusal) return { error: refusal };
+  const fields = fieldsOfBody(b);
   const changed = Object.keys(fields);
   if (changed.length === 0) return { error: 'No fields to update.' };
   const keyRefusal = keyModeRefusal(stored, fields);

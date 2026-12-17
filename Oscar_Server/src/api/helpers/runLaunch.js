@@ -115,20 +115,24 @@ function waitingRoomRefusal(userId, wanted, companyId = null) {
 // What a run needs of the user's credentials, in words (the runner reads the
 // same row when the job is dequeued; checking here answers at once).
 function missingCredentials(c) {
-  const missing = [];
-  if (c.auth_mode === 'bearer' && !c.access_token_enc) missing.push('Bearer token (your credentials)');
+  if (c.auth_mode === 'oauth2') return missingOAuth2(c);
+  if (c.auth_mode === 'bearer') return c.access_token_enc ? [] : ['Bearer token (your credentials)'];
   // #1624: the key is the credential of this mode; no token is asked.
-  if (c.auth_mode === 'subscription_key' && !c.subscription_key_enc) missing.push('Subscription key (your credentials)');
-  if (c.auth_mode === 'oauth2') {
-    if (!c.token_url)         missing.push('OAuth2 token URL (your credentials)');
-    if (!c.client_id_enc)     missing.push('OAuth2 client_id (your credentials)');
-    if (!c.client_secret_enc) missing.push('OAuth2 client_secret (your credentials)');
-    if (c.oauth_profile === 'sqills_extension' && !c.oauth_extra_enc) {
-      missing.push('OAuth2 extra credential (your Sqills Basic auth value)');
-    }
-    if (c.oauth_profile === 'custom' && !c.oauth_custom_template) {
-      missing.push('OAuth2 custom request template (your credentials)');
-    }
+  if (c.auth_mode === 'subscription_key') return c.subscription_key_enc ? [] : ['Subscription key (your credentials)'];
+  return [];
+}
+
+// What the OAuth2 mode needs, in words.
+function missingOAuth2(c) {
+  const missing = [];
+  if (!c.token_url)         missing.push('OAuth2 token URL (your credentials)');
+  if (!c.client_id_enc)     missing.push('OAuth2 client_id (your credentials)');
+  if (!c.client_secret_enc) missing.push('OAuth2 client_secret (your credentials)');
+  if (c.oauth_profile === 'sqills_extension' && !c.oauth_extra_enc) {
+    missing.push('OAuth2 extra credential (your Sqills Basic auth value)');
+  }
+  if (c.oauth_profile === 'custom' && !c.oauth_custom_template) {
+    missing.push('OAuth2 custom request template (your credentials)');
   }
   return missing;
 }
