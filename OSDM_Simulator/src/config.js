@@ -697,6 +697,54 @@ function loadClients(file, providers) {
   return clients;
 }
 
+// #1624: what a client's subscription key may be, as its secret: long enough,
+// and not the example file's placeholder.
+function checkSubscriptionKey(key, id, subscriptionKey) {
+  if (typeof subscriptionKey !== 'string' || subscriptionKey.length < MIN_SECRET_LENGTH) {
+    throw new ConfigError(`clients of "${key}": the subscription key of "${id}" is shorter than ${MIN_SECRET_LENGTH} characters`);
+  }
+  if (/REPLACE|CHANGE|EXAMPLE/i.test(subscriptionKey)) {
+    throw new ConfigError(`clients of "${key}": the subscription key of "${id}" is the placeholder of the example file`);
+  }
+}
+
+/**
+ * #1624: the subscription keys of the clients of one provider that hold one
+ * (`subscription_key`), as a Map client_id → SHA-256 of the key. Such a
+ * client sends its key in `Ocp-Apim-Subscription-Key` beside its token, as
+ * behind Azure API Management. The list is the one clientsOf() checked.
+ */
+function subscriptionKeysOf(key, list) {
+  const byId = new Map();
+  for (const entry of Array.isArray(list) ? list : []) {
+    if (entry?.subscription_key === undefined) continue;
+    checkSubscriptionKey(key, entry.client_id, entry.subscription_key);
+    byId.set(entry.client_id, digest(entry.subscription_key));
+  }
+  return byId;
+}
+
+/** #1624: the clients file's subscription keys: provider → client_id → SHA-256 of the key. */
+function loadSubscriptionKeys(file, providers) {
+  const keys = new Map();
+  for (const [key, list] of Object.entries(readJson(file, 'the clients file') || {})) {
+    if (!providers.has(key)) continue;
+    const byId = subscriptionKeysOf(key, list);
+    if (byId.size > 0) keys.set(key, byId);
+  }
+  return keys;
+}
+
+/**
+ * #1624: does this request carry the key of a client that holds one? True for
+ * a client with no key. Constant-time on the key.
+ */
+function subscriptionKeyMatches(keys, providerKey, clientId, given) {
+  const stored = keys.get(providerKey)?.get(clientId);
+  if (!stored) return true;
+  return crypto.timingSafeEqual(stored, digest(typeof given === 'string' ? given : ''));
+}
+
 /** Is this id and secret a client of this provider? Constant-time on the secret. */
 function clientMatches(clients, providerKey, clientId, secret) {
   const byId = clients.get(providerKey);
@@ -804,4 +852,7 @@ function loadSettings(env, baseDir) {
   };
 }
 
-module.exports = { ConfigError, loadProviders, loadClients, clientMatches, loadSettings, checkProvider, clientsOf, readJson, byCodeUnit, CLIENT_ID, MIN_SECRET_LENGTH };
+module.exports = {
+  ConfigError, loadProviders, loadClients, clientMatches, loadSettings, checkProvider, clientsOf, readJson, byCodeUnit, CLIENT_ID, MIN_SECRET_LENGTH,
+  subscriptionKeysOf, loadSubscriptionKeys, subscriptionKeyMatches,
+};

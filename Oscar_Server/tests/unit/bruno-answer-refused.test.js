@@ -349,7 +349,8 @@ describe('the parameter check looks at the answer to each probe (#1560)', () => 
     mockChecks.length = 0;
     const calls = [];
     const lines = [];
-    const env = { library_base: LIBRARY, loggingType: 'DEBUG', access_token: 'tok-1', requestor: 'req-1', OfferCollectionRequest: JSON.stringify({ tripSpecifications: [], anonymousPassengerSpecifications: [] }) };
+    // #1624: the subscription key and a dedicated header, which every probe carries.
+    const env = { library_base: LIBRARY, loggingType: 'DEBUG', access_token: 'tok-1', requestor: 'req-1', osdmVersion: '3.8', 'Ocp-Apim-Subscription-Key': 'key-1', __extraHeaders: JSON.stringify([{ name: 'X-Partner', value: 'p-' + OPEN + 'requestor}}' }]), OfferCollectionRequest: JSON.stringify({ tripSpecifications: [], anonymousPassengerSpecifications: [] }) };
     const vars = {};
     let sent = 0;
     const bru = {
@@ -426,7 +427,7 @@ describe('the parameter check looks at the answer to each probe (#1560)', () => 
     expect(kept(third.calls)).toEqual([]);
   });
 
-  test('each probe is sent with the request\'s headers, as the engine reads them, a trace of its own and its body (#1614)', async () => {
+  test('each probe is sent with the headers of the request files\' requests (#1624), as the engine reads them, a trace of its own and its body (#1614)', async () => {
     const { calls, sent } = await run([{ status: 200, headers: {}, data: { offers: [] } }]);
     const probes = calls.filter(([what]) => what === 'sendRequest').map(([, , options]) => options);
     expect(sent).toBe(18);
@@ -435,7 +436,8 @@ describe('the parameter check looks at the answer to each probe (#1560)', () => 
       expect(Object.keys(options).sort((a, b) => a.localeCompare(b))).toEqual(['data', 'headers', 'maxRedirects', 'method', 'proxy', 'url']);
       expect(Array.isArray(options.headers)).toBe(false);
       expect(options.headers).toEqual({
-        Accept: 'application/json', Authorization: 'Bearer tok-1', Requestor: 'req-1',
+        'Content-Type': 'application/json;version=3.8', Accept: 'application/json', Authorization: 'Bearer tok-1', Requestor: 'req-1',
+        'Ocp-Apim-Subscription-Key': 'key-1', 'X-Partner': 'p-req-1',
         traceparent: expect.stringMatching(/^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$/),
       });
       expect(options.data).toEqual(expect.objectContaining({ tripSpecifications: [], anonymousPassengerSpecifications: [] }));

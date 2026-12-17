@@ -8,17 +8,17 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 /**
  * osdmPost.js — a POST (or GET, #1258) to the provider sent from a step's script
- * (`bru.sendRequest`), with the headers the request files carry: the
- * version's Content-Type, the run's token, the Requestor when set, the
- * simulator faults of the scenario (#833) and the sale's W3C trace (#1070). A script-sent request is not
- * skipped by the run filter (#652).
+ * (`bru.sendRequest`), with the headers the request files' requests carry
+ * (providerHeaders(), #1624: the version's Content-Type, the run's token when
+ * set, the Requestor when set, the subscription key and the dedicated headers,
+ * the simulator faults of the scenario, #833) and the sale's W3C trace
+ * (#1070). A script-sent request is not skipped by the run filter (#652).
  *
  * Resolves { status, body } (the body parsed when it is JSON, kept as text
  * otherwise), an error answer included; rejects only when nothing came back.
  */
 async function sendOsdm(method, path, body) {
-  const { requestorHeader, simulatorFaultsValue } = require('./requestHeaders.js');
-  const faults = simulatorFaultsValue(bru.getEnvVar('simulatorFaults'));
+  const { providerHeaders } = require('./requestHeaders.js');
   const withBody = body !== undefined;
   const res = await new Promise((resolve, reject) => {
     bru.sendRequest({
@@ -26,13 +26,7 @@ async function sendOsdm(method, path, body) {
       maxRedirects: 0,
       method,
       // #1070: the sale's W3C trace, a parent-id of its own.
-      headers: require('./traceContext.js').withTrace({
-        ...(withBody ? { 'Content-Type': `application/json;version=${bru.getEnvVar('osdmVersion')}` } : {}),
-        Accept: 'application/json',
-        Authorization: `Bearer ${bru.getEnvVar('access_token')}`,
-        ...requestorHeader(bru.getEnvVar('requestor')),
-        ...(faults ? { 'X-Simulator-Faults': faults } : {}),
-      }),
+      headers: require('./traceContext.js').withTrace(providerHeaders((name) => bru.getEnvVar(name), { body: withBody })),
       ...(withBody ? { data: JSON.stringify(body) } : {}),
     }, (err, r) => (err && !err.response ? reject(err) : resolve(r || err.response)));
   });

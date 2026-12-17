@@ -23,7 +23,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 const { validationLogger } = require('./displays.js');
 const { bruTest: test } = require('./testCapture.js');
 const idem = require('./idempotency.js');
-const { requestorHeader } = require('./requestHeaders.js');
+const { providerHeaders } = require('./requestHeaders.js');
 
 let counter = 0;
 
@@ -67,13 +67,11 @@ async function send(path, body, key) {
         maxRedirects: 0,
         method: 'POST',
         // #1070: the sale's W3C trace, a parent-id of its own.
-        headers: require('./traceContext.js').withTrace({
-          'Content-Type': `application/json;version=${bru.getEnvVar('osdmVersion')}`,
-          Accept: 'application/json',
-          Authorization: `Bearer ${bru.getEnvVar('access_token')}`,
-          ...requestorHeader(bru.getEnvVar('requestor')),
-          ...(key ? { 'Idempotency-Key': key } : {}),
-        }),
+        // #1624: the headers of the request files' requests, and the key given.
+        headers: require('./traceContext.js').withTrace(providerHeaders((name) => bru.getEnvVar(name), {
+          body: true,
+          extra: key ? { 'Idempotency-Key': key } : {},
+        })),
         data: typeof body === 'string' ? body : JSON.stringify(body ?? {}),
       }, (err, r) => (err && !err.response ? reject(err) : resolve(r || err.response)));
     });

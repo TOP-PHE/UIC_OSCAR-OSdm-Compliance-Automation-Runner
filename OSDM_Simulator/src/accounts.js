@@ -30,7 +30,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { ConfigError, CLIENT_ID, clientsOf, readJson } = require('./config');
+const { ConfigError, CLIENT_ID, clientsOf, subscriptionKeysOf, readJson } = require('./config');
 
 const FORMAT = 1;
 const MAX_ACCOUNTS_PER_PROVIDER = 500;
@@ -81,10 +81,16 @@ function readAccountsFile(file, providers) {
     for (const entry of list) {
       const ok = entry && typeof entry.clientId === 'string' && CLIENT_ID.test(entry.clientId)
         && typeof entry.secretSha256 === 'string' && SHA256_HEX.test(entry.secretSha256)
-        && isTime(entry.createdAt);
+        && isTime(entry.createdAt)
+        // #1624: the SHA-256 of its subscription key, when it holds one.
+        && (entry.subscriptionKeySha256 === undefined || (typeof entry.subscriptionKeySha256 === 'string' && SHA256_HEX.test(entry.subscriptionKeySha256)));
       if (!ok) throw new ConfigError(`accounts of "${key}": an entry is missing a member or holds one that is not valid`);
       if (byId.has(entry.clientId)) throw new ConfigError(`accounts of "${key}": client_id "${entry.clientId}" appears twice`);
-      byId.set(entry.clientId, { digest: Buffer.from(entry.secretSha256, 'hex'), createdAt: entry.createdAt });
+      byId.set(entry.clientId, {
+        digest: Buffer.from(entry.secretSha256, 'hex'),
+        createdAt: entry.createdAt,
+        ...(entry.subscriptionKeySha256 ? { keyDigest: Buffer.from(entry.subscriptionKeySha256, 'hex') } : {}),
+      });
     }
     accounts.set(key, byId);
   }
@@ -99,7 +105,8 @@ function importClientsFile(file, providers, at) {
   for (const [key, list] of Object.entries(raw)) {
     if (!providers.has(key)) throw new ConfigError(`the clients file names an unknown provider: "${key}"`);
     const byId = new Map();
-    for (const [id, d] of clientsOf(key, list)) byId.set(id, { digest: d, createdAt: at });
+    const keys = subscriptionKeysOf(key, list);
+    for (const [id, d] of clientsOf(key, list)) byId.set(id, { digest: d, createdAt: at, ...(keys.has(id) ? { keyDigest: keys.get(id) } : {}) });
     accounts.set(key, byId);
   }
   return accounts;
@@ -111,6 +118,7 @@ function serialise(state) {
   for (const [key, byId] of [...state].sort(([a], [b]) => a.localeCompare(b))) {
     out[key] = [...byId].map(([clientId, a]) => ({
       clientId, secretSha256: a.digest.toString('hex'), createdAt: a.createdAt,
+      ...(a.keyDigest ? { subscriptionKeySha256: a.keyDigest.toString('hex') } : {}),
     }));
   }
   return `${JSON.stringify({ format: FORMAT, providers: out }, null, 2)}\n`;
@@ -159,8 +167,15 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
   // client_id → digest. Kept in step with `accounts`, the same Map object for
   // the life of the process.
   const clients = new Map();
+  // #1624: the subscription keys the Bearer check reads (config.js
+  // subscriptionKeyMatches()): provider → client_id → digest, of the accounts
+  // that hold one. Kept in step the same way.
+  const subscriptionKeys = new Map();
   function syncClients(key) {
     const byId = accounts.get(key);
+    const keyed = [...(byId || new Map())].filter(([, a]) => a.keyDigest);
+    if (keyed.length > 0) subscriptionKeys.set(key, new Map(keyed.map(([id, a]) => [id, a.keyDigest])));
+    else subscriptionKeys.delete(key);
     if (!byId || byId.size === 0) {
       clients.delete(key);
       return;
@@ -317,7 +332,7 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
   }
 
   const count = () => [...accounts.values()].reduce((n, byId) => n + byId.size, 0);
-  return { clients, list, add, remove, resetSecret, secretTag, tokenAccepted, noteToken, auditTail, count, imported, audit };
+  return { clients, subscriptionKeys, list, add, remove, resetSecret, secretTag, tokenAccepted, noteToken, auditTail, count, imported, audit };
 }
 
 module.exports = { createAccounts, AccountError, writeAtomically, MAX_ACCOUNTS_PER_PROVIDER, ACCOUNTS_FILE, AUDIT_FILE };

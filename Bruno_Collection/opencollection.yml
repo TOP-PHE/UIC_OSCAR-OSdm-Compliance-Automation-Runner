@@ -554,38 +554,24 @@ request:
             req.setHeader('accept-language', 'en');
         }
 
-        // Azure APIM subscription key — required by some sandboxes (e.g. Benerail)
-        // Injected on every request when the env variable is set and non-empty.
-        const _subscriptionKey = bru.getEnvVar("Ocp-Apim-Subscription-Key");
-        if (_subscriptionKey) {
-            req.setHeader('Ocp-Apim-Subscription-Key', _subscriptionKey);
+        // #1624: no token (a provider that asks a subscription key only) → no
+        // "Authorization: Bearer {{access_token}}" of the request files, as
+        // the Requestor of #692. Said once per run.
+        const _requestHeaders = require(bru.getEnvVar("library_base") + "requestHeaders.js");
+        if (_requestHeaders.dropUnsetAuthorization(req, bru.getEnvVar("access_token")) && bru.getEnvVar("__tokenlessAnnounced") !== "true") {
+            bru.setEnvVar("__tokenlessAnnounced", "true");
+            console.log("[INFO] No access token is set: the Authorization header is left out of the requests.");
         }
 
-        // Dedicated headers (issue #426) — company-wide custom headers configured
-        // by the Test Manager in API Config and carried here as JSON in the
-        // __extraHeaders env var. Each entry is { name, value }; the value may
-        // contain {{var}} templates resolved against the env at send time
-        // (e.g. {{requestor}}, {{access_token}}, {{Ocp-Apim-Subscription-Key}}).
-        // This generalises the hardcoded subscription-key block above so new
-        // operator-specific headers no longer need a collection edit.
-        try {
-            const _ehRaw = bru.getEnvVar("__extraHeaders");
-            if (_ehRaw) {
-                const _extraHeaders = JSON.parse(_ehRaw);
-                if (Array.isArray(_extraHeaders)) {
-                    for (const _hdr of _extraHeaders) {
-                        if (!_hdr || !_hdr.name) continue;
-                        const _resolved = String(_hdr.value == null ? '' : _hdr.value)
-                            .replace(/\{\{\s*([\w.\-]+)\s*\}\}/g, (_m, _k) => {
-                                const _v = bru.getEnvVar(_k);
-                                return _v == null ? '' : String(_v);
-                            });
-                        req.setHeader(_hdr.name, _resolved);
-                    }
-                }
-            }
-        } catch (_ehErr) {
-            console.log('[WARNING] dedicated headers injection failed: ' + (_ehErr && _ehErr.message));
+        // The Azure API Management subscription key (when set), then the
+        // company's dedicated headers (#426: configured by the Test Manager in
+        // API Config, carried as JSON in __extraHeaders, each {{name}} filled
+        // in from the run's variables, e.g. {{requestor}}, {{access_token}},
+        // {{Ocp-Apim-Subscription-Key}}). #1624: the same list is given to every
+        // request a script sends (providerHeaders()).
+        for (const [_name, _value] of _requestHeaders.accessHeaders((_k) => bru.getEnvVar(_k),
+            (_message) => console.log('[WARNING] dedicated headers injection failed: ' + _message))) {
+            req.setHeader(_name, _value);
         }
 
         // #1070: the W3C Trace Context (traceparent, tracestate) OSDM declares
@@ -601,13 +587,12 @@ request:
 
         // #692: no requestor configured → no Requestor header, rather than
         // the text "{{requestor}}". Said once per run.
-        const { dropUnsetRequestor } = require(bru.getEnvVar("library_base") + "requestHeaders.js");
-        if (dropUnsetRequestor(req, bru.getEnvVar("requestor")) && bru.getEnvVar("__requestorAnnounced") !== "true") {
+        if (_requestHeaders.dropUnsetRequestor(req, bru.getEnvVar("requestor")) && bru.getEnvVar("__requestorAnnounced") !== "true") {
             bru.setEnvVar("__requestorAnnounced", "true");
             console.log("[INFO] No requestor is configured in API Config: the Requestor header is left out of the requests.");
         }
         // #833: the faults a scenario asks the OSDM simulator for.
-        require(bru.getEnvVar("library_base") + "requestHeaders.js").applySimulatorFaults(req, bru.getEnvVar("simulatorFaults"));
+        _requestHeaders.applySimulatorFaults(req, bru.getEnvVar("simulatorFaults"));
 
         } // end RUNSCRIPT
     - type: after-response

@@ -27,6 +27,20 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   `withTraceHeaders(headers, traceSettingsFor(companyId))` at each fetch (a
   trace per request). The trace start line uses 🔗: 🧭 is the runner's
   offer-option report marker.
+- **A request a script sends carries what the request files' requests
+  carry** (#1624 part A, OTST_V2.0.291). `providerHeaders(getVar, { body,
+  extra })` (`requestHeaders.js`) gives `Content-Type` with the version
+  (`body`), `Accept`, the token when one is set, the Requestor rule (#692),
+  the subscription key and the dedicated headers (`accessHeaders()`, the
+  collection's before-request's own), the scenario's simulator faults and the
+  call's own (`extra`: `Idempotency-Key`); a later header replaces an
+  earlier one of the same name whatever its case. **Every `bru.sendRequest`
+  to the provider takes its headers from it**, inside `withTrace()`
+  (`bruno-request-headers.test.js` scans for it). With no token set, the
+  collection's before-request drops the request files' `Authorization:
+  Bearer {{access_token}}` (`dropUnsetAuthorization()`, before the
+  dedicated headers, so one named Authorization stays; an INFO line once a
+  run): Bruno sent the template as text.
 - **An answer is looked at before anything reads it, and what is kept of a
   run names no secret** (#1467, 1.11.595 / OTST_V2.0.276).
   - **Bruno runs a request's own after-response script before the

@@ -48,45 +48,16 @@ runtime:
           });
         }
 
+        // #1624: the probes go out with the headers the request files' requests
+        // get (providerHeaders(): the token and the Requestor when set, the
+        // subscription key, the dedicated headers, the simulator faults). The
+        // engine gives a request's own headers to this script as a name → value
+        // object (#1614), which the copy of the headers never read: every probe
+        // went with a fixed list, without the key or the dedicated headers.
         function getReqHeadersAsArray() {
-          const headers = [];
-          
-          // Try to get headers from req object (Bruno's after-response context)
-          try {
-            if (req && req.getHeaders && typeof req.getHeaders === "function") {
-              const hdrObj = req.getHeaders();
-              if (hdrObj && typeof hdrObj.getAll === "function") {
-                hdrObj.getAll().forEach(h => {
-                  headers.push({ key: h.key, value: resolveVars(h.value) });
-                });
-                validationLogger(`[DEBUG] Got headers from getHeaders().getAll(): ${headers.length} headers`);
-                return headers;
-              }
-              if (hdrObj && typeof hdrObj.entries === "function") {
-                for (const h of hdrObj.entries()) {
-                  headers.push({ key: h.key, value: resolveVars(h.value) });
-                }
-                validationLogger(`[DEBUG] Got headers from getHeaders().entries(): ${headers.length} headers`);
-                return headers;
-              }
-            }
-          } catch (e) {
-            validationLogger(`[DEBUG] req.getHeaders() failed: ${e.message}, trying alternative methods`);
-          }
-          
-          // Fallback: manually build headers from request definition
-          try {
-            const contentType = "application/json;version={{osdmVersion}}";
-            headers.push({ key: "Content-Type", value: resolveVars(contentType) });
-            headers.push({ key: "Accept", value: "application/json" });
-            headers.push({ key: "Authorization", value: resolveVars("Bearer {{access_token}}") });
-            headers.push({ key: "Requestor", value: resolveVars("{{requestor}}") });
-            validationLogger(`[DEBUG] Built headers manually via fallback: ${headers.length} headers`);
-          } catch (e) {
-            validationLogger(`[DEBUG] Manual header build failed: ${e.message}`);
-          }
-          
-          return headers;
+          const { providerHeaders } = require(bru.getEnvVar("library_base") + "requestHeaders.js");
+          return Object.entries(providerHeaders((name) => bru.getEnvVar(name), { body: true }))
+            .map(([key, value]) => ({ key, value }));
         }
 
         function extractProblems(body) {

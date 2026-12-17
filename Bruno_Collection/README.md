@@ -59,6 +59,7 @@ and the schema next to it. Leave this running.
 | `api_base` | `http://127.0.0.1:3002/gamma` as committed; `https://<simulator-host>/gamma` for the installed one |
 | `client_id`, `client_secret` | a client of `gamma`. Secret variables: they have no value in the file and Bruno keeps what you enter on your PC only. Never commit one. |
 | `data_base`, `json_schema` | the data file and the schema, served in step 2 |
+| `Ocp-Apim-Subscription-Key` | only for a provider that asks a subscription key on every request (Azure API Management; on the simulator, an account given a `subscription_key` in its clients file). Not in the file: add it in Bruno desktop as a secret variable, or give it like the client (`--env-var "Ocp-Apim-Subscription-Key=$KEY"`). Every request carries it, those a step sends from its own script too (#1624). |
 
 The token request, `00-Access Token/Simulator Access Token`, posts the client
 to `{{api_base}}/oauth/token`.

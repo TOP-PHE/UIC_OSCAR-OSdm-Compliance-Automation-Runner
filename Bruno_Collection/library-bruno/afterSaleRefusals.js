@@ -23,7 +23,7 @@ http://www.apache.org/licenses/LICENSE-2.0
  */
 
 require('./displays.js');
-const { requestorHeader } = require('./requestHeaders.js');
+const { providerHeaders } = require('./requestHeaders.js');
 
 const isOn = (name) => String(bru.getEnvVar(name)) === 'true';
 
@@ -63,12 +63,8 @@ async function send(path, body) {
         maxRedirects: 0,
         method: 'POST',
         // #1070: the sale's W3C trace, a parent-id of its own.
-        headers: require('./traceContext.js').withTrace({
-          'Content-Type': `application/json;version=${bru.getEnvVar('osdmVersion')}`,
-          Accept: 'application/json',
-          Authorization: `Bearer ${bru.getEnvVar('access_token')}`,
-          ...requestorHeader(bru.getEnvVar('requestor')),
-        }),
+        // #1624: the headers of the request files' requests.
+        headers: require('./traceContext.js').withTrace(providerHeaders((name) => bru.getEnvVar(name), { body: true })),
         data: JSON.stringify(body ?? {}),
       }, (err, r) => (err && !err.response ? reject(err) : resolve(r || err.response)));
     });
