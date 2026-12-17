@@ -80,9 +80,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Documentation:** *Tester User Guide* §2, *OSCAR - Outbound Calls* 2.1, *OSCAR - OSDM Simulator* §5, the developer notes `collection-library.md` and `simulator.md` (and their list in CLAUDE.md).
   - **Tests:** `bruno-request-headers.test.js` (the function's rules, the collection's order, and a scan: every `bru.sendRequest` to the provider takes its headers from `providerHeaders()`), `bruno-answer-refused.test.js` (the parameter check's probes carry the key and a dedicated header); the simulator's `subscription-key.test.js`, new.
   - **Not here (part B):** a company's `subscription_key` mode, with the key and no token. Until then OSCAR starts no run without a token.
-
-### Changed
-
 - **The VPS's deploy script reads the list of changed files to its end** (seen at the first promotion of release 2026.692). Deployment script and a test; no version.
   - **Seen:** after moving the checkout, `refresh-collection.sh` logs the first 20 files the move changes: `git diff --name-only … | head -20`. Under `set -o pipefail`, `head` stops reading after 20 names; when `git` still had names to write, it ended on SIGPIPE, the pipeline's status was 141, and the script stopped there, without a line, its image not started. The move from 2026.680 to 2026.692 changes 160 files (7 KB of names): the promotion's step said `exit 141` with no output, the checkout at 2026.692 and the server still on 2026.680's image. On one processor, the same line on that list failed 4 times in 200; a list longer than a pipe holds fails every time. Run again, the promotion finds the checkout at its release (`no-op: already at …`) and starts the image.
   - **Now:** the list is cut by `sed -n '1,20p'`, which reads every line: the log line names the same 20 files, and the script goes on whatever their number.
