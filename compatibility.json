@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Listed, not current: server 1.11.645 with collection OTST_V2.0.291. current_release stays 2026.692; the release is made with part B of #1624.",
+        "Listed, not current: server 1.11.645 with collection OTST_V2.0.291. current_release stays 2026.692; the release is made once part B of #1624 is merged too.",
         "Collection OTST_V2.0.291 (#1624, part A): every request a script sends to the provider carries what the request files' requests carry. One function, providerHeaders() (requestHeaders.js), gives the headers of the eight places that send one (the offer parameter check, the after-sale refusals, the Idempotency-Key replays, the offer option discovery and the lookups of a sale without a trip, the refund asked one fulfilment at a time, the availabilities, the trip search by trip id): the subscription key and the company's dedicated headers, which they did not send, besides the token, the Requestor rule and the W3C trace. A scenario's simulator faults go on every one of them too. With no access token set, the request files' Authorization: Bearer template is left out of the request instead of being sent as text (an INFO line once a run).",
         "Server 1.11.645: a news entry and tests, no other change.",
         "Simulator 0.84.0, released on its own: an account may hold a subscription key (subscription_key in the clients file, kept as its SHA-256 in the data folder); such an account sends it in Ocp-Apim-Subscription-Key beside its token, else 401 in the words of Azure API Management (SUBSCRIPTION_KEY_MISSING / _INVALID). Accounts without a key are answered as before. The replay passes the account's key to Bruno."
