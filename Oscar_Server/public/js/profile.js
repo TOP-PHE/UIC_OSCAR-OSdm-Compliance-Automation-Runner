@@ -109,6 +109,8 @@ function showTargetMsg(card, text, ok) {
 // What a run needs from the user here (the same rule as POST /v1/runs).
 function credentialsSet(m) {
   if (m.auth_mode === 'oauth2') return !!(m.token_url && m.has_client_id && m.has_client_secret);
+  // #1624: the key is the credential of this mode.
+  if (m.auth_mode === 'subscription_key') return !!m.has_subscription_key;
   return !!m.has_token;
 }
 
@@ -116,6 +118,7 @@ function switchMode(card) {
   const mode = field(card, 'auth_mode').value;
   field(card, 'mode-bearer').classList.toggle('active', mode === 'bearer');
   field(card, 'mode-oauth2').classList.toggle('active', mode === 'oauth2');
+  field(card, 'mode-subscription_key').classList.toggle('active', mode === 'subscription_key');
 }
 
 // Per-profile UI hints + visibility of the optional fields. Keeps storage
@@ -429,10 +432,11 @@ function sharedPayload(card) {
 function credentialsPayload(card) {
   const typed = name => field(card, name).value.trim();
   const creds = { auth_mode: field(card, 'auth_mode').value };
-  const secrets = creds.auth_mode === 'bearer'
-    ? ['access_token']
-    : ['token_url', 'client_id', 'client_secret', 'oauth_extra'];
-  if (creds.auth_mode !== 'bearer') {
+  // #1624: the subscription key mode has no secret of its own beside the key.
+  let secrets = [];
+  if (creds.auth_mode === 'bearer') secrets = ['access_token'];
+  else if (creds.auth_mode === 'oauth2') secrets = ['token_url', 'client_id', 'client_secret', 'oauth_extra'];
+  if (creds.auth_mode === 'oauth2') {
     creds.oauth_profile         = field(card, 'oauth_profile').value;
     // Always sent, so that the user can clear them (empty → null in DB)
     creds.oauth_scope           = typed('oauth_scope');
@@ -515,6 +519,8 @@ async function clearCredentials(card) {
     requestor: null,
     subscription_key: null
   };
+  // #1624: a mode that needs the key goes back to the bearer token with it.
+  if (field(card, 'auth_mode').value === 'subscription_key') wipe.auth_mode = 'bearer';
   const r = await fetch(credentialsUrl(), inTarget(card, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -542,13 +548,20 @@ function lifetimeText(seconds) {
   return 'valid ' + Math.round(seconds / 3600) + ' h';
 }
 
-// The lines of a test's answer: what was found first, then the two steps.
-function credentialTestLines(d) {
-  const lines = [String(d?.summary || '')];
-  const t = d?.token || {};
+// The first step's line: the token, or in the subscription key mode (#1624),
+// the key alone, since no token is asked there.
+function credentialStepLine(t) {
+  if (t.mode === 'subscription_key') {
+    return 'Subscription key: ' + (t.ok ? 'saved' : 'not usable') + '; no token is asked in this mode.';
+  }
   let token = 'Token: ' + (t.ok ? 'obtained' : 'not obtained') + ' (' + (t.mode === 'oauth2' ? 'OAuth2, ' + t.profile : 'bearer token');
   if (typeof t.expiresInSeconds === 'number') token += ', ' + lifetimeText(t.expiresInSeconds);
-  lines.push(token + ').');
+  return token + ').';
+}
+
+// The lines of a test's answer: what was found first, then the two steps.
+function credentialTestLines(d) {
+  const lines = [String(d?.summary || ''), credentialStepLine(d?.token || {})];
   const a = d?.api || {};
   if (typeof a.status === 'number') lines.push('GET /versions: HTTP ' + a.status + '.');
   if (a.frameworkVersion) lines.push('Test Framework version: ' + a.frameworkVersion + '.');

@@ -1747,6 +1747,49 @@ describe('executeRun — #306 credential transport', () => {
     expect(spawnEnv).not.toHaveProperty('JWT_SECRET');
   });
 
+  test('#1624: the subscription key mode hands the key alone, and the environment says there is no token to renew', async () => {
+    const { encrypt } = require('../../src/db/db');
+    const { companyId, userId } = seedCompanyUser({ authMode: 'subscription_key' });
+    run(`UPDATE tester_credentials SET auth_mode = 'subscription_key', subscription_key_enc = ? WHERE user_id = ? AND company_id = ?`,
+      [encrypt('subkey-only-0123456789'), userId, companyId]);
+    const runId = seedRun(companyId, userId);
+    resolveAccessToken.mockResolvedValueOnce('');
+
+    const fakeProc = makeFakeProc();
+    spawn.mockReturnValueOnce(fakeProc);
+    const runPromise = executeRun({ runId, companyId, userId });
+    await waitForSpawnCalls(1);
+    const slug = get('SELECT slug FROM companies WHERE id = ?', [companyId]).slug;
+    const yml = fs.readFileSync(path.join(ENVS_DIR, `OTST_${slug}_${runId.slice(0, 8)}_Env.yml`), 'utf8');
+    const spawnEnv = spawn.mock.calls[0][2].env;
+    fakeProc.emit('close', 0);
+    await runPromise;
+
+    expect(spawnEnv).not.toHaveProperty('OSCAR_ACCESS_TOKEN');
+    expect(spawnEnv.OSCAR_SUBSCRIPTION_KEY).toBe('subkey-only-0123456789');
+    expect(yml).toMatch(/__authMode/);
+    expect(yml).toContain('subscription_key');
+    expect(yml).not.toContain('subkey-only-0123456789');
+    const messages = getDecryptedEvents(runId).map((e) => e.message);
+    expect(messages).toContain('[runner] No access token: the subscription key is the credential of this run.');
+    expect(messages.some((m) => m.includes('Bearer token resolved'))).toBe(false);
+  });
+
+  test('#1624: a run in a token mode says nothing of the subscription key mode', async () => {
+    const { companyId, userId } = seedCompanyUser();
+    const runId = seedRun(companyId, userId);
+    resolveAccessToken.mockResolvedValueOnce('tok-abc');
+    const fakeProc = makeFakeProc();
+    spawn.mockReturnValueOnce(fakeProc);
+    const runPromise = executeRun({ runId, companyId, userId });
+    await waitForSpawnCalls(1);
+    const slug = get('SELECT slug FROM companies WHERE id = ?', [companyId]).slug;
+    const yml = fs.readFileSync(path.join(ENVS_DIR, `OTST_${slug}_${runId.slice(0, 8)}_Env.yml`), 'utf8');
+    fakeProc.emit('close', 0);
+    await runPromise;
+    expect(yml).not.toMatch(/__authMode/);
+  });
+
   test('optional credential env vars are absent when the tester has none configured', async () => {
     const { companyId, userId } = seedCompanyUser();
     const runId = seedRun(companyId, userId);

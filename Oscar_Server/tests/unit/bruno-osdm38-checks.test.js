@@ -475,6 +475,18 @@ describe('F9 auth guard', () => {
     expect(stopped).toBe(true);
   });
 
+  // #1624: with no token sent, the key is what the provider refused.
+  test('with no access token, the refusal names the subscription key; with one, the token', () => {
+    delete envStore.access_token;
+    run(() => auth.checkAuthRejection(res(401), '02. POST Create Booking', 'https://x/bookings'));
+    expect(mockLogs.join('\n')).toMatch(/your subscription key \(Ocp-Apim-Subscription-Key\) is most likely missing, invalid or inactive/);
+    expect(mockLogs.join('\n')).not.toMatch(/bearer token/);
+    envStore.access_token = 'tok-1';
+    run(() => auth.checkAuthRejection(res(401), '02. POST Create Booking', 'https://x/bookings'));
+    expect(mockLogs.join('\n')).toMatch(/Your access \/ bearer token is most likely invalid or expired/);
+    delete envStore.access_token;
+  });
+
   test('the optional requests are named exactly', () => {
     expect(auth.isOptionalReadProbe('04. GET Passenger')).toBe(true);
     expect(auth.isOptionalReadProbe('11. GET Refund Offer')).toBe(true);

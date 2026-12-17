@@ -660,6 +660,13 @@ function extractOsdmProblem(body) {
   return null;
 }
 
+// What to check after a 401: the token, or with none set (#1624, the
+// subscription key mode) the subscription key.
+function credentialHint() {
+  const token = typeof bru === 'undefined' ? 'set' : String(bru.getEnvVar('access_token') ?? '').trim();
+  return token === '' ? 'check the subscription key' : 'check access token';
+}
+
 function classifySystemInfoStatus(statusCode, endpoint, body) {
   if (statusCode === 200) {
     return { outcome: 'ok', name: `GET ${endpoint} → 200 OK` };
@@ -673,7 +680,10 @@ function classifySystemInfoStatus(statusCode, endpoint, body) {
   if (statusCode === 401) {
     // A token problem, never an availability signal — stays a hard FAIL
     // regardless of how lenient the "not supported" detection below gets.
-    return { outcome: 'fail', name: `GET ${endpoint} → 401 Unauthorized (FAIL)`, message: 'Expected 200, got 401 Unauthorized — check access token', log: `[ERROR] GET ${endpoint} → 401 Unauthorized — check access token` };
+    // #1624: with no token (the subscription key mode) the key was refused.
+    // The check's name stays: findings and drafts are keyed on it (#735).
+    const hint = credentialHint();
+    return { outcome: 'fail', name: `GET ${endpoint} → 401 Unauthorized (FAIL)`, message: `Expected 200, got 401 Unauthorized — ${hint}`, log: `[ERROR] GET ${endpoint} → 401 Unauthorized — ${hint}` };
   }
 
   // Provider declares (or, per field evidence below, effectively signals)

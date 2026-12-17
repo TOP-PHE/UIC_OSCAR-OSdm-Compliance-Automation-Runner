@@ -233,3 +233,50 @@ afterAll(() => {
   safeRun('DELETE FROM users WHERE company_id = ?', [companyId]);
   safeRun('DELETE FROM companies WHERE id = ?', [companyId]);
 });
+
+// ── #1624: the subscription key mode ─────────────────────────────────────────
+describe('PATCH /v1/me/credentials — the subscription key mode (#1624)', () => {
+  const keyUser = uuidv4();
+  beforeAll(() => {
+    run(`INSERT OR IGNORE INTO users (id, company_id, email, password_hash, role) VALUES (?, ?, 'key@me-creds-test.com', 'x', 'company_user')`,
+      [keyUser, companyId]);
+  });
+  const patch = (body) => request(app).patch('/v1/me/credentials')
+    .set('Authorization', `Bearer ${makeToken(keyUser)}`).send(body);
+
+  test('the mode is refused without a key, taken with one, and keeps its key', async () => {
+    const without = await patch({ auth_mode: 'subscription_key' });
+    expect(without.status).toBe(400);
+    expect(without.body.detail).toMatch(/needs a subscription key/);
+
+    const withKey = await patch({ auth_mode: 'subscription_key', subscription_key: 'k'.repeat(40) });
+    expect(withKey.status).toBe(200);
+    expect(withKey.body.auth_mode).toBe('subscription_key');
+    expect(withKey.body.has_subscription_key).toBe(true);
+
+    // The key cannot be removed while the mode needs it; other fields still save.
+    expect((await patch({ subscription_key: null })).status).toBe(400);
+    expect((await patch({ subscription_key: '' })).status).toBe(400);
+    expect((await patch({ requestor: 'r-1' })).status).toBe(200);
+
+    // Another mode lets it go.
+    const back = await patch({ auth_mode: 'bearer', subscription_key: null });
+    expect(back.status).toBe(200);
+    expect(back.body.auth_mode).toBe('bearer');
+    expect(back.body.has_subscription_key).toBe(false);
+  });
+
+  test('a key stored before is enough to choose the mode', async () => {
+    expect((await patch({ subscription_key: 'k2'.repeat(20) })).status).toBe(200);
+    const res = await patch({ auth_mode: 'subscription_key' });
+    expect(res.status).toBe(200);
+    expect(res.body.auth_mode).toBe('subscription_key');
+    expect((await patch({ auth_mode: 'bearer' })).status).toBe(200);
+  });
+
+  test('an unknown mode is refused, naming the three', async () => {
+    const res = await patch({ auth_mode: 'none' });
+    expect(res.status).toBe(400);
+    expect(res.body.detail).toBe('auth_mode must be "bearer", "oauth2" or "subscription_key".');
+  });
+});

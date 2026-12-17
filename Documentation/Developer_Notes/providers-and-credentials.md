@@ -13,6 +13,20 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
   token request is logged with a **default-deny secret mask** (#437): only an
   explicit allowlist of structural fields shows its value, everything else
   renders `***` / `(empty)`.
+- **Three authentication modes: bearer, oauth2, subscription_key** (#1624
+  part B). `AUTH_MODES` in `credentialsInput.js`. In `subscription_key` the
+  key is the credential: `keyModeRefusal(stored, fields)` refuses a save
+  that leaves the mode without one (the callers pass the stored row);
+  `resolveAccessToken()` answers `''` once the key decrypts, else throws (no
+  run starts); `missingCredentials()` asks for it at launch. **A caller of
+  `resolveAccessToken()` that sends a request writes `Authorization` only
+  with a token** (`osdmGet()`, `credentialTest.js`, `_postJson()`; a test
+  reads the three). The runner sets no `OSCAR_ACCESS_TOKEN` and writes
+  `__authMode` in the run's environment; the collection's
+  `refreshAccessTokenIfNeeded()` asks nothing in that mode, and a 401 names
+  the key when no token is set (`rejectionWords()` in `auth.js`,
+  `credentialHint()` in `osdmCompliance.js`): only the words, never a check's
+  name, which findings and drafts are keyed on (#735).
 - **Credentials go to the endpoint they were saved for** (1.11.462).
   `tester_credentials.credentials_endpoint` (migration 48) is the endpoint's
   origin at the save; `credentialsEndpointProblem()`

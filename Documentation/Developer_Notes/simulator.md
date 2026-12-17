@@ -287,6 +287,11 @@
     `subscriptionKeys` (provider → client → digest), which `accounts.js` keeps in
     step like `clients`. Given in the clients file only: the administration API
     makes accounts without one. The replay passes the account's key to Bruno.
+    **`key_only: true`** (#1624 part B, 0.85.0, needs the key): the account
+    is answered on its key alone, no token (`keyOnlyAccount()` before the
+    token check, every key-only account of the provider compared);
+    `createApp()` takes `keyOnly` (provider → Set), kept in step by
+    `accounts.js` as `keyOnly` in `accounts.json`.
   - **`node --test` takes a glob, not a directory**, on Node 22 and later
     (`node --test "tests/*.test.js"`), and its lcov reporter does not create the
     destination directory. Sonar's coverage run starts from the repository root

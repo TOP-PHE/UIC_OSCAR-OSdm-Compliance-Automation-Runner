@@ -45,9 +45,14 @@ function safeUserCreds(u) {
   };
 }
 
+// #1624: the ways a tester authenticates to a provider. "subscription_key":
+// the key of API Config is the credential, and no token is asked or sent
+// (a provider behind Azure API Management that asks nothing else).
+const AUTH_MODES = Object.freeze(['bearer', 'oauth2', 'subscription_key']);
+
 /** The refusal of a body's settings, as a sentence, or null. */
 function settingsRefusal({ auth_mode, oauth_profile, oauth_custom_template, token_url }) {
-  if (auth_mode && !['bearer', 'oauth2'].includes(auth_mode)) return 'auth_mode must be "bearer" or "oauth2".';
+  if (auth_mode && !AUTH_MODES.includes(auth_mode)) return 'auth_mode must be "bearer", "oauth2" or "subscription_key".';
   if (oauth_profile && !isValidProfile(oauth_profile)) return `oauth_profile must be one of: ${PROFILES.join(', ')}.`;
   if (oauth_custom_template) {
     try { JSON.parse(oauth_custom_template); } catch (err) { return `oauth_custom_template must be valid JSON: ${err.message}`; }
@@ -87,26 +92,50 @@ function templateRefusal(b) {
   return field ? `${field} contains "{{", which the test engine would replace by the value of one of its variables. Remove it.` : null;
 }
 
-function credentialFieldsOf(body) {
-  const b = body || {};
-  const refusal = settingsRefusal(b) || templateRefusal(b);
-  if (refusal) return { error: refusal };
-  const secret = (value) => (value ? encrypt(String(value).trim()) : null);
+/**
+ * #1624: in the subscription key mode the key is the credential, and a run
+ * without one is never started: a save that would leave that mode without a
+ * key is refused, whatever the body names (the mode, the key, or both).
+ * `stored` is the row as it is before the save (none: nothing stored yet).
+ */
+function keyModeRefusal(stored, fields) {
+  const mode = fields.auth_mode || stored?.auth_mode;
+  if (mode !== 'subscription_key') return null;
+  const key = 'subscription_key_enc' in fields ? fields.subscription_key_enc : stored?.subscription_key_enc;
+  return key ? null : 'The subscription key mode needs a subscription key: enter one, or choose another authentication mode.';
+}
+
+// A secret as it is stored: trimmed and encrypted, or null when emptied.
+function storedSecret(value) {
+  return value ? encrypt(String(value).trim()) : null;
+}
+
+// The columns a body names, each as it is stored.
+function fieldsOfBody(b) {
   const fields = {};
   if (b.auth_mode)     fields.auth_mode = b.auth_mode;
   if (b.token_url)     fields.token_url = String(b.token_url).trim();
   if (b.oauth_profile) fields.oauth_profile = b.oauth_profile;
   if (b.oauth_scope !== undefined) fields.oauth_scope = b.oauth_scope ? String(b.oauth_scope).trim() : null;
-  if (b.oauth_extra !== undefined) fields.oauth_extra_enc = secret(b.oauth_extra);
+  if (b.oauth_extra !== undefined) fields.oauth_extra_enc = storedSecret(b.oauth_extra);
   if (b.oauth_custom_template !== undefined) fields.oauth_custom_template = b.oauth_custom_template || null;
-  if (b.access_token  !== undefined) fields.access_token_enc  = secret(b.access_token);
-  if (b.client_id     !== undefined) fields.client_id_enc     = secret(b.client_id);
-  if (b.client_secret !== undefined) fields.client_secret_enc = secret(b.client_secret);
-  if (b.requestor !== undefined) fields.requestor_enc = secret(b.requestor);
-  if (b.subscription_key !== undefined) fields.subscription_key_enc = secret(b.subscription_key);
+  if (b.access_token  !== undefined) fields.access_token_enc  = storedSecret(b.access_token);
+  if (b.client_id     !== undefined) fields.client_id_enc     = storedSecret(b.client_id);
+  if (b.client_secret !== undefined) fields.client_secret_enc = storedSecret(b.client_secret);
+  if (b.requestor !== undefined) fields.requestor_enc = storedSecret(b.requestor);
+  if (b.subscription_key !== undefined) fields.subscription_key_enc = storedSecret(b.subscription_key);
+  return fields;
+}
 
+function credentialFieldsOf(body, stored = null) {
+  const b = body || {};
+  const refusal = settingsRefusal(b) || templateRefusal(b);
+  if (refusal) return { error: refusal };
+  const fields = fieldsOfBody(b);
   const changed = Object.keys(fields);
   if (changed.length === 0) return { error: 'No fields to update.' };
+  const keyRefusal = keyModeRefusal(stored, fields);
+  if (keyRefusal) return { error: keyRefusal };
   if (changed.some(f => AUTH_FIELDS.has(f))) {
     fields.cached_token_enc = null;
     fields.cached_token_expires_at = null;
@@ -126,4 +155,4 @@ function saveCredentialFields(userId, companyId, fields) {
   return safeUserCreds(credentialsFor(userId, companyId));
 }
 
-module.exports = { safeUserCreds, credentialFieldsOf, saveCredentialFields };
+module.exports = { safeUserCreds, credentialFieldsOf, saveCredentialFields, keyModeRefusal, AUTH_MODES };

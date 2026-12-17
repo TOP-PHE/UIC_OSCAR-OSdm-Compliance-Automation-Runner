@@ -96,6 +96,23 @@ bru run "00-Access Token" "01-System Infos Requests" "02-Common Requests" "03-Re
   --env-var scenario_override=SIM_SALE_SEARCH_2ADT_SAVER_38
 ```
 
+**A provider that asks a subscription key and no token** (#1624; OSCAR's
+*Subscription key only* mode): leave out `00-Access Token`, set no
+`client_id` or `client_secret`, and give the key alone. No request carries an
+`Authorization` header then (the run says so once, at INFO). On the simulator
+this is an account with `"key_only": true` beside its `subscription_key`
+(*OSCAR - OSDM Simulator* §5). In Bruno desktop, add the key to the
+environment as a secret variable and leave out step 2 of 4a. On the command
+line:
+
+```bash
+export SUBSCRIPTION_KEY=...         # the key the provider gave you
+
+bru run "01-System Infos Requests" "02-Common Requests" "03-Refund" "04-Exchange" \
+  --sandbox=developer --env OTST_Simulator_Env \
+  --env-var "Ocp-Apim-Subscription-Key=$SUBSCRIPTION_KEY"
+```
+
 Name the folders: `bru run` on the whole collection leaves out
 `00-Access Token`, and every request then gets 401. Add
 `--env-var api_base=https://<simulator-host>/gamma` for the installed

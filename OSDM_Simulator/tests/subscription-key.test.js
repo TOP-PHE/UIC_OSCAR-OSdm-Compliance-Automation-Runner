@@ -17,7 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { SECRETS, PROVIDERS_DIR, tempDir, writeClientsFile, startSimulator, tokenFor, checkConformance } = require('./helpers');
-const { ConfigError, loadProviders, loadClients, loadSubscriptionKeys, subscriptionKeysOf, subscriptionKeyMatches } = require('../src/config');
+const { ConfigError, loadProviders, loadClients, loadSubscriptionKeys, subscriptionKeysOf, subscriptionKeyMatches, keyOnlyIdsOf, loadKeyOnly, keyOnlyAccount } = require('../src/config');
 const { createAccounts, ACCOUNTS_FILE } = require('../src/accounts');
 const { loadAllProviders } = require('./helpers');
 
@@ -123,3 +123,82 @@ test('an accounts file holding a key that is not a SHA-256 stops the start', () 
   }));
   assert.throws(() => createAccounts({ dataDir, providers }), ConfigError);
 });
+
+// #1624 part B: an account that sends its key alone, as a provider behind API
+// Management that asks nothing else; the company's subscription key mode.
+const ALONE_KEY = 'ka'.repeat(20);
+const ALONE = { client_id: 'gamma-alone', client_secret: 'g8'.repeat(24), subscription_key: ALONE_KEY, key_only: true };
+const WITH_ALONE = { ...SECRETS, gamma: [...SECRETS.gamma, KEYED, ALONE] };
+
+test('key_only is read from the clients file, and needs a key', () => {
+  assert.deepEqual([...keyOnlyIdsOf('gamma', WITH_ALONE.gamma)], ['gamma-alone']);
+  assert.throws(() => keyOnlyIdsOf('gamma', [{ ...ALONE, subscription_key: undefined }]), ConfigError);
+  assert.throws(() => keyOnlyIdsOf('gamma', [{ ...ALONE, key_only: 'yes' }]), ConfigError);
+  assert.equal(keyOnlyIdsOf('gamma', [{ ...ALONE, key_only: false }]).size, 0);
+  const keys = new Map([['gamma', subscriptionKeysOf('gamma', WITH_ALONE.gamma)]]);
+  const alone = loadKeyOnly(writeClientsFile(WITH_ALONE), loadAllProviders());
+  assert.equal(keyOnlyAccount(keys, alone, 'gamma', ALONE_KEY), 'gamma-alone');
+  assert.equal(keyOnlyAccount(keys, alone, 'gamma', KEY), null, 'a key that goes with a token is not one sent alone');
+  assert.equal(keyOnlyAccount(keys, alone, 'gamma', ''), null);
+  assert.equal(keyOnlyAccount(keys, alone, 'alpha', ALONE_KEY), null);
+});
+
+test('a key-only account is answered on its key alone; a wrong key alone is refused as a key', async () => {
+  const providers = loadAllProviders();
+  const file = writeClientsFile(WITH_ALONE);
+  const sim = await startSimulator({ appOptions: {
+    clients: loadClients(file, providers), subscriptionKeys: loadSubscriptionKeys(file, providers), keyOnly: loadKeyOnly(file, providers),
+  } });
+  try {
+    const alone = await fetch(`${sim.base}/gamma/versions`, { headers: { 'Ocp-Apim-Subscription-Key': ALONE_KEY } });
+    assert.equal(alone.status, 200);
+    const wrong = await fetch(`${sim.base}/gamma/versions`, { headers: { 'Ocp-Apim-Subscription-Key': 'x'.repeat(40) } });
+    assert.equal(wrong.status, 401);
+    assert.equal((await wrong.json()).code, 'SUBSCRIPTION_KEY_INVALID');
+    // The key of an account that goes with a token is not enough alone.
+    const keyedAlone = await fetch(`${sim.base}/gamma/versions`, { headers: { 'Ocp-Apim-Subscription-Key': KEY } });
+    assert.equal(keyedAlone.status, 401);
+    // Nothing at all: a token is asked, as before.
+    const nothing = await fetch(`${sim.base}/gamma/versions`);
+    assert.equal(nothing.status, 401);
+    assert.equal((await nothing.json()).code, 'UNAUTHORIZED');
+    // Another provider has no key-only account: a key alone is no credential there.
+    const elsewhere = await fetch(`${sim.base}/alpha/versions`, { headers: { 'Ocp-Apim-Subscription-Key': ALONE_KEY } });
+    assert.equal((await elsewhere.json()).code, 'UNAUTHORIZED');
+    // A sale goes through on the key alone, bookings kept as the account's.
+    const offers = await fetch(`${sim.base}/gamma/offers`, {
+      method: 'POST',
+      headers: { 'Ocp-Apim-Subscription-Key': ALONE_KEY, 'Content-Type': 'application/json;version=3.8.0' },
+      body: JSON.stringify(require('./helpers').offerRequest()),
+    });
+    assert.equal(offers.status, 200);
+  } finally {
+    await sim.close();
+  }
+});
+
+test('with a data folder: key_only is kept, and read back', () => {
+  const dataDir = tempDir();
+  const providers = loadProviders(PROVIDERS_DIR);
+  const clientsFile = writeClientsFile(Object.fromEntries(Object.entries(WITH_ALONE).filter(([key]) => providers.has(key))));
+  const accounts = createAccounts({ dataDir, providers, clientsFile });
+  const stored = JSON.parse(fs.readFileSync(path.join(dataDir, ACCOUNTS_FILE), 'utf8'));
+  assert.equal(stored.providers.gamma.find((a) => a.clientId === 'gamma-alone').keyOnly, true);
+  assert.equal(stored.providers.gamma.find((a) => a.clientId === 'gamma-keyed').keyOnly, undefined);
+  assert.deepEqual([...accounts.keyOnly.get('gamma')], ['gamma-alone']);
+  const again = createAccounts({ dataDir, providers, clientsFile });
+  assert.deepEqual([...again.keyOnly.get('gamma')], ['gamma-alone']);
+  again.remove('gamma', 'gamma-alone');
+  assert.equal(again.keyOnly.has('gamma'), false);
+});
+
+test('an accounts file naming keyOnly without a key stops the start', () => {
+  const dataDir = tempDir();
+  const providers = loadProviders(PROVIDERS_DIR);
+  fs.writeFileSync(path.join(dataDir, ACCOUNTS_FILE), JSON.stringify({
+    format: 1,
+    providers: { gamma: [{ clientId: 'gamma-alone', secretSha256: 'a'.repeat(64), createdAt: 0, keyOnly: true }] },
+  }));
+  assert.throws(() => createAccounts({ dataDir, providers }), ConfigError);
+});
+

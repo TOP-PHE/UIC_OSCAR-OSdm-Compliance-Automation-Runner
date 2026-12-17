@@ -22,6 +22,8 @@
  *     >60 s of life left, otherwise fetch via the vendor profile and persist
  *     the cache when (and only when) the vendor returned expires_in.
  *   • auth_mode 'bearer' → decrypt the stored token.
+ *   • auth_mode 'subscription_key' (#1624) → no token: '' once the stored
+ *     key is known to decrypt, since the key is then the only credential.
  */
 
 const { credentialFingerprint, isCurrentForm } = require('../utils/credentialFingerprint');
@@ -68,6 +70,16 @@ async function resolveAccessToken(userRow, log, opts) {
   // (utils/credentialEndpoint.js): no token is asked or sent after a change.
   const endpointProblem = credentialsEndpointProblem(userRow);
   if (endpointProblem) throw new Error(endpointProblem);
+
+  // #1624: the subscription key is the credential and no token is asked or
+  // sent. The key must be there and readable, as a token must in the other
+  // modes: a run without a credential is never started.
+  if (userRow.auth_mode === 'subscription_key') {
+    let key = null;
+    try { key = decrypt(userRow.subscription_key_enc); } catch { key = null; }
+    if (!key) throw new Error('Subscription key not configured, or it cannot be read. Set it in API Config.');
+    return '';
+  }
 
   if (userRow.auth_mode === 'oauth2') {
     // Trim the credential pair defensively. A trailing space or newline pasted

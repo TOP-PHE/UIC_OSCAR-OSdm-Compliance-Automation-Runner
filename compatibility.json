@@ -4,6 +4,20 @@
   "current_release": "2026.692",
   "releases": [
     {
+      "release": "2026.694",
+      "date": "2026-12-17",
+      "server": "1.11.646",
+      "collection": "OTST_V2.0.292",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Listed, not current: server 1.11.646 with collection OTST_V2.0.292. current_release stays 2026.692.",
+        "Server 1.11.646 (#1624, part B): a third authentication mode, Subscription key only (auth_mode \"subscription_key\"), for a provider behind Azure API Management that asks a subscription key and no token. The key is required: the mode cannot be saved without one, POST /v1/runs names it as missing, and the runner refuses a run whose key is missing or cannot be read. No token is asked or sent: no OSCAR_ACCESS_TOKEN, __authMode in the environment file. Test my credentials asks GET /versions with the key alone; Timetable Discovery and the place lookup send no Authorization without a token. A 401 says the subscription key was refused.",
+        "Collection OTST_V2.0.292 (#1624, part B): no token renewal is asked in the subscription key mode, and a 401 with no token set says the subscription key was refused. The README tells how to run standalone with the key alone.",
+        "Simulator 0.85.0, released on its own: an account may send its subscription key alone (\"key_only\": true beside its subscription_key in the clients file), answered with no token; a key sent alone that no such account holds is refused with 401 SUBSCRIPTION_KEY_INVALID."
+      ]
+    },
+    {
       "release": "2026.693",
       "date": "2026-12-17",
       "server": "1.11.645",

@@ -148,8 +148,9 @@ function outcomeOf(result) {
   return result.api.outcome;
 }
 
-// The sentence for each API outcome, once the token was obtained.
-function apiSentence(api) {
+// The sentence for each API outcome, once the token was obtained. #1624: in
+// the subscription key mode the key is what the provider accepts or refuses.
+function apiSentence(api, credential = 'token') {
   switch (api.outcome) {
     case 'accepted': {
       let listed = 'Its answer lists no OSDM version.';
@@ -161,12 +162,12 @@ function apiSentence(api) {
           ? ` Your Test Framework's version ${api.frameworkVersion} is among them.`
           : ` Your Test Framework's version ${api.frameworkVersion} is not among them.`;
       }
-      return `The provider accepted the token (GET /versions answered ${api.status}). ${listed}${framework}`;
+      return `The provider accepted the ${credential} (GET /versions answered ${api.status}). ${listed}${framework}`;
     }
     case 'token_refused':
-      return `The provider refused the token: GET /versions answered ${api.status}.`;
+      return `The provider refused the ${credential}: GET /versions answered ${api.status}.`;
     case 'not_offered':
-      return `The token was not refused, but the provider does not offer GET /versions (it answered ${api.status}).`;
+      return `The ${credential} was not refused, but the provider does not offer GET /versions (it answered ${api.status}).`;
     case 'redirect':
       return `GET /versions answered ${api.status}, a redirect. It was not followed: check the endpoint.`;
     case 'unexpected':
@@ -181,11 +182,12 @@ function apiSentence(api) {
 /** One sentence that says what the test found. */
 function summaryOf(result) {
   const { token, api } = result;
+  const keyMode = token.mode === 'subscription_key';
   if (!token.ok) {
     const endpoint = api.outcome === 'no_endpoint' ? ' No OSDM endpoint is saved here either.' : '';
-    return `No token: ${token.error}${endpoint}`;
+    return `${keyMode ? 'No subscription key' : 'No token'}: ${token.error}${endpoint}`;
   }
-  return apiSentence(api);
+  return apiSentence(api, keyMode ? 'subscription key' : 'token');
 }
 
 module.exports = {

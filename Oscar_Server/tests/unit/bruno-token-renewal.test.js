@@ -149,3 +149,15 @@ test('the collection\'s before-request renews when due, after the run filter, fo
   expect(call).toBeGreaterThan(normal);
   expect(yml.indexOf('renewTokenWhenDue', call + 'await renewTokenWhenDue('.length)).toBe(-1);    // once
 });
+
+// #1624: the subscription key mode has no token: nothing is asked of OSCAR.
+describe('the subscription key mode', () => {
+  test('no refresh is asked, at a scenario start or forced, and nothing is said', async () => {
+    env.__authMode = 'subscription_key';
+    delete env.access_token;
+    expect(await A.refreshAccessTokenIfNeeded({ callerLabel: '01' })).toBe(false);
+    expect(await A.refreshAccessTokenIfNeeded({ force: true, callerLabel: 'expired flow' })).toBe(false);
+    expect(sent).toHaveLength(0);
+    expect(logs).toEqual([]);
+  });
+});

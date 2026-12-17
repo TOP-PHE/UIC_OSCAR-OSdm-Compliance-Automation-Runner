@@ -140,7 +140,7 @@ function openPage(role, { selected = null, failing = () => false, search = '' } 
     ...['apiAccountIdOf', 'credentialsUrl', 'whoseCredentials', 'listAccountTargets', 'showAccountNotice', 'field', 'inTarget', 'credentialsSet', 'badge', 'markUnsaved', 'nameTarget', 'fillShared', 'showSuspension', 'setShown', 'maskSecrets', 'fillCredentials', 'showEndpointChanged',
       'fillTarget', 'targetUnavailable', 'loadTarget', 'sharedPayload', 'credentialsPayload', 'saveShared',
       'saveTarget', 'clearCredentials', 'listTargets',
-      'lifetimeText', 'credentialTestLines', 'showTestResult', 'testSavedCredentials'].map(sourceOf),
+      'lifetimeText', 'credentialStepLine', 'credentialTestLines', 'showTestResult', 'testSavedCredentials'].map(sourceOf),
     // Expose the page's `const` to the test.
     'this.targets = targets;',
   ].join('\n\n');
@@ -424,6 +424,22 @@ describe('API Config page — one section per company or provider (#580)', () =>
     expect(credentialsSet({ auth_mode: 'oauth2', token_url: null, has_client_id: true, has_client_secret: true })).toBe(false);
     expect(credentialsSet({ auth_mode: 'oauth2', token_url: 'https://t', has_client_id: true, has_client_secret: false })).toBe(false);
     expect(credentialsSet({ auth_mode: 'oauth2', token_url: 'https://t', has_token: true })).toBe(false);
+    // #1624: the key is the credential of the subscription key mode.
+    expect(credentialsSet({ auth_mode: 'subscription_key', has_subscription_key: true })).toBe(true);
+    expect(credentialsSet({ auth_mode: 'subscription_key', has_token: true })).toBe(false);
+  });
+
+  test('#1624: the subscription key mode sends the mode and the key, nothing of a token', async () => {
+    const page = openPage('company_user');
+    const card = page.cards[ALPHA];
+    await page.context.loadTarget(card);
+    card.element('auth_mode').value = 'subscription_key';
+    card.element('access_token').value = 'left-from-before';
+    card.element('client_id').value = 'left-too';
+    card.element('subscription_key').value = 'the-key';
+    page.calls.length = 0;
+    await page.context.saveTarget(card);
+    expect(page.calls.filter(c => c.method !== 'GET').map(c => c.body)).toEqual([{ auth_mode: 'subscription_key', subscription_key: 'the-key' }]);
   });
 
   test('a section is marked "not saved" on its own, and the mark goes when it is read again', async () => {
@@ -600,6 +616,11 @@ describe('API Config page — test my credentials (#872)', () => {
     expect(credentialTestLines({ summary: 'x', token: { ok: true, mode: 'bearer', expiresInSeconds: -5 }, api: { status: 501 } }))
       .toEqual(['x', 'Token: obtained (bearer token, expired).', 'GET /versions: HTTP 501.']);
     expect(credentialTestLines(null)).toEqual(['Token: not obtained (bearer token).']);
+    // #1624: no token in the subscription key mode.
+    expect(credentialTestLines({ summary: 'The provider accepted the subscription key (GET /versions answered 200).', token: { ok: true, mode: 'subscription_key', profile: null }, api: { status: 200 } }))
+      .toEqual(['The provider accepted the subscription key (GET /versions answered 200).', 'Subscription key: saved; no token is asked in this mode.', 'GET /versions: HTTP 200.']);
+    expect(credentialTestLines({ summary: 'No subscription key: none', token: { ok: false, mode: 'subscription_key' }, api: { outcome: 'not_tried' } }))
+      .toEqual(['No subscription key: none', 'Subscription key: not usable; no token is asked in this mode.']);
     expect([0, 59, 600, 7200].map(lifetimeText)).toEqual(['expired', 'valid 59 s', 'valid 10 min', 'valid 2 h']);
   });
 });
