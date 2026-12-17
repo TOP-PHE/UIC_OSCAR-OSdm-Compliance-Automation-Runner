@@ -1326,6 +1326,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.648] / [collection-OTST_V2.0.293] — 2026-12-17
+
+Release 2026.696 (`current_release`). Servers 1.11.647 and 1.11.648 and collection OTST_V2.0.293, listed as 2026.695 and 2026.696, are released with it. Simulators 0.86.0 and 0.87.0 are released on their own (their sections below).
+
+**Release 2026.696 (`current_release`)**, with everything merged since 2026.694:
+- Server 1.11.647 (2026.695, PR #1632, issue #1631): Admin → OSDM Simulator gives a simulator account a subscription key, sent beside its token or alone, or takes it back; the key is shown once, like a secret. API Config's subscription key field says "required in this mode" in *Subscription key only*, "optional" in the other modes.
+- Server 1.11.648 with collection OTST_V2.0.293 (2026.696, PR #1633, issue #1625): the Test Framework's *Time zone of the provider's days* (`timeZone`, an IANA name). A run counts "today" in that zone for the date scenarios (`departureDaysFromToday`) and the default trip date, so a run started around the provider's midnight asks for the provider's day. **Empty = UTC**, as before.
+- A dependency, without version (PR #1629): semver 7.8.6, which `jsonwebtoken` uses at run time (GHSA-rfgr-cjwv-66j6, a slow pattern on a version range; OSCAR hands it fixed ranges only), and 6.3.2 for Babel, a test tool.
+- Simulators 0.86.0 (PR #1632) and 0.87.0 (PR #1633), released on their own.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before this PR is merged:** approve the two *Release · auto-tag on merge* runs still waiting, of #1632 and #1633: they tag `server-v1.11.647` and `server-v1.11.648`. For the simulator, reject the *Simulator · update the installed simulator* run of #1632 (0.86.0: the host installs main's head, 0.87.0, and that run's version check would fail) and approve the one of #1633, which installs 0.87.0, the subscription keys of 0.86.0 included.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.696`.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The VPS's checkout moves to collection OTST_V2.0.293.
+- **At the start:** no migration, no setting to change. The time zone is a new key of the Test Framework's stored text; no framework holds it yet, so every run counts in UTC as before.
+- **After it, to read once:** a Test Manager whose provider counts its days in another zone than UTC fills *Time zone of the provider's days* in the Test Framework (💶 *Tariff Flexibility*, under the sales horizon), for example `Europe/Prague`. An administrator can give a simulator account a subscription key on Admin → OSDM Simulator once the simulator runs 0.86.0 or later.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*.
+
+#### How it was checked
+- **Each PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar), and so did `main` at `767b11a`, the commit this release names.
+- **#1632, in a browser** on a throwaway OSCAR and a simulator 0.86.0: the column, *Key alone* (the key shown once; the simulator answered 200 to it alone and 401 to another), *Remove key*, the audit.
+- **#1633, on a local simulator** whose gamma counts its horizon in `Pacific/Kiritimati` (UTC+14), at 17:00 UTC: `SIM_NHF_BEYOND_SALES_HORIZON_38` failed with main's collection and passed with the new one and the zone declared; without a zone, as before. The editor's field checked in a browser.
+- **This PR:** the lint and the whole Jest suite.
+- **Not verified:** a real provider east of UTC, around its midnight. No news entry here: each change that users see has its own.
+
 ## [simulator-0.87.0] — 2026-12-17
 
 Issue #1625. Simulator 0.87.0. Released on its own; the server and collection of #1625 are listed in `compatibility.json` (2026.696) without moving `current_release`. A provider's sales horizon may name the time zone in which it counts its days.

@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.694",
+  "current_release": "2026.696",
   "releases": [
     {
       "release": "2026.696",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Issue #1625. Listed without moving current_release; released by a release PR. Simulator 0.87.0 is released on its own.",
+        "Release 2026.696 (current_release): everything merged since 2026.694. Servers 1.11.647 and 1.11.648 (the entries 2026.695 and 2026.696, PRs #1632 and #1633) and collection OTST_V2.0.293. Issue #1631: Admin → OSDM Simulator gives a simulator account a subscription key, beside its token or alone, and API Config's key field says when it is required. Issue #1625: the Test Framework names the time zone in which the provider counts its days, and the date scenarios count today in it (absent = UTC, as before). The server's semver is 7.8.6 (PR #1629). Simulators 0.86.0 and 0.87.0 are released on their own. No migration, no setting to change.",
         "The Test Framework names the time zone in which the provider counts its days (timeZone, an IANA name; absent = UTC, as before, maintainer 2026-12-17), checked at the three framework writers. The run gets it as providerTimeZone.",
         "Collection OTST_V2.0.293: the date scenarios (departureDaysFromToday) and the default trip date count today in that zone, else UTC. The default trip date counted in the zone of the machine running Bruno until then; on OSCAR that was UTC already."
       ]
