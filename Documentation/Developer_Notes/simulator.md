@@ -278,6 +278,15 @@
     keeps `N.N.N` only and says which of `NEEDS` (trusted address 0.56.0,
     Grafana 0.57.0) it has; the page's `VERSION_NEEDS` is pinned to it. A
     new OSCAR feature that needs a newer simulator adds its line to both.
+  - **An account may hold a subscription key** (#1624, 0.84.0): `subscription_key`
+    beside its secret in the clients file (the secret's rules), kept as
+    `subscriptionKeySha256` in `accounts.json`; `subscriptionKeyMatches()`
+    (`config.js`) after the token check asks it in `Ocp-Apim-Subscription-Key`
+    (401 `SUBSCRIPTION_KEY_MISSING` / `_INVALID`, API Management's words); an
+    account without one is answered as before. `createApp()` takes
+    `subscriptionKeys` (provider → client → digest), which `accounts.js` keeps in
+    step like `clients`. Given in the clients file only: the administration API
+    makes accounts without one. The replay passes the account's key to Bruno.
   - **`node --test` takes a glob, not a directory**, on Node 22 and later
     (`node --test "tests/*.test.js"`), and its lcov reporter does not create the
     destination directory. Sonar's coverage run starts from the repository root

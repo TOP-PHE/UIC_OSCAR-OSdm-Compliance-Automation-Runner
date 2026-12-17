@@ -42,7 +42,8 @@ its Test Manager. Every request carries the tester's bearer token, the
 `Content-Type` / `Accept` of the scenario's OSDM version, the optional
 `Requestor` and subscription-key headers saved with the credentials, the
 company's dedicated headers, and W3C `traceparent` (and `tracestate` when the
-Test Framework sets one).
+Test Framework sets one). A request a step's script sends carries the same
+(#1624: `providerHeaders()` in `library-bruno/requestHeaders.js`).
 
 ### 2.2 The requests of a run
 

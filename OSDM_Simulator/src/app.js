@@ -23,7 +23,7 @@
 const crypto = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 const { HttpError, BASE_HEADERS, sendJson, sendProblem, readBody, parseJsonObject } = require('./http');
-const { clientMatches } = require('./config');
+const { clientMatches, subscriptionKeyMatches } = require('./config');
 const { charsOf } = require('./store');
 const { plainAddress, callerKey } = require('./addresses');
 const { buildOfferCollection, productsOf } = require('./osdm/offers');
@@ -236,7 +236,7 @@ function servesTripSearch(provider, resource) {
 // #1464: `adminAddresses`, when it lists any, are the only addresses the
 // administration API answers; `workClock` measures the working time.
 function createApp({
-  providers, clients, accounts = null, admin = null, stats = null, metrics = null, tokens, store, limits,
+  providers, clients, subscriptionKeys = new Map(), accounts = null, admin = null, stats = null, metrics = null, tokens, store, limits,
   trustProxy = false, adminAddresses = [], now = Date.now, workClock = () => performance.now(), log = () => {},
 }) {
   const trusted = new Set(limits.trustedAddresses || []);
@@ -319,6 +319,16 @@ function createApp({
     if (!known) {
       throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required',
         'A valid access token issued for this provider is required.', { 'WWW-Authenticate': 'Bearer' });
+    }
+    // #1624: an account that holds a subscription key sends it beside its
+    // token, as behind Azure API Management; refused in its words otherwise.
+    const given = req.headers['ocp-apim-subscription-key'];
+    if (!subscriptionKeyMatches(subscriptionKeys, provider.key, claims.clientId, given)) {
+      throw given
+        ? new HttpError(401, 'SUBSCRIPTION_KEY_INVALID', 'Access denied due to invalid subscription key',
+          'Make sure to provide a valid key for an active subscription.')
+        : new HttpError(401, 'SUBSCRIPTION_KEY_MISSING', 'Access denied due to missing subscription key',
+          'Make sure to include subscription key when making requests to an API.');
     }
     return claims;
   }

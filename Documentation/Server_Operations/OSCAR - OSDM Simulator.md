@@ -303,6 +303,26 @@ simulator's first start, and only as long as nobody gave them a new secret
 from OSCAR. Use it only while OSCAR is not yet connected to the simulator
 (section 7, *Accounts while it runs*).
 
+**An account behind a subscription key (#1624, simulator 0.84.0).** Some
+providers sit behind Azure API Management, which asks every request for an
+`Ocp-Apim-Subscription-Key` header. To test that OSCAR sends it on every
+request of a run, give an account a `subscription_key` in `clients.json`,
+beside its secret, before the first start with a data folder (32 characters
+or more, like a secret):
+
+```json
+{ "client_id": "gamma.tst02", "client_secret": "…", "subscription_key": "…" }
+```
+
+The simulator keeps its SHA-256 only (`subscriptionKeySha256` in
+`accounts.json`). That account then sends the key beside its token, as the
+tester's subscription key of API Config; a request without it is refused with
+401 `SUBSCRIPTION_KEY_MISSING`, one with another key with 401
+`SUBSCRIPTION_KEY_INVALID`, in API Management's words. The token endpoint
+asks no key, and the other accounts are answered as before. An account made
+or given a new secret from OSCAR has no key: the key is given in the clients
+file only.
+
 ## 6. Several providers for one distributor (#540)
 
 In OSCAR, one company or provider has one endpoint, and each user has one set

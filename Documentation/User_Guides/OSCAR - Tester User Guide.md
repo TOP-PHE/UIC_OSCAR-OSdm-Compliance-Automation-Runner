@@ -95,6 +95,12 @@ Do these once before your first run.
    **per‑user**: each tester authenticates to the company's OSDM API with their
    own client id / secret (or token). OSCAR requests the access token for you at
    run time when the sandbox needs one — you don't paste a token by hand.
+   A **subscription key** saved there (for a provider behind Azure API
+   Management) and your company's **dedicated headers** go on every request
+   of a run: the steps of the report and the requests a step sends from its
+   own script (the offer parameter check, the after-sale refusal probes, the
+   Idempotency-Key replays, the availabilities, the search by trip id, the
+   offer option discovery) alike (#1624).
 3. **Confirm the company `api_base`** points at the right sandbox (e.g.
    `https://osdm-5.platform.bileto.zone/api`). It is shown on the API config
    page as **OSDM API Endpoint**. This is company‑level config, shared by every

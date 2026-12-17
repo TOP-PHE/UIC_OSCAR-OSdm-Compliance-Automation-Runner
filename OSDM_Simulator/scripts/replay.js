@@ -107,6 +107,8 @@ function runOne(code, index, places = PLACES) {
   try {
     run = spawnSync(process.execPath, [bruScript(places.root), 'run', ...FOLDERS, '--sandbox=developer', '--env', 'OTST_Simulator_Env',
       '--env-var', `client_id=${client.client_id}`, '--env-var', `client_secret=${client.client_secret}`,
+      // #1624: an account that holds a subscription key sends it, as a provider behind API Management asks.
+      ...(client.subscription_key ? ['--env-var', `Ocp-Apim-Subscription-Key=${client.subscription_key}`] : []),
       '--env-var', `api_base=${SIM_BASE}/${provider}`, '--env-var', `data_base=${DATA_URL}`,
       // #914: long waits outlive beta's two-minute tokens; the run renews its own.
       '--env-var', `standalone_token_url=${SIM_BASE}/${provider}/oauth/token`,

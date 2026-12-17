@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-17-provider-headers-on-every-request",
+    "date": "December 17, 2026",
+    "tag": "Improvement",
+    "title": "Your subscription key and your company's dedicated headers go on every request of a run",
+    "summary": "Some requests are sent by a step of the run rather than by the step itself: the offer parameter check, the after-sale refusal probes, the Idempotency-Key replays, the availabilities, the search by trip id, the offer option discovery. They now carry your subscription key and your company's dedicated headers, as every other request does.",
+    "content": "Most requests of a run are the steps you see in the report. Some are sent by a step's own script: the probes of the offer parameter check, the after-sale refusal probes (refund again, exchange a refunded booking, confirm again), the Idempotency-Key replays, the seat preference, seat map and nearby place requests, the trip search when offers are asked by trip id, the offer option discovery, the lookups of a sale without a trip and a refund asked one fulfilment at a time.\n\nThese requests carried your access token and the Requestor, but not your subscription key (API Config) nor your company's dedicated headers. A provider whose gateway asks for that key refused them, and the step reported the refusal as the provider's. They now carry the same headers as every other request of the run.\n\nWhen no access token is set, which can happen in a standalone Bruno run, the Authorization header is now left out of the requests instead of being sent with the token's unfilled template, and the run says so once.\n\nNothing to do on your side. A run against a provider without a subscription key or dedicated headers is unchanged."
+  },
+  {
     "id": "2026-12-14-wrong-passwords-count-kept",
     "date": "December 14, 2026",
     "tag": "Security",

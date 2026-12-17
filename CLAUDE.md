@@ -238,6 +238,7 @@ The rules of the checks in `Bruno_Collection/library-bruno/`, feature by feature
 What holds for every module of `Bruno_Collection/library-bruno/` and every request file: the look at a provider's answer and what stops a run, a run's secret, W3C Trace Context, the masking of credential headers in the three reports, how a module reaches another, and the stage functions of the scenario parser (`scenarioParser.js`) and of the booking checks (`bookings.js`).
 
 - W3C Trace Context on every OSDM request
+- A request a script sends carries what the request files' requests carry
 - An answer is looked at before anything reads it, and what is kept of a run names no secret
   - Bruno runs a request's own after-response script before the collection's
   - The look reads what a script reads
@@ -495,6 +496,7 @@ The size of a body, the reading of another system's answer, the rate limit a rea
   - One OSDM version per provider
   - Its data file is `Bruno_Collection/data_base/simulator_datafile.json`, the one copy
   - Accounts in a data folder, and an administration API
+  - An account may hold a subscription key
   - `node --test` takes a glob, not a directory
   - A body over the limit is read to its end before the 413
   - `gamma` exchanges, and has a short-deadline stop place

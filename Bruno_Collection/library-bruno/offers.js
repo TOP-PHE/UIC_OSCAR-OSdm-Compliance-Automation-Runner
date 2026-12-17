@@ -2426,7 +2426,7 @@ async function sendAvailabilityRequest(path, payload) {
 // A request to the provider sent from a step's script: GET, POST (with a
 // body) or DELETE. { status, body }; status 0 when it could not be sent.
 async function sendOsdmRequest(method, path, payload) {
-  const { requestorHeader } = require("./requestHeaders.js");
+  const { providerHeaders } = require("./requestHeaders.js");
   const post = payload !== undefined;
   try {
     const res = await new Promise((resolve, reject) => {
@@ -2435,12 +2435,8 @@ async function sendOsdmRequest(method, path, payload) {
         maxRedirects: 0,
         method,
         // #1070: the sale's W3C trace, a parent-id of its own.
-        headers: require("./traceContext.js").withTrace({
-          Accept: "application/json",
-          Authorization: `Bearer ${bru.getEnvVar("access_token")}`,
-          ...(post ? { "Content-Type": `application/json;version=${bru.getEnvVar("osdmVersion")}` } : {}),
-          ...requestorHeader(bru.getEnvVar("requestor")),
-        }),
+        // #1624: the headers of the request files' requests.
+        headers: require("./traceContext.js").withTrace(providerHeaders((name) => bru.getEnvVar(name), { body: post })),
         ...(post ? { data: JSON.stringify(payload) } : {}),
       }, (err, r) => (err && !err.response ? reject(err) : resolve(r || err.response)));
     });
@@ -2750,7 +2746,7 @@ function reportNoTrip(status, body, raw, checks) {
 // status 0 when it could not be sent; raw holds the text and Content-Type of
 // an answer that is not JSON, for the log.
 async function sendTripsCollection(search) {
-  const { requestorHeader } = require("./requestHeaders.js");
+  const { providerHeaders } = require("./requestHeaders.js");
   try {
     const res = await new Promise((resolve, reject) => {
       bru.sendRequest({
@@ -2758,12 +2754,8 @@ async function sendTripsCollection(search) {
         maxRedirects: 0,
         method: "POST",
         // #1070: the sale's W3C trace, a parent-id of its own.
-        headers: require("./traceContext.js").withTrace({
-          "Content-Type": `application/json;version=${bru.getEnvVar("osdmVersion")}`,
-          Accept: "application/json",
-          Authorization: `Bearer ${bru.getEnvVar("access_token")}`,
-          ...requestorHeader(bru.getEnvVar("requestor")),
-        }),
+        // #1624: the headers of the request files' requests.
+        headers: require("./traceContext.js").withTrace(providerHeaders((name) => bru.getEnvVar(name), { body: true })),
         data: JSON.stringify(search),
       }, (err, r) => (err && !err.response ? reject(err) : resolve(r || err.response)));
     });
