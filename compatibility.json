@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.692",
+  "current_release": "2026.694",
   "releases": [
     {
       "release": "2026.694",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Listed, not current: server 1.11.646 with collection OTST_V2.0.292. current_release stays 2026.692.",
+        "Release 2026.694 (current_release): everything merged since 2026.692, issue #1624, a provider behind Azure API Management that asks a subscription key. Servers 1.11.645 and 1.11.646 (the entries 2026.693 and 2026.694, PRs #1627 and #1628) and collections OTST_V2.0.291 and OTST_V2.0.292. Every request a script sends carries the subscription key and the dedicated headers; API Config offers a third authentication mode, Subscription key only. Simulators 0.84.0 and 0.85.0 are released on their own. No migration, no setting to change.",
         "Server 1.11.646 (#1624, part B): a third authentication mode, Subscription key only (auth_mode \"subscription_key\"), for a provider behind Azure API Management that asks a subscription key and no token. The key is required: the mode cannot be saved without one, POST /v1/runs names it as missing, and the runner refuses a run whose key is missing or cannot be read. No token is asked or sent: no OSCAR_ACCESS_TOKEN, __authMode in the environment file. Test my credentials asks GET /versions with the key alone; Timetable Discovery and the place lookup send no Authorization without a token. A 401 says the subscription key was refused.",
         "Collection OTST_V2.0.292 (#1624, part B): no token renewal is asked in the subscription key mode, and a 401 with no token set says the subscription key was refused. The README tells how to run standalone with the key alone.",
         "Simulator 0.85.0, released on its own: an account may send its subscription key alone (\"key_only\": true beside its subscription_key in the clients file), answered with no token; a key sent alone that no such account holds is refused with 401 SUBSCRIPTION_KEY_INVALID."

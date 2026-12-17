@@ -1309,6 +1309,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.646] / [collection-OTST_V2.0.292] — 2026-12-17
+
+Release 2026.694 (`current_release`). Servers 1.11.645 and 1.11.646 and collections OTST_V2.0.291 and OTST_V2.0.292, listed as 2026.693 and 2026.694, are released with it. Simulators 0.84.0 and 0.85.0 are released on their own (their sections below).
+
+**Release 2026.694 (`current_release`)**, with everything merged since 2026.692: issue #1624, a provider behind Azure API Management that asks each request for a subscription key.
+- Server 1.11.645 with collection OTST_V2.0.291 (2026.693, PR #1627): every request a step sends from its own script carries the subscription key and the company's dedicated headers, as the request files' requests do (`providerHeaders()`); with no token set, the `Authorization` template is left out instead of being sent as text.
+- Server 1.11.646 with collection OTST_V2.0.292 (2026.694, PR #1628): API Config offers a third authentication mode, *Subscription key only*, beside the bearer token and OAuth2. The key is required in that mode, no token is asked or sent, *Test my credentials* asks `GET /versions` with the key alone, and a refused key is named as such.
+- Simulators 0.84.0 (PR #1627) and 0.85.0 (PR #1628), released on their own: an account may hold a subscription key, sent beside its token or alone.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before this PR is merged:** nothing waits. The *Release · auto-tag on merge* runs of #1627 and #1628 were approved: `server-v1.11.645` and `server-v1.11.646` are tagged.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.694`.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The VPS's checkout moves to collection OTST_V2.0.292.
+- **At the start:** no migration, no setting to change. The new mode is stored in the existing `auth_mode` column of a tester's credentials.
+- **After it, to read once:** in API Config, *Authentication Mode* offers *Subscription key only*. A tester whose provider asks a subscription key and no token chooses it, enters the key and saves; *Test my credentials* then says whether the provider accepted the key. Nothing changes for the bearer token and OAuth2 modes: a key saved there still goes beside the token, now on every request.
+- **The simulator** needs nothing: 0.85.0 is installed (*Simulator · update the installed simulator* run #75). Run #74, approved after #1628's merge, failed its version check because the host had installed main's head (0.85.0) when it expected 0.84.0; nothing was lost.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*.
+
+#### How it was checked
+- **Each PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar), and so did `main` at `925d23e`, the commit this release names.
+- **On the simulator, standalone and through OSCAR** (each PR's description): 70 scenarios recorded before and after part A gave the same checks; with an account whose gateway asks the key, 10 of 14 failed on the earlier collection and none on the new one; with the key alone, standalone Bruno and a throwaway OSCAR gave the same checks as a token and the key.
+- **This PR:** the lint and the whole Jest suite.
+- **Not verified:** at a real provider behind Azure API Management. No news entry here: each change that users see has its own.
+
 ## [simulator-0.85.0] — 2026-12-17
 
 Issue #1624, part B. Simulator 0.85.0. Released on its own; the server and the collection of part B are listed in `compatibility.json` (2026.694) without moving `current_release`. An account may send its subscription key alone, with no token, as a company does in OSCAR's *Subscription key only* mode.
