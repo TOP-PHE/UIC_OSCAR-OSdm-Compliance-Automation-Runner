@@ -435,6 +435,13 @@ function withDirectBooking(framework, profile) {
   framework.directBooking = [...(nonTrip ? ['TRIP', 'NON_TRIP'] : ['TRIP']), ...fares, 'SOLD'];
 }
 
+// #1625: the checklist does not ask yet in which time zone the provider counts
+// its days. A simulated provider whose sales horizon names one declares it.
+function withProviderTimeZone(framework, profile) {
+  const zone = profile?.salesHorizon?.timeZone;
+  if (typeof zone === 'string' && zone !== '') framework.timeZone = zone;
+}
+
 /** The reference of one provider, as stored in the repository. */
 function buildReference({ provider, profile, answers, datafile }) {
   if (!PROVIDERS.includes(provider)) throw new Error(`Unknown simulated provider ${provider}.`);
@@ -452,6 +459,7 @@ function buildReference({ provider, profile, answers, datafile }) {
   checkFaresAgainstProfile(provider, framework, profile);
   withNonTripForms(framework, profile);
   withDirectBooking(framework, profile);
+  withProviderTimeZone(framework, profile);
   // Last, where 1.11.388 wrote it: the stored text, and so its version, stays.
   const { fares } = framework;
   delete framework.fares;
@@ -508,5 +516,5 @@ function configurationOf(reference, datafile, { version, at } = {}) {
 module.exports = {
   REFERENCE_KEY, REFERENCE_FORMAT, PROVIDERS, DATAFILE_NAME, IROPS_MANDATORY, ANCILLARY_TYPES,
   referenceName, defaultFramework, frameworkFromChecklist, questionsOf, testResourcesFromDatafile, namedTrains, simulatorTrainNumber, providerPartOf, runListFor,
-  buildReference, versionOf, configurationOf, withNonTripForms,
+  buildReference, versionOf, configurationOf, withNonTripForms, withProviderTimeZone,
 };

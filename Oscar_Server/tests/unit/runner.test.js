@@ -805,6 +805,46 @@ describe('executeRun — W3C trace context', () => {
   });
 });
 
+// #1625: the zone in which the provider counts its days reaches the run.
+describe('executeRun — the provider\'s time zone', () => {
+  async function zoneOfRun(framework) {
+    const { companyId, userId } = seedCompanyUser();
+    if (framework) {
+      run('INSERT INTO test_frameworks (id, company_id, config) VALUES (?, ?, ?)',
+        [require('node:crypto').randomUUID(), companyId, colEncrypt(JSON.stringify(framework))]);
+    }
+    const runId = seedRun(companyId, userId);
+    resolveAccessToken.mockResolvedValueOnce('tok-abc');
+    const fakeProc = makeFakeProc();
+    spawn.mockReturnValueOnce(fakeProc);
+    const p = executeRun({ runId, companyId, userId });
+    await waitForSpawnCalls(1);
+    const { readEnvYml, valueIn } = require('../helpers/env-yml');
+    const envFile = fs.readdirSync(ENVS_DIR).find(f => f.includes(runId.slice(0, 8)));
+    const file = readEnvYml(fs.readFileSync(path.join(ENVS_DIR, envFile), 'utf8'));
+    fakeProc.emit('close', 0);
+    await p;
+    return file.variables.some((v) => v.name === 'providerTimeZone') ? valueIn(file, 'providerTimeZone') : null;
+  }
+
+  test('the framework\'s zone is the run\'s providerTimeZone', async () => {
+    expect(await zoneOfRun({ osdmVersion: '3.8', timeZone: 'Europe/Prague' })).toBe('Europe/Prague');
+  });
+
+  // One run a test: the helper waits for the first spawn of the test.
+  test('none declared: no variable, the run counts in UTC', async () => {
+    expect(await zoneOfRun({ osdmVersion: '3.8' })).toBeNull();
+  });
+
+  test('no framework: no variable', async () => {
+    expect(await zoneOfRun(null)).toBeNull();
+  });
+
+  test('a stored zone that is not one is not handed on', async () => {
+    expect(await zoneOfRun({ osdmVersion: '3.8', timeZone: 'Mars/Olympus' })).toBeNull();
+  });
+});
+
 // The run's copy takes values from the Test Framework: one holding "{{" refuses the run.
 // Option 2b: in isolated mode the runner agent starts bru, in a working folder
 // of its own, with the run's credentials only; nothing is spawned here.

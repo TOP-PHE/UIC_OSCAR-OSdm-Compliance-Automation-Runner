@@ -685,6 +685,19 @@ The rules of the checks in `Bruno_Collection/library-bruno/`, feature by feature
   covers that one stop place on purpose: its tests use fixed dates, and a
   horizon or past check everywhere would make them fail once those dates
   pass. Do the same for any new date rule there.
+  **Today is the provider's** (#1625, 1.11.648 / OTST_V2.0.293, simulator
+  0.87.0; maintainer 2026-12-17: absent = UTC). The Test Framework's
+  `timeZone` (an IANA name; `public/js/provider-time-zone.js`, one rule for
+  the editor, the three framework writers and the runner) reaches the run as
+  `providerTimeZone`; `scenarioTripDate()` and `defaultTripDay()` count from
+  `providerDayNow()` (`library-bruno/providerDay.js`, its rule pinned to the
+  server's by `provider-time-zone.test.js`). The default trip date counted in
+  the zone of the machine running Bruno until then. A zone that is not one is
+  a WARNING once a run (`__providerZoneWarned`, in no reset list), and UTC.
+  The simulator counts its horizon in `salesHorizon.timeZone` (absent = UTC;
+  no shipped profile names one yet, so no answer moved); a reference takes it
+  from the profile (`withProviderTimeZone()`). The checklist does not ask it
+  yet. Every other date of a run is counted from one already chosen.
 - **A passenger can be given an age on the day of travel** (#705, 1.11.268 /
   OTST_V2.0.150). `bornYearsBeforeTravel` (+ `bornDaysAfter`) becomes the date
   of birth in the parser (`passengerAges.js` `birthDateFor()`), counted from

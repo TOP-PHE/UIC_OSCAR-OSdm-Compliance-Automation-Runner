@@ -277,7 +277,9 @@ Negative probes sent from the step's own script (the flow of the scenario does n
 (`salesHorizon` in its profile), never in the past. Only that station, so that
 the other scenarios and the simulator's tests, which use fixed dates, keep
 their answers whatever the day they run. The scenarios set their own date
-with `departureDaysFromToday`.
+with `departureDaysFromToday`. Today is counted in UTC on both sides: a
+profile may name the zone of its horizon (`salesHorizon.timeZone`, #1625),
+and a run counts in the zone its Test Framework declares (`providerTimeZone`).
 
 | Scenario | What it tests | What the simulator answers | Expected |
 |---|---|---|---|

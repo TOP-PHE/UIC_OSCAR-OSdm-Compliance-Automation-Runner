@@ -518,13 +518,27 @@ function checkNonTripVariants(variants, ids, withoutValidityFrom, bad) {
 }
 
 // #704: how many days ahead the provider sells, for trips from one stop
-// place (`from`). Absent: no limit.
+// place (`from`). Absent: no limit. #1625: `timeZone`, the IANA zone in
+// which the provider counts its days; absent = UTC.
 function checkSalesHorizon(value, bad) {
   if (value === undefined) return {};
   const ok = value && typeof value === 'object' && isText(value.from, 1, 120)
-    && Number.isInteger(value.days) && value.days >= 1 && value.days <= 1000;
+    && Number.isInteger(value.days) && value.days >= 1 && value.days <= 1000
+    && (value.timeZone === undefined || isZone(value.timeZone));
   if (!ok) throw bad('salesHorizon');
-  return { salesHorizon: { from: value.from, days: value.days } };
+  const zone = value.timeZone === undefined ? {} : { timeZone: value.timeZone };
+  return { salesHorizon: Object.assign({ from: value.from, days: value.days }, zone) };
+}
+
+// An IANA time zone name (Europe/Prague, Pacific/Kiritimati, UTC).
+function isZone(value) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9/_+-]{1,64}$/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value }).format(0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // #766: the place preferences a reservation takes, on trips from one stop

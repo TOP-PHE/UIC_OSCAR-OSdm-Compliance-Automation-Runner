@@ -58,6 +58,8 @@ const { fareDeclarationsProblem } = require('../../utils/fareDeclarations');
 const { directBookingProblem } = require('../../utils/directBooking');
 const { offerOptionDiscoveryProblem } = require('../../utils/offerOptionDiscovery');
 const { traceContextProblem } = require('../../../public/js/trace-context');
+// #1625: the time zone in which the provider counts its days.
+const { timeZoneProblem } = require('../../../public/js/provider-time-zone');
 const configurationBundle = require('../../utils/configurationBundle');
 const referenceConfiguration = require('../../utils/referenceConfiguration');
 const referenceStore = require('../../utils/referenceStore');
@@ -805,7 +807,7 @@ function importPartsRefusal(configuration, choices, companyId) {
     const modesProblem = distributionModesProblem(configuration.framework.distributionModes) || fareDeclarationsProblem(configuration.framework.fares)
     || offerOptionDiscoveryProblem(configuration.framework) || traceContextProblem(configuration.framework.traceContext)
     || frameworkTemplateProblem(configuration.framework) || frameworkCodesProblem(configuration.framework)
-    || directBookingProblem(configuration.framework.directBooking);
+    || directBookingProblem(configuration.framework.directBooking) || timeZoneProblem(configuration.framework.timeZone);
     if (modesProblem) return { status: 400, detail: `The configuration's Test Framework: ${modesProblem} Nothing was changed.` };
   }
   return null;
