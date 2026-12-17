@@ -58,10 +58,12 @@ function keyState(state) {
 
 function accountRow(doc, provider, a) {
   const action = (name, label, cls) => el(doc, 'button', { class: 'btn btn-sm ' + cls, 'data-action': name, 'data-provider': provider, 'data-client': a.clientId, text: label });
-  const keyActions = Object.hasOwn(KEY_STATES, a.subscriptionKey)
-    ? [action('key-with-token', 'Key beside token', 'btn-secondary'), ' ', action('key-alone', 'Key alone', 'btn-secondary')]
-      .concat(a.subscriptionKey === 'none' ? [] : [' ', action('key-remove', 'Remove key', 'btn-secondary')])
-    : [];
+  // #1631: no key button for a simulator that cannot say what an account sends.
+  let keyActions = [];
+  if (Object.hasOwn(KEY_STATES, a.subscriptionKey)) {
+    keyActions = [action('key-with-token', 'Key beside token', 'btn-secondary'), ' ', action('key-alone', 'Key alone', 'btn-secondary')];
+    if (a.subscriptionKey !== 'none') keyActions.push(' ', action('key-remove', 'Remove key', 'btn-secondary'));
+  }
   return el(doc, 'tr', {}, [
     el(doc, 'td', {}, [el(doc, 'code', { text: a.clientId })]),
     el(doc, 'td', { text: whenText(a.createdAt) }),
