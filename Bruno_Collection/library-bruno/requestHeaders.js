@@ -37,7 +37,8 @@ function requestorHeader(requestor) {
 
 // #1624: the request files' "Authorization: Bearer {{access_token}}", the
 // only form they write. A token request's own Basic header is another form.
-const BEARER_TEMPLATE = /^\s*Bearer\s*(\{\{\s*access_token\s*\}\})?\s*$/i;
+// Read on the trimmed value: one way to match, so no backtracking.
+const BEARER_TEMPLATE = /^Bearer(?:\s*\{\{\s*access_token\s*\}\})?$/i;
 
 /**
  * #1624: remove the request files' `Authorization: Bearer {{access_token}}`
@@ -49,7 +50,7 @@ function dropUnsetAuthorization(req, token) {
   if (!isUnset(token)) return false;
   const headers = (req && typeof req.getHeaders === 'function' && req.getHeaders()) || {};
   const names = Object.keys(headers)
-    .filter((name) => name.toLowerCase() === 'authorization' && BEARER_TEMPLATE.test(String(headers[name] ?? '')));
+    .filter((name) => name.toLowerCase() === 'authorization' && BEARER_TEMPLATE.test(String(headers[name] ?? '').trim()));
   names.forEach((name) => req.deleteHeader(name));
   return names.length > 0;
 }

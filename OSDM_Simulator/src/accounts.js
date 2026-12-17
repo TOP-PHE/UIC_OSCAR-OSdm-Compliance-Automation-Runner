@@ -66,6 +66,29 @@ function writeAtomically(file, text) {
   }
 }
 
+const isDigest = (value) => typeof value === 'string' && SHA256_HEX.test(value);
+
+// One entry of the accounts file holds every member it must, each valid.
+function isAccountEntry(entry) {
+  return Boolean(entry) && typeof entry.clientId === 'string' && CLIENT_ID.test(entry.clientId)
+    && isDigest(entry.secretSha256)
+    && isTime(entry.createdAt)
+    // #1624: the SHA-256 of its subscription key, when it holds one.
+    && (entry.subscriptionKeySha256 === undefined || isDigest(entry.subscriptionKeySha256))
+    // #1624 part B: it sends its key alone; it needs one.
+    && (entry.keyOnly === undefined || (entry.keyOnly === true && entry.subscriptionKeySha256 !== undefined));
+}
+
+// The account kept in memory for an entry of the accounts file.
+function accountOfEntry(entry) {
+  return {
+    digest: Buffer.from(entry.secretSha256, 'hex'),
+    createdAt: entry.createdAt,
+    ...(entry.subscriptionKeySha256 ? { keyDigest: Buffer.from(entry.subscriptionKeySha256, 'hex') } : {}),
+    ...(entry.keyOnly ? { keyOnly: true } : {}),
+  };
+}
+
 // The accounts file, checked entry by entry: a file that is wrong stops the
 // start, as a wrong clients file does.
 function readAccountsFile(file, providers) {
@@ -79,21 +102,9 @@ function readAccountsFile(file, providers) {
     if (!Array.isArray(list)) throw new ConfigError(`accounts of "${key}": must be a list`);
     const byId = new Map();
     for (const entry of list) {
-      const ok = entry && typeof entry.clientId === 'string' && CLIENT_ID.test(entry.clientId)
-        && typeof entry.secretSha256 === 'string' && SHA256_HEX.test(entry.secretSha256)
-        && isTime(entry.createdAt)
-        // #1624: the SHA-256 of its subscription key, when it holds one.
-        && (entry.subscriptionKeySha256 === undefined || (typeof entry.subscriptionKeySha256 === 'string' && SHA256_HEX.test(entry.subscriptionKeySha256)))
-        // #1624 part B: it sends its key alone; it needs one.
-        && (entry.keyOnly === undefined || (entry.keyOnly === true && entry.subscriptionKeySha256 !== undefined));
-      if (!ok) throw new ConfigError(`accounts of "${key}": an entry is missing a member or holds one that is not valid`);
+      if (!isAccountEntry(entry)) throw new ConfigError(`accounts of "${key}": an entry is missing a member or holds one that is not valid`);
       if (byId.has(entry.clientId)) throw new ConfigError(`accounts of "${key}": client_id "${entry.clientId}" appears twice`);
-      byId.set(entry.clientId, {
-        digest: Buffer.from(entry.secretSha256, 'hex'),
-        createdAt: entry.createdAt,
-        ...(entry.subscriptionKeySha256 ? { keyDigest: Buffer.from(entry.subscriptionKeySha256, 'hex') } : {}),
-        ...(entry.keyOnly ? { keyOnly: true } : {}),
-      });
+      byId.set(entry.clientId, accountOfEntry(entry));
     }
     accounts.set(key, byId);
   }
