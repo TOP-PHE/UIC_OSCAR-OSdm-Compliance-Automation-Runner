@@ -50,6 +50,8 @@ async function startWithData({ dataDir = tempDir(), clientsFile = writeClientsFi
   const app = createApp({
     providers,
     clients: accounts.clients,
+    subscriptionKeys: accounts.subscriptionKeys,
+    keyOnly: accounts.keyOnly,
     accounts,
     admin: createAdmin({ keySha256: KEY_SHA256, accounts, now }),
     tokens: createTokenService({ now }),
@@ -509,6 +511,94 @@ test('an account cannot take a name every object has a member of', async () => {
       assert.equal(refused.body.code, 'INVALID_CLIENT_ID');
     }
     assert.equal((await request(sim.base, 'POST', '/admin/api/accounts/gamma', { body: { clientId: 'proto-typical' } })).status, 201);
+  } finally {
+    await sim.close();
+  }
+});
+
+// #1631: an account's subscription key, given and taken back by OSCAR.
+test('a subscription key: given beside the token or alone, shown once, kept as its SHA-256, removed', async () => {
+  const sim = await startWithData();
+  try {
+    const [one, two] = SECRETS.alpha;
+    const route = `/admin/api/accounts/alpha/${one.client_id}/subscription-key`;
+    const stateOf = async (id) => (await request(sim.base, 'GET', '/admin/api/accounts')).body.providers
+      .find((p) => p.provider === 'alpha').accounts.find((a) => a.clientId === id).subscriptionKey;
+    const withKey = (key, token) => fetch(`${sim.base}/alpha/versions`, {
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Ocp-Apim-Subscription-Key': key },
+    });
+    assert.equal(await stateOf(one.client_id), 'none');
+
+    // Beside the token: the token alone is refused, so is the key alone.
+    const first = await request(sim.base, 'POST', route, { body: {} });
+    assert.equal(first.status, 200);
+    assert.match(first.body.subscriptionKey, /^[0-9a-f]{64}$/);
+    assert.equal(first.body.alone, false);
+    assert.equal(await stateOf(one.client_id), 'withToken');
+    const token = (await tokenWith(sim.base, 'alpha', one.client_id, one.client_secret)).token;
+    assert.equal((await versions(sim.base, 'alpha', token)).status, 401);
+    assert.equal((await withKey(first.body.subscriptionKey, token)).status, 200);
+    assert.equal((await withKey(first.body.subscriptionKey)).status, 401);
+
+    // Alone: a new key replaces the first, which stops working.
+    const alone = await request(sim.base, 'POST', route, { body: { alone: true } });
+    assert.equal(alone.status, 200);
+    assert.equal(alone.body.alone, true);
+    assert.notEqual(alone.body.subscriptionKey, first.body.subscriptionKey);
+    assert.equal(await stateOf(one.client_id), 'alone');
+    assert.equal((await withKey(alone.body.subscriptionKey)).status, 200);
+    assert.equal((await withKey(first.body.subscriptionKey)).status, 401);
+    // The other account is untouched.
+    assert.equal(await stateOf(two.client_id), 'none');
+    const other = (await tokenWith(sim.base, 'alpha', two.client_id, two.client_secret)).token;
+    assert.equal((await versions(sim.base, 'alpha', other)).status, 200);
+
+    // Kept as its SHA-256, and read back at the next start.
+    const text = fs.readFileSync(path.join(sim.dataDir, ACCOUNTS_FILE), 'utf8');
+    const stored = JSON.parse(text).providers.alpha.find((a) => a.clientId === one.client_id);
+    assert.equal(stored.subscriptionKeySha256, crypto.createHash('sha256').update(alone.body.subscriptionKey).digest('hex'));
+    assert.equal(stored.keyOnly, true);
+    assert.equal(text.includes(alone.body.subscriptionKey), false);
+    const again = createAccounts({ dataDir: sim.dataDir, providers });
+    assert.deepEqual([...again.keyOnly.get('alpha')], [one.client_id]);
+
+    // Removed: the token alone works again, the key no more.
+    const removed = await request(sim.base, 'DELETE', route);
+    assert.equal(removed.status, 200);
+    assert.deepEqual(removed.body, { provider: 'alpha', clientId: one.client_id, subscriptionKey: 'none' });
+    assert.equal(await stateOf(one.client_id), 'none');
+    assert.equal((await versions(sim.base, 'alpha', token)).status, 200);
+    assert.equal((await withKey(alone.body.subscriptionKey)).status, 401);
+
+    // Audited with the administrator, never with a key.
+    const lines = fs.readFileSync(path.join(sim.dataDir, AUDIT_FILE), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const keyLines = lines.filter((l) => l.action.startsWith('subscription_key_'));
+    assert.deepEqual(keyLines.map((l) => [l.by, l.action, l.provider, l.clientId, l.alone]), [
+      [ACTOR, 'subscription_key_set', 'alpha', one.client_id, false],
+      [ACTOR, 'subscription_key_set', 'alpha', one.client_id, true],
+      [ACTOR, 'subscription_key_removed', 'alpha', one.client_id, undefined],
+    ]);
+    const audit = fs.readFileSync(path.join(sim.dataDir, AUDIT_FILE), 'utf8');
+    assert.equal(audit.includes(alone.body.subscriptionKey) || audit.includes(first.body.subscriptionKey), false);
+  } finally {
+    await sim.close();
+  }
+});
+
+test('a subscription key: what the route refuses changes nothing', async () => {
+  const sim = await startWithData();
+  try {
+    const [one] = SECRETS.alpha;
+    const route = `/admin/api/accounts/alpha/${one.client_id}/subscription-key`;
+    assert.equal((await request(sim.base, 'POST', route, { body: { alone: 'yes' } })).status, 400);
+    assert.equal((await request(sim.base, 'GET', route)).status, 405);
+    assert.equal((await request(sim.base, 'POST', '/admin/api/accounts/alpha/nobody/subscription-key', { body: {} })).status, 404);
+    assert.equal((await request(sim.base, 'DELETE', '/admin/api/accounts/alpha/nobody/subscription-key')).status, 404);
+    assert.equal((await request(sim.base, 'POST', '/admin/api/accounts/agnostos/x-one/subscription-key', { body: {} })).status, 404);
+    assert.equal((await request(sim.base, 'POST', route, { body: {}, key: 'wrong-key-of-twenty-chars' })).status, 401);
+    const state = (await request(sim.base, 'GET', '/admin/api/accounts')).body.providers
+      .find((p) => p.provider === 'alpha').accounts.find((a) => a.clientId === one.client_id).subscriptionKey;
+    assert.equal(state, 'none');
   } finally {
     await sim.close();
   }

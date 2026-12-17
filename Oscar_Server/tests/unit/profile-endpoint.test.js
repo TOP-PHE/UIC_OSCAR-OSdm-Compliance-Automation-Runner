@@ -796,3 +796,35 @@ describe('API Config page — opened for a Company API account, the credentials 
     expect(source).toContain("'⚠️ ' + whoseCredentials(true) + ' credentials were saved before there was an OSDM endpoint. '");
   });
 });
+
+describe('API Config page — the subscription key field says what it is in each mode (#1631)', () => {
+  function cardIn(mode) {
+    const fields = {};
+    const element = (name) => {
+      fields[name] = fields[name] || { value: '', textContent: '', attributes: {}, classList: { toggle() {} }, setAttribute(n, v) { this.attributes[n] = v; } };
+      return fields[name];
+    };
+    element('auth_mode').value = mode;
+    return { fields, element };
+  }
+  const context = vm.createContext({});
+  vm.runInContext([sourceOf('subscriptionKeyNote'), sourceOf('switchMode'), 'function field(card, name) { return card.element(name); }'].join('\n'), context);
+
+  test('required in the subscription key mode, optional beside a token', () => {
+    const keyOnly = cardIn('subscription_key');
+    context.switchMode(keyOnly);
+    expect(keyOnly.fields['subscription_key-note'].textContent).toBe('(required in this mode — the credential of every request; masked)');
+    expect(keyOnly.fields.subscription_key.attributes['aria-required']).toBe('true');
+    for (const mode of ['bearer', 'oauth2']) {
+      const card = cardIn(mode);
+      context.switchMode(card);
+      expect(card.fields['subscription_key-note'].textContent).toBe('(optional — Azure APIM sandboxes; masked)');
+      expect(card.fields.subscription_key.attributes['aria-required']).toBe('false');
+    }
+  });
+
+  test('the note is the span the template draws, and the page draws the mode once loaded', () => {
+    expect(SOURCE.join('\n')).toContain('<label for="subscription_key">Ocp-Apim-Subscription-Key <span class="optional" data-f="subscription_key-note">');
+    expect(SOURCE.join('\n')).toContain("field(card, 'auth_mode').addEventListener('change', () => switchMode(card));");
+  });
+});

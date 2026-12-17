@@ -114,11 +114,21 @@ function credentialsSet(m) {
   return !!m.has_token;
 }
 
+// #1631: the key field's note follows the mode: the key is the credential of
+// the subscription key mode, an extra beside the token in the others.
+function subscriptionKeyNote(mode) {
+  return mode === 'subscription_key'
+    ? '(required in this mode — the credential of every request; masked)'
+    : '(optional — Azure APIM sandboxes; masked)';
+}
+
 function switchMode(card) {
   const mode = field(card, 'auth_mode').value;
   field(card, 'mode-bearer').classList.toggle('active', mode === 'bearer');
   field(card, 'mode-oauth2').classList.toggle('active', mode === 'oauth2');
   field(card, 'mode-subscription_key').classList.toggle('active', mode === 'subscription_key');
+  field(card, 'subscription_key-note').textContent = subscriptionKeyNote(mode);
+  field(card, 'subscription_key').setAttribute('aria-required', String(mode === 'subscription_key'));
 }
 
 // Per-profile UI hints + visibility of the optional fields. Keeps storage

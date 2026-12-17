@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-17-simulator-subscription-keys",
+    "date": "December 17, 2026",
+    "tag": "Improvement",
+    "title": "Try the Subscription key only mode on the OSDM simulator",
+    "summary": "An OSCAR administrator can now give a simulator account a subscription key, sent beside its token or alone, from Admin → OSDM Simulator. In API Config, the subscription key field says when the key is required.",
+    "content": "To try the Subscription key only mode of API Config, you need a provider that answers on a subscription key alone. The OSDM simulator does: an OSCAR administrator gives one of its accounts a subscription key on the Admin → OSDM Simulator page, in the new Subscription key column. Key alone gives a key sent with no token at all; Key beside token gives a key sent with the account's token, as some providers ask; Remove key takes it back.\n\nThe key is shown once, at the top of the page, like a secret: copy it then and hand it over by a safe channel. A lost key is never shown again; the administrator gives the account a new one, and the old one stops working at once.\n\nIn API Config, the subscription key field now says required in the Subscription key only mode, and optional in the bearer token and OAuth2 modes.\n\nAsk your OSCAR administrator for a simulator account with a key alone, then choose Subscription key only in API Config for the simulator's section and paste the key. Nothing else changes."
+  },
+  {
     "id": "2026-12-17-subscription-key-mode",
     "date": "December 17, 2026",
     "tag": "New Feature",

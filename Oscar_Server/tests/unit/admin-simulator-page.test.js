@@ -57,7 +57,15 @@ const all = (n, pred, out = []) => {
 
 const whenText = lift('whenText', { parseServerTs: undefined, Number });
 const el = lift('el', { Object, String });
-const accountRow = lift('accountRow', { el, whenText });
+const KEY_STATES = (() => {
+  const lines = SOURCE.split('\n');
+  const start = lines.findIndex(l => l.startsWith('const KEY_STATES'));
+  const end = lines.findIndex((l, i) => i > start && l === '};');
+  return vm.runInNewContext(`${lines.slice(start, end + 1).join('\n')}\nKEY_STATES`);
+})();
+const keyState = lift('keyState', { KEY_STATES, Object });
+const accountRow = lift('accountRow', { el, whenText, keyState, KEY_STATES, Object });
+const keyNode = lift('keyNode', { el });
 const providerNode = lift('providerNode', { el, accountRow });
 const secretNode = lift('secretNode', { el });
 const auditWhat = lift('auditWhat', { AUDIT_WHAT });
@@ -123,7 +131,50 @@ test('a new secret is shown with Copy and Done', () => {
   expect(all(box, (n) => n.tag === 'button').map((b) => b.attrs['data-action'])).toEqual(['copy', 'hide-secret']);
 });
 
+// #1631: the subscription key of each account.
+test('each account says what it sends besides its token, with the buttons that change it', () => {
+  const row = (subscriptionKey) => accountRow(fakeDoc, 'gamma', { clientId: 'gamma.k', createdAt: null, subscriptionKey });
+  const actions = (n) => all(n, (b) => b.tag === 'button').map((b) => b.attrs['data-action']);
+  expect(textOf(row('none'))).toContain('none: its token alone');
+  expect(actions(row('none'))).toEqual(['key-with-token', 'key-alone', 'reset', 'delete']);
+  expect(textOf(row('withToken'))).toContain('beside its token');
+  expect(actions(row('withToken'))).toEqual(['key-with-token', 'key-alone', 'key-remove', 'reset', 'delete']);
+  expect(textOf(row('alone'))).toContain('alone, no token (Subscription key only)');
+  expect(actions(row('alone'))).toEqual(['key-with-token', 'key-alone', 'key-remove', 'reset', 'delete']);
+  // A simulator before 0.86.0 says nothing of keys: no button to ask it what it cannot do.
+  for (const state of [undefined, null, 'constructor', '<b>x</b>']) {
+    expect(textOf(row(state))).toContain('not known (simulator before 0.86.0)');
+    expect(actions(row(state))).toEqual(['reset', 'delete']);
+  }
+  const buttons = all(row('alone'), (b) => b.tag === 'button').map((b) => b.attrs);
+  expect(buttons[2]).toEqual(expect.objectContaining({ 'data-provider': 'gamma', 'data-client': 'gamma.k' }));
+  expect(textOf(providerNode(fakeDoc, GAMMA))).toContain('Subscription key');
+});
+
+test('a new subscription key is shown once with Copy and Done, and says where it goes', () => {
+  const alone = keyNode(fakeDoc, { provider: 'gamma', clientId: 'gamma<x>', subscriptionKey: 'cd'.repeat(32), alone: true });
+  expect(textOf(alone)).toContain('shown only once');
+  expect(textOf(alone)).toContain('Account gamma<x> on gamma. Alone: in API Config, choose the mode Subscription key only');
+  expect(textOf(all(alone, (n) => n.attrs.id === 'new-secret-value')[0])).toBe('cd'.repeat(32));
+  expect(all(alone, (n) => n.tag === 'button').map((b) => b.attrs['data-action'])).toEqual(['copy', 'hide-secret']);
+  const beside = keyNode(fakeDoc, { provider: 'gamma', clientId: 'gamma.k', subscriptionKey: 'cd'.repeat(32), alone: false });
+  expect(textOf(beside)).toContain('Beside the token: in API Config, keep the OAuth2 mode');
+  expect(all(beside, (n) => n.tag === 'x')).toEqual([]);
+});
+
+test('the page sends the key actions to the route, and draws the key as text', () => {
+  expect(SOURCE).toContain("else if (action === 'key-with-token') giveKey(provider, client, false).catch(reportError);");
+  expect(SOURCE).toContain("else if (action === 'key-alone') giveKey(provider, client, true).catch(reportError);");
+  expect(SOURCE).toContain("else if (action === 'key-remove') removeKey(provider, client).catch(reportError);");
+  expect(SOURCE).toContain("'/subscription-key', {\n      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alone }),");
+  expect(SOURCE).toContain("'/subscription-key', { method: 'DELETE' });");
+  expect(SOURCE).toContain('box.replaceChildren(keyNode(document, await res.json()));');
+});
+
 test('the audit says who did what, in words', () => {
+  expect(auditWhat({ action: 'subscription_key_set', provider: 'gamma', clientId: 'gamma.k', alone: true })).toBe('new subscription key (alone) for gamma/gamma.k');
+  expect(auditWhat({ action: 'subscription_key_set', provider: 'gamma', clientId: 'gamma.k', alone: false })).toBe('new subscription key (beside the token) for gamma/gamma.k');
+  expect(auditWhat({ action: 'subscription_key_removed', provider: 'gamma', clientId: 'gamma.k' })).toBe('removed the subscription key of gamma/gamma.k');
   expect(auditWhat({ action: 'account_added', provider: 'zeta', clientId: 'zeta.tst04' })).toBe('added zeta/zeta.tst04');
   expect(auditWhat({ action: 'secret_reset', provider: 'zeta', clientId: 'zeta.tst04' })).toBe('new secret for zeta/zeta.tst04');
   expect(auditWhat({ action: 'imported_clients_file', count: 36 })).toBe('imported the clients file (36 accounts)');
@@ -206,11 +257,14 @@ test('the version line says what a simulator too old for OSCAR lacks, from the r
   const { versionView } = require('../../src/api/routes/admin-simulator').views;
   // Every need the route names has its words on the page.
   expect(Object.keys(VERSION_NEEDS)).toEqual(Object.keys(versionView({ version: '1.0.0' }).needs));
-  expect(versionText(versionView({ version: '0.57.0' }))).toEqual({ text: 'Simulator version 0.57.0.', warn: false });
+  expect(versionText(versionView({ version: '0.86.0' }))).toEqual({ text: 'Simulator version 0.86.0.', warn: false });
+  // #1631: the subscription keys of the accounts need 0.86.0.
+  expect(versionText(versionView({ version: '0.85.0' }))).toEqual({
+    text: 'Simulator version 0.85.0: too old for the subscription keys of the accounts (0.86.0). Update the simulator.', warn: true });
   expect(versionText(versionView({ version: '0.56.3' }))).toEqual({
-    text: 'Simulator version 0.56.3: too old for the figures in Grafana (0.57.0). Update the simulator.', warn: true });
+    text: 'Simulator version 0.56.3: too old for the figures in Grafana (0.57.0) and the subscription keys of the accounts (0.86.0). Update the simulator.', warn: true });
   expect(versionText(versionView({ version: '0.55.0' })).text).toBe(
-    'Simulator version 0.55.0: too old for the trusted address of the OSCAR server (0.56.0) and the figures in Grafana (0.57.0). Update the simulator.');
+    'Simulator version 0.55.0: too old for the trusted address of the OSCAR server (0.56.0) and the figures in Grafana (0.57.0) and the subscription keys of the accounts (0.86.0). Update the simulator.');
   expect(versionText(versionView({ status: 'ok' }))).toEqual({ text: 'Simulator version: not given (before 0.15.0).', warn: true });
   expect(versionText(versionView({ version: '<b>1</b>' })).warn).toBe(true);
 });

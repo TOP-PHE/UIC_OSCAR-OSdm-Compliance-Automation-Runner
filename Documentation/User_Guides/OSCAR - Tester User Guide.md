@@ -105,8 +105,9 @@ Do these once before your first run.
    **OAuth2 Client Credentials** (OSCAR asks the token), or **Subscription
    key only**, for a provider behind Azure API Management that asks nothing
    else. In that mode no token is asked or sent: every request carries the
-   subscription key, which the mode cannot be saved without, and a run is
-   not started when the key is missing. **🔌 Test my credentials** then asks
+   subscription key, which the mode cannot be saved without (the field says
+   *required in this mode*, #1631), and a run is not started when the key is
+   missing. **🔌 Test my credentials** then asks
    `GET /versions` with the key alone.
 3. **Confirm the company `api_base`** points at the right sandbox (e.g.
    `https://osdm-5.platform.bileto.zone/api`). It is shown on the API config
@@ -2042,7 +2043,9 @@ this section is how a Test Manager uses it.
 All of them offer the same functions; each answers in the shapes of its own
 OSDM version. Ask your OSCAR administrator for the simulator's address and
 for a client id and secret per tester: an administrator makes them in
-*Admin → OSDM Simulator*, and a secret is shown once.
+*Admin → OSDM Simulator*, and a secret is shown once. To try the
+*Subscription key only* mode, ask for an account given a key alone there
+(*Key alone*, #1631): the key too is shown once.
 
 ### 9.2 Setting up a company for the simulator
 

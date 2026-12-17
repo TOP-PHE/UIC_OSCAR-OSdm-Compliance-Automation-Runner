@@ -89,6 +89,12 @@ function accountOfEntry(entry) {
   };
 }
 
+// #1631: what an account sends besides its token, as the accounts list says it.
+function keyStateOf(account) {
+  if (!account.keyDigest) return 'none';
+  return account.keyOnly ? 'alone' : 'withToken';
+}
+
 // The accounts file, checked entry by entry: a file that is wrong stops the
 // start, as a wrong clients file does.
 function readAccountsFile(file, providers) {
@@ -252,6 +258,7 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
           clientId,
           createdAt: new Date(a.createdAt).toISOString(),
           lastTokenAt: lastToken.has(`${p.key}\n${clientId}`) ? new Date(lastToken.get(`${p.key}\n${clientId}`)).toISOString() : null,
+          subscriptionKey: keyStateOf(a),
         })),
     }));
   }
@@ -301,6 +308,35 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
     commit(key, next);
     audit({ by, action: 'secret_reset', provider: key, clientId });
     return { provider: key, clientId, clientSecret: secret };
+  }
+
+  /**
+   * #1631: a new subscription key for an account, sent beside its token, or
+   * alone (`alone`, the company's *Subscription key only* mode in OSCAR). The
+   * key replaces any earlier one, which stops working at once; it is kept as
+   * its SHA-256 and returned this once.
+   */
+  function setSubscriptionKey(key, clientId, { alone = false } = {}, by = 'system') {
+    if (typeof alone !== 'boolean') throw new AccountError(400, 'INVALID_ALONE', '"alone" is true or false.');
+    const byId = accountOf(key, clientId);
+    const subscriptionKey = newSecret();
+    const next = new Map(byId);
+    const { keyOnly: _was, ...account } = byId.get(clientId);
+    next.set(clientId, { ...account, keyDigest: digest(subscriptionKey), ...(alone ? { keyOnly: true } : {}) });
+    commit(key, next);
+    audit({ by, action: 'subscription_key_set', provider: key, clientId, alone });
+    return { provider: key, clientId, subscriptionKey, alone };
+  }
+
+  /** #1631: the account sends no key any more: its token alone, as before #1624. */
+  function removeSubscriptionKey(key, clientId, by = 'system') {
+    const byId = accountOf(key, clientId);
+    const { keyDigest: _key, keyOnly: _alone, ...account } = byId.get(clientId);
+    const next = new Map(byId);
+    next.set(clientId, account);
+    commit(key, next);
+    audit({ by, action: 'subscription_key_removed', provider: key, clientId });
+    return { provider: key, clientId, subscriptionKey: 'none' };
   }
 
   /**
@@ -359,7 +395,7 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
   }
 
   const count = () => [...accounts.values()].reduce((n, byId) => n + byId.size, 0);
-  return { clients, subscriptionKeys, keyOnly, list, add, remove, resetSecret, secretTag, tokenAccepted, noteToken, auditTail, count, imported, audit };
+  return { clients, subscriptionKeys, keyOnly, list, add, remove, resetSecret, setSubscriptionKey, removeSubscriptionKey, secretTag, tokenAccepted, noteToken, auditTail, count, imported, audit };
 }
 
 module.exports = { createAccounts, AccountError, writeAtomically, MAX_ACCOUNTS_PER_PROVIDER, ACCOUNTS_FILE, AUDIT_FILE };

@@ -16,8 +16,8 @@
  * gone after a reload.
  *
  * Everything an answer holds is drawn as text, through the DOM, never as
- * HTML. whenText(), el(), accountRow(), providerNode(), secretNode(),
- * auditWhat(), versionText() and auditNode() are top-level functions,
+ * HTML. whenText(), el(), keyState(), accountRow(), providerNode(), secretNode(),
+ * keyNode(), auditWhat(), versionText() and auditNode() are top-level functions,
  * lifted by the page test with a small stand-in document; the rest is wiring.
  */
 
@@ -44,19 +44,36 @@ function el(doc, tag, props, children) {
   return node;
 }
 
+// #1631: what an account sends besides its token, in words. null: a
+// simulator before 0.86.0, which cannot say it.
+const KEY_STATES = {
+  none: 'none: its token alone',
+  withToken: 'beside its token',
+  alone: 'alone, no token (Subscription key only)',
+};
+
+function keyState(state) {
+  return Object.hasOwn(KEY_STATES, state) ? KEY_STATES[state] : 'not known (simulator before 0.86.0)';
+}
+
 function accountRow(doc, provider, a) {
   const action = (name, label, cls) => el(doc, 'button', { class: 'btn btn-sm ' + cls, 'data-action': name, 'data-provider': provider, 'data-client': a.clientId, text: label });
+  const keyActions = Object.hasOwn(KEY_STATES, a.subscriptionKey)
+    ? [action('key-with-token', 'Key beside token', 'btn-secondary'), ' ', action('key-alone', 'Key alone', 'btn-secondary')]
+      .concat(a.subscriptionKey === 'none' ? [] : [' ', action('key-remove', 'Remove key', 'btn-secondary')])
+    : [];
   return el(doc, 'tr', {}, [
     el(doc, 'td', {}, [el(doc, 'code', { text: a.clientId })]),
     el(doc, 'td', { text: whenText(a.createdAt) }),
     el(doc, 'td', { text: a.lastTokenAt ? whenText(a.lastTokenAt) : 'none since the start' }),
+    el(doc, 'td', {}, [el(doc, 'div', { text: keyState(a.subscriptionKey) })].concat(keyActions.length ? [el(doc, 'div', { class: 'actions' }, keyActions)] : [])),
     el(doc, 'td', { class: 'actions' }, [action('reset', 'New secret', 'btn-secondary'), ' ', action('delete', 'Delete', 'btn-danger')]),
   ]);
 }
 
 function providerNode(doc, p) {
   const accounts = p.accounts || [];
-  const head = el(doc, 'tr', {}, ['Client id', 'Created', 'Last token', ''].map((t) => el(doc, 'th', { text: t })));
+  const head = el(doc, 'tr', {}, ['Client id', 'Created', 'Last token', 'Subscription key', ''].map((t) => el(doc, 'th', { text: t })));
   const table = accounts.length
     ? el(doc, 'div', { class: 'table-wrap' }, [el(doc, 'table', {}, [el(doc, 'thead', {}, [head]), el(doc, 'tbody', {}, accounts.map((a) => accountRow(doc, p.provider, a)))])])
     : el(doc, 'div', { class: 'empty', text: 'No account.' });
@@ -92,16 +109,36 @@ function secretNode(doc, created) {
   ]);
 }
 
+// #1631: a new subscription key, shown once like a secret. The key is said
+// to go beside the token, or alone in the Subscription key only mode.
+function keyNode(doc, given) {
+  const how = given.alone
+    ? 'Alone: in API Config, choose the mode Subscription key only and paste it; no token is asked.'
+    : 'Beside the token: in API Config, keep the OAuth2 mode and paste it in the subscription key field; the token alone is refused from now on.';
+  return el(doc, 'div', { class: 'card' }, [
+    el(doc, 'p', {}, [el(doc, 'strong', { text: 'Copy this subscription key now: it is shown only once.' }),
+      ' The simulator keeps only a fingerprint of it. Lost, give the account a new one.']),
+    el(doc, 'p', {}, ['Account ', el(doc, 'code', { text: given.clientId }), ' on ', el(doc, 'code', { text: given.provider }), '. ' + how]),
+    el(doc, 'div', { class: 'key-box' }, [
+      el(doc, 'code', { id: 'new-secret-value', text: given.subscriptionKey }),
+      el(doc, 'button', { class: 'btn btn-secondary btn-sm', 'data-action': 'copy', text: 'Copy' }),
+      el(doc, 'button', { class: 'btn btn-secondary btn-sm', 'data-action': 'hide-secret', text: 'Done' }),
+    ]),
+  ]);
+}
+
 const AUDIT_WHAT = {
   account_added: 'added',
   account_deleted: 'deleted',
   secret_reset: 'new secret for',
+  subscription_key_removed: 'removed the subscription key of',
   imported_clients_file: 'imported the clients file',
   admin_key_refused: 'refused a wrong key',
 };
 
 function auditWhat(e) {
-  const verb = AUDIT_WHAT[e.action] || e.action || '?';
+  let verb = AUDIT_WHAT[e.action] || e.action || '?';
+  if (e.action === 'subscription_key_set') verb = 'new subscription key (' + (e.alone ? 'alone' : 'beside the token') + ') for';
   if (e.clientId) return verb + ' ' + e.provider + '/' + e.clientId;
   if (e.action === 'imported_clients_file') return verb + ' (' + (e.count ?? '?') + ' accounts)';
   if (e.address) return verb + ' from ' + e.address;
@@ -169,7 +206,7 @@ function runsNode(doc, body) {
 }
 
 // #1010: the simulator's version, and what an older one lacks.
-const VERSION_NEEDS = { trustedAddress: 'the trusted address of the OSCAR server', metrics: 'the figures in Grafana' };
+const VERSION_NEEDS = { trustedAddress: 'the trusted address of the OSCAR server', metrics: 'the figures in Grafana', subscriptionKeys: 'the subscription keys of the accounts' };
 
 function versionText(v) {
   if (!v?.version) return { text: 'Simulator version: not given (before 0.15.0).', warn: true };
@@ -310,6 +347,30 @@ function auditNode(doc, entries) {
     showSecret(await res.json());
   }
 
+  // #1631: a new subscription key for an account, beside its token or alone.
+  async function giveKey(provider, clientId, alone) {
+    const how = alone ? 'alone (no token)' : 'beside its token';
+    if (!confirm('Give ' + clientId + ' a new subscription key, sent ' + how + '? Its earlier key stops working at once'
+      + (alone ? '.' : ', and its token alone is refused from now on.'))) return;
+    const res = await fetch(BASE + '/accounts/' + encodeURIComponent(provider) + '/' + encodeURIComponent(clientId) + '/subscription-key', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alone }),
+    });
+    if (!res.ok) { showMsg(await readError(res, 'No subscription key.'), false); return; }
+    const box = document.getElementById('new-secret');
+    box.replaceChildren(keyNode(document, await res.json()));
+    box.style.display = 'block';
+    box.scrollIntoView({ behavior: 'smooth' });
+    await loadAccounts();
+  }
+
+  async function removeKey(provider, clientId) {
+    if (!confirm('Take back the subscription key of ' + clientId + '? It stops working at once, and the account sends its token alone again.')) return;
+    const res = await fetch(BASE + '/accounts/' + encodeURIComponent(provider) + '/' + encodeURIComponent(clientId) + '/subscription-key', { method: 'DELETE' });
+    if (!res.ok) { showMsg(await readError(res, 'The subscription key was not removed.'), false); return; }
+    showMsg('The subscription key of ' + clientId + ' is removed.', true);
+    await loadAccounts();
+  }
+
   async function remove(provider, clientId) {
     if (!confirm('Delete ' + clientId + ' on ' + provider + '? Its tokens stop working at once. This cannot be undone.')) return;
     const res = await fetch(BASE + '/accounts/' + encodeURIComponent(provider) + '/' + encodeURIComponent(clientId), { method: 'DELETE' });
@@ -320,7 +381,7 @@ function auditNode(doc, entries) {
 
   async function copy() {
     await navigator.clipboard.writeText(document.getElementById('new-secret-value')?.textContent || '');
-    showMsg('Secret copied.', true);
+    showMsg('Copied.', true);
   }
 
   function hideSecret() {
@@ -349,6 +410,9 @@ function auditNode(doc, entries) {
     else if (action === 'add') add(provider).catch(reportError);
     else if (action === 'reset') reset(provider, client).catch(reportError);
     else if (action === 'delete') remove(provider, client).catch(reportError);
+    else if (action === 'key-with-token') giveKey(provider, client, false).catch(reportError);
+    else if (action === 'key-alone') giveKey(provider, client, true).catch(reportError);
+    else if (action === 'key-remove') removeKey(provider, client).catch(reportError);
     else if (action === 'copy') copy().catch(reportError);
     else if (action === 'hide-secret') hideSecret();
   });

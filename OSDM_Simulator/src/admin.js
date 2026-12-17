@@ -168,6 +168,17 @@ function createAdmin({ keySha256, accounts, stats = null, metrics = null, now = 
       sendJson(res, 200, accounts.resetSecret(provider, clientId, actor));
       return 200;
     }
+    // #1631: a subscription key, beside the token or alone; or none.
+    if (action === 'subscription-key') {
+      requireMethod(req, 'POST', 'DELETE');
+      if (req.method === 'DELETE') {
+        sendJson(res, 200, accounts.removeSubscriptionKey(provider, clientId, actor));
+        return 200;
+      }
+      const body = await jsonBody(req);
+      sendJson(res, 200, accounts.setSubscriptionKey(provider, clientId, { alone: body.alone === undefined ? false : body.alone }, actor));
+      return 200;
+    }
     throw notFound();
   }
 
