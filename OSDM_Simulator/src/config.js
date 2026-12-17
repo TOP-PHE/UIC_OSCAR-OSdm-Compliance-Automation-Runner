@@ -526,8 +526,9 @@ function checkSalesHorizon(value, bad) {
     && Number.isInteger(value.days) && value.days >= 1 && value.days <= 1000
     && (value.timeZone === undefined || isZone(value.timeZone));
   if (!ok) throw bad('salesHorizon');
-  const zone = value.timeZone === undefined ? {} : { timeZone: value.timeZone };
-  return { salesHorizon: Object.assign({ from: value.from, days: value.days }, zone) };
+  const salesHorizon = { from: value.from, days: value.days };
+  if (value.timeZone !== undefined) salesHorizon.timeZone = value.timeZone;
+  return { salesHorizon };
 }
 
 // An IANA time zone name (Europe/Prague, Pacific/Kiritimati, UTC).
