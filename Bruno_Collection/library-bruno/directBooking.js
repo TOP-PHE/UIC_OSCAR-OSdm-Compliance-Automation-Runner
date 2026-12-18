@@ -566,12 +566,21 @@ function prepareDirectBooking() {
 // What 02 books, in words: the product or the fares, their prices (#1636: or
 // the provider's), the catalogue or fare deliveries, where, the fulfilment
 // options asked, and whether it is already paid.
+const pricedText = (p) => (p ? `at ${givenText(p)}` : "at the provider's price (none given)");
+
+// The fares of saleText(), their prices and their deliveries.
+function faresText(fares) {
+  const each = fares.map((f) => `${f.fareRef} ${pricedText(f.price)}`).join(', ');
+  const deliveries = [...new Set(fares.map((f) => f.catalogueVersion))];
+  const named = deliveries.length > 1 ? 'fare deliveries' : 'fare delivery';
+  return `${fares.length} fare(s) (${each}), ${named} ${deliveries.join(', ')}`;
+}
+
 function saleText(spec, direct) {
   const fares = list(spec.fareSpecifications);
-  const priced = (p) => (p ? `at ${givenText(p)}` : "at the provider's price (none given)");
   const what = fares.length
-    ? `${fares.length} fare(s) (${fares.map((f) => `${f.fareRef} ${priced(f.price)}`).join(', ')}), fare deliver${new Set(fares.map((f) => f.catalogueVersion)).size > 1 ? 'ies' : 'y'} ${[...new Set(fares.map((f) => f.catalogueVersion))].join(', ')}`
-    : `${spec.productId} for ${spec.passengerRefs.length} passenger(s) ${priced(spec.price)}, catalogue ${spec.catalogueVersion}`;
+    ? faresText(fares)
+    : `${spec.productId} for ${spec.passengerRefs.length} passenger(s) ${pricedText(spec.price)}, catalogue ${spec.catalogueVersion}`;
   const where = spec.tripSpecification ? ', on the trip specified' : ', without a trip';
   const options = list(spec.requestedFulfillmentOptions).map((o) => `${o.type} ${o.media}`);
   const asked = options.length ? `, fulfilment option(s) asked: ${options.join(', ')}` : '';
@@ -660,7 +669,8 @@ function routeSoldBooking(booking, methods) {
 function record(checks) {
   for (const c of checks) {
     if (c.level === 'info') {
-      log(`[INFO] ${c.name}${c.message ? ` — ${c.message}` : ''}`);
+      const said = c.message ? `${c.name} — ${c.message}` : c.name;
+      log(`[INFO] ${said}`);
       continue;
     }
     if (c.level === 'warn') {
@@ -752,7 +762,8 @@ function unspecified(spec) {
 // defect, one check, and the scenario ends. False for any other answer.
 function refusedPriceChange(status, body) {
   if (typeof status !== 'number' || status < 400 || status >= 500) return false;
-  test(`Direct booking (${PROPOSAL}, #1636): a pre-booking with another price is booked at the provider's price, not refused`, () => { throw new Error(`POST /bookings answered ${status}${body?.code ? ` (${body.code})` : ''}`); });
+  const code = body?.code ? ` (${body.code})` : '';
+  test(`Direct booking (${PROPOSAL}, #1636): a pre-booking with another price is booked at the provider's price, not refused`, () => { throw new Error(`POST /bookings answered ${status}${code}`); });
   return true;
 }
 

@@ -248,11 +248,14 @@ function draftItemIssues(value, kind, version, at) {
   if (kind === 'object') return typeOf(value) === 'object' ? [] : [`${at}: expected an object`];
   if (DRAFT_LISTS[kind]) return draftListIssues(value, DRAFT_LISTS[kind][0], DRAFT_LISTS[kind][1], version, at);
   if (kind === 'price') return isPrice(value) ? [] : [`${at}: expected a Price (amount, currency, scale)`];
-  if (kind === 'fulfillmentOptions') {
-    if (!Array.isArray(value) || value.length === 0) return [`${at}: expected a list of at least one item`];
-    return value.flatMap((item, i) => requestIssues(item, 'FulfillmentOption', version, `${at}[${i}]`));
-  }
+  if (kind === 'fulfillmentOptions') return fulfillmentOptionsIssues(value, version, at);
   return requestIssues(value, kind, version, at);
+}
+
+// #1636: the fulfilment options asked, a list of OSDM's FulfillmentOption.
+function fulfillmentOptionsIssues(value, version, at) {
+  if (!Array.isArray(value) || value.length === 0) return [`${at}: expected a list of at least one item`];
+  return value.flatMap((item, i) => requestIssues(item, 'FulfillmentOption', version, `${at}[${i}]`));
 }
 
 // An amount: OSDM has Price in no request.

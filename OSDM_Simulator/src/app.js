@@ -230,6 +230,13 @@ function servesTripSearch(provider, resource) {
   return resource === 'trips-collections' && osdmRank(provider.osdmVersion) >= osdmRank('3.10');
 }
 
+// The problems of POST /bookings's answer: a variant's (#1300), then a direct
+// booking's price changes (#1636). An object to spread into the answer.
+function bookingAnswerProblems(booking, priceChanges) {
+  const problems = [...(variants.bookingProblems(booking).problems || []), ...priceChanges];
+  return problems.length > 0 ? { problems } : {};
+}
+
 // `accounts` and `admin` (#930) are there only with a data folder: then
 // `clients` is the accounts' own Map, which an administrator changes while
 // the simulator runs.
@@ -422,13 +429,6 @@ function createApp({
     rememberOffers(scope, made.remembered);
     for (const trip of made.trips) store.put('trip', scope, trip.id, trip);
     return { body: { ...body, offers: [...(Array.isArray(body.offers) ? body.offers : []), ...made.selections] }, priceChanges: made.priceChanges };
-  }
-
-  // The problems of POST /bookings's answer: a variant's (#1300), then a direct
-  // booking's price changes (#1636). An object to spread into the answer.
-  function bookingAnswerProblems(booking, priceChanges) {
-    const problems = [...(variants.bookingProblems(booking).problems || []), ...priceChanges];
-    return problems.length > 0 ? { problems } : {};
   }
 
   // POST /bookings

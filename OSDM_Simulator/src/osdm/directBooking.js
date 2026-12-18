@@ -169,8 +169,9 @@ function fulfillmentOptionsAsked(spec, options, what, where) {
   return asked.map((o, k) => {
     if (!isObject(o) || !isText(o.type, 30) || !isText(o.media, 30)) throw bad(`${at}/${k} must name a type and a media (FulfillmentOption)`, `/${at}/${k}`);
     if (!options.some((known) => known.type === o.type && known.media === o.media)) {
+      const offered = options.map((known) => `${known.type} ${known.media}`).join(', ');
       throw refused('FULFILLMENT_OPTION_NOT_AVAILABLE', 'Fulfillment option not available',
-        `${at}/${k}: ${o.type} ${o.media} is not a fulfilment option of ${what}; it has ${options.map((known) => `${known.type} ${known.media}`).join(', ')}.`, `/${at}/${k}`);
+        `${at}/${k}: ${o.type} ${o.media} is not a fulfilment option of ${what}; it has ${offered}.`, `/${at}/${k}`);
     }
     return { type: o.type, media: o.media };
   });

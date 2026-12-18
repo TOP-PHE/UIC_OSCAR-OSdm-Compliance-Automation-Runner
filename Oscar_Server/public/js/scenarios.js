@@ -3455,15 +3455,26 @@ function setDirectBookingSale(out, part, text) {
 function directBookingFaresOf(text) {
   const items = String(text || '').split(';').map(s => s.trim()).filter(Boolean);
   if (items.length === 0 || items.length > 9) return null;
-  const fares = items.map(item => {
-    const m = /^([^\s@]\S{0,119})(?:\s+(\d{1,7})(?:[.,](\d{1,2}))?\s+([A-Za-z]{3}))?(?:\s+@(\S{1,40}))?$/.exec(item);
-    if (!m) return null;
-    const fare = { fareRef: m[1] };
-    if (m[2] !== undefined) fare.price = { amount: Number.parseInt(m[2], 10) * 100 + Number.parseInt((m[3] || '0').padEnd(2, '0'), 10), currency: m[4].toUpperCase(), scale: 2 };
-    if (m[5] !== undefined) fare.catalogueVersion = m[5];
-    return fare;
-  });
+  const fares = items.map(item => directBookingFareOf(item));
   return fares.includes(null) ? null : fares;
+}
+
+// #1636: one fare typed, "fare id [price currency] [@fare delivery]", read
+// word by word (one pattern for all was over Sonar's regex complexity); null
+// when it does not read.
+function directBookingFareOf(item) {
+  const words = item.split(/\s+/);
+  const delivery = words.length > 1 && words.at(-1).startsWith('@') ? words.pop().slice(1) : undefined;
+  if (delivery !== undefined && !/^\S{1,40}$/.test(delivery)) return null;
+  if (!/^[^\s@]\S{0,119}$/.test(words[0]) || (words.length !== 1 && words.length !== 3)) return null;
+  const fare = { fareRef: words[0] };
+  if (words.length === 3) {
+    const amount = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(words[1]);
+    if (!amount || !/^[A-Za-z]{3}$/.test(words[2])) return null;
+    fare.price = { amount: Number.parseInt(amount[1], 10) * 100 + Number.parseInt((amount[2] || '0').padEnd(2, '0'), 10), currency: words[2].toUpperCase(), scale: 2 };
+  }
+  if (delivery !== undefined) fare.catalogueVersion = delivery;
+  return fare;
 }
 
 // #1528: the fares of a direct booking as they are typed.

@@ -1470,7 +1470,7 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
     lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_DIRECT_BOOKING_FORMS = ', ''));
   const fwDirectBookingForms = loadFunction(page, 'fwDirectBookingForms', { FW_DIRECT_BOOKING_FORMS });
   const toggledDirectBookingForms = loadFunction(page, 'toggledDirectBookingForms', { FW_DIRECT_BOOKING_FORMS, fwDirectBookingForms });
-  const directBookingFaresOf = loadFunction(page, 'directBookingFaresOf');
+  const directBookingFaresOf = loadFunction(page, 'directBookingFaresOf', { directBookingFareOf: loadFunction(page, 'directBookingFareOf') });
   const directBookingFaresText = loadFunction(page, 'directBookingFaresText');
   const withDirectBookingPart = loadFunction(page, 'withDirectBookingPart', { directBookingPrice: loadFunction(page, 'directBookingPrice'), directBookingObjectOf: loadFunction(page, 'directBookingObjectOf'), setDirectBookingSale: loadFunction(page, 'setDirectBookingSale', { directBookingFaresOf }) });
 
