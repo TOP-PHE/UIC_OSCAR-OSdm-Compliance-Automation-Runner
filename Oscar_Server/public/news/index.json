@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-18-time-zone-list",
+    "date": "December 18, 2026",
+    "tag": "Improvement",
+    "title": "The provider's time zone is chosen in a list",
+    "summary": "In the Test Framework, the time zone of the provider's days is now a list: the zones grouped by region, each named by a city in it and shown with its offset of the day. No name to know or type.",
+    "content": "The time zone in which the provider counts its days (Test Framework, Tariff Flexibility, under the sales horizon) was a text field that asked for an IANA name. It is now a list of the zones your browser knows, grouped by region (Africa, America, Asia, Europe, Pacific…), each named by a city in it and shown with its offset of the day: Europe › Prague — UTC+01:00 for Czechia, America › New York — UTC-05:00 for the US East Coast. Summer time follows by itself.\n\nThe first choice, Not declared (UTC), leaves the zone out, as before. A zone saved earlier that the list does not hold stays as it is, marked as saved.\n\nNothing to do: a zone already declared keeps working."
+  },
+  {
     "id": "2026-12-18-direct-booking-review",
     "date": "December 18, 2026",
     "tag": "Improvement",

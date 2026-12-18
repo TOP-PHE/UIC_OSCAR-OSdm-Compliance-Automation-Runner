@@ -4,6 +4,18 @@
   "current_release": "2026.696",
   "releases": [
     {
+      "release": "2026.699",
+      "date": "2026-12-18",
+      "server": "1.11.651",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "A follow-up of #1625. Listed without moving current_release; released by a release PR.",
+        "Server 1.11.651: the Test Framework's time zone is chosen in a list (maintainer, 2026-12-18: nobody knows the IANA names by heart): the zones the browser knows (Intl.supportedValuesOf), grouped by area, each named by its city and shown with its offset of the day, UTC first; a zone saved that the list does not hold is kept, marked as saved; a text field where the browser cannot list its zones. The writers' check is unchanged."
+      ]
+    },
+    {
       "release": "2026.698",
       "date": "2026-12-18",
       "server": "1.11.650",

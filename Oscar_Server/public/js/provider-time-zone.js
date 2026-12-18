@@ -57,5 +57,45 @@
     return typeof value === 'string' && timeZoneProblem(value) === null ? value : null;
   }
 
-  return { ZONE_PATTERN, canonicalZone, timeZoneProblem, runZoneOf };
+  // ── The editor's list ─────────────────────────────────────────────────────
+  // A Test Manager chooses the zone in a list, not by typing its IANA name:
+  // the zones the browser knows (Intl.supportedValuesOf), grouped by area,
+  // each named by its city and shown with its offset at `now`, UTC first.
+
+  /** "UTC+01:00": the zone's offset at `now`, or '' when it cannot be read. */
+  function offsetText(zone, now) {
+    // Only a name with the shape of a zone is read, as everywhere in this module.
+    if (typeof zone !== 'string' || !ZONE_PATTERN.test(zone)) return '';
+    try {
+      const part = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })
+        .formatToParts(now).find((p) => p.type === 'timeZoneName');
+      const value = part ? part.value : '';
+      if (value === 'GMT') return 'UTC+00:00';
+      return value.startsWith('GMT') ? `UTC${value.slice(3)}` : '';
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * [{ area, zones: [{ name, city, offset }] }], UTC first, then the areas in
+   * the order of their names. Empty when the browser cannot list its zones:
+   * the editor then keeps a text field.
+   */
+  function zoneChoices(now = new Date()) {
+    const listed = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+    if (listed.length === 0) return [];
+    const groups = new Map([['UTC', [{ name: 'UTC', city: 'UTC', offset: 'UTC+00:00' }]]]);
+    for (const name of [...listed].sort((a, b) => a.localeCompare(b))) {
+      if (!ZONE_PATTERN.test(name) || name === 'UTC') continue;
+      const cut = name.indexOf('/');
+      const area = cut > 0 ? name.slice(0, cut) : 'Other';
+      const city = (cut > 0 ? name.slice(cut + 1) : name).replaceAll('/', ' / ').replaceAll('_', ' ');
+      if (!groups.has(area)) groups.set(area, []);
+      groups.get(area).push({ name, city, offset: offsetText(name, now) });
+    }
+    return [...groups].map(([area, zones]) => ({ area, zones }));
+  }
+
+  return { ZONE_PATTERN, canonicalZone, timeZoneProblem, runZoneOf, offsetText, zoneChoices };
 }));
