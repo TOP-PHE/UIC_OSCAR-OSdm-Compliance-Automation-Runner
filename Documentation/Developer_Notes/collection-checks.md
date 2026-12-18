@@ -364,6 +364,25 @@ The rules of the checks in `Bruno_Collection/library-bruno/`, feature by feature
     Use it for any new such check. The refund offer's `createdOn` had none
     until #1334 (1.11.553 / OTST_V2.0.268): a simulator a few milliseconds
     ahead failed 18 refunds of one campaign. Its title was kept (#735 keys).
+  - **"Now" is the provider's clock, measured on its answers** (#1626,
+    OTST_V2.0.294). `library-bruno/providerClock.js`: `answerRefused()` and
+    `stopOnScriptAnswer()` (`answerThreats.js`) hand every answer to it
+    first; it keeps the offset of the `Date` header and of the newest
+    `createdOn` a 2xx `POST` made (`__providerClockOffsetMs`,
+    `__providerCreatedOnOffsetMs`), says it once (one line, again when it
+    moves by more than 5 s; a WARNING on OSCAR beyond `CLOCK_TOLERANCE_MS`,
+    INFO standalone) and never throws. `providerNowMs()` is "now" for any
+    comparison of a time the provider wrote with now: **a new such check uses
+    it, with `CLOCK_TOLERANCE_MS` on top**, never `Date.now()`. The smaller
+    of the two readings is used: a `Date` header is whole seconds and both
+    are written before the answer travels, so the error is on the side of
+    waiting longer. `expiredFlow.js` plans the wait by it (`clock` in the
+    plan, `__expiredFlowDeadline` for the grade); an answer 2xx dated before
+    the deadline the provider wrote is `inconclusive` (a WARNING, the six
+    request files skip their 4xx check, and 07 does not hold the parts of a
+    late confirmation to an expiry: `__expiredFlowInconclusive`). Simulator 0.88.0 shows it end to
+    end: `clockSkews` stop places 0000071 (90 s behind) and 0000072 (150 s
+    ahead), `SIM_NHF_EXPIRED_*_CLOCK_*`.
   - **A by-id system-information request without an id is skipped**
     (`bru.runner.skipRequest()`, the last bru call), never sent as `/null`.
   - **`purchaser` may go without an index in `requestedInformation`**; every

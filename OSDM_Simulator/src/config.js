@@ -99,6 +99,7 @@ function checkProvider(key, raw) {
     checkIdempotency(raw.idempotency, bad),
     checkExchange(raw.exchange, bad),
     checkShortDeadlines(raw.shortDeadlines, bad),
+    checkClockSkews(raw.clockSkews, bad),
     checkVariants(raw.variants, bad),
     checkPersonChecks(raw.personChecks, bad),
     checkTicketing(raw.ticketing, bad),
@@ -322,6 +323,18 @@ function checkShortDeadlines(value, bad) {
     && Number.isInteger(value.seconds) && value.seconds >= 10 && value.seconds <= 600;
   if (!ok) throw bad('shortDeadlines');
   return { shortDeadlines: { stopPlaceRef: value.stopPlaceRef, seconds: value.seconds } };
+}
+
+// #1626: stop places whose trips are on a clock of the provider's own, so many
+// seconds behind (negative) or ahead of the real time (1 to 3600): what is made
+// from them, its deadlines, and the Date header of each answer about it. Their
+// trips are short-lived too (shortDeadlines), for the expired-X probes.
+function checkClockSkews(value, bad) {
+  if (value === undefined) return {};
+  const isSkew = (s) => s && typeof s === 'object' && isText(s.stopPlaceRef, 1, 120)
+    && Number.isInteger(s.seconds) && s.seconds !== 0 && Math.abs(s.seconds) <= 3600;
+  if (!Array.isArray(value) || value.length < 1 || value.length > 4 || !value.every(isSkew)) throw bad('clockSkews');
+  return { clockSkews: value.map((s) => ({ stopPlaceRef: s.stopPlaceRef, seconds: s.seconds })) };
 }
 
 // #611: answers that differ from the happy path, chosen per booking by the

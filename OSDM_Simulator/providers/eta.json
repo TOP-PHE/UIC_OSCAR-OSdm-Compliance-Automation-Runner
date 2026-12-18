@@ -96,6 +96,16 @@
     "stopPlaceRef": "urn:uic:stn:0000099",
     "seconds": 60
   },
+  "clockSkews": [
+    {
+      "stopPlaceRef": "urn:uic:stn:0000071",
+      "seconds": -90
+    },
+    {
+      "stopPlaceRef": "urn:uic:stn:0000072",
+      "seconds": 150
+    }
+  ],
   "documents": [
     "PDF_A4",
     "RETAILER_APP"

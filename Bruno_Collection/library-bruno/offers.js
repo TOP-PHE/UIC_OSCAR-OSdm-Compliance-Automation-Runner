@@ -879,7 +879,7 @@ function validateOfferSummary(selectedOffer) {
     test(`Offer preBookableUntil is a valid date in the future - preBookableUntil: ${preBookableUntil}`, function () {
       validationLogger(`[DEBUG] preBookableUntil: ${preBookableUntil}`);
       expect(!Number.isNaN(preBookableDate.getTime()), "preBookableUntil should be a valid ISO date").to.be.true;
-      expect(preBookableDate.getTime(), "preBookableUntil should be in the future").to.be.above(Date.now());
+      expect(preBookableDate.getTime(), "preBookableUntil should be in the future").to.be.above(require('./providerClock.js').providerNowMs());
     });
   } else {
     validationLogger(`[DEBUG] preBookableUntil is not present → test skipped`);
@@ -1286,7 +1286,7 @@ function validateAdmissions(selectedOffer) {
         const validUntil = new Date(admission.validUntil);
         test(`AdmissionOfferPart ${i + 1} validUntil is in the future - validUntil: ${admission.validUntil}`, function () {
           validationLogger(`[DEBUG] AdmissionOfferPart ${i + 1} validUntil is in the future - validUntil: ${admission.validUntil}`);
-          expect(validUntil.getTime()).to.be.above(Date.now());
+          expect(validUntil.getTime()).to.be.above(require('./providerClock.js').providerNowMs());
         });
       } else {
         validationLogger(`[DEBUG] AdmissionOfferPart ${i + 1} validUntil absent (optional in OSDM) → check skipped`);
@@ -2103,7 +2103,7 @@ function ensureYesWhenRefundOrExchangeSelected(selectedOffer) {
         // PRESENCE of conditions proves nothing; their CONTENT decides.
         const { effectiveRefundability } = require("./afterSalesRules.js");
         const v = admission[field];
-        const a = effectiveRefundability(admission, Date.now(), action);
+        const a = effectiveRefundability(admission, require('./providerClock.js').providerNowMs(), action);
         if (a.schedule && a.effective === "WITH_CONDITION") {
           test(`Admission part ${i + 1} permits ${action} (scenarioType=${action}) - schedule: ${a.refundableWindows}/${a.windows} window(s) below full price (flag: ${a.flagLabel})`, () => {
             validationLogger(`[INFO] Admission part ${i + 1}: the declared ${action} schedule grants a ${action.toLowerCase()} — ${a.refundableWindows} of ${a.windows} window(s) charge less than the price (${a.priceAmount})${a.freeWindow ? ", one window is even FREE" : ""}; the ${action.toLowerCase()} leg verifies the engine against it.`);
@@ -2176,7 +2176,7 @@ function sweepCatalogFlagVsSchedule(offers) {
       let hasFree = false;
       let hasConsistentNo = false;
       parts.forEach((p) => {
-        const a = effectiveRefundability(p, Date.now(), action);
+        const a = effectiveRefundability(p, require('./providerClock.js').providerNowMs(), action);
         if (!a.schedule) return;
         if (a.contradiction === "FLAG_NO_SCHEDULE_REFUNDABLE") {
           hasContradiction = true;

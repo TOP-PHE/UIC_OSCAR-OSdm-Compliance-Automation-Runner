@@ -79,7 +79,8 @@ runtime:
             const { gradeExpiredFlowResponse, nhfTestPrefix } = require(bru.getEnvVar("library_base") + "expiredFlow.js");
             const _grade = gradeExpiredFlowResponse({ res: res, scenarioLabel: "Expired booking" });
             const _tag = nhfTestPrefix();
-            test(`${_tag}Expired booking: fulfillment is rejected with a client error (4xx) — an expired booking must not be fulfillable (got ${_grade.status})`, () => {
+            // #1626: accepted before the provider's own deadline (its Date header): inconclusive, the grade's WARNING, not a failure.
+            if (!_grade.inconclusive) test(`${_tag}Expired booking: fulfillment is rejected with a client error (4xx) — an expired booking must not be fulfillable (got ${_grade.status})`, () => {
                 expect(_grade.isClientError, `expected a 4xx rejection, got ${_grade.status}`).to.be.true;
             });
             if (_grade.isClientError && !_grade.isAuthFailure) {

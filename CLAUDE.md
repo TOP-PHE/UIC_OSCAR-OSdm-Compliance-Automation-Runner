@@ -190,6 +190,7 @@ The rules of the checks in `Bruno_Collection/library-bruno/`, feature by feature
 - What a real provider's first runs taught
   - A deadline is checked only in the state where OSDM requires it.
   - "At or before now" allows `CLOCK_TOLERANCE_MS`
+  - "Now" is the provider's clock, measured on its answers
   - A by-id system-information request without an id is skipped
   - `purchaser` may go without an index in `requestedInformation`
   - Compare stop places with `sameStopPlace()`

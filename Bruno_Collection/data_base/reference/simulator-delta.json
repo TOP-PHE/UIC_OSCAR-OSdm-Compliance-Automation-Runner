@@ -1355,6 +1355,58 @@
     },
     {
       "id": 42,
+      "resource_type": "TRAIN",
+      "label": "Train 9701 0000071–0000002",
+      "data": {
+        "originURN": "urn:uic:stn:0000071",
+        "destinationURN": "urn:uic:stn:0000002",
+        "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+        "productCategoryRef": "",
+        "productCategoryName": "",
+        "productCategoryShortName": "",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "9701",
+            "departureTime": "08:00:00+01:00",
+            "arrivalTime": "12:00:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 43,
+      "resource_type": "TRAIN",
+      "label": "Train 4659 0000072–0000002",
+      "data": {
+        "originURN": "urn:uic:stn:0000072",
+        "destinationURN": "urn:uic:stn:0000002",
+        "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+        "productCategoryRef": "",
+        "productCategoryName": "",
+        "productCategoryShortName": "",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "4659",
+            "departureTime": "08:00:00+01:00",
+            "arrivalTime": "12:00:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 44,
       "resource_type": "JOURNEY",
       "label": "Trip 3904: 0000001–0000002, 2 legs",
       "data": {
@@ -1371,7 +1423,7 @@
       }
     },
     {
-      "id": 43,
+      "id": 45,
       "resource_type": "JOURNEY",
       "label": "Trip 3905: 0000001–0000002, 2 legs",
       "data": {
@@ -1388,7 +1440,7 @@
       }
     },
     {
-      "id": 44,
+      "id": 46,
       "resource_type": "JOURNEY",
       "label": "Trip 3911: 0000095–0000002, 2 legs",
       "data": {
@@ -1405,7 +1457,7 @@
       }
     },
     {
-      "id": 45,
+      "id": 47,
       "resource_type": "JOURNEY",
       "label": "Trip 3924: 0000001–0000002, 2 legs",
       "data": {
@@ -1590,6 +1642,9 @@
     "SIM_NONTRIP_OFFER_OPTION_DISCOVERY_ZONES_39",
     "SIM_FARE_NONTRIP_ZONE_1ADT_39",
     "SIM_FARE_NONTRIP_NUTS_1ADT_39",
-    "SIM_FARE_NONTRIP_PLACES_1ADT_39"
+    "SIM_FARE_NONTRIP_PLACES_1ADT_39",
+    "SIM_NHF_EXPIRED_OFFER_CLOCK_BEHIND_39",
+    "SIM_NHF_EXPIRED_BOOKING_CLOCK_BEHIND_39",
+    "SIM_NHF_EXPIRED_OFFER_CLOCK_AHEAD_39"
   ]
 }

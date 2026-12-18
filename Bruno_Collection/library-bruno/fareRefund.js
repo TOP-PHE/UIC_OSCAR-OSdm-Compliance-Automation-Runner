@@ -334,7 +334,7 @@ function checkFareRefundOffers(refundOffers) {
   if (!require('./fares.js').isFareSale()) return;
   const body = readJson('requestRefundOffersBodyData', {}) || {};
   require('./fareBooking.js').recordFareChecks(refundOfferChecks(refundOffers, readJson('__fareRefundFulfillments', []), {
-    asked: list(body.fulfillmentIds), sent: readJson('__fareRefundFeesSent', {}) || {}, nowMs: Date.now(),
+    asked: list(body.fulfillmentIds), sent: readJson('__fareRefundFeesSent', {}) || {}, nowMs: require('./providerClock.js').providerNowMs(),
   }));
 }
 

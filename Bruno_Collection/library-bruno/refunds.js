@@ -9,6 +9,8 @@
 require('./displays.js');
 const { bruTest: test, expectScale } = require('./testCapture.js');
 const { CLOCK_TOLERANCE_MS } = require('./clockTolerance.js');
+// #1626: 'now' on the provider's clock, as measured on its answers.
+const { providerNowMs } = require('./providerClock.js');
 
 module.exports = {
   postPatchRefundOfferResponse,
@@ -486,7 +488,7 @@ function validateRefundPermissibility(refundOffer, index) {
     ? ` The refund is scoped (fulfillments [${_scope.refundedIds.join(", ")}] of [${_scope.bookingIds.join(", ")}]), so the value gate and the schedule decode, which read the whole offer, are skipped.`
     : "";
 
-  const now = Date.now();
+  const now = providerNowMs();
   const analyses = parts.map((p) => effectiveRefundability(p, now, "REFUND"));
   const effLabels = analyses.map((a) => (a.effective === "FLAG" ? `flag:${a.flagLabel}` : `schedule:${a.effective}`));
   const permits = (a) => a.effective === "WITH_CONDITION"
@@ -593,7 +595,7 @@ function validateRefundOfferResponse(refundOffer, index, expectedRefundOperation
   // reader staring at "expected null to exist" with no idea WHICH field.
   // Build the Date only from non-null strings so the outer guard genuinely
   // filters out the absent case, and emit an explicit [ERROR] for it.
-  const currentDate = new Date();
+  const currentDate = new Date(providerNowMs());
   const _toDate = v => (typeof v === 'string' && v.trim() !== '') ? new Date(v) : new Date(Number.NaN);
   const createdOn  = _toDate(refundOffer.createdOn);
   const validFrom  = _toDate(refundOffer.validFrom);

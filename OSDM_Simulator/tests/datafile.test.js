@@ -255,6 +255,9 @@ test('the expiry probes: one per deadline (and one chain, #652), on the short-de
   const station = gamma.shortDeadlines.stopPlaceRef;
   const shortTrips = datafile.tripRequirements.filter((t) => t.trip?.origin === station).map((t) => t.id);
   assert.equal(shortTrips.length, 1);
+  // #1626: one trip from each stop place on a clock of its own (short-lived too).
+  const clockTrips = datafile.tripRequirements.filter((t) => gamma.clockSkews.some((s) => s.stopPlaceRef === t.trip?.origin)).map((t) => t.id);
+  assert.equal(clockTrips.length, gamma.clockSkews.length);
   const probes = datafile.scenarios.filter((s) => s.code.startsWith('SIM_NHF_EXPIRED_'));
   const flags = Object.fromEntries(probes.map((s) => [s.code, Object.keys(s).filter((k) => /^expired.*Test$/.test(k) && s[k] === 'on')]));
   assert.deepEqual(flags, {
@@ -263,9 +266,13 @@ test('the expiry probes: one per deadline (and one chain, #652), on the short-de
     SIM_NHF_EXPIRED_REFUND_OFFER_38: ['expiredRefundOfferTest'],
     SIM_NHF_EXPIRED_CHAIN_SEATMAP_38: ['expiredBookingTest', 'expiredRefundOfferTest'],
     SIM_NHF_EXPIRED_EXCHANGE_OFFER_38: ['expiredExchangeOfferTest'],
+    SIM_NHF_EXPIRED_OFFER_CLOCK_BEHIND_38: ['expiredOfferTest'],
+    SIM_NHF_EXPIRED_BOOKING_CLOCK_BEHIND_38: ['expiredBookingTest'],
+    SIM_NHF_EXPIRED_OFFER_CLOCK_AHEAD_38: ['expiredOfferTest'],
   });
   for (const scenario of probes) {
-    assert.equal(scenario.tripRequirementId, shortTrips[0], scenario.code);
+    const trips = scenario.code.includes('_CLOCK_') ? clockTrips : shortTrips;
+    assert.ok(trips.includes(scenario.tripRequirementId), scenario.code);
     for (const flag of flags[scenario.code]) {
       // The deadline plus the collection's 15 s margin and 45 s of headroom.
       assert.ok(scenario[flag.replace(/Test$/, 'MaxWaitMinutes')] * 60 >= gamma.shortDeadlines.seconds + 60, scenario.code);
@@ -273,7 +280,7 @@ test('the expiry probes: one per deadline (and one chain, #652), on the short-de
   }
   // No other scenario uses the short-deadline trip: its runs would expire under it.
   for (const scenario of datafile.scenarios) {
-    if (!scenario.code.startsWith('SIM_NHF_EXPIRED_')) assert.notEqual(scenario.tripRequirementId, shortTrips[0], scenario.code);
+    if (!scenario.code.startsWith('SIM_NHF_EXPIRED_')) assert.ok(![...shortTrips, ...clockTrips].includes(scenario.tripRequirementId), scenario.code);
   }
 });
 

@@ -450,3 +450,99 @@ describe('nhfTestPrefix', () => {
     expect(nhfTestPrefix()).toBe('[NHF_RTO_SC] ');
   });
 });
+
+// ──────────────────────────────────────────────────────────────────────────
+// #1626: the deadline is the provider's, waited for by the provider's clock
+// ──────────────────────────────────────────────────────────────────────────
+describe('the provider\'s clock (#1626)', () => {
+  const NOW = Date.parse('2026-12-18T10:00:00.000Z');
+  const iso = (ms) => new Date(ms).toISOString();
+  const clock = (offsetMs, from = 'Date header') => ({ offsetMs, from, source: '01. POST Get Offer' });
+
+  beforeEach(() => { envStore.runHardDeadlineMs = String(NOW + 30 * 60 * 1000); });
+
+  test('a provider 90 s behind: the deadline it writes 30 s ahead is waited for, 45 s by the run\'s clock', () => {
+    const deadline = NOW - 90000 + 30000;
+    const r = planExpiredFlow({ deadlineRaw: iso(deadline), resourceLabel: 'offer', nowMs: NOW, clock: clock(-90000) });
+    expect(r).toMatchObject({ armed: true, waitMs: 45000 });
+    // By the run's clock alone it read as passed, and the request left 75 s early.
+    expect(planExpiredFlow({ deadlineRaw: iso(deadline), resourceLabel: 'offer', nowMs: NOW, clock: clock(null) }).waitMs).toBe(0);
+  });
+
+  test('a provider 90 s ahead: 45 s, not 135 s', () => {
+    const deadline = NOW + 90000 + 30000;
+    expect(planExpiredFlow({ deadlineRaw: iso(deadline), resourceLabel: 'offer', nowMs: NOW, clock: clock(90000) }).waitMs).toBe(45000);
+    expect(planExpiredFlow({ deadlineRaw: iso(deadline), resourceLabel: 'offer', nowMs: NOW, clock: clock(null) }).waitMs).toBe(135000);
+  });
+
+  test('the measure is read from the run: the smaller of the Date header and the createdOn readings', () => {
+    envStore.__providerClockOffsetMs = '-90000';
+    envStore.__providerClockSource = '01. POST Get Offer';
+    envStore.__providerCreatedOnOffsetMs = '-95000';
+    envStore.__providerCreatedOnSource = '01. POST Get Offer';
+    const r = planExpiredFlow({ deadlineRaw: iso(NOW - 60000), resourceLabel: 'offer', nowMs: NOW });
+    expect(r.clock).toMatchObject({ offsetMs: -95000, from: 'createdOn' });
+    expect(r.waitMs).toBe(50000);
+  });
+
+  test('an offset that pushes the wait over the budget skips, as a long deadline does', () => {
+    // A deadline 60 s ahead, a measure 8 min behind: 9 min 15 s to wait, past the 8-min fallback.
+    delete envStore.runHardDeadlineMs;
+    const r = planExpiredFlow({ deadlineRaw: iso(NOW + 60000), resourceLabel: 'offer', nowMs: NOW, clock: clock(-480000) });
+    expect(r.armed).toBe(false);
+    expect(r.reason).toMatch(/exceed this run's budget/);
+  });
+
+  test('the wait says which clock it follows, and keeps the deadline for the grade', async () => {
+    await runExpiredFlowWait({ plan: { armed: true, waitMs: 0, budgetSource: 'already past', clock: clock(-92000) }, deadlineRaw: '2026-12-18T10:00:30Z', scenarioLabel: 'Expired offer' });
+    expect(mockLogCalls.join('\n')).toContain("waiting by the provider's clock, 1 min 32 s behind the run's (Date header of 01. POST Get Offer)");
+    expect(envStore.__expiredFlowDeadline).toBe('2026-12-18T10:00:30Z');
+    mockLogCalls.length = 0;
+    await runExpiredFlowWait({ plan: { armed: true, waitMs: 0, budgetSource: 'already past', clock: clock(null) }, deadlineRaw: '', scenarioLabel: 'Expired offer' });
+    expect(mockLogCalls.join('\n')).toContain("waiting by the run's clock");
+  });
+
+  function dated(status, date) {
+    return { getStatus: () => status, getBody: () => ({ ok: true }), getHeaders: () => ({ Date: date }) };
+  }
+
+  test('accepted with a Date header before the deadline: inconclusive, a WARNING, no ERROR', () => {
+    envStore.__expiredFlowDeadline = '2026-12-18T10:00:30.500Z';
+    const g = gradeExpiredFlowResponse({ res: dated(200, 'Fri, 18 Dec 2026 10:00:29 GMT'), scenarioLabel: 'Expired offer' });
+    expect(g.inconclusive).toBe(true);
+    expect(envStore.__expiredFlowInconclusive).toBe('true');
+    expect(mockLogCalls.join('\n')).toMatch(/\[WARNING\] Expired offer: inconclusive/);
+    expect(mockLogCalls.join('\n')).not.toMatch(/\[ERROR\]/);
+  });
+
+  test('accepted in the deadline\'s own second or after, or with no Date header: the failure as before', () => {
+    envStore.__expiredFlowDeadline = '2026-12-18T10:00:30.500Z';
+    for (const res of [dated(200, 'Fri, 18 Dec 2026 10:00:30 GMT'), dated(201, 'Fri, 18 Dec 2026 10:05:00 GMT'), fakeRes(200, { ok: true })]) {
+      mockLogCalls.length = 0;
+      const g = gradeExpiredFlowResponse({ res, scenarioLabel: 'Expired offer' });
+      expect(g.inconclusive).toBe(false);
+      expect(envStore.__expiredFlowInconclusive).toBe('');
+      expect(mockLogCalls.join('\n')).toMatch(/\[ERROR\] Expired offer: provider returned 20[01]/);
+    }
+  });
+
+  test('a refusal is never inconclusive', () => {
+    envStore.__expiredFlowDeadline = '2026-12-18T10:00:30Z';
+    expect(gradeExpiredFlowResponse({ res: { ...dated(400, 'Fri, 18 Dec 2026 10:00:00 GMT'), getBody: () => ({ title: 'expired' }) }, scenarioLabel: 'x' }).inconclusive).toBe(false);
+  });
+
+  test('each of the six graded requests skips its 4xx check when the grade is inconclusive', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.resolve(__dirname, '../../../Bruno_Collection');
+    for (const file of ['02-Common Requests/02. POST Create Booking.yml', '02-Common Requests/06. POST Obtaining Fulfillments from Booking.yml',
+      '02-Common Requests/09. POST Add Reservation to Booking.yml', '02-Common Requests/10. POST Add Ancillary to Booking.yml',
+      '03-Refund/13. PATCH Refund Offer.yml', '04-Exchange/11. POST Exchange Operations.yml']) {
+      const text = fs.readFileSync(path.join(root, file), 'utf8');
+      expect([file, text.split('if (!_grade.inconclusive) test(').length - 1]).toEqual([file, 1]);
+    }
+    // 07 reads the booking after a late confirmation: an inconclusive one is not held to an expiry.
+    const seven = fs.readFileSync(path.join(root, '02-Common Requests/07. GET Booking after Fulfillments.yml'), 'utf8');
+    expect(seven).toContain('if (String(bru.getEnvVar("__expiredFlowInconclusive")) === "true") {');
+  });
+});

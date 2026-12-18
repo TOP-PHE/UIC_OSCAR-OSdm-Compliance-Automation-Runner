@@ -4,6 +4,19 @@
   "current_release": "2026.696",
   "releases": [
     {
+      "release": "2026.697",
+      "date": "2026-12-18",
+      "server": "1.11.649",
+      "collection": "OTST_V2.0.294",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1626. Listed without moving current_release; released by a release PR. Simulator 0.88.0 is released on its own.",
+        "Collection OTST_V2.0.294: the provider's clock is measured on every answer (Date header, the createdOn of what a POST made; the smaller offset) and said in the run log, a WARNING on OSCAR beyond the 2 min of tolerance (maintainer, 2026-12-18). The expiry tests wait by it; a late request accepted with an answer dated before the provider's own deadline is inconclusive, a WARNING, not a failure. The checks of a provider's time against now take now on its clock, the tolerance on top.",
+        "Server 1.11.649: the news entry and the tests. Reference configurations: the three new simulator scenarios are in every simulated provider's run list."
+      ]
+    },
+    {
       "release": "2026.696",
       "date": "2026-12-17",
       "server": "1.11.648",

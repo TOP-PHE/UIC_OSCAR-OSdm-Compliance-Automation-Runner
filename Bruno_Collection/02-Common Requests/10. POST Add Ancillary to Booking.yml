@@ -149,7 +149,8 @@ runtime:
             const _grade = gradeExpiredFlowResponse({ res: res, scenarioLabel: "Expired add-ancillary offer" });
             const _tag = nhfTestPrefix();
             const _resource = bru.getVar('addAncillaryResource') || 'offer-parts';
-            test(`${_tag}Expired add-ancillary offer: POST /.../${_resource} (ancillary) is rejected with a client error (4xx) — an expired ancillary offer-part must not be addable to the booking (got ${_grade.status})`, () => {
+            // #1626: accepted before the provider's own deadline (its Date header): inconclusive, the grade's WARNING, not a failure.
+            if (!_grade.inconclusive) test(`${_tag}Expired add-ancillary offer: POST /.../${_resource} (ancillary) is rejected with a client error (4xx) — an expired ancillary offer-part must not be addable to the booking (got ${_grade.status})`, () => {
                 expect(_grade.isClientError, `expected a 4xx rejection, got ${_grade.status}`).to.be.true;
             });
             if (_grade.isClientError && !_grade.isAuthFailure) {
