@@ -74,8 +74,11 @@ const ENUMS = {
   // #1266: negative test, a NUTS code the provider does not know.
   nutsCodeExpectRejection:           ['off', 'on'],
   nonTripFaresExpectRejection:       ['off', 'on'],
-  // #1524: negative test, a direct booking with a wrong price or catalogue version.
-  directBookingExpectRejection:      [null, 'price', 'catalogueVersion', 'product'],
+  // #1524: negative test, a direct booking with a wrong price or catalogue version
+  // (#1539: or product; #1636: or fulfilment option).
+  directBookingExpectRejection:      [null, 'price', 'catalogueVersion', 'product', 'fulfillmentOption'],
+  // #1636: a pre-booking's price given wrong on purpose, booked at the provider's.
+  directBookingExpectPriceChange:    ['off', 'on'],
   // #703: negative test, an offer request with no passenger must be refused.
   emptyPassengersExpectRejection:    ['off', 'on'],
   // #704: negative test, a departure in the past or beyond the sales horizon must be refused.
@@ -3392,7 +3395,7 @@ function buildDirectBookingFields(idx) {
   const scale = Number.isInteger(price.scale) ? price.scale : 2;
   const amount = Number.isInteger(price.amount) ? (price.amount / 10 ** scale).toFixed(scale) : '';
   const paid = Array.isArray(direct.usedPaymentMethods) ? (direct.usedPaymentMethods[0]?.type || '') : '';
-  const hint = 'Direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet): no offer is asked; POST /bookings sends offerSpecifications with this product, the scenario\'s trip (a trip specification) or where its product is valid (a trip without a trip), its passengers, the price and the catalogue version. The booking is held to them. Empty: offers are asked as usual.';
+  const hint = 'Direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet): no offer is asked; POST /bookings sends offerSpecifications with this product, the scenario\'s trip (a trip specification) or where its product is valid (a trip without a trip), its passengers, the price if given, the catalogue version and the fulfilment options of the scenario\'s list. The booking is held to them. Empty: offers are asked as usual.';
   const input = (part, label, value, placeholder, hintText) => {
     const hintHtml = hintText ? '<span class="param-hint">' + esc(hintText) + '</span>' : '';
     return `
@@ -3403,13 +3406,15 @@ function buildDirectBookingFields(idx) {
   </div>`;
   };
   return `${input('productId', 'Direct booking: product', direct.productId || '', 'a product id of GET /products', hint)}
-  ${input('fares', 'Direct booking: fares', directBookingFaresText(direct.fares), 'e.g. FARE-ID 12.60 EUR; one per passenger', 'Instead of a product (#1528): the fares of the provider\'s offline fare delivery, one per passenger in their order, each "fare id price currency", separated by ";". The price below may stay empty: it is then their total. The catalogue version is the delivery\'s id.')}
-  ${input('amount', 'Direct booking: price', amount, 'e.g. 4.60, for all the passengers', 'The price the retailer computed from the provider\'s catalogue, with two decimals.')}
+  ${input('fares', 'Direct booking: fares', directBookingFaresText(direct.fares), 'e.g. FARE-ID 12.60 EUR; one per passenger', 'Instead of a product (#1528): the fares of the provider\'s offline fare delivery, one per passenger in their order, each "fare id", then its price ("12.60 EUR", optional but for a sale already paid) and its fare delivery ("@DELIVERY-ID", else the catalogue version below), separated by ";". The price below stays empty: a booking of fares has none of its own (#1636).')}
+  ${input('amount', 'Direct booking: price', amount, 'e.g. 4.60, for all the passengers; empty: the provider\'s', 'The price of the product the retailer computed from the provider\'s catalogue, with two decimals. Optional (#1636): left empty, the provider books at its own price; one that differs is booked at the provider\'s, the answer saying so (OFFER_PART_PRICE_CHANGE). A sale already paid must give it.')}
   ${input('currency', 'Direct booking: currency', price.currency || '', 'e.g. EUR', '')}
-  ${input('catalogueVersion', 'Direct booking: catalogue version', direct.catalogueVersion || '', 'the version of the provider\'s catalogue', 'The version of the catalogue the price comes from: the provider refuses an outdated one.')}
-  ${input('paid', 'Direct booking: already paid with', paid, 'e.g. CARD; empty: paid at the confirmation', 'A sale made and paid elsewhere (#1528, Flow 1), such as at an automat: OSDM\'s PaymentType (CARD, CASH, VOUCHER…). POST /bookings then also sends usedPaymentMethods, and the booking must come back confirmed and issued.')}
+  ${input('catalogueVersion', 'Direct booking: catalogue version', direct.catalogueVersion || '', 'the version of the provider\'s catalogue', 'The version of the catalogue the price comes from: the provider refuses an outdated one. For fares, the fare delivery of the fares that name none.')}
+  ${input('paid', 'Direct booking: already paid with', paid, 'e.g. CARD; empty: paid at the confirmation', 'A sale made and paid elsewhere (#1528, Flow 1), such as at an automat: OSDM\'s PaymentType (CARD, CASH, VOUCHER…). POST /bookings then also sends usedPaymentMethods, and the booking must come back confirmed and issued; a price that differs must be refused.')}
   ${buildSelect(idx, 'directBookingExpectRejection', 'Direct booking refused', ENUMS.directBookingExpectRejection,
-    'Negative test (#1524). What the direct booking above makes wrong on purpose: the price (not the product\'s), the catalogue version (outdated) or the product (#1539: one the provider does not sell for the places, zones or day named, such as a metro ticket to an airport station). POST /bookings must refuse it (4xx + RFC-9457 Problem) and say what applies, or why (a warning when it does not); a booking made fails. The scenario ends there.')}`;
+    'Negative test (#1524). What the direct booking above makes wrong on purpose: the price (not the product\'s; refused in a sale already paid only, #1636), the catalogue version (outdated), the product (#1539: one the provider does not sell for the places, zones or day named, such as a metro ticket to an airport station) or a fulfilment option (#1636: one the product does not have, from the scenario\'s fulfilment list). POST /bookings must refuse it (4xx + RFC-9457 Problem) and say what applies, or why (a warning when it does not); a booking made fails. The scenario ends there.')}
+  ${buildSelect(idx, 'directBookingExpectPriceChange', 'Direct booking price changed', ENUMS.directBookingExpectPriceChange,
+    'When on (#1636), the price above is wrong on purpose in a pre-booking: the provider must book at its own price and say so (OFFER_PART_PRICE_CHANGE), not refuse; the sale then goes on. Needs a price, and no "already paid".')}`;
 }
 
 // #1524: a scenario's direct booking with one part set or emptied; null when
@@ -3444,18 +3449,32 @@ function setDirectBookingSale(out, part, text) {
   }
 }
 
-// #1528: the fares typed, "fare id price currency" separated by ";", as
-// [{ fareRef, price }]; null when the text is empty or does not read.
+// #1528: the fares typed, "fare id", then optionally "price currency" and
+// (#1636) "@fare delivery", separated by ";", as [{ fareRef, price?,
+// catalogueVersion? }]; null when the text is empty or does not read.
 function directBookingFaresOf(text) {
   const items = String(text || '').split(';').map(s => s.trim()).filter(Boolean);
   if (items.length === 0 || items.length > 9) return null;
-  const fares = items.map(item => {
-    const m = /^(\S{1,120})\s+(\d{1,7})(?:[.,](\d{1,2}))?\s+([A-Za-z]{3})$/.exec(item);
-    if (!m) return null;
-    const amount = Number.parseInt(m[2], 10) * 100 + Number.parseInt((m[3] || '0').padEnd(2, '0'), 10);
-    return { fareRef: m[1], price: { amount, currency: m[4].toUpperCase(), scale: 2 } };
-  });
+  const fares = items.map(item => directBookingFareOf(item));
   return fares.includes(null) ? null : fares;
+}
+
+// #1636: one fare typed, "fare id [price currency] [@fare delivery]", read
+// word by word (one pattern for all was over Sonar's regex complexity); null
+// when it does not read.
+function directBookingFareOf(item) {
+  const words = item.split(/\s+/);
+  const delivery = words.length > 1 && words.at(-1).startsWith('@') ? words.pop().slice(1) : undefined;
+  if (delivery !== undefined && !/^\S{1,40}$/.test(delivery)) return null;
+  if (!/^[^\s@]\S{0,119}$/.test(words[0]) || (words.length !== 1 && words.length !== 3)) return null;
+  const fare = { fareRef: words[0] };
+  if (words.length === 3) {
+    const amount = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(words[1]);
+    if (!amount || !/^[A-Za-z]{3}$/.test(words[2])) return null;
+    fare.price = { amount: Number.parseInt(amount[1], 10) * 100 + Number.parseInt((amount[2] || '0').padEnd(2, '0'), 10), currency: words[2].toUpperCase(), scale: 2 };
+  }
+  if (delivery !== undefined) fare.catalogueVersion = delivery;
+  return fare;
 }
 
 // #1528: the fares of a direct booking as they are typed.
@@ -3465,7 +3484,8 @@ function directBookingFaresText(fares) {
     const p = f?.price || {};
     const scale = Number.isInteger(p.scale) ? p.scale : 2;
     const amount = Number.isInteger(p.amount) ? (p.amount / 10 ** scale).toFixed(scale) : '';
-    return [f?.fareRef, amount, p.currency].filter(Boolean).join(' ');
+    const delivery = typeof f?.catalogueVersion === 'string' && f.catalogueVersion ? '@' + f.catalogueVersion : '';
+    return [f?.fareRef, amount, p.currency, delivery].filter(Boolean).join(' ');
   }).join('; ');
 }
 

@@ -378,7 +378,7 @@
             "enum": ["on", "off", true, false, "", null]
           },
           "directBooking": {
-            "description": "A booking made without an offer asked first (#1524): the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet, for a product of fixed price with no quota and no yield. The product (a productId of GET /products, which names its travel class), the price the retailer computed for the scenario's passengers (amount, currency, scale) and the version of the provider's catalogue it comes from. 01 asks no offer: 02 sends POST /bookings with offerSpecifications naming the scenario's trip (a trip specification) or where the product is valid (a trip requirement without a trip), and the booking is held to it.",
+            "description": "A booking made without an offer asked first (#1524): the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621, in no OSDM version yet, for a product of fixed price with no quota and no yield. The product (a productId of GET /products, which names its travel class), the price the retailer computed for the scenario's passengers (amount, currency, scale) and the version of the provider's catalogue it comes from. 01 asks no offer: 02 sends POST /bookings with offerSpecifications naming the scenario's trip (a trip specification) or where the product is valid (a trip requirement without a trip), and the fulfilment options of the scenario's list (requestedFulfillmentOptions, #1636), and the booking is held to it. #1636 (the OSDM architects' review): the price is optional, but for a sale already paid (usedPaymentMethods); left out, the provider books at its own price, and one that differs is booked at the provider's, the answer saying so (OFFER_PART_PRICE_CHANGE).",
             "type": ["object", "null"],
             "properties": {
               "productId": { "type": ["string", "null"] },
@@ -392,12 +392,13 @@
               },
               "catalogueVersion": { "type": ["string", "null"] },
               "fares": {
-                "description": "#1528: instead of a product, the fares of the provider's offline fare delivery, one per passenger in the order of the scenario's passengers: each its id in the delivery (fareRef) and its price. The trip must be a trip specification; the fares cover the scenario's first requested section, else the whole trip. The price above may be left out: it is then their total. The catalogue version is the delivery's id.",
+                "description": "#1528: instead of a product, the fares of the provider's offline fare delivery, one per passenger in the order of the scenario's passengers: each its id in the delivery (fareRef), its price (optional but for a sale already paid, #1636) and the delivery it comes from (catalogueVersion; else the one above). The trip must be a trip specification, which with the fare fixes the section (#1636: no section is sent). A booking of fares has no price of its own: leave the price above out.",
                 "type": ["array", "null"],
                 "items": {
                   "type": "object",
                   "properties": {
                     "fareRef": { "type": ["string", "null"] },
+                    "catalogueVersion": { "type": ["string", "null"] },
                     "price": {
                       "type": ["object", "null"],
                       "properties": {
@@ -423,9 +424,14 @@
             }
           },
           "directBookingExpectRejection": {
-            "description": "Negative test (#1524). What the direct booking (directBooking) makes wrong on purpose: 'price' (a price that is not the product's), 'catalogueVersion' (an outdated catalogue) or 'product' (#1539: a product the provider does not sell for the places, zones or day named). POST /bookings must refuse it with a 4xx RFC-9457 Problem saying what applies, or why (a WARNING when it does not); a booking made fails. The scenario ends there.",
+            "description": "Negative test (#1524). What the direct booking (directBooking) makes wrong on purpose: 'price' (a price that is not the product's; #1636: refused in a sale already paid only), 'catalogueVersion' (an outdated catalogue), 'product' (#1539: a product the provider does not sell for the places, zones or day named) or 'fulfillmentOption' (#1636: a fulfilment option of the scenario's list the product does not have). POST /bookings must refuse it with a 4xx RFC-9457 Problem saying what applies, or why (a WARNING when it does not); a booking made fails. The scenario ends there.",
             "type": ["string", "null"],
-            "enum": ["price", "catalogueVersion", "product", "", null]
+            "enum": ["price", "catalogueVersion", "product", "fulfillmentOption", "", null]
+          },
+          "directBookingExpectPriceChange": {
+            "description": "#1636. When on, the price of the direct booking (directBooking, a pre-booking: no usedPaymentMethods) is wrong on purpose: POST /bookings must book at the provider's own price and say so (an OFFER_PART_PRICE_CHANGE problem), not refuse it; the sale then goes on. Accepts boolean true/false or the strings 'on'/'off'.",
+            "type": ["string", "boolean", "null"],
+            "enum": ["on", "off", true, false, "", null]
           },
           "lostCardExpectRejection": {
             "description": "Negative test (#1266). When on, the lost card (lostCard) is one the provider does not know: POST /bookings of the replacement must be refused with a 4xx RFC-9457 Problem, and the scenario ends there. Accepts boolean true/false or the strings 'on'/'off'.",

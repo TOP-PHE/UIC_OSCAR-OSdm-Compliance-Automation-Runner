@@ -164,7 +164,19 @@ function checkDirectBooking(raw, bad) {
   if (!Array.isArray(products) || products.length === 0 || products.length > 20 || !products.every((c) => codes.has(c)) || new Set(products).size !== products.length) throw bad('directBooking');
   if (fareDeliveryId !== undefined && (!isText(fareDeliveryId, 1, 40) || !raw.fares)) throw bad('directBooking');
   const fares = fareDeliveryId === undefined ? {} : { fareDeliveryId };
-  return { directBooking: { catalogueVersion: value.catalogueVersion, products: [...products], ...fares } };
+  return { directBooking: { catalogueVersion: value.catalogueVersion, products: [...products], ...fares, fulfillmentOptions: directFulfillmentOptions(value.fulfillmentOptions, bad) } };
+}
+
+// #1636: the fulfilment options a direct booking may ask (OSDM FulfillmentOption,
+// type and media), which GET /products names on the products sold directly.
+// Absent: an e-ticket in PDF, the offers' own default.
+function directFulfillmentOptions(value, bad) {
+  if (value === undefined) return [{ type: 'ETICKET', media: 'PDF_A4' }];
+  const read = (o) => o && typeof o === 'object' && isText(o.type, 1, 30) && isText(o.media, 1, 30);
+  if (!Array.isArray(value) || value.length === 0 || value.length > 6 || !value.every(read)) throw bad('directBooking');
+  const options = value.map((o) => ({ type: o.type, media: o.media }));
+  if (new Set(options.map((o) => `${o.type}|${o.media}`)).size !== options.length) throw bad('directBooking');
+  return options;
 }
 
 // An urban network sold without a trip (network.js): its interchanges (IDFM

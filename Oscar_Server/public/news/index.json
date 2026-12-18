@@ -8,6 +8,14 @@
     "content": "The time zone in which the provider counts its days (Test Framework, Tariff Flexibility, under the sales horizon) was a text field that asked for an IANA name. It is now a list of the zones your browser knows, grouped by region (Africa, America, Asia, Europe, Pacific…), each named by a city in it and shown with its offset of the day: Europe › Prague — UTC+01:00 for Czechia, America › New York — UTC-05:00 for the US East Coast. Summer time follows by itself.\n\nThe first choice, Not declared (UTC), leaves the zone out, as before. A zone saved earlier that the list does not hold stays as it is, marked as saved.\n\nNothing to do: a zone already declared keeps working."
   },
   {
+    "id": "2026-12-18-direct-booking-review",
+    "date": "December 18, 2026",
+    "tag": "Improvement",
+    "title": "Direct booking: the OSDM architects' review",
+    "summary": "Direct booking (a booking made without asking an offer first, an OSDM proposal) follows an OSDM architect's review: the price is optional unless the sale is already paid, the request may name the fulfilment options, and a fare names its own fare delivery and no section.",
+    "content": "OSCAR simulates the OSDM proposal for direct booking, in which a retailer books a product or fares straight from the provider's catalogue, without asking for an offer first. An OSDM architect reviewed that simulation, and OSCAR now follows his remarks.\n\nThe price is optional when the booking is pre-booked and paid later: the provider books at its own price, and when the price sent is not that one it books at its own and says so (OFFER_PART_PRICE_CHANGE). When the sale is already paid elsewhere, the price is required and must be the one booked. A new switch, Direct booking price changed, sends a price wrong on purpose to check that the provider books at its own price and says so instead of refusing.\n\nEach request may name the fulfilment options of the scenario's list; an option the product does not have must be refused (a new negative test, fulfillmentOption).\n\nFor fares, each fare names its own fare delivery (type it after the fare as @delivery; without it, the catalogue version field is used) and no section is sent: the fare and the trip fix it. The price of a fare is optional too.\n\nThe case of a ticket the retailer has already issued itself, for example a vending machine or a bus with no connection, is left open for the urban experts.\n\nNothing to change in your scenarios: those that give a price keep it. Three reference scenarios are new (OTST_DIRECT_BOOKING_NO_PRICE_1ADT, OTST_DIRECT_BOOKING_PRICE_CHANGE_1ADT, OTST_DIRECT_BOOKING_FARE_PRICE_CHANGE_1ADT)."
+  },
+  {
     "id": "2026-12-18-provider-clock",
     "date": "December 18, 2026",
     "tag": "Improvement",

@@ -11,12 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **The provider's time zone is chosen in a list** (a follow-up of #1625; server 1.11.650, listed as 2026.698 without moving `current_release`).
+- **The provider's time zone is chosen in a list** (a follow-up of #1625; server 1.11.651, listed as 2026.699 without moving `current_release`).
   - **Seen:** the maintainer, trying #1625 on production: the field asked for an IANA name, and nobody knows them by heart.
   - **The list:** `zoneChoices()` (`public/js/provider-time-zone.js`) gives the zones the browser knows (`Intl.supportedValuesOf('timeZone')`, 418 in Chromium and Node 22), grouped by area, each named by its city (`America/Argentina/La_Rioja` → *Argentina / La Rioja*) and shown with its offset of the day (`offsetText()`, `longOffset`: *UTC+01:00*), UTC first. The editor (`fwTimeZoneHtml()` in `scenarios.js`) draws it once per page (`fwZoneChoices()`, a fifth of a second), *Not declared (UTC)* first. A zone saved that the list does not hold (an alias such as `Europe/Kyiv` where the engine knows `Europe/Kiev`, or `Etc/GMT-3`) is kept, marked *(as saved)*, never changed on display. A browser that cannot list its zones keeps the text field. The writers' check (`timeZoneProblem()`) is unchanged.
   - **Checked** in Chromium on a throwaway server: 420 choices in 11 groups, a framework holding `Europe/Prague` shows *Prague — UTC+01:00*, choosing Honolulu saves `Pacific/Honolulu`, `Europe/Kyiv` shows *(as saved)*, *Not declared (UTC)* removes the key.
   - **Documentation:** *Tester User Guide* (Test Framework, *Sales horizon and time zone*); news entry.
   - **Tests:** `provider-time-zone.test.js` (eight more: the list against the browser's, cities and offsets in winter and summer, no list, and the editor's drawing lifted from `scenarios.js`).
+
+- **Direct booking after the OSDM architects' review** (#1636; server 1.11.650 and collection OTST_V2.0.295, listed as 2026.698 without moving `current_release`; simulator 0.89.0).
+  - **Seen:** an OSDM architect read the proposal's simulation (OSDM proposal #1621, #1524, #1528) and made five remarks: why send a price the provider checks and corrects; the request should name the fulfilment media; a fare already fixes its section; the catalogue version belongs to each fare, so that one trip can combine fares of different deliveries; passengers and total price are repeated in the fare form.
+  - **Price:** optional in a pre-booking. None given: the provider books at its own price. Another given: booked at the provider's, and the answer of `POST /bookings` says it with `OFFER_PART_PRICE_CHANGE` (pointer at the price), as OSDM does when an offer's price changes at booking. In a sale already paid (`usedPaymentMethods`) the price is required and another is refused (`PRICE_NOT_APPLICABLE`): the money is taken. The probe `price` is now that of a sale already paid.
+  - **Fulfilment options:** each specification may carry `requestedFulfillmentOptions` (OSDM's `FulfillmentOption`), from the scenario's list; one the product does not have is refused (`FULFILLMENT_OPTION_NOT_AVAILABLE`, pointing at it; probe `fulfillmentOption`). `GET /products` names each direct booking product's `fulfillmentOptions` (a provider of OSDM in development only). Booked parts offering none of the options asked are a WARNING.
+  - **Fares:** a `FareSpecification` is `{ fareRef, catalogueVersion, passengerRefs, price? }`, without section (the fare and the trip fix it); the specification of fares holds the trip, the fares and the fulfilment options only. A fare names its own fare delivery (`fare id [price currency] [@delivery]` in Test Config), else the scenario's catalogue version.
+  - **Not done:** a ticket the retailer issued itself, then declared (Flow 1b: a vending machine or a bus offline). Whether an urban retailer may sell and issue locally is left to the urban experts (issue #1524).
+  - **Scenarios:** `SIM_NHF_DIRECT_BOOKING_SOLD_PRICE_1ADT_312` and `…_SOLD_FARE_PRICE_1ADT_312` (the price probes, now of a sale already paid), `SIM_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312` (2.50 EUR, an earlier price, booked at 2.55 EUR with the change said), `SIM_DIRECT_BOOKING_NO_PRICE_1ADT_312`, `…_PRICE_CHANGE_1ADT_312`, `…_FARE_PRICE_CHANGE_1ADT_312`, `SIM_NHF_DIRECT_BOOKING_FULFILLMENT_OPTION_1ADT_312`. Catalogue: `OTST_DIRECT_BOOKING_NO_PRICE_1ADT`, `…_PRICE_CHANGE_1ADT`, `…_FARE_PRICE_CHANGE_1ADT`; `NHF_DIRECT_BOOKING_PRICE_1ADT` and `…_FARE_PRICE_1ADT` take the sale already paid. The fare scenarios lose the section and total checks (130 → 128 for `OTST_DIRECT_BOOKING_FARE_1ADT`).
+  - **Checked:** the 25 direct booking scenarios recorded on a local simulator 0.89.0 with this collection, none failed (`OTST_DIRECT_BOOKING_NO_PRICE_1ADT` 213 checks, `…_PRICE_CHANGE_1ADT` 216, `…_FARE_PRICE_CHANGE_1ADT` 129), and main's 21 on main's simulator 0.88.0; *Checks by scenario* moved by the difference. The lint, the whole Jest suite (what still fails also fails on main on this PC: the MCP end-to-end test, two timing tests of the answer look, `/metrics`; and on a Windows checkout, line endings and the runner agent) and the simulator's suite (the Windows-only file mode test of `admin.test.js`).
+  - **Documentation:** *Tester User Guide* (the Direct booking row), *OSCAR - OSDM Simulator scenarios*, *OSCAR - What is tested*, *OSCAR - Checks by scenario*, the developer note `framework-and-sale-features.md`; news entry.
+  - **Tests:** `direct-booking.test.js`, `network.test.js` and `datafile.test.js` (simulator); `bruno-direct-booking.test.js`, `direct-booking.test.js`, `ui-scripts.test.js` (server).
 
 - **The provider's clock: the expiry tests wait by it** (#1626; server 1.11.649 and collection OTST_V2.0.294, listed as 2026.697 without moving `current_release`; simulator 0.88.0).
   - **Seen:** a user testing a provider in UTC+2 saw the expiry tests fail: the provider accepted the late request. Its clock was behind OSCAR's, so the request reached it while the deadline it wrote still held. OSCAR waited by its own clock.
@@ -1369,6 +1380,21 @@ Their entries are under *[Unreleased]* above.
 - **#1633, on a local simulator** whose gamma counts its horizon in `Pacific/Kiritimati` (UTC+14), at 17:00 UTC: `SIM_NHF_BEYOND_SALES_HORIZON_38` failed with main's collection and passed with the new one and the zone declared; without a zone, as before. The editor's field checked in a browser.
 - **This PR:** the lint and the whole Jest suite.
 - **Not verified:** a real provider east of UTC, around its midnight. No news entry here: each change that users see has its own.
+
+## [simulator-0.89.0] — 2026-12-18
+
+Issue #1636. Simulator 0.89.0. Released on its own; the server and collection of #1636 are listed in `compatibility.json` (2026.698) without moving `current_release`. Direct booking (OSDM proposal #1621) after the OSDM architects' review.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.89.0; the installed simulator then reports 0.89.0 on `/healthz`. Its restart clears every booking and token, as any update does.
+- **At the start:** no setting. Only `zeta`'s direct bookings answer otherwise; every other answer is as before.
+
+### Simulator 0.89.0
+- **Price of a direct booking:** optional in a pre-booking (the provider's price when none is given); another price is booked at the provider's and said by an `OFFER_PART_PRICE_CHANGE` problem pointing at it; a sale already paid (`usedPaymentMethods`) is refused at another price (`PRICE_NOT_APPLICABLE`), as before.
+- **Fulfilment options:** `directBooking.fulfillmentOptions` in every profile (`ETICKET` / `PDF_A4` and `RETAILER_APP`; `directFulfillmentOptions()` checks it); `GET /products` names them on direct booking products of a provider of OSDM in development; `requestedFulfillmentOptions` naming another is refused (`FULFILLMENT_OPTION_NOT_AVAILABLE`).
+- **Fares:** each `FareSpecification` names its `catalogueVersion` (the fare delivery's id) and no `section` (the trip's ends); a specification of fares naming passengers, a price or a catalogue version of its own is refused, and no total is checked.
+- **Scenarios:** four new (`SIM_DIRECT_BOOKING_NO_PRICE_1ADT_312`, `…_PRICE_CHANGE_1ADT_312`, `…_FARE_PRICE_CHANGE_1ADT_312`, `SIM_NHF_DIRECT_BOOKING_FULFILLMENT_OPTION_1ADT_312`), three renamed or changed (the price probes are a sale already paid's; the Île-de-France old price is booked at 2.55 EUR with the change said).
+- **Tests:** `direct-booking.test.js`, `network.test.js`, `datafile.test.js`.
 
 ## [simulator-0.88.0] — 2026-12-18
 

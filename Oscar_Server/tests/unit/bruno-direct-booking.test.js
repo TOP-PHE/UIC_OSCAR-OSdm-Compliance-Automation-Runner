@@ -123,6 +123,12 @@ describe('the direct booking a scenario asks', () => {
       { ...RIDE, usedPaymentMethods: [] }, { ...RIDE, usedPaymentMethods: [{}] }, { ...RIDE, usedPaymentMethods: { type: 'CARD' } },
       { ...RIDE, usedPaymentMethods: [{ type: 'X'.repeat(31) }] }, { ...RIDE, usedPaymentMethods: [{ type: 'CARD', transactionId: 'T'.repeat(61) }] },
       { ...RIDE, usedPaymentMethods: Array.from({ length: 5 }, () => ({ type: 'CARD' })) }, { ...FARES, usedPaymentMethods: [{ type: 'CASH' }] },
+      // #1636: a price optional but for a sale already paid; a fare's own delivery; no price of fares' own.
+      { productId: RIDE.productId, catalogueVersion: CATALOGUE }, { productId: RIDE.productId, catalogueVersion: CATALOGUE, usedPaymentMethods: [{ type: 'CARD' }] },
+      { fares: [{ fareRef: FARE.fareRef }], catalogueVersion: FARE_DELIVERY }, { fares: [{ fareRef: FARE.fareRef, catalogueVersion: 'D2' }] },
+      { fares: [{ fareRef: FARE.fareRef }] }, { fares: [{ fareRef: FARE.fareRef, catalogueVersion: ' ' }], catalogueVersion: FARE_DELIVERY },
+      { fares: [{ fareRef: FARE.fareRef }], catalogueVersion: FARE_DELIVERY, usedPaymentMethods: [{ type: 'CASH' }] },
+      { fares: [FARE, { fareRef: FARE.fareRef }], catalogueVersion: 7 },
     ];
     for (const sample of samples) {
       // The server reads the data file's object; the collection also its variable's text.
@@ -135,17 +141,21 @@ describe('the direct booking a scenario asks', () => {
     expect(D.directBookingOf({ ...RIDE, productId: '' })).toBeNull();
   });
 
-  test('#1528: fares, the price their total when left out; how a sale was paid', () => {
-    expect(D.directBookingOf(FARES)).toEqual({ fares: [FARE], price: { ...FARE.price, scale: 2 }, catalogueVersion: FARE_DELIVERY });
-    expect(D.directBookingOf({ ...FARES, fares: [FARE, FARE] }).price.amount).toBe(2 * FARE.price.amount);
+  test('#1528, #1636: fares name their delivery, else the scenario\'s, and have no price of their own; a price is optional but for a sale already paid', () => {
+    expect(D.directBookingOf(FARES)).toEqual({ fares: [{ ...FARE, price: { ...FARE.price, scale: 2 }, catalogueVersion: FARE_DELIVERY }] });
+    expect(D.directBookingOf({ ...FARES, price: FARE.price })).toBeNull();
+    expect(D.directBookingOf({ fares: [{ fareRef: FARE.fareRef, catalogueVersion: 'D2' }], catalogueVersion: FARE_DELIVERY })).toEqual({ fares: [{ fareRef: FARE.fareRef, catalogueVersion: 'D2' }] });
+    expect(D.directBookingOf({ fares: [{ fareRef: FARE.fareRef }] })).toBeNull();
+    expect(D.directBookingOf({ productId: RIDE.productId, catalogueVersion: CATALOGUE })).toEqual({ productId: RIDE.productId, catalogueVersion: CATALOGUE });
+    expect(D.directBookingOf({ productId: RIDE.productId, catalogueVersion: CATALOGUE, usedPaymentMethods: [{ type: 'CARD' }] })).toBeNull();
     expect(D.directBookingOf({ ...RIDE, fares: [FARE] })).toBeNull();
     expect(D.directBookingOf({ ...RIDE, usedPaymentMethods: [{ type: ' CASH ', transactionId: ' T-1 ' }] }).usedPaymentMethods).toEqual([{ type: 'CASH', transactionId: 'T-1' }]);
     expect(D.directBookingOf({ ...RIDE, usedPaymentMethods: [] })).toBeNull();
   });
 
-  test('its probe is the price, the catalogue version or the product (#1539), nothing else', () => {
-    expect(['price', 'catalogueVersion', 'product', 'on', true, '', null].map(D.probeOf)).toEqual(['price', 'catalogueVersion', 'product', null, null, null, null]);
-    expect(['price', 'catalogueVersion', 'product', 'on'].map((p) => server.directBookingProbeOf({ directBookingExpectRejection: p }))).toEqual(['price', 'catalogueVersion', 'product', null]);
+  test('its probe is the price, the catalogue version, the product (#1539) or a fulfilment option (#1636), nothing else', () => {
+    expect(['price', 'catalogueVersion', 'product', 'fulfillmentOption', 'on', true, '', null].map(D.probeOf)).toEqual(['price', 'catalogueVersion', 'product', 'fulfillmentOption', null, null, null, null]);
+    expect(['price', 'catalogueVersion', 'product', 'fulfillmentOption', 'on'].map((p) => server.directBookingProbeOf({ directBookingExpectRejection: p }))).toEqual(['price', 'catalogueVersion', 'product', 'fulfillmentOption', null]);
   });
 
   test('the specification takes the offer request\'s trip specification or non-trip criteria, never a search or trip ids', () => {
@@ -154,6 +164,16 @@ describe('the direct booking a scenario asks', () => {
     expect(specOf(ALL_DAY, { tripSearchCriteria: { origin: stop('urn:uic:stn:0000001') } }).error).toMatch(/cannot search for a trip/);
     expect(specOf(ALL_DAY, { tripIds: ['T1'] }).error).toMatch(/nor name one by id/);
     expect(D.specificationOf(RIDE, { nonTripSearchCriteria: WHERE }, []).error).toMatch(/no passenger/);
+  });
+
+  test('#1636: the specification sends no price when none is given, and the fulfilment options the offer request asks', () => {
+    const options = [{ type: 'ETICKET', media: 'PDF_A4' }];
+    const { price: _left, ...priceless } = RIDE;
+    expect(specOf(priceless, { nonTripSearchCriteria: WHERE, requestedFulfillmentOptions: options })).toEqual({
+      productId: RIDE.productId, nonTripSearchCriteria: WHERE, passengerRefs: ['00001'], catalogueVersion: CATALOGUE, requestedFulfillmentOptions: options });
+    // Options that do not read are not sent.
+    expect(specOf(RIDE, { nonTripSearchCriteria: WHERE, requestedFulfillmentOptions: [{ type: 'ETICKET' }, 'x'] })).not.toHaveProperty('requestedFulfillmentOptions');
+    expect(specOf(D.directBookingOf(FARES), { tripSpecifications: [TRIP], requestedFulfillmentOptions: options }).requestedFulfillmentOptions).toEqual(options);
   });
 });
 
@@ -164,10 +184,50 @@ describe('the booking held to its specification', () => {
     expect(checks.map((c) => [c.ok, c.name.replace(/^Direct booking \(OSDM proposal #1621\): /, '')])).toEqual([
       [true, 'a booked offer holds the product specified (ZETA-PRD-SIM_SINGLE_RIDE-SECOND)'],
       [true, 'the booked offer is for the passengers specified (00001)'],
-      [true, 'the booked offer is at the price specified (4.12 EUR)'],
+      [true, 'the product is booked at the price specified (4.12 EUR), or the answer says the price changed (OFFER_PART_PRICE_CHANGE)'],
       [true, 'the booking is valid from the time specified (2026-11-20T00:00:00+01:00)'],
     ]);
     expect(bookedOffer.admissions).toHaveLength(1);
+  });
+
+  test('#1636: the prices given, against those booked, as the flow and the answer say', () => {
+    const at = (cents, currency = 'EUR') => ({ cents, currency });
+    const price = (amount, currency = 'EUR') => ({ amount, currency, scale: 2 });
+    const product = (given, booked) => [{ label: 'P', given, booked }];
+    // No price: the provider's, told.
+    expect(D.priceChecks(product(undefined, at(412)), 'the product', {})).toEqual([expect.objectContaining({ level: 'info', ok: true, message: 'P 4.12 EUR' })]);
+    // A pre-booking: another price passes only when the answer says it changed, with an INFO line.
+    expect(D.priceChecks(product(price(402), at(412)), 'the product', {}).map((c) => c.ok)).toEqual([false]);
+    const said = D.priceChecks(product(price(402), at(412)), 'the product', { said: true });
+    expect(said.map((c) => [c.level, c.ok])).toEqual([[undefined, true], ['info', true]]);
+    expect(said[1].message).toBe('P: booked at 4.12 EUR, given 4.02 EUR');
+    expect(D.priceChecks(product(price(402), null), 'the product', { said: true }).map((c) => c.ok)).toEqual([false]);
+    expect(D.priceChecks(product(price(412), at(412, 'NOK')), 'the product', {}).map((c) => c.ok)).toEqual([false]);
+    // A sale already paid: the price paid, whatever the answer says.
+    const paid = D.priceChecks(product(price(402), at(412)), 'the product', { paid: true, said: true });
+    expect(paid.map((c) => [c.ok, c.name])).toEqual([[false, 'Direct booking already paid (OSDM proposal #1621, Flow 1): the product is booked at the price paid (4.02 EUR)']]);
+    expect(D.priceChecks(product(price(412), at(412)), 'the product', { paid: true }).map((c) => c.ok)).toEqual([true]);
+    // A price wrong on purpose: not booked at it, and the change said.
+    expect(D.priceChecks(product(price(402), at(412)), 'the product', { expectChange: true, said: true }).map((c) => c.ok)).toEqual([true, true]);
+    expect(D.priceChecks(product(price(402), at(402)), 'the product', { expectChange: true }).map((c) => [c.ok, c.message])).toEqual([
+      [false, 'P: booked at the price given'], [false, 'the answer of POST /bookings holds no OFFER_PART_PRICE_CHANGE problem or warning']]);
+    // Several prices name each.
+    const two = D.priceChecks([{ label: 'A', given: price(100), booked: at(100) }, { label: 'B', given: price(200), booked: at(250) }], 'each passenger\'s fare', {});
+    expect(two.map((c) => [c.ok, c.message])).toEqual([[false, 'B: booked at 2.50 EUR, given 2.00 EUR, and the answer does not say the price changed']]);
+    expect(two[0].name).toMatch(/\(A 1\.00 EUR, B 2\.00 EUR\)/);
+  });
+
+  test('#1636: the booked parts offering none of the fulfilment options asked is a WARNING', () => {
+    const options = [{ type: 'ETICKET', media: 'RETAILER_APP' }];
+    const spec = specOf(RIDE, { nonTripSearchCriteria: WHERE, requestedFulfillmentOptions: options });
+    const booking = booked(spec);
+    expect(booking.bookedOffers[0].admissions[0].availableFulfillmentOptions).toEqual(options);
+    const ok = D.specificationChecks(spec, booking).checks.filter((c) => c.level === 'warn');
+    expect(ok.map((c) => c.ok)).toEqual([true]);
+    booking.bookedOffers[0].admissions[0].availableFulfillmentOptions = [{ type: 'ETICKET', media: 'PDF_A4' }];
+    const { checks } = D.specificationChecks(spec, booking);
+    expect(failed(checks)).toEqual([]);
+    expect(checks.filter((c) => c.level === 'warn' && !c.ok).map((c) => c.message)).toEqual([expect.stringMatching(/: ETICKET PDF_A4$/)]);
   });
 
   test('a regional ticket for a trip: the simulator\'s booking passes each check', () => {
@@ -251,6 +311,10 @@ describe('the probe\'s refusal says what applies', () => {
     ['catalogueVersion', { detail: 'Read the catalogue again.' }, true],
     ['catalogueVersion', { pointers: ['/offerSpecifications/0/catalogueVersion'] }, true],
     ['catalogueVersion', { detail: 'The price is 4.12 EUR.' }, false],
+    // #1636: a fulfilment option the product does not have points at the options asked, or says so.
+    ['fulfillmentOption', { pointers: [{ requestPointer: '/offerSpecifications/0/requestedFulfillmentOptions/1' }] }, true],
+    ['fulfillmentOption', { detail: 'CIT_PAPER RCT2 is not a fulfilment option of the product.' }, true],
+    ['fulfillmentOption', { detail: 'Refused.' }, false],
     // #1539: a product not sold there or then says why, or points at what was named.
     ['product', { detail: 'Single ticket for metro, train and RER is not valid at an airport station: the airport ticket is.' }, true],
     ['product', { detail: 'Day pass is sold at most 6 days ahead: 2026-11-12 is 10 days ahead.' }, true],
@@ -314,14 +378,84 @@ describe('the glue of 01 and 02', () => {
     ['a booking made fails', 200, { booking: { id: 'B1' } }, [false], /\[ERROR\] 🧪 Direct booking probe: the provider booked/],
     ['a server error fails', 500, { code: 'X', title: 'Error' }, [false, true], /./],
     ['not implemented is not supported', 501, {}, [], /not supported/],
-  ])('02, the price probe: %s', (_what, status, body, oks, line) => {
-    envStore.directBooking = JSON.stringify({ ...RIDE, price: { ...RIDE.price, amount: 402 } });
+  ])('02, the price probe of a sale already paid: %s', (_what, status, body, oks, line) => {
+    envStore.directBooking = JSON.stringify({ ...RIDE, price: { ...RIDE.price, amount: 402 }, usedPaymentMethods: [{ type: 'CARD' }] });
     envStore.directBookingExpectRejection = 'price';
     envStore.OfferCollectionRequest = JSON.stringify(offerRequest);
     D.prepareDirectBooking();
     expect(bruno(() => D.checkDirectBooking(status, body))).toBe('stop');
     expect(recorded.map((r) => r.ok)).toEqual(oks);
     expect(mockLogs.join('\n')).toMatch(line);
+  });
+});
+
+describe('#1636: the price of a pre-booking', () => {
+  const offerRequest = { nonTripSearchCriteria: WHERE, anonymousPassengerSpecifications: [{ externalRef: '00001', type: 'PERSON' }] };
+  const CHANGE = { code: 'urn:uic:problem:OFFER_PART_PRICE_CHANGE', title: 'Price change' };
+
+  test('a price probe that is not a sale already paid is warned: a pre-booking books at the provider\'s price', () => {
+    envStore.directBooking = JSON.stringify({ ...RIDE, price: { ...RIDE.price, amount: 402 } });
+    envStore.directBookingExpectRejection = 'price';
+    envStore.OfferCollectionRequest = JSON.stringify(offerRequest);
+    D.prepareDirectBooking();
+    expect(mockLogs.join('\n')).toMatch(/\[WARNING\] 🧪 Direct booking probe .*refused only in a sale already paid/);
+  });
+
+  test('no price: none is sent, the sale is in the currency booked', () => {
+    const { price: _left, ...priceless } = RIDE;
+    envStore.directBooking = JSON.stringify(priceless);
+    envStore.OfferCollectionRequest = JSON.stringify(offerRequest);
+    D.prepareDirectBooking();
+    expect(envStore.__saleCurrency).toBeUndefined();
+    expect(mockLogs.join('\n')).toMatch(/at the provider's price \(none given\)/);
+    const spec = JSON.parse(envStore.__directBookingSpec);
+    expect(spec).not.toHaveProperty('price');
+    expect(bruno(() => D.checkDirectBooking(200, { booking: booked(spec) }))).toBe('goOn');
+    expect(recorded.every((r) => r.ok)).toBe(true);
+    expect(envStore.__saleCurrency).toBe('NOK');
+    expect(mockLogs.join('\n')).toMatch(/\[INFO\] Direct booking .*no price given, a pre-booking \(#1636\): the product is booked at the provider's price — ZETA-PRD-SIM_SINGLE_RIDE-SECOND \d+\.\d\d NOK/);
+  });
+
+  test('a price wrong on purpose: booked at the provider\'s and the change said passes; at the price given, unsaid or refused fails', () => {
+    const wrong = { ...RIDE, price: { ...RIDE.price, amount: 402 } };
+    const setUp = () => {
+      envStore = { directBooking: JSON.stringify(wrong), directBookingExpectPriceChange: 'true', OfferCollectionRequest: JSON.stringify(offerRequest) };
+      recorded = [];
+      D.prepareDirectBooking();
+      return JSON.parse(envStore.__directBookingSpec);
+    };
+    const spec = setUp();
+    expect(mockLogs.join('\n')).toMatch(/wrong on purpose: the provider is to book at its own and say the price changed/);
+    // The simulator books it at 4.12 EUR and says so.
+    const body = { offerSpecifications: [spec], passengerSpecifications: PASSENGERS };
+    const made = simDirect.offersOfSpecifications(body, zeta, NOW, { buildOfferCollection, productsOf, known: {} });
+    expect(made.priceChanges).toEqual([expect.objectContaining({ code: CHANGE.code, pointers: [{ requestPointer: '/offerSpecifications/0/price' }] })]);
+    const booking = booked(spec);
+    expect(booking.bookedOffers[0].admissions[0].price.amount).toBe(412);
+    expect(withBrunoExpect(() => bruno(() => D.checkDirectBooking(200, { booking, problems: made.priceChanges })))).toBe('goOn');
+    expect(recorded.map((r) => [r.ok, r.name.replace(/^Direct booking \(OSDM proposal #1621, #1636\): /, '')])).toEqual(expect.arrayContaining([
+      [true, 'the price given on purpose (4.02 EUR) is not the one booked: the provider books at its own price'],
+      [true, 'the answer says the price changed (OFFER_PART_PRICE_CHANGE)'],
+    ]));
+    expect(recorded.filter((r) => !r.ok)).toEqual([]);
+    // Not said.
+    setUp();
+    bruno(() => D.checkDirectBooking(200, { booking }));
+    expect(recorded.filter((r) => !r.ok).map((r) => r.name)).toEqual([expect.stringMatching(/says the price changed/)]);
+    // Refused: one failure, and the scenario ends.
+    setUp();
+    expect(bruno(() => D.checkDirectBooking(400, { code: 'PRICE_NOT_APPLICABLE' }))).toBe('stop');
+    expect(recorded).toEqual([expect.objectContaining({ ok: false, message: 'POST /bookings answered 400 (PRICE_NOT_APPLICABLE)' })]);
+  });
+
+  test('the switch is ignored, and said so, without a price or in a sale already paid', () => {
+    const { price: _left, ...priceless } = RIDE;
+    for (const direct of [priceless, { ...RIDE, usedPaymentMethods: [{ type: 'CARD' }] }]) {
+      envStore = { directBooking: JSON.stringify(direct), directBookingExpectPriceChange: 'true', OfferCollectionRequest: JSON.stringify(offerRequest) };
+      mockLogs = [];
+      D.prepareDirectBooking();
+      expect(mockLogs.join('\n')).toMatch(/directBookingExpectPriceChange is ignored/);
+    }
   });
 });
 
@@ -363,20 +497,20 @@ describe('#1528: a direct booking of fares', () => {
   const request = { tripSpecifications: [TRIP] };
   const fareSpec = () => specOf(D.directBookingOf(FARES), request);
 
-  test('one fare per passenger on the trip specified, the section the requested one, else the trip\'s', () => {
+  test('#1636: one fare per passenger on the trip specified, each with its delivery, no section; no passengers, price or delivery of the specification\'s own', () => {
     const spec = fareSpec();
-    const section = { startPlace: stop('urn:uic:stn:0000006'), endPlace: stop('urn:uic:stn:0000009') };
     expect(spec).toEqual({
       tripSpecification: TRIP,
-      fareSpecifications: [{ fareRef: FARE.fareRef, section, passengerRefs: ['00001'], price: { ...FARE.price, scale: 2 } }],
-      passengerRefs: ['00001'], price: { ...FARE.price, scale: 2 }, catalogueVersion: FARE_DELIVERY,
+      fareSpecifications: [{ fareRef: FARE.fareRef, catalogueVersion: FARE_DELIVERY, passengerRefs: ['00001'], price: { ...FARE.price, scale: 2 } }],
     });
+    expect(D.passengerRefsOf(spec)).toEqual(['00001']);
     const asked = { startPlace: stop('urn:uic:stn:0000007'), endPlace: stop('urn:uic:stn:0000008') };
-    expect(specOf(D.directBookingOf(FARES), { ...request, requestedSections: [asked] }).fareSpecifications[0].section).toEqual(asked);
+    expect(specOf(D.directBookingOf(FARES), { ...request, requestedSections: [asked] })).toEqual(spec);
+    expect(specOf(D.directBookingOf({ fares: [{ fareRef: FARE.fareRef }], catalogueVersion: FARE_DELIVERY }), request).fareSpecifications).toEqual([
+      { fareRef: FARE.fareRef, catalogueVersion: FARE_DELIVERY, passengerRefs: ['00001'] }]);
     expect(specOf(D.directBookingOf(FARES), { nonTripSearchCriteria: WHERE }).error).toMatch(/fares are sold for a trip/);
     expect(specOf(D.directBookingOf(FARES), { tripSearchCriteria: {} }).error).toMatch(/fares are sold for a trip/);
     expect(D.specificationOf(D.directBookingOf({ ...FARES, fares: [FARE, FARE] }), request, ['00001']).error).toMatch(/2 fare\(s\) for 1 passenger/);
-    expect(specOf(D.directBookingOf(FARES), { tripSpecifications: [{ legs: [] }] }).error).toMatch(/names the stop places/);
   });
 
   test('the simulator\'s booking passes each check, and its booked offer stands for a fare offer', () => {
@@ -386,9 +520,7 @@ describe('#1528: a direct booking of fares', () => {
     expect(checks.map((c) => [c.ok, c.name.replace(/^Direct booking \(OSDM proposal #1621\): /, '')])).toEqual([
       [true, `a booked offer holds the fares specified (${FARE.fareRef})`],
       [true, 'the booked offer holds one fare per passenger specified (00001)'],
-      [true, 'each passenger\'s fare is at the price specified for it'],
-      [true, `the fares booked add up to the price specified (${(FARE.price.amount / 100).toFixed(2)} NOK)`],
-      [true, 'each fare covers the section specified (urn:uic:stn:0000006 → urn:uic:stn:0000009)'],
+      [true, `each passenger's fare is booked at the price specified (${(FARE.price.amount / 100).toFixed(2)} NOK), or the answer says the price changed (OFFER_PART_PRICE_CHANGE)`],
       [true, `the booking is for the trip specified (urn:uic:stn:0000006 → urn:uic:stn:0000009, 2026-11-20)`],
     ]);
     const offer = D.offerOfBooking(booking, bookedOffer);
@@ -400,10 +532,9 @@ describe('#1528: a direct booking of fares', () => {
   });
 
   test.each([
-    ['another price', (b) => { b.bookedOffers[0].fares[0].prices[0].amount += 1; }, [/at the price specified for it/, /add up to the price specified/]],
-    ['another section', (b) => { b.bookedOffers[0].fares[0].coveredSection.endPlace.stopPlaceRef = 'urn:uic:stn:0000008'; }, [/covers the section specified/]],
+    ['another price', (b) => { b.bookedOffers[0].fares[0].prices[0].amount += 1; }, [/at the price specified/]],
     ['another day', (b) => { b.trips[0].startTime = '2026-11-21T08:10:00+01:00'; }, [/for the trip specified/]],
-    ['a second fare for the passenger', (b) => { b.bookedOffers[0].fares.push({ ...b.bookedOffers[0].fares[0], id: 'F2' }); }, [/one fare per passenger/, /add up to the price specified/]],
+    ['a second fare for the passenger', (b) => { b.bookedOffers[0].fares.push({ ...b.bookedOffers[0].fares[0], id: 'F2' }); }, [/one fare per passenger/, /at the price specified/]],
   ])('%s fails its checks, and only them', (_what, breakIt, expected) => {
     const spec = fareSpec();
     const booking = booked(spec);
@@ -413,14 +544,14 @@ describe('#1528: a direct booking of fares', () => {
     expected.forEach((re, i) => expect(names[i]).toMatch(re));
   });
 
-  test('a fare naming no section, or a booking naming no trip, is a WARNING; no fare for the passenger, one failure', () => {
+  test('a booking naming no trip is a WARNING, a fare on another section nothing (#1636: none is specified); no fare for the passenger, one failure', () => {
     const spec = fareSpec();
     const booking = booked(spec);
-    delete booking.bookedOffers[0].fares[0].coveredSection;
+    booking.bookedOffers[0].fares[0].coveredSection.endPlace.stopPlaceRef = 'urn:uic:stn:0000008';
     booking.trips = [];
     const { checks } = D.specificationChecks(spec, booking);
     expect(failed(checks)).toEqual([]);
-    expect(checks.filter((c) => c.level === 'warn').map((c) => c.message)).toEqual([expect.stringMatching(/naming no covered section/), expect.stringMatching(/names no trip/)]);
+    expect(checks.filter((c) => c.level === 'warn').map((c) => c.message)).toEqual([expect.stringMatching(/names no trip/)]);
     booking.bookedOffers[0].fares = [];
     const none = D.specificationChecks(spec, booking);
     expect(none.bookedOffer).toBeNull();
@@ -508,12 +639,19 @@ describe('#1528: OSCAR\'s own request, with fares or already paid', () => {
 
   test('conforms: fares described, and OSDM\'s PaymentMethod beside the specifications', () => {
     expect(check(fares()).ok).toBe(true);
+    // #1636: a fare without a price, and the fulfilment options asked.
+    const priceless = fares();
+    delete priceless.fareSpecifications[0].price;
+    expect(check({ ...priceless, requestedFulfillmentOptions: [{ type: 'ETICKET', media: 'PDF_A4' }] }).ok).toBe(true);
     expect(check(specOf(RIDE, { nonTripSearchCriteria: WHERE }), { usedPaymentMethods: [{ type: 'CARD', transactionId: 'T-1' }] }).ok).toBe(true);
     expect(check(fares(), { usedPaymentMethods: [{ type: 'CASH' }] }).ok).toBe(true);
   });
 
   test.each([
-    ['a fare without its section', (s) => { delete s.fareSpecifications[0].section; }, {}, /fareSpecifications\[0\]: missing section/],
+    ['a fare without its delivery', (s) => { delete s.fareSpecifications[0].catalogueVersion; }, {}, /fareSpecifications\[0\]: missing catalogueVersion/],
+    ['a fare naming a section (#1636: the fare and the trip fix it)', (s) => { s.fareSpecifications[0].section = { startPlace: stop('urn:uic:stn:0000006'), endPlace: stop('urn:uic:stn:0000009') }; }, {}, /fareSpecifications\[0\]\.section: not a member of the proposal/],
+    ['fulfilment options that are not OSDM\'s', (s) => { s.requestedFulfillmentOptions = [{ type: 'ETICKET', media: 'PDF_A4', colour: 'red' }]; }, {}, /requestedFulfillmentOptions\[0\]\.colour: not a member/],
+    ['an empty list of fulfilment options', (s) => { s.requestedFulfillmentOptions = []; }, {}, /requestedFulfillmentOptions: expected a list of at least one item/],
     ['a fare member the proposal does not have', (s) => { s.fareSpecifications[0].cluster = 'X'; }, {}, /fareSpecifications\[0\]\.cluster: not a member of the proposal/],
     ['a fare price that is not one', (s) => { s.fareSpecifications[0].price = { amount: '1' }; }, {}, /fareSpecifications\[0\]\.price: expected a Price/],
     ['an empty list of fares', (s) => { s.fareSpecifications = []; }, {}, /fareSpecifications: expected a list of at least one item/],

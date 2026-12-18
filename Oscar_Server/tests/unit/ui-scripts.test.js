@@ -1470,7 +1470,7 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
     lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_DIRECT_BOOKING_FORMS = ', ''));
   const fwDirectBookingForms = loadFunction(page, 'fwDirectBookingForms', { FW_DIRECT_BOOKING_FORMS });
   const toggledDirectBookingForms = loadFunction(page, 'toggledDirectBookingForms', { FW_DIRECT_BOOKING_FORMS, fwDirectBookingForms });
-  const directBookingFaresOf = loadFunction(page, 'directBookingFaresOf');
+  const directBookingFaresOf = loadFunction(page, 'directBookingFaresOf', { directBookingFareOf: loadFunction(page, 'directBookingFareOf') });
   const directBookingFaresText = loadFunction(page, 'directBookingFaresText');
   const withDirectBookingPart = loadFunction(page, 'withDirectBookingPart', { directBookingPrice: loadFunction(page, 'directBookingPrice'), directBookingObjectOf: loadFunction(page, 'directBookingObjectOf'), setDirectBookingSale: loadFunction(page, 'setDirectBookingSale', { directBookingFaresOf }) });
 
@@ -1516,14 +1516,19 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
     expect(empty).toBeNull();
   });
 
-  test('#1528: fares typed "fare id price currency" separated by ";", read back as typed; the price left empty is their total', () => {
+  test('#1528, #1636: fares typed "fare id [price currency] [@delivery]" separated by ";", read back as typed; no price of their own', () => {
     const lib = require('../../../Bruno_Collection/library-bruno/directBooking.js');
     expect(directBookingFaresOf('SIM-F1 1262.6 nok; SIM-F2 75,56 NOK')).toEqual([
       { fareRef: 'SIM-F1', price: { amount: 126260, currency: 'NOK', scale: 2 } },
       { fareRef: 'SIM-F2', price: { amount: 7556, currency: 'NOK', scale: 2 } },
     ]);
     expect(directBookingFaresOf('SIM-F1 12 EUR')).toEqual([{ fareRef: 'SIM-F1', price: { amount: 1200, currency: 'EUR', scale: 2 } }]);
-    for (const bad of ['', ' ; ', 'SIM-F1', 'SIM-F1 12', 'SIM-F1 1.234 EUR', 'SIM-F1 12 EURO', 'SIM-F1 -12 EUR', 'A B 12 EUR', Array.from({ length: 10 }, (_, i) => `F${i} 1 EUR`).join(';')]) {
+    // #1636: a fare alone, or naming its own fare delivery.
+    expect(directBookingFaresOf('SIM-F1')).toEqual([{ fareRef: 'SIM-F1' }]);
+    expect(directBookingFaresOf('SIM-F1 @D2; SIM-F2 1 EUR @D3')).toEqual([
+      { fareRef: 'SIM-F1', catalogueVersion: 'D2' }, { fareRef: 'SIM-F2', price: { amount: 100, currency: 'EUR', scale: 2 }, catalogueVersion: 'D3' }]);
+    expect(directBookingFaresText(directBookingFaresOf('SIM-F1 @D2; SIM-F2 1 EUR @D3'))).toBe('SIM-F1 @D2; SIM-F2 1.00 EUR @D3');
+    for (const bad of ['', ' ; ', '@D2', 'SIM-F1 12', 'SIM-F1 1.234 EUR', 'SIM-F1 12 EURO', 'SIM-F1 -12 EUR', 'A B 12 EUR', 'SIM-F1 @', 'SIM-F1 @D2 1 EUR', Array.from({ length: 10 }, (_, i) => `F${i} 1 EUR`).join(';')]) {
       expect([bad, directBookingFaresOf(bad)]).toEqual([bad, null]);
     }
     const fares = directBookingFaresOf('SIM-F1 1262.60 NOK; SIM-F2 75.56 NOK');
@@ -1532,10 +1537,12 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
     expect([undefined, null, 'x'].map(directBookingFaresText)).toEqual(['', '', '']);
     let block = withDirectBookingPart(null, 'fares', 'SIM-F1 1262.60 NOK; SIM-F2 75.56 NOK');
     block = withDirectBookingPart(block, 'catalogueVersion', 'SIM-FARE-DELIVERY-2026-12');
-    expect(DB.directBookingOf(block)).toEqual({ fares, price: { amount: 133816, currency: 'NOK', scale: 2 }, catalogueVersion: 'SIM-FARE-DELIVERY-2026-12' });
+    expect(DB.directBookingOf(block)).toEqual({ fares: fares.map((f) => ({ ...f, catalogueVersion: 'SIM-FARE-DELIVERY-2026-12' })) });
     expect(lib.directBookingOf(block)).toEqual(DB.directBookingOf(block));
+    // A price of the fares' own does not read (#1636): the price below is a product's.
+    expect(DB.directBookingOf(withDirectBookingPart(block, 'amount', '12'))).toBeNull();
     // A text that does not read keeps what is stored; an empty one removes the fares.
-    expect(withDirectBookingPart(block, 'fares', 'SIM-F1')).toEqual(block);
+    expect(withDirectBookingPart(block, 'fares', 'SIM-F1 12')).toEqual(block);
     expect(withDirectBookingPart(block, 'fares', '')).toEqual({ catalogueVersion: 'SIM-FARE-DELIVERY-2026-12' });
     // A product and fares at once read as neither.
     expect(DB.directBookingOf(withDirectBookingPart(block, 'productId', 'P'))).toBeNull();

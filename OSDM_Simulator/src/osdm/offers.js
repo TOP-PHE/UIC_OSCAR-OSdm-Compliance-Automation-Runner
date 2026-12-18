@@ -128,6 +128,18 @@ const classesOf = (tariff) => Object.keys(TRAVEL_CLASSES).filter((c) => c === 'S
  * then what is sold without a trip, in each class (#1266).
  */
 function productsOf(provider) {
+  return withDirectFulfillmentOptions(allProductsOf(provider), provider);
+}
+
+// #1636: a provider that answers a direct booking (OSDM#1621, zeta) names the
+// fulfilment options of each product it sells so, which a direct booking may ask.
+function withDirectFulfillmentOptions(products, provider) {
+  const direct = provider.osdmDevelopment ? provider.directBooking : null;
+  if (!direct) return products;
+  return products.map((p) => (direct.products.includes(p.code) ? { ...p, fulfillmentOptions: direct.fulfillmentOptions.map((o) => ({ ...o })) } : p));
+}
+
+function allProductsOf(provider) {
   return tariffsOf(provider).flatMap((tariff) => [
     ...classesOf(tariff).map((c) => productOf(tariff, c, provider)),
     ...(provider.secondClassOnlyCategories && !tariff.group ? [upgradeProductOf(tariff, provider)] : []),
