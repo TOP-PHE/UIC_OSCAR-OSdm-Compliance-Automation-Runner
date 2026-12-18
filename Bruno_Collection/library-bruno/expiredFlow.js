@@ -168,23 +168,13 @@ function gradeExpiredFlowResponse(opts) {
   const hasProblemBody      = isObj && !!(body.title || body.detail || body.code);
   const blob                = isObj ? JSON.stringify(body).toLowerCase() : '';
   const expiryKeywordFound  = /expir|time ?limit|deadline|too late|no longer|timed? ?out/.test(blob);
-  // #1626: an acceptance dated, by the provider's own Date header, before
-  // its deadline reached it in time: inconclusive (a WARNING), not a failure
-  // (maintainer, 2026-12-18). The header has whole seconds: before the
-  // deadline's own second is surely before the deadline.
-  let deadlineRaw = opts.deadlineRaw;
-  if (deadlineRaw === undefined) {
-    try { deadlineRaw = bru.getEnvVar('__expiredFlowDeadline'); } catch { deadlineRaw = ''; }
-  }
-  const answeredAt   = headerOf(typeof res?.getHeaders === 'function' ? res.getHeaders() : res?.headers, 'date');
-  const inconclusive = status >= 200 && status < 300 && answeredBefore(answeredAt, deadlineRaw);
-  // The step that reads the result afterwards (07 after a late confirmation) does not hold it to an expiry.
-  try { bru.setEnvVar('__expiredFlowInconclusive', inconclusive ? 'true' : ''); } catch { /* not in a run */ }
+  const late                = lateAcceptance(res, status, opts.deadlineRaw);
+  const inconclusive        = late.inconclusive;
 
   if (isAuthFailure) {
     validationLogger(`[WARNING] ${scenarioLabel}: provider returned ${status} (auth error) — this typically means the access token expired during the long wait, not that the request was rejected for being expired. Look for an earlier "[WARNING] auth: refresh-access-token ..." line; if the refresh failed, the OSCAR loopback endpoint at /v1/runs/{id}/refresh-access-token did not return a fresh token. Distinguishing this from a genuine expiry rejection requires a re-run with a successful refresh.`);
-  } else if (status >= 200 && status < 300 && inconclusive) {
-    validationLogger(`[WARNING] ${scenarioLabel}: inconclusive. The provider accepted the request (${status}), but its answer is dated ${answeredAt}, before its own deadline (${deadlineRaw}): the request reached it while it was still valid, so this run did not test the expiry. Its clock is behind the run's by more than the measure showed.`);
+  } else if (inconclusive) {
+    validationLogger(`[WARNING] ${scenarioLabel}: inconclusive. The provider accepted the request (${status}), but its answer is dated ${late.answeredAt}, before its own deadline (${late.deadlineRaw}): the request reached it while it was still valid, so this run did not test the expiry. Its clock is behind the run's by more than the measure showed.`);
   } else if (status >= 200 && status < 300) {
     validationLogger(`[ERROR] ${scenarioLabel}: provider returned ${status} and may have ACCEPTED an expired request — this should have been rejected.`);
   } else if (expiryKeywordFound) {
@@ -198,7 +188,34 @@ function gradeExpiredFlowResponse(opts) {
   return { status, isClientError, isAuthFailure, hasProblemBody, expiryKeywordFound, inconclusive, body };
 }
 
-// True when a Date header (whole seconds) is surely before a deadline.
+// #1626: an acceptance dated, by the provider's own Date header, before its
+// deadline reached it in time: inconclusive (a WARNING), not a failure
+// (maintainer, 2026-12-18). The deadline is the one the wait was for, unless
+// the caller names one. Kept for the step that reads the result afterwards
+// (07 after a late confirmation), which then does not hold it to an expiry.
+function lateAcceptance(res, status, given) {
+  const deadlineRaw  = given === undefined ? envText('__expiredFlowDeadline') : given;
+  const answeredAt   = answerDate(res);
+  const inconclusive = status >= 200 && status < 300 && answeredBefore(answeredAt, deadlineRaw);
+  try { bru.setEnvVar('__expiredFlowInconclusive', inconclusive ? 'true' : ''); } catch { /* not in a run */ }
+  return { inconclusive, answeredAt, deadlineRaw };
+}
+
+function envText(name) {
+  try { return String(bru.getEnvVar(name) ?? ''); } catch { return ''; }
+}
+
+// The answer's Date header, or ''.
+function answerDate(res) {
+  try {
+    return headerOf(typeof res?.getHeaders === 'function' ? res.getHeaders() : res?.headers, 'date');
+  } catch {
+    return '';
+  }
+}
+
+// True when a Date header (whole seconds) is surely before a deadline: before
+// the deadline's own second.
 function answeredBefore(dateHeader, deadlineRaw) {
   const answered = Date.parse(String(dateHeader || ''));
   const deadline = Date.parse(String(deadlineRaw || ''));

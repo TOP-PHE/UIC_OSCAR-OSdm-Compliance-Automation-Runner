@@ -79,11 +79,18 @@ function newestCreatedOn(body) {
 // reading within 2 s of the run's clock is a clock in step.
 const IN_STEP_MS = 2000;
 
+/** "92 s", "1 min", "1 min 32 s" for a number of seconds. */
+function amountWords(seconds) {
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = `${Math.floor(seconds / 60)} min`;
+  const rest = seconds % 60;
+  return rest === 0 ? minutes : `${minutes} ${rest} s`;
+}
+
 /** "92 s behind", "3 min 5 s ahead of", "in step with" the run's clock. */
 function offsetWords(offsetMs) {
   if (Math.abs(offsetMs) < IN_STEP_MS) return 'in step with';
-  const s = Math.round(Math.abs(offsetMs) / 1000);
-  const amount = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`;
+  const amount = amountWords(Math.round(Math.abs(offsetMs) / 1000));
   return offsetMs < 0 ? `${amount} behind` : `${amount} ahead of`;
 }
 

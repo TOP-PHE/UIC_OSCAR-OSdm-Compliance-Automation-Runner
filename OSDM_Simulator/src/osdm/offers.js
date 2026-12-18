@@ -1073,9 +1073,14 @@ function buildOfferCollection(asked, providerAsIs, realNowMs, known = {}) {
   if (beyondHorizon) problems.push(beyondHorizon);
   const response = { anonymousPassengerSpecifications: passengers, trips: allTrips, offers };
   if (problems.length > 0) response.problems = problems;
-  // #1626: their booking is on that clock too.
-  if (clockSkewMs !== 0) for (const entry of remembered) entry.clockSkewMs = clockSkewMs;
+  keepClock(remembered, clockSkewMs);
   return { response, remembered, trips: allTrips, clockSkewMs };
+}
+
+// #1626: the booking of offers made on a clock of their own is on that clock too.
+function keepClock(remembered, clockSkewMs) {
+  if (clockSkewMs === 0) return;
+  for (const entry of remembered) entry.clockSkewMs = clockSkewMs;
 }
 
 module.exports = { buildOfferCollection, productsOf, tripFromSearch, OFFER_LIFETIME_MS, MAX_PASSENGER_LEGS };
