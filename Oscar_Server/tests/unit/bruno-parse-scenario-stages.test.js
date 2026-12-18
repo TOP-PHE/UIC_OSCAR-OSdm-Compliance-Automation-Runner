@@ -615,7 +615,7 @@ describe('the passengers, the criteria and the fulfilment options', () => {
 
   test('fulfilment options: a list the data file has not, and an option without type or media', () => {
     parse(SEARCH, ({ scenario }) => { scenario.requestedFulfillmentOptionsListId = 987654; });
-    expect(logged('ERROR', ['references requestedFulfillmentOptionsListId=987654', 'Available ids: [1, 2]'])).toHaveLength(1);
+    expect(logged('ERROR', ['references requestedFulfillmentOptionsListId=987654', 'Available ids: [1, 2, 3]'])).toHaveLength(1);
     expect(envStore.offerFulfillmentOptions).toBeUndefined();
 
     envStore = {};
