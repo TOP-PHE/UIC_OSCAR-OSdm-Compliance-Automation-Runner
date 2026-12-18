@@ -5811,9 +5811,9 @@ ${traceContextPanelHtml(fw)}
         <input type="number" id="fw-sales-horizon" min="1" max="1000" value="${Number.isInteger(fw.salesHorizonDays) ? fw.salesHorizonDays : ''}" data-action="fw-sales-horizon" style="width:90px">
         <label class="fw-subsection-label" for="fw-time-zone" style="display:block;margin:14px 0 8px">
           Time zone of the provider's days
-          <span style="font-weight:400;color:#b0bec5;text-transform:none;letter-spacing:0"> — the zone in which the provider counts "today": an IANA name such as Europe/Prague or America/New_York (empty = UTC). The date scenarios ask for their days in it</span>
+          <span style="font-weight:400;color:#b0bec5;text-transform:none;letter-spacing:0"> — the zone in which the provider counts "today", named by a city in it (Europe › Prague for Czechia, America › New York for the US East Coast). The offset shown is today's; summer time follows by itself. Not declared = UTC. The date scenarios ask for their days in it</span>
         </label>
-        <input type="text" id="fw-time-zone" maxlength="64" placeholder="UTC" value="${esc(typeof fw.timeZone === 'string' ? fw.timeZone : '')}" data-action="fw-time-zone" style="width:220px">
+        ${fwTimeZoneHtml(fw)}
         <div style="margin-top:14px">${fwProductsHtml(fw)}</div>
         <div style="margin-top:14px">${fwGroupProductsHtml(fw)}</div>
         <div style="margin-top:14px">${fwOfferOptionsHtml(fw)}</div>
@@ -9860,6 +9860,41 @@ function changeFwSalesHorizon(el) {
   if (value === null) delete wizData.framework.salesHorizonDays;
   else wizData.framework.salesHorizonDays = value;
   saveFrameworkDebounced();
+}
+
+// #1625: the zones of the time zone list, made once per page (some 420, each
+// with its offset today: a fifth of a second).
+let fwZoneChoicesMade = null;
+function fwZoneChoices() {
+  if (fwZoneChoicesMade === null) fwZoneChoicesMade = OscarProviderTimeZone.zoneChoices();
+  return fwZoneChoicesMade;
+}
+
+function fwZoneOption(zone, stored) {
+  const selected = zone.name === stored ? ' selected' : '';
+  const label = zone.offset ? `${zone.city} — ${zone.offset}` : zone.city;
+  return `<option value="${esc(zone.name)}"${selected}>${esc(label)}</option>`;
+}
+
+function fwZoneGroup(group, stored) {
+  const options = group.zones.map((zone) => fwZoneOption(zone, stored)).join('');
+  return `<optgroup label="${esc(group.area)}">${options}</optgroup>`;
+}
+
+function fwTimeZoneHtml(fw) {
+  // #1625: a list of the zones the browser knows, grouped by area, each with
+  // its offset today; a zone saved that the list does not hold is kept, as
+  // saved. A text field where the browser cannot list its zones.
+  const stored = typeof fw.timeZone === 'string' ? fw.timeZone : '';
+  const groups = fwZoneChoices();
+  if (groups.length === 0) {
+    return `<input type="text" id="fw-time-zone" maxlength="64" placeholder="UTC" value="${esc(stored)}" data-action="fw-time-zone" style="width:220px">`;
+  }
+  const listed = groups.some((group) => group.zones.some((zone) => zone.name === stored));
+  const kept = stored !== '' && !listed ? `<option value="${esc(stored)}" selected>${esc(stored)} (as saved)</option>` : '';
+  const none = `<option value=""${stored === '' ? ' selected' : ''}>Not declared (UTC)</option>`;
+  const options = groups.map((group) => fwZoneGroup(group, stored)).join('');
+  return `<select id="fw-time-zone" data-action="fw-time-zone" style="min-width:280px">${none}${kept}${options}</select>`;
 }
 
 function changeFwTimeZone(el) {
