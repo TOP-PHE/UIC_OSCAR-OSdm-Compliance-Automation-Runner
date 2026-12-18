@@ -15,19 +15,23 @@
  *
  * POST /bookings may hold `offerSpecifications` (a draft of the proposal:
  * Manuel Quemerais' offer specification, with the catalogue version and the
- * price the retailer computed). Each names either a product or fares (#1528):
- * - `productId`: a product of GET /products, so its travel class too, with
- *   `tripSpecification` (a product on a trip) or `nonTripSearchCriteria` (a
- *   product sold without a trip), as POST /offers takes them;
- * - or `fareSpecifications` [{ fareRef, section, passengerRefs, price }]:
- *   fares of the provider's fare delivery, each for one passenger on one
- *   section of the trip, which `tripSpecification` names (it gives the day of
- *   travel), as POST /offers takes a fare request (`requestedSections`);
- * - `passengerRefs`: externalRefs of the request's passengerSpecifications;
- * - `price`: what the retailer computed for those passengers (for fares, the
- *   sum of their prices);
- * - `catalogueVersion`: the version of the catalogue it computed it from (for
- *   fares, the fare delivery's id).
+ * price the retailer computed). Each names either a product or fares (#1528),
+ * in the form the OSDM architects' review left (#1636):
+ * - a product: `productId` (a product of GET /products, so its travel class
+ *   too) with `tripSpecification` (a product on a trip) or
+ *   `nonTripSearchCriteria` (a product sold without a trip), as POST /offers
+ *   takes them; `passengerRefs` (externalRefs of the request's
+ *   passengerSpecifications); `price`, what the retailer computed for them;
+ *   `catalogueVersion`, the catalogue it computed it from;
+ * - fares: `tripSpecification` (the trip: it gives the day of travel and the
+ *   section) and `fareSpecifications` [{ fareRef, catalogueVersion,
+ *   passengerRefs, price }], each a fare of a fare delivery (its id is the
+ *   catalogue version, so the fares of one trip may come from several) for
+ *   one passenger. No section: the fare and the trip fix it. No passengers,
+ *   price or catalogue version on the specification: each fare has its own;
+ * - either form may ask `requestedFulfillmentOptions` (OSDM's
+ *   FulfillmentOption, as an offer request does), each one of the product's:
+ *   GET /products names them on the products sold directly.
  *
  * The provider makes the offer itself, as POST /offers would, checks the
  * specification against it and books it: the rest of the sale (confirmation,
@@ -35,13 +39,20 @@
  * profile lists (`directBooking.products`: fixed price, no quota, no yield),
  * and fares when it names its fare delivery (`directBooking.fareDeliveryId`),
  * may be sold so; anything that does not match is refused with a Problem
- * naming what applies (the price, the catalogue version, the fares sold).
+ * naming what applies (the catalogue version, the product, the fares sold).
+ *
+ * The price (#1636). A pre-booking (Flow 2) may leave it out: the provider
+ * books at its own price. One that differs is booked at the provider's price
+ * too, and the answer says so with OFFER_PART_PRICE_CHANGE, as OSDM says a
+ * price changed at booking. A sale already paid (Flow 1) must give it, and
+ * one that differs is refused (PRICE_NOT_APPLICABLE): the money is taken.
  *
  * #1528, Flow 1 of the proposal: a booking the retailer has already sold
  * names how it was paid (`usedPaymentMethods`, OSDM's PaymentMethod, as
  * PATCH /bookings/{id} takes it). It is then created confirmed and issued in
  * the same call (app.js); without it, Flow 2: a pre-booking, confirmed on
- * payment.
+ * payment. A sale the retailer issues itself and declares later is an open
+ * point of the review, not answered here.
  */
 
 const { HttpError } = require('../http');
@@ -49,7 +60,10 @@ const { HttpError } = require('../http');
 const MAX_SPECIFICATIONS = 4;
 const MAX_FARES = 9;
 const MAX_PAYMENT_METHODS = 4;
+const MAX_FULFILLMENT_OPTIONS = 6;
 const MAX_TEXT = 120;
+// The URN form of OSDM's examples (osdm.io, Errors & Problems), as variants.js writes it.
+const PRICE_CHANGE = 'urn:uic:problem:OFFER_PART_PRICE_CHANGE';
 
 const isText = (v, max = MAX_TEXT) => typeof v === 'string' && v.length > 0 && v.length <= max;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -88,19 +102,14 @@ function fareRefOf(fare) {
   return [fare?.accountingRef?.accountingIds?.[0], fare?.travelClass, fare?.combinationConstraint?.[0]?.referenceCluster].join('-');
 }
 
-// The passengers a specification names, as POST /offers takes them.
-function passengersOf(spec, specsByRef, where) {
-  const refs = spec.passengerRefs;
-  if (!Array.isArray(refs) || refs.length === 0 || !refs.every((r) => isText(r))) throw bad(`${where}.passengerRefs must name the passengers`, `/${where}/passengerRefs`);
-  if (new Set(refs).size !== refs.length) throw bad(`${where}.passengerRefs names a passenger twice`, `/${where}/passengerRefs`);
-  return refs.map((ref) => {
-    const passenger = specsByRef.get(ref);
-    if (!passenger) throw bad(`${where}.passengerRefs: "${ref}" is not the externalRef of a passengerSpecification`, `/${where}/passengerRefs`);
-    const out = { externalRef: ref, type: isText(passenger.type, 30) ? passenger.type : 'PERSON' };
-    if (typeof passenger.dateOfBirth === 'string') out.dateOfBirth = passenger.dateOfBirth;
-    if (Array.isArray(passenger.cards)) out.cards = passenger.cards;
-    return out;
-  });
+// A passenger named by its externalRef, as POST /offers takes it.
+function passengerOf(ref, specsByRef, at) {
+  const passenger = specsByRef.get(ref);
+  if (!passenger) throw bad(`${at}.passengerRefs: "${ref}" is not the externalRef of a passengerSpecification`, `/${at}/passengerRefs`);
+  const out = { externalRef: ref, type: isText(passenger.type, 30) ? passenger.type : 'PERSON' };
+  if (typeof passenger.dateOfBirth === 'string') out.dateOfBirth = passenger.dateOfBirth;
+  if (Array.isArray(passenger.cards)) out.cards = passenger.cards;
+  return out;
 }
 
 // #1528: what a specification describes, a product or fares (never both).
@@ -111,21 +120,60 @@ function formOf(spec, where) {
 }
 
 // The catalogue first: an outdated one makes every other value suspect. For
-// fares, the catalogue is the fare delivery.
-function checkCatalogue(spec, form, provider, where) {
-  if (!isText(spec.catalogueVersion, 40)) throw bad(`${where}.catalogueVersion must name the catalogue the price comes from`, `/${where}/catalogueVersion`);
-  const fares = form === 'fares';
-  if (fares && !provider.directBooking.fareDeliveryId) {
-    throw refused('DIRECT_BOOKING_NOT_ALLOWED', 'Fares not sold directly',
-      `${where}: this provider sells no fare without an offer asked first: ask POST /offers for them.`, `/${where}/fareSpecifications`);
+// a fare, the catalogue is its fare delivery.
+function checkCatalogue(version, current, fares, at) {
+  if (!isText(version, 40)) throw bad(`${at}.catalogueVersion must name the ${fares ? 'fare delivery the fare comes from' : 'catalogue the price comes from'}`, `/${at}/catalogueVersion`);
+  if (version === current) return;
+  const what = fares ? 'fare delivery' : 'catalogue';
+  const again = fares ? 'the fares' : 'the products and prices';
+  throw refused('CATALOGUE_VERSION_OUTDATED', 'Catalogue version outdated',
+    `${at}.catalogueVersion: "${version}" is not the current ${what}: "${current}". Read ${again} again.`, `/${at}/catalogueVersion`);
+}
+
+/**
+ * #1636: the price a specification or a fare gives, { price, cents }, or null
+ * when it gives none. A sale already paid (Flow 1) must give it.
+ */
+function priceGiven(value, paid, at) {
+  if (!isSet(value)) {
+    if (paid) throw bad(`${at}.price must be given for a sale already paid (usedPaymentMethods): it is the price the customer paid`, `/${at}/price`);
+    return null;
   }
-  const current = fares ? provider.directBooking.fareDeliveryId : provider.directBooking.catalogueVersion;
-  if (spec.catalogueVersion !== current) {
-    const what = fares ? 'fare delivery' : 'catalogue';
-    const again = fares ? 'the fares' : 'the products and prices';
-    throw refused('CATALOGUE_VERSION_OUTDATED', 'Catalogue version outdated',
-      `${where}.catalogueVersion: "${spec.catalogueVersion}" is not the current ${what}: "${current}". Read ${again} again.`, `/${where}/catalogueVersion`);
-  }
+  const cents = centsOf(value);
+  if (cents === null) throw bad(`${at}.price must be a Price (amount, currency, scale)`, `/${at}/price`);
+  return { price: value, cents };
+}
+
+/**
+ * #1636: a price given that is not the one that applies. A sale already paid
+ * is refused; a pre-booking is booked at the price that applies, and the
+ * answer says the change (OFFER_PART_PRICE_CHANGE), pointing at the price given.
+ */
+function checkPrice({ applies, given, what, at, ctx }) {
+  if (!given || (applies.currency === given.price.currency && applies.amount === given.cents)) return;
+  const detail = `The price of ${what} is ${priceText(applies)}, not ${priceText(given.price)}`;
+  if (ctx.paid) throw refused('PRICE_NOT_APPLICABLE', 'Price not applicable', `${detail}.`, `/${at}/price`);
+  ctx.priceChanges.push({ code: PRICE_CHANGE, title: 'Price change', detail: `${detail}: booked at ${priceText(applies)}.`, pointers: [{ requestPointer: `/${at}/price` }] });
+}
+
+/**
+ * #1636: the fulfilment options a specification asks (OSDM FulfillmentOption,
+ * type and media), each one of `options`; null when it asks none (the
+ * offer's own then).
+ */
+function fulfillmentOptionsAsked(spec, options, what, where) {
+  const asked = spec.requestedFulfillmentOptions;
+  if (!isSet(asked)) return null;
+  const at = `${where}/requestedFulfillmentOptions`;
+  if (!Array.isArray(asked) || asked.length === 0 || asked.length > MAX_FULFILLMENT_OPTIONS) throw bad(`${where}.requestedFulfillmentOptions must hold 1 to ${MAX_FULFILLMENT_OPTIONS} options`, `/${at}`);
+  return asked.map((o, k) => {
+    if (!isObject(o) || !isText(o.type, 30) || !isText(o.media, 30)) throw bad(`${at}/${k} must name a type and a media (FulfillmentOption)`, `/${at}/${k}`);
+    if (!options.some((known) => known.type === o.type && known.media === o.media)) {
+      throw refused('FULFILLMENT_OPTION_NOT_AVAILABLE', 'Fulfillment option not available',
+        `${at}/${k}: ${o.type} ${o.media} is not a fulfilment option of ${what}; it has ${options.map((known) => `${known.type} ${known.media}`).join(', ')}.`, `/${at}/${k}`);
+    }
+    return { type: o.type, media: o.media };
+  });
 }
 
 // ── a product ───────────────────────────────────────────────────────────────
@@ -142,16 +190,26 @@ function productOf(spec, provider, products, where) {
   return product;
 }
 
-// The offer request that makes the offer of a specification.
-function offerRequestOf(spec, product, passengers, nonTripCodes, where) {
+// The passengers a specification of a product names.
+function passengersOf(spec, specsByRef, where) {
+  const refs = spec.passengerRefs;
+  if (!Array.isArray(refs) || refs.length === 0 || !refs.every((r) => isText(r))) throw bad(`${where}.passengerRefs must name the passengers`, `/${where}/passengerRefs`);
+  if (new Set(refs).size !== refs.length) throw bad(`${where}.passengerRefs names a passenger twice`, `/${where}/passengerRefs`);
+  return refs.map((ref) => passengerOf(ref, specsByRef, where));
+}
+
+// The offer request that makes the offer of a specification: in the currency
+// of the price given, else the provider's own.
+function offerRequestOf({ spec, product, passengers, given, options, nonTripCodes, where }) {
   const forms = ['tripSpecification', 'nonTripSearchCriteria'].filter((m) => isSet(spec[m]));
   if (forms.length !== 1) throw bad(`${where} must hold either tripSpecification or nonTripSearchCriteria`, `/${where}`);
   const nonTrip = forms[0] === 'nonTripSearchCriteria';
   if (nonTrip !== nonTripCodes.has(product.code)) {
     throw bad(`${where}: ${product.code} is sold ${nonTripCodes.has(product.code) ? 'without a trip (nonTripSearchCriteria)' : 'for a trip (tripSpecification)'}`, `/${where}/${forms[0]}`);
   }
-  const criteria = { currency: spec.price.currency, travelClasses: [product.travelClass] };
+  const criteria = { travelClasses: [product.travelClass], ...(given ? { currency: given.price.currency } : {}) };
   const request = { anonymousPassengerSpecifications: passengers, offerSearchCriteria: criteria };
+  if (options) request.requestedFulfillmentOptions = options;
   if (nonTrip) request.nonTripSearchCriteria = spec.nonTripSearchCriteria;
   else request.tripSpecifications = [spec.tripSpecification];
   return request;
@@ -168,9 +226,12 @@ function offerOfProduct(remembered, product, passengers) {
 
 // A specification of a product: the offer made, checked against it.
 function productOffer(spec, ctx, where) {
+  checkCatalogue(spec.catalogueVersion, ctx.provider.directBooking.catalogueVersion, false, where);
   const product = productOf(spec, ctx.provider, ctx.products, where);
   const passengers = passengersOf(spec, ctx.specsByRef, where);
-  const request = offerRequestOf(spec, product, passengers, ctx.nonTripCodes, where);
+  const given = priceGiven(spec.price, ctx.paid, where);
+  const options = fulfillmentOptionsAsked(spec, product.fulfillmentOptions || [], `${product.summary} (${product.id})`, where);
+  const request = offerRequestOf({ spec, product, passengers, given, options, nonTripCodes: ctx.nonTripCodes, where });
   const made = ctx.buildOfferCollection(request, ctx.provider, ctx.nowMs, ctx.known);
   const entry = offerOfProduct(made.remembered, product, passengers);
   if (!entry) {
@@ -180,51 +241,48 @@ function productOffer(spec, ctx, where) {
     throw refused('DIRECT_BOOKING_NOT_OFFERED', 'Product not offered',
       [`${product.summary} (${product.id}) is not sold for what ${where} names.`, ...said].join(' '), `/${where}`);
   }
-  const price = entry.offer.offerSummary.minimalPrice;
-  if (price.currency !== spec.price.currency || price.amount !== centsOf(spec.price)) {
-    throw refused('PRICE_NOT_APPLICABLE', 'Price not applicable',
-      `The price of ${product.summary} (${product.id}) for ${passengers.length} passenger(s) is ${priceText(price)}, not ${priceText(spec.price)}.`, `/${where}/price`);
-  }
+  const what = `${product.summary} (${product.id}) for ${passengers.length} passenger(s)`;
+  checkPrice({ applies: entry.offer.offerSummary.minimalPrice, given, what, at: where, ctx });
   return { entry, passengers };
 }
 
-// ── fares (#1528) ───────────────────────────────────────────────────────────
+// ── fares (#1528, #1636) ────────────────────────────────────────────────────
 
-const isStopPlace = (place) => isObject(place) && isText(place.stopPlaceRef);
-const stopPlace = (place) => ({ objectType: 'StopPlaceRef', stopPlaceRef: place.stopPlaceRef });
-const sectionKey = (section) => `${section.startPlace.stopPlaceRef}|${section.endPlace.stopPlaceRef}`;
+const stopPlace = (ref) => ({ objectType: 'StopPlaceRef', stopPlaceRef: ref });
 
-// One fare described: its reference, section, passenger and price.
-function fareSpecificationOf(fare, refs, at) {
+// The section a trip specification covers: its first stop place to its last.
+function sectionOfTrip(trip, where) {
+  const legs = Array.isArray(trip.legs) ? trip.legs : [];
+  const start = legs[0]?.timedLeg?.start?.stopPlaceRef?.stopPlaceRef;
+  const end = legs.at(-1)?.timedLeg?.end?.stopPlaceRef?.stopPlaceRef;
+  if (!isText(start) || !isText(end)) throw bad(`${where}.tripSpecification must name the stop places its timed legs start and end at`, `/${where}/tripSpecification`);
+  return { startPlace: stopPlace(start), endPlace: stopPlace(end) };
+}
+
+// What the fare form leaves to each fare: a specification of fares gives none of it.
+const PER_FARE = ['passengerRefs', 'price', 'catalogueVersion'];
+
+// One fare described: its delivery first, then its reference, passenger and price.
+function fareSpecificationOf(fare, ctx, at) {
   if (!isObject(fare)) throw bad(`${at} must be an object`, `/${at}`);
+  checkCatalogue(fare.catalogueVersion, ctx.provider.directBooking.fareDeliveryId, true, at);
   if (!isText(fare.fareRef)) throw bad(`${at}.fareRef must name a fare of the fare delivery`, `/${at}/fareRef`);
-  const section = fare.section;
-  if (!isObject(section) || !isStopPlace(section.startPlace) || !isStopPlace(section.endPlace)) {
-    throw bad(`${at}.section must name its startPlace and endPlace (StopPlaceRef)`, `/${at}/section`);
-  }
+  if (isSet(fare.section)) throw bad(`${at}.section is not part of the fare form: the fare and the trip fix the section`, `/${at}/section`);
   const passengerRefs = fare.passengerRefs;
   if (!Array.isArray(passengerRefs) || passengerRefs.length !== 1 || !isText(passengerRefs[0])) {
     throw bad(`${at}.passengerRefs must name one passenger: this provider prices a fare per passenger`, `/${at}/passengerRefs`);
   }
-  if (!refs.has(passengerRefs[0])) throw bad(`${at}.passengerRefs: "${passengerRefs[0]}" is not a passenger of this specification`, `/${at}/passengerRefs`);
-  const cents = centsOf(fare.price);
-  if (cents === null) throw bad(`${at}.price must be a Price (amount, currency, scale)`, `/${at}/price`);
-  return { at, fareRef: fare.fareRef, section: { startPlace: stopPlace(section.startPlace), endPlace: stopPlace(section.endPlace) }, passengerRef: passengerRefs[0], price: fare.price, cents };
+  const passenger = passengerOf(passengerRefs[0], ctx.specsByRef, at);
+  return { at, fareRef: fare.fareRef, passenger, passengerRef: passengerRefs[0], given: priceGiven(fare.price, ctx.paid, at) };
 }
 
-// The fares a specification describes: one per passenger, all on one section.
-function fareSpecificationsOf(spec, passengers, where) {
+// The fares a specification describes: one per passenger.
+function fareSpecificationsOf(spec, ctx, where) {
   const fares = spec.fareSpecifications;
   if (!Array.isArray(fares) || fares.length === 0 || fares.length > MAX_FARES) throw bad(`${where}.fareSpecifications must hold 1 to ${MAX_FARES} fares`, `/${where}/fareSpecifications`);
-  const refs = new Set(passengers.map((p) => p.externalRef));
-  const described = fares.map((fare, j) => fareSpecificationOf(fare, refs, `${where}/fareSpecifications/${j}`));
-  for (const ref of refs) {
-    const count = described.filter((f) => f.passengerRef === ref).length;
-    if (count !== 1) throw bad(`${where}.fareSpecifications must give each passenger one fare: "${ref}" has ${count}`, `/${where}/fareSpecifications`);
-  }
-  if (new Set(described.map((f) => sectionKey(f.section))).size !== 1) {
-    throw bad(`${where}.fareSpecifications: this provider prices one section per offer specification; describe another section in another offer specification`, `/${where}/fareSpecifications`);
-  }
+  const described = fares.map((fare, j) => fareSpecificationOf(fare, ctx, `${where}/fareSpecifications/${j}`));
+  const twice = described.find((f, j) => described.findIndex((g) => g.passengerRef === f.passengerRef) !== j);
+  if (twice) throw bad(`${where}.fareSpecifications must give each passenger one fare: "${twice.passengerRef}" has more`, `/${twice.at}/passengerRefs`);
   return described;
 }
 
@@ -238,26 +296,33 @@ function checkFaresKnown(described, offered, made) {
     const refs = [...new Set(offered.flatMap(({ offer }) => offer.fares.filter((fare) => fare.passengerRefs?.includes(f.passengerRef)).map(fareRefOf)))];
     const said = (made.response.problems || []).map((p) => p.detail || p.title).filter(Boolean);
     throw refused('FARE_NOT_FOUND', 'Fare not found', [
-      `${f.at}.fareRef: "${f.fareRef}" is not a fare of the current fare delivery for passenger ${f.passengerRef} on that section.`,
+      `${f.at}.fareRef: "${f.fareRef}" is not a fare of the current fare delivery for passenger ${f.passengerRef} on that trip.`,
       refs.length ? `Fares for that passenger there: ${refs.join(', ')}.` : 'No fare is sold for that passenger there.',
       ...said,
     ].join(' '), `/${f.at}/fareRef`);
   }
 }
 
-// A specification of fares: the fare offer made as POST /offers would make
-// it for that section, the one holding exactly the fares described, checked
-// fare by fare, then in total.
+// A specification of fares: the fare offer made as POST /offers would make it
+// for the trip, the one holding exactly the fares described, checked fare by fare.
 function fareOffer(spec, ctx, where) {
+  if (!ctx.provider.directBooking.fareDeliveryId) {
+    throw refused('DIRECT_BOOKING_NOT_ALLOWED', 'Fares not sold directly',
+      `${where}: this provider sells no fare without an offer asked first: ask POST /offers for them.`, `/${where}/fareSpecifications`);
+  }
+  const misplaced = PER_FARE.find((m) => isSet(spec[m]));
+  if (misplaced) throw bad(`${where}.${misplaced} is not part of the fare form: passengers, prices and catalogue versions are given per fare (fareSpecifications)`, `/${where}/${misplaced}`);
   if (isSet(spec.nonTripSearchCriteria)) throw bad(`${where}: fares are sold for a trip: name it in tripSpecification`, `/${where}/nonTripSearchCriteria`);
   if (!isObject(spec.tripSpecification)) throw bad(`${where}.tripSpecification must name the trip the fares are for`, `/${where}/tripSpecification`);
-  const passengers = passengersOf(spec, ctx.specsByRef, where);
-  const described = fareSpecificationsOf(spec, passengers, where);
+  const described = fareSpecificationsOf(spec, ctx, where);
+  const passengers = described.map((f) => f.passenger);
+  const options = fulfillmentOptionsAsked(spec, ctx.provider.directBooking.fulfillmentOptions, 'the fares sold directly', where);
   const request = {
     anonymousPassengerSpecifications: passengers,
     tripSpecifications: [spec.tripSpecification],
-    requestedSections: [described[0].section],
+    requestedSections: [sectionOfTrip(spec.tripSpecification, where)],
     offerSearchCriteria: { requestedOfferParts: ['FARE_ADMISSION'], travelClasses: ['FIRST', 'SECOND'] },
+    ...(options ? { requestedFulfillmentOptions: options } : {}),
   };
   const made = ctx.buildOfferCollection(request, ctx.provider, ctx.nowMs, ctx.known);
   const offered = made.remembered.filter(({ offer }) => Array.isArray(offer.fares) && offer.fares.length > 0);
@@ -268,17 +333,7 @@ function fareOffer(spec, ctx, where) {
       `The fares ${where} names are not sold in one offer: an offer holds fares of one travel class and one cluster.`, `/${where}/fareSpecifications`);
   }
   for (const f of described) {
-    const price = fareFor(entry.offer, f).prices[0];
-    if (price.currency !== f.price.currency || price.amount !== f.cents) {
-      throw refused('PRICE_NOT_APPLICABLE', 'Price not applicable',
-        `The price of fare ${f.fareRef} for passenger ${f.passengerRef} is ${priceText(price)}, not ${priceText(f.price)}.`, `/${f.at}/price`);
-    }
-  }
-  const currency = entry.offer.fares[0].prices[0].currency;
-  const total = { amount: entry.offer.fares.reduce((sum, fare) => sum + fare.prices[0].amount, 0), currency, scale: 2 };
-  if (spec.price.currency !== currency || centsOf(spec.price) !== total.amount) {
-    throw refused('PRICE_NOT_APPLICABLE', 'Price not applicable',
-      `The fares of ${where} add up to ${priceText(total)}, not ${priceText(spec.price)}.`, `/${where}/price`);
+    checkPrice({ applies: fareFor(entry.offer, f).prices[0], given: f.given, what: `fare ${f.fareRef} for passenger ${f.passengerRef}`, at: f.at, ctx });
   }
   return { entry, passengers };
 }
@@ -286,9 +341,11 @@ function fareOffer(spec, ctx, where) {
 /**
  * The offers of a direct booking: for each specification, the offer made,
  * checked and remembered as if POST /offers had given it, and the selection
- * that books it. `buildOfferCollection` and `productsOf` are offers.js's.
+ * that books it; `priceChanges`, the OFFER_PART_PRICE_CHANGE problems of a
+ * pre-booking whose prices differ (#1636). `buildOfferCollection` and
+ * `productsOf` are offers.js's; `paid` is true for a sale already paid (Flow 1).
  */
-function offersOfSpecifications(body, provider, nowMs, { buildOfferCollection, productsOf, known }) {
+function offersOfSpecifications(body, provider, nowMs, { buildOfferCollection, productsOf, known, paid = false }) {
   if (!answersDirectBooking(provider)) {
     throw bad(`offerSpecifications is not part of OSDM ${provider.osdmVersion}: a booking without an offer asked first is the proposal UnionInternationalCheminsdeFer/OSDM#1621, answered by the provider on OSDM's version in development only.`, '/offerSpecifications');
   }
@@ -299,6 +356,8 @@ function offersOfSpecifications(body, provider, nowMs, { buildOfferCollection, p
     provider,
     nowMs,
     known,
+    paid,
+    priceChanges: [],
     buildOfferCollection,
     products: productsOf(provider),
     specsByRef: new Map(passengerSpecs.filter((s) => isText(s?.externalRef)).map((s) => [s.externalRef, s])),
@@ -310,15 +369,12 @@ function offersOfSpecifications(body, provider, nowMs, { buildOfferCollection, p
   specs.forEach((spec, i) => {
     const where = `offerSpecifications/${i}`;
     if (!isObject(spec)) throw bad(`${where} must be an object`, `/${where}`);
-    const form = formOf(spec, where);
-    checkCatalogue(spec, form, provider, where);
-    if (centsOf(spec.price) === null) throw bad(`${where}.price must be a Price (amount, currency, scale)`, `/${where}/price`);
-    const { entry, passengers } = form === 'fares' ? fareOffer(spec, ctx, where) : productOffer(spec, ctx, where);
+    const { entry, passengers } = formOf(spec, where) === 'fares' ? fareOffer(spec, ctx, where) : productOffer(spec, ctx, where);
     remembered.push(entry);
     trips.push(...entry.trips);
     selections.push({ offerId: entry.offer.offerId, passengerRefs: passengers.map((p) => p.externalRef) });
   });
-  return { selections, remembered, trips };
+  return { selections, remembered, trips, priceChanges: ctx.priceChanges };
 }
 
 /**
@@ -340,4 +396,4 @@ function paymentMethodsOf(body) {
   });
 }
 
-module.exports = { asksDirectBooking, answersDirectBooking, offersOfSpecifications, paymentMethodsOf, fareRefOf, centsOf, priceText };
+module.exports = { asksDirectBooking, answersDirectBooking, offersOfSpecifications, paymentMethodsOf, fareRefOf, centsOf, priceText, PRICE_CHANGE };

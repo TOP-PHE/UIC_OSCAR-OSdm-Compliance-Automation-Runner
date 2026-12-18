@@ -403,17 +403,25 @@ function createApp({
 
   // #1524 (OSDM proposal, zeta only): the offers a direct booking specifies
   // are made, checked and remembered as if POST /offers had given them; the
-  // booking then books them as it books any offer.
-  function withSpecifiedOffers(body, provider, scope) {
-    if (!directBooking.asksDirectBooking(body)) return body;
+  // booking then books them as it books any offer. #1636: a pre-booking whose
+  // prices differ is booked at the provider's, and `priceChanges` says so.
+  function withSpecifiedOffers(body, provider, scope, paid) {
+    if (!directBooking.asksDirectBooking(body)) return { body, priceChanges: [] };
     const known = {
       offer: (id) => store.get('offer', scope, id),
       trip: (id) => store.get('trip', scope, id),
     };
-    const made = directBooking.offersOfSpecifications(body, provider, now(), { buildOfferCollection, productsOf, known });
+    const made = directBooking.offersOfSpecifications(body, provider, now(), { buildOfferCollection, productsOf, known, paid });
     rememberOffers(scope, made.remembered);
     for (const trip of made.trips) store.put('trip', scope, trip.id, trip);
-    return { ...body, offers: [...(Array.isArray(body.offers) ? body.offers : []), ...made.selections] };
+    return { body: { ...body, offers: [...(Array.isArray(body.offers) ? body.offers : []), ...made.selections] }, priceChanges: made.priceChanges };
+  }
+
+  // The problems of POST /bookings's answer: a variant's (#1300), then a direct
+  // booking's price changes (#1636). An object to spread into the answer.
+  function bookingAnswerProblems(booking, priceChanges) {
+    const problems = [...(variants.bookingProblems(booking).problems || []), ...priceChanges];
+    return problems.length > 0 ? { problems } : {};
   }
 
   // POST /bookings
@@ -423,7 +431,7 @@ function createApp({
       // #1528, Flow 1 of OSDM#1621: a direct booking already sold names how
       // it was paid; it is confirmed and issued in this same call.
       const paid = directBooking.paymentMethodsOf(asked);
-      const body = withSpecifiedOffers(asked, provider, scope);
+      const { body, priceChanges } = withSpecifiedOffers(asked, provider, scope, Boolean(paid));
       const booking = createBooking(body, (offerId) => store.get('offer', scope, offerId), provider, now());
       if (paid) {
         booking.paymentMethods = paid;
@@ -432,7 +440,7 @@ function createApp({
       store.put('booking', scope, booking.id, booking, bookingChars(booking));
       // #1299: a variant may answer without the trips (the stored booking keeps them).
       // #1300: a price changed at pre-booking is said by a problem.
-      return { booking: variants.bookingAsAnswered(booking), ...variants.bookingProblems(booking) };
+      return { booking: variants.bookingAsAnswered(booking), ...bookingAnswerProblems(booking, priceChanges) };
     });
   }
 

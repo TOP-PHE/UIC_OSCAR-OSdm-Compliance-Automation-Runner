@@ -31,15 +31,17 @@ const simulator = JSON.parse(fs.readFileSync(path.join(DATA, 'simulator_datafile
 const catalogue = JSON.parse(fs.readFileSync(path.join(DATA, 'scenario_catalogue.json'), 'utf8'));
 const zetaReference = JSON.parse(fs.readFileSync(path.join(DATA, 'reference', 'simulator-zeta.json'), 'utf8'));
 const scenario = (code) => simulator.scenarios.find((s) => s.code === code);
-const DIRECT = ['SIM_DIRECT_BOOKING_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_TRIP_1ADT_312', 'SIM_DIRECT_BOOKING_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312'];
+const DIRECT = ['SIM_DIRECT_BOOKING_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_TRIP_1ADT_312', 'SIM_DIRECT_BOOKING_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_SOLD_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312'];
 // #1528: fares booked directly, and a sale already paid (Flow 1).
-const FARES = ['SIM_DIRECT_BOOKING_FARE_1ADT_312', 'SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312'];
+const FARES = ['SIM_DIRECT_BOOKING_FARE_1ADT_312', 'SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_SOLD_FARE_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312'];
 const SOLD = ['SIM_DIRECT_BOOKING_SOLD_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312'];
 // #1539: the simulated Île-de-France network, every one booked directly without a trip.
 const NETWORK = ['SIM_DIRECT_BOOKING_IDF_RER_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_METRO_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_TRAM_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312',
   'SIM_DIRECT_BOOKING_IDF_DAY_PASS_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_FAMILY_1ADT_2CHD_312', 'SIM_NHF_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_IDF_MODE_1ADT_312',
-  'SIM_NHF_DIRECT_BOOKING_IDF_DAY_PASS_AHEAD_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312'];
-const ALL = [...DIRECT, ...FARES, ...SOLD, ...NETWORK];
+  'SIM_NHF_DIRECT_BOOKING_IDF_DAY_PASS_AHEAD_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312'];
+// #1636: the OSDM architects' review: no price, a price changed, a fulfilment option not offered.
+const REVIEW = ['SIM_DIRECT_BOOKING_NO_PRICE_1ADT_312', 'SIM_DIRECT_BOOKING_PRICE_CHANGE_1ADT_312', 'SIM_DIRECT_BOOKING_FARE_PRICE_CHANGE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FULFILLMENT_OPTION_1ADT_312'];
+const ALL = [...DIRECT, ...FARES, ...SOLD, ...NETWORK, ...REVIEW];
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 describe('the Test Framework\'s declaration', () => {
@@ -62,28 +64,38 @@ describe('the Test Framework\'s declaration', () => {
 });
 
 describe('a scenario\'s direct booking', () => {
-  test('the twenty-one simulator scenarios book directly, in their forms; none other does', () => {
+  test('the twenty-five simulator scenarios book directly, in their forms; none other does', () => {
     expect(simulator.scenarios.filter(DB.isDirectBooking).map((s) => s.code)).toEqual(ALL);
     expect(ALL.map((c) => DB.directBookingFormOf(scenario(c), simulator))).toEqual([
-      'NON_TRIP', 'TRIP', 'TRIP', 'NON_TRIP', 'NON_TRIP', 'FARE', 'FARE', 'FARE', 'FARE', 'NON_TRIP', 'FARE', ...NETWORK.map(() => 'NON_TRIP')]);
+      'NON_TRIP', 'TRIP', 'TRIP', 'NON_TRIP', 'NON_TRIP', 'FARE', 'FARE', 'FARE', 'FARE', 'NON_TRIP', 'FARE', ...NETWORK.map(() => 'NON_TRIP'),
+      'NON_TRIP', 'NON_TRIP', 'FARE', 'NON_TRIP']);
     expect(SOLD.map((c) => DB.directBookingFormsOf(scenario(c), simulator))).toEqual([['NON_TRIP', 'SOLD'], ['FARE', 'SOLD']]);
+    // #1636: a price is refused in a sale already paid only: the price probes are such sales.
+    expect([DIRECT[3], FARES[2]].map((c) => DB.directBookingFormsOf(scenario(c), simulator))).toEqual([['NON_TRIP', 'SOLD'], ['FARE', 'SOLD']]);
     expect(DB.directBookingFormsOf(scenario(FARES[0]), simulator)).toEqual(['FARE']);
     expect(DB.directBookingFormsOf(scenario('SIM_SALE_SEARCH_1ADT_38'), simulator)).toEqual([]);
     expect(ALL.map((c) => DB.directBookingProbeOf(scenario(c)))).toEqual([null, null, null, 'price', 'catalogueVersion', null, null, 'price', 'catalogueVersion', null, null,
-      null, null, null, null, null, null, 'product', 'product', 'product', 'price']);
+      null, null, null, null, null, null, 'product', 'product', 'product', null, null, null, null, 'fulfillmentOption']);
   });
 
-  test('fares: one per passenger, the price their total when left out; a product and fares at once is neither', () => {
-    const fare = (amount, currency = 'NOK') => ({ fareRef: 'F1', price: { amount, currency, scale: 2 } });
-    expect(DB.directBookingOf({ fares: [fare(100), fare(250)], catalogueVersion: 'D1' })).toEqual({
-      fares: [fare(100), fare(250)], price: { amount: 350, currency: 'NOK', scale: 2 }, catalogueVersion: 'D1' });
-    // Fares in two currencies have no total: a price must be given.
-    expect(DB.directBookingOf({ fares: [fare(100), fare(250, 'EUR')], catalogueVersion: 'D1' })).toBeNull();
-    expect(DB.directBookingOf({ fares: [fare(100)], price: { amount: 90, currency: 'NOK' }, catalogueVersion: 'D1' }).price.amount).toBe(90);
-    expect(DB.directBookingOf({ productId: 'P', fares: [fare(100)], price: { amount: 100, currency: 'NOK' }, catalogueVersion: 'D1' })).toBeNull();
+  test('#1636: a price is optional but for a sale already paid; a fare names its delivery, else the scenario\'s; a booking of fares has no price of its own', () => {
+    const price = (amount, currency = 'NOK') => ({ amount, currency, scale: 2 });
+    expect(DB.directBookingOf({ productId: 'P', catalogueVersion: 'C' })).toEqual({ productId: 'P', catalogueVersion: 'C' });
+    expect(DB.directBookingOf({ productId: 'P', catalogueVersion: 'C', price: price(412, 'EUR') })).toEqual({ productId: 'P', catalogueVersion: 'C', price: price(412, 'EUR') });
+    expect(DB.directBookingOf({ productId: 'P', catalogueVersion: 'C', price: { amount: 1.5, currency: 'EUR' } })).toBeNull();
+    expect(DB.directBookingOf({ productId: 'P', price: price(412, 'EUR') })).toBeNull();
+    expect(DB.directBookingOf({ productId: 'P', catalogueVersion: 'C', usedPaymentMethods: [{ type: 'CARD' }] })).toBeNull();
+    expect(DB.directBookingOf({ fares: [{ fareRef: 'F1' }, { fareRef: 'F2', catalogueVersion: 'D2', price: price(250) }], catalogueVersion: 'D1' })).toEqual({
+      fares: [{ fareRef: 'F1', catalogueVersion: 'D1' }, { fareRef: 'F2', catalogueVersion: 'D2', price: price(250) }] });
+    expect(DB.directBookingOf({ fares: [{ fareRef: 'F1', catalogueVersion: 'D1' }] })).toEqual({ fares: [{ fareRef: 'F1', catalogueVersion: 'D1' }] });
+    // A fare without a delivery, a total, or a price missing in a sale already paid does not read.
+    expect(DB.directBookingOf({ fares: [{ fareRef: 'F1' }] })).toBeNull();
+    expect(DB.directBookingOf({ fares: [{ fareRef: 'F1' }], catalogueVersion: 'D1', price: price(100) })).toBeNull();
+    expect(DB.directBookingOf({ fares: [{ fareRef: 'F1', price: price(100) }, { fareRef: 'F2' }], catalogueVersion: 'D1', usedPaymentMethods: [{ type: 'CASH' }] })).toBeNull();
+    expect(DB.directBookingOf({ productId: 'P', fares: [{ fareRef: 'F1' }], catalogueVersion: 'D1' })).toBeNull();
     expect(DB.directBookingOf({ fares: [], catalogueVersion: 'D1' })).toBeNull();
-    expect(DB.directBookingOf({ fares: Array.from({ length: 10 }, () => fare(1)), catalogueVersion: 'D1' })).toBeNull();
-    expect(DB.directBookingOf({ fares: [{ fareRef: '', price: fare(1).price }], catalogueVersion: 'D1' })).toBeNull();
+    expect(DB.directBookingOf({ fares: Array.from({ length: 10 }, () => ({ fareRef: 'F' })), catalogueVersion: 'D1' })).toBeNull();
+    expect(DB.directBookingOf({ fares: [{ fareRef: '', price: price(1) }], catalogueVersion: 'D1' })).toBeNull();
   });
 
   test('a sale already paid names how (type, transaction id); a list that does not read is no direct booking', () => {
@@ -125,7 +137,7 @@ describe('the run\'s warning', () => {
     expect(none.SIM_DIRECT_BOOKING_ZONE_1ADT_312).toContain('directBooking:NON_TRIP');
     expect(none.SIM_DIRECT_BOOKING_TRIP_1ADT_312).toContain('directBooking:TRIP');
     for (const w of Object.values(none)) expect(w.filter((x) => x.startsWith('offerRequestBy:'))).toEqual([]);
-    const both = warningsOf({ offerRequestForms: ['SEARCH'], directBooking: ['TRIP', 'NON_TRIP'] });
+    const both = warningsOf({ offerRequestForms: ['SEARCH'], directBooking: ['TRIP', 'NON_TRIP', 'SOLD'] });
     for (const w of Object.values(both)) expect(w.filter((x) => x.startsWith('directBooking:'))).toEqual([]);
     const tripOnly = warningsOf({ directBooking: ['TRIP'] });
     expect(tripOnly.SIM_DIRECT_BOOKING_ZONE_1ADT_312).toContain('directBooking:NON_TRIP');
@@ -159,7 +171,10 @@ describe('the capability', () => {
     expect(isRefusalTest({ directBookingExpectRejection: 'on' })).toBe(false);
     // #1539: the network's scenarios are direct sales; its four probes are expected refusals.
     expect(NETWORK.map((c) => derivedCapability(scenario(c), simulator))).toEqual(NETWORK.map(() => 'sale.direct'));
-    expect(NETWORK.map((c) => isRefusalTest(scenario(c)))).toEqual([false, false, false, false, false, false, true, true, true, true]);
+    expect(NETWORK.map((c) => isRefusalTest(scenario(c)))).toEqual([false, false, false, false, false, false, true, true, true, false]);
+    // #1636: a price changed is a sale; a fulfilment option not offered, an expected refusal.
+    expect(REVIEW.map((c) => derivedCapability(scenario(c), simulator))).toEqual(REVIEW.map(() => 'sale.direct'));
+    expect(REVIEW.map((c) => isRefusalTest(scenario(c)))).toEqual([false, false, false, true]);
   });
 
   test('what the framework says of it', () => {
@@ -199,11 +214,13 @@ describe('the coverage of what the framework declares', () => {
 describe('the catalogue', () => {
   const codes = ['OTST_DIRECT_BOOKING_ZONE_1ADT', 'OTST_DIRECT_BOOKING_TRIP_1ADT', 'OTST_DIRECT_BOOKING_REFUND_1ADT', 'NHF_DIRECT_BOOKING_PRICE_1ADT', 'NHF_DIRECT_BOOKING_CATALOGUE_1ADT',
     'OTST_DIRECT_BOOKING_FARE_1ADT', 'OTST_DIRECT_BOOKING_FARE_REFUND_1ADT', 'NHF_DIRECT_BOOKING_FARE_PRICE_1ADT', 'NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT',
-    'OTST_DIRECT_BOOKING_SOLD_ZONE_1ADT', 'OTST_DIRECT_BOOKING_SOLD_FARE_1ADT'];
+    'OTST_DIRECT_BOOKING_SOLD_ZONE_1ADT', 'OTST_DIRECT_BOOKING_SOLD_FARE_1ADT',
+    'OTST_DIRECT_BOOKING_NO_PRICE_1ADT', 'OTST_DIRECT_BOOKING_PRICE_CHANGE_1ADT', 'OTST_DIRECT_BOOKING_FARE_PRICE_CHANGE_1ADT'];
 
-  test('eleven entries, each with a direct booking source on zeta', () => {
+  test('fourteen entries, each with a direct booking source on zeta', () => {
     const entries = catalogue.entries.filter((e) => /DIRECT_BOOKING/.test(e.code));
-    expect(entries.map((e) => [e.code, e.source])).toEqual(codes.map((c, i) => [c, ALL[i]]));
+    const sources = [...ALL.slice(0, 11), ...REVIEW.slice(0, 3)];
+    expect(entries.map((e) => [e.code, e.source])).toEqual(codes.map((c, i) => [c, sources[i]]));
   });
 
   test('an entry needs its form declared and OSDM 3.12, and no offer request form', () => {

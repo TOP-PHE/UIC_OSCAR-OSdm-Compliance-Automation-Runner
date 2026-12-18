@@ -46685,8 +46685,8 @@
     {
       "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
       "loggingType": "INFO",
-      "code": "SIM_NHF_DIRECT_BOOKING_PRICE_1ADT_312",
-      "description": "Simulated provider, negative direct booking (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the single ride of SIM_DIRECT_BOOKING_ZONE_1ADT_312 specified at 4.02 EUR, which is not its price (4.12 EUR). The simulator refuses it (400 PRICE_NOT_APPLICABLE, naming the price that applies). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "code": "SIM_NHF_DIRECT_BOOKING_SOLD_PRICE_1ADT_312",
+      "description": "Simulated provider, negative direct booking of a sale already paid (#1524, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet; #1636, Flow 1): the single ride of SIM_DIRECT_BOOKING_SOLD_ZONE_1ADT_312, paid by card, specified at 4.02 EUR, which is not its price (4.12 EUR). The money is taken, so the simulator refuses it (400 PRICE_NOT_APPLICABLE, naming the price that applies); a pre-booking would be booked at its price instead (SIM_DIRECT_BOOKING_PRICE_CHANGE_1ADT_312). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
       "scenarioType": "SALE",
       "scenarioAction": null,
       "osdmVersion": "3.12.0",
@@ -46721,7 +46721,12 @@
           "currency": "EUR",
           "scale": 2
         },
-        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+        "catalogueVersion": "SIM-CATALOGUE-2026-12",
+        "usedPaymentMethods": [
+          {
+            "type": "CARD"
+          }
+        ]
       },
       "directBookingExpectRejection": "price"
     },
@@ -46772,7 +46777,7 @@
       "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
       "loggingType": "INFO",
       "code": "SIM_DIRECT_BOOKING_FARE_1ADT_312",
-      "description": "Simulated provider, direct booking of fares (#1528, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet; OSCAR's reading of it for fares, put to its authors): one adult books the second class full flex fare of zeta's fare delivery for regional 2258 from station 0000006 to station 0000009 (SIM-T06-57137-10001-SECOND-FULL_FLEX, 1262.60 NOK), without asking an offer first. 01 is skipped; POST /bookings carries offerSpecifications with the trip specification, the fare described (fareSpecifications: its id in the delivery, the section, the passenger, its price), the total and the delivery's id (SIM-FARE-DELIVERY-2026-12) as catalogue version. The booking holds that fare for that passenger at that price on that section and trip, then goes the fare sale's way: read (05), confirmed (06), its fulfilment read (06b), read again (07). OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "description": "Simulated provider, direct booking of fares (#1528, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet; OSCAR's reading of it for fares, put to its authors): one adult books the second class full flex fare of zeta's fare delivery for regional 2258 from station 0000006 to station 0000009 (SIM-T06-57137-10001-SECOND-FULL_FLEX, 1262.60 NOK), without asking an offer first. 01 is skipped; POST /bookings carries offerSpecifications with the trip specification, the fare described (fareSpecifications: its id in the delivery, the delivery's id SIM-FARE-DELIVERY-2026-12 as its catalogue version, the passenger, its price; #1636: no section, the fare and the trip fix it, and no total). The booking holds that fare for that passenger at that price on that trip, then goes the fare sale's way: read (05), confirmed (06), its fulfilment read (06b), read again (07). OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
       "scenarioType": "SALE",
       "scenarioAction": null,
       "osdmVersion": "3.12.0",
@@ -46867,8 +46872,8 @@
     {
       "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
       "loggingType": "INFO",
-      "code": "SIM_NHF_DIRECT_BOOKING_FARE_PRICE_1ADT_312",
-      "description": "Simulated provider, negative direct booking of fares (#1528, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the fare of SIM_DIRECT_BOOKING_FARE_1ADT_312 described at 1250.00 NOK, which is not its price (1262.60 NOK). The simulator refuses it (400 PRICE_NOT_APPLICABLE, pointing at the fare's price and naming the one that applies). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "code": "SIM_NHF_DIRECT_BOOKING_SOLD_FARE_PRICE_1ADT_312",
+      "description": "Simulated provider, negative direct booking of fares already paid (#1528, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet; #1636, Flow 1): the fare of SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312, paid in cash, described at 1250.00 NOK, which is not its price (1262.60 NOK). The money is taken, so the simulator refuses it (400 PRICE_NOT_APPLICABLE, pointing at the fare's price and naming the one that applies); a pre-booking would be booked at the fare's price instead (SIM_DIRECT_BOOKING_FARE_PRICE_CHANGE_1ADT_312). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
       "scenarioType": "SALE",
       "scenarioAction": null,
       "osdmVersion": "3.12.0",
@@ -46909,7 +46914,12 @@
             }
           }
         ],
-        "catalogueVersion": "SIM-FARE-DELIVERY-2026-12"
+        "catalogueVersion": "SIM-FARE-DELIVERY-2026-12",
+        "usedPaymentMethods": [
+          {
+            "type": "CASH"
+          }
+        ]
       },
       "directBookingExpectRejection": "price"
     },
@@ -47448,8 +47458,8 @@
     {
       "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
       "loggingType": "INFO",
-      "code": "SIM_NHF_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312",
-      "description": "Simulated provider, negative direct booking on an urban network (#1539, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. The single ticket for metro, train and RER from La Défense to Châtelet - Les Halles specified at 2.50 EUR, the price of the ticket t+ sold until 2025, not its price (2.55 EUR). The simulator refuses it (400 PRICE_NOT_APPLICABLE, naming the price that applies). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "code": "SIM_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312",
+      "description": "Simulated provider, direct booking on an urban network at an old price (#1539, #1636, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet). The simulated Île-de-France network (#1539): the stop places of IDFM's register, the tariff of 1 January 2026 under the simulator's own product codes. The single ticket for metro, train and RER from La Défense to Châtelet - Les Halles specified at 2.50 EUR, its price in 2025, not its price (2.55 EUR). A pre-booking (#1636): the simulator books it at 2.55 EUR and says so (an OFFER_PART_PRICE_CHANGE problem pointing at the price), and the sale goes on (passenger details updated, fulfilled). Fails when booked at 2.50 EUR, when the change is not said, or when refused. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
       "scenarioType": "SALE",
       "scenarioAction": null,
       "osdmVersion": "3.12.0",
@@ -47486,7 +47496,179 @@
         },
         "catalogueVersion": "SIM-CATALOGUE-2026-12"
       },
-      "directBookingExpectRejection": "price"
+      "directBookingExpectPriceChange": true
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_NO_PRICE_1ADT_312",
+      "description": "Simulated provider, direct booking without a price (#1636, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the single ride of SIM_DIRECT_BOOKING_ZONE_1ADT_312 specified without a price, a pre-booking. The provider books at its own price, in its own currency (zeta: NOK), and nothing is said of a price change; the sale goes on (passenger details updated, fulfilled), in the currency booked. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 47,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_SINGLE_RIDE-SECOND",
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_PRICE_CHANGE_1ADT_312",
+      "description": "Simulated provider, direct booking at another price (#1636, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the single ride of SIM_DIRECT_BOOKING_ZONE_1ADT_312 specified at 4.02 EUR, which is not its price (4.12 EUR), in a pre-booking. The simulator books it at 4.12 EUR and says so (an OFFER_PART_PRICE_CHANGE problem pointing at the price): the retailer reads the price in the answer before taking the payment. The sale then goes on (passenger details updated, fulfilled). Fails when booked at 4.02 EUR, when the change is not said, or when refused. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 47,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_SINGLE_RIDE-SECOND",
+        "price": {
+          "amount": 402,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      },
+      "directBookingExpectPriceChange": true
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_DIRECT_BOOKING_FARE_PRICE_CHANGE_1ADT_312",
+      "description": "Simulated provider, direct booking of a fare at another price (#1636, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the fare of SIM_DIRECT_BOOKING_FARE_1ADT_312 described at 1250.00 NOK, which is not its price (1262.60 NOK), in a pre-booking; the fare names its own fare delivery (SIM-FARE-DELIVERY-2026-12), as each fare of a trip may come from another. The simulator books it at 1262.60 NOK and says so (an OFFER_PART_PRICE_CHANGE problem pointing at the fare's price), and the fare sale goes on: read (05), confirmed (06), its fulfilment read (06b), read again (07). Fails when booked at 1250.00 NOK, when the change is not said, or when refused. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 58,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": [
+          "FARE_ADMISSION"
+        ]
+      },
+      "directBooking": {
+        "fares": [
+          {
+            "fareRef": "SIM-T06-57137-10001-SECOND-FULL_FLEX",
+            "catalogueVersion": "SIM-FARE-DELIVERY-2026-12",
+            "price": {
+              "amount": 125000,
+              "currency": "NOK",
+              "scale": 2
+            }
+          }
+        ]
+      },
+      "directBookingExpectPriceChange": true
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_NHF_DIRECT_BOOKING_FULFILLMENT_OPTION_1ADT_312",
+      "description": "Simulated provider, negative direct booking (#1636, the OSDM proposal UnionInternationalCheminsdeFer/OSDM#1621 \"Direct Booking\", in no OSDM version yet): the single ride of SIM_DIRECT_BOOKING_ZONE_1ADT_312 asking to be issued on paper (fulfilment list 3: CIT_PAPER, RCT2), which the product does not offer (GET /products names its options: ETICKET PDF_A4 and RETAILER_APP). The simulator refuses it (400 FULFILLMENT_OPTION_NOT_AVAILABLE, pointing at the option and naming those the product has). Passes on a 4xx refusal; a WARNING when the refusal does not say what applies; a booking made fails. The scenario ends at 02. OSDM 3.12.0 in development, for zeta only: no other version has the proposal, so the scenario has no copy.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "NON_FLEXIBLE",
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 47,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 3,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      },
+      "directBooking": {
+        "productId": "ZETA-PRD-SIM_SINGLE_RIDE-SECOND",
+        "price": {
+          "amount": 412,
+          "currency": "EUR",
+          "scale": 2
+        },
+        "catalogueVersion": "SIM-CATALOGUE-2026-12"
+      },
+      "directBookingExpectRejection": "fulfillmentOption"
     },
     {
       "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
@@ -55442,6 +55624,12 @@
       "requestedFulfillmentOptions": [
         { "fulfillmentMedia": "PDF_A4", "fulfillmentType": "ETICKET" },
         { "fulfillmentMedia": "RETAILER_APP", "fulfillmentType": "ETICKET" }
+      ]
+    },
+    {
+      "id": 3,
+      "requestedFulfillmentOptions": [
+        { "fulfillmentMedia": "RCT2", "fulfillmentType": "CIT_PAPER" }
       ]
     }
   ],

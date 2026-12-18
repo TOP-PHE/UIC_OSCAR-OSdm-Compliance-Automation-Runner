@@ -622,17 +622,19 @@ test('the trip id scenarios: the train named is a later departure of POST /trips
   }
 });
 
-test('the direct booking scenarios: zeta only, each specifying a product it sells directly or a fare of its delivery, at its price unless the probe says otherwise (#1524, #1528, #1539)', () => {
+test('the direct booking scenarios: zeta only, each specifying a product it sells directly or a fare of its delivery, at its price unless the probe or the price change says otherwise (#1524, #1528, #1539, #1636)', () => {
   const providers = loadProviders(PROVIDERS_DIR);
   const zeta = providers.get('zeta');
   const direct = fullDatafile.scenarios.filter((s) => s.directBooking != null);
-  assert.deepEqual(direct.map((s) => s.code), ['SIM_DIRECT_BOOKING_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_TRIP_1ADT_312', 'SIM_DIRECT_BOOKING_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312',
-    'SIM_DIRECT_BOOKING_FARE_1ADT_312', 'SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312',
+  assert.deepEqual(direct.map((s) => s.code), ['SIM_DIRECT_BOOKING_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_TRIP_1ADT_312', 'SIM_DIRECT_BOOKING_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_SOLD_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_CATALOGUE_1ADT_312',
+    'SIM_DIRECT_BOOKING_FARE_1ADT_312', 'SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_SOLD_FARE_PRICE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312',
     'SIM_DIRECT_BOOKING_SOLD_ZONE_1ADT_312', 'SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312',
     // #1539: the simulated Île-de-France network.
     'SIM_DIRECT_BOOKING_IDF_RER_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_METRO_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_TRAM_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312',
     'SIM_DIRECT_BOOKING_IDF_DAY_PASS_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_FAMILY_1ADT_2CHD_312', 'SIM_NHF_DIRECT_BOOKING_IDF_AIRPORT_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_IDF_MODE_1ADT_312',
-    'SIM_NHF_DIRECT_BOOKING_IDF_DAY_PASS_AHEAD_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312']);
+    'SIM_NHF_DIRECT_BOOKING_IDF_DAY_PASS_AHEAD_1ADT_312', 'SIM_DIRECT_BOOKING_IDF_OLD_PRICE_1ADT_312',
+    // #1636: the OSDM architects' review.
+    'SIM_DIRECT_BOOKING_NO_PRICE_1ADT_312', 'SIM_DIRECT_BOOKING_PRICE_CHANGE_1ADT_312', 'SIM_DIRECT_BOOKING_FARE_PRICE_CHANGE_1ADT_312', 'SIM_NHF_DIRECT_BOOKING_FULFILLMENT_OPTION_1ADT_312']);
   assert.equal(zeta.osdmVersion, DEVELOPMENT_VERSION);
   assert.ok(zeta.osdmDevelopment, 'zeta follows OSDM in development');
   const { buildOfferCollection } = require('../src/osdm/offers');
@@ -641,15 +643,27 @@ test('the direct booking scenarios: zeta only, each specifying a product it sell
   for (const scenario of direct) {
     assert.ok(isOwnScenario(scenario), scenario.code);
     assert.equal(fullDatafile.scenariosToRun.includes(scenario.code), false, `${scenario.code}: not gamma's`);
-    const { productId, fares, catalogueVersion, usedPaymentMethods } = scenario.directBooking;
+    const { productId, fares, usedPaymentMethods } = scenario.directBooking;
     const probe = scenario.directBookingExpectRejection;
     assert.equal(probe != null, scenario.code.startsWith('SIM_NHF_'), scenario.code);
-    // #1528, Flow 1: a sale already paid says how, and only such a sale does.
+    // #1528, Flow 1: a sale already paid says how, and only such a sale does;
+    // #1636: a price is refused in such a sale only.
     assert.equal(usedPaymentMethods != null, scenario.code.includes('_SOLD_'), scenario.code);
-    // #1528: fares come from the fare delivery, a product from the catalogue.
+    if (probe === 'price') assert.ok(usedPaymentMethods, `${scenario.code}: a price is refused in a sale already paid only`);
+    // #1636: a price given wrong on purpose in a pre-booking, and only there.
+    const changed = scenario.directBookingExpectPriceChange === true;
+    assert.equal(changed, scenario.code.includes('_PRICE_CHANGE_') || scenario.code.includes('_OLD_PRICE_'), scenario.code);
+    if (changed) assert.equal(usedPaymentMethods, undefined, scenario.code);
+    // #1528: fares come from the fare delivery (#1636: each its own, else the scenario's), a product from the catalogue.
+    const versions = fares ? fares.map((f) => f.catalogueVersion ?? scenario.directBooking.catalogueVersion) : [scenario.directBooking.catalogueVersion];
     const current = fares ? zeta.directBooking.fareDeliveryId : zeta.directBooking.catalogueVersion;
-    assert.equal(catalogueVersion === current, probe !== 'catalogueVersion', scenario.code);
+    for (const version of versions) assert.equal(version === current, probe !== 'catalogueVersion', scenario.code);
+    // #1636: a fulfilment option asked that the product does not have, and only there.
+    const options = fullDatafile.requestedFulfillmentOptionsList.find((l) => l.id === scenario.requestedFulfillmentOptionsListId).requestedFulfillmentOptions;
+    const offered = options.every((o) => zeta.directBooking.fulfillmentOptions.some((z) => z.type === o.fulfillmentType && z.media === o.fulfillmentMedia));
+    assert.equal(offered, probe !== 'fulfillmentOption', scenario.code);
     if (fares) {
+      assert.equal(scenario.directBooking.price, undefined, `${scenario.code}: a booking of fares has no price of its own (#1636)`);
       assert.equal(productId, undefined, scenario.code);
       assert.equal(fares.length, 1, `${scenario.code}: one adult, one fare`);
       assert.deepEqual(scenario.offerSearchCriteria.requestedOfferParts, ['FARE_ADMISSION'], scenario.code);
@@ -669,10 +683,11 @@ test('the direct booking scenarios: zeta only, each specifying a product it sell
       const fare = made.response.offers.flatMap((o) => o.fares || []).find((f) => fareRefOf(f) === fares[0].fareRef);
       assert.ok(fare, `${scenario.code}: ${fares[0].fareRef} is not in the delivery there`);
       assert.equal(fare.prices[0].currency, fares[0].price.currency, scenario.code);
-      assert.equal(fare.prices[0].amount === fares[0].price.amount, probe !== 'price', `${scenario.code}: ${fare.prices[0].amount} against ${fares[0].price.amount}`);
+      assert.equal(fare.prices[0].amount === fares[0].price.amount, probe !== 'price' && !changed, `${scenario.code}: ${fare.prices[0].amount} against ${fares[0].price.amount}`);
       continue;
     }
     const { price } = scenario.directBooking;
+    assert.equal(price === undefined, scenario.code.includes('_NO_PRICE_'), `${scenario.code}: a price is given but where none is on purpose`);
     const code = productId.replace(/^ZETA-PRD-/, '').replace(/-SECOND$/, '');
     assert.ok(zeta.directBooking.products.includes(code), `${scenario.code}: ${code} is not sold directly`);
     // The price the simulator gives that product to the scenario's passengers, from its trip or zone,
@@ -698,7 +713,7 @@ test('the direct booking scenarios: zeta only, each specifying a product it sell
       } })) }] };
     if (own) assert.deepEqual(trip.nonTrip.zones, [], `${scenario.code}: the first zone of GET /zones`);
     assert.equal(scenario.code.includes('_IDF_'), trip.tripType === 'NON_TRIP' && !own, `${scenario.code}: on the network`);
-    const made = buildOfferCollection({ ...asked, anonymousPassengerSpecifications: pax, offerSearchCriteria: { currency: price.currency } }, zeta, Date.parse('2026-11-02T09:00:00Z'));
+    const made = buildOfferCollection({ ...asked, anonymousPassengerSpecifications: pax, offerSearchCriteria: price ? { currency: price.currency } : {} }, zeta, Date.parse('2026-11-02T09:00:00Z'));
     const offer = (made.response.offers || []).find((o) => o.admissionOfferParts.every((p) => p.summaryProductId === productId));
     // #1539: the probe `product` books a product not sold there or then.
     if (probe === 'product') {
@@ -707,7 +722,7 @@ test('the direct booking scenarios: zeta only, each specifying a product it sell
       continue;
     }
     assert.ok(offer, `${scenario.code}: ${productId} is not offered there`);
-    assert.equal(offer.offerSummary.minimalPrice.amount === price.amount, probe !== 'price', `${scenario.code}: ${offer.offerSummary.minimalPrice.amount} against ${price.amount}`);
+    if (price) assert.equal(offer.offerSummary.minimalPrice.amount === price.amount, probe !== 'price' && !changed, `${scenario.code}: ${offer.offerSummary.minimalPrice.amount} against ${price.amount}`);
   }
 });
 
@@ -924,7 +939,8 @@ test('the fare scenarios: a section inside the trip; each wrong one starts its s
     // #1528: fares booked directly, on the trip's own section (no section is asked: no offer is).
     SIM_DIRECT_BOOKING_FARE_1ADT_312: [undefined, 'SPECIFICATION', undefined, true, undefined],
     SIM_DIRECT_BOOKING_FARE_REFUND_1ADT_312: [undefined, 'SPECIFICATION', undefined, true, undefined],
-    SIM_NHF_DIRECT_BOOKING_FARE_PRICE_1ADT_312: [undefined, 'SPECIFICATION', undefined, true, undefined],
+    SIM_NHF_DIRECT_BOOKING_SOLD_FARE_PRICE_1ADT_312: [undefined, 'SPECIFICATION', undefined, true, undefined],
+    SIM_DIRECT_BOOKING_FARE_PRICE_CHANGE_1ADT_312: [undefined, 'SPECIFICATION', undefined, true, undefined],
     SIM_NHF_DIRECT_BOOKING_FARE_DELIVERY_1ADT_312: [undefined, 'SPECIFICATION', undefined, true, undefined],
     SIM_DIRECT_BOOKING_SOLD_FARE_1ADT_312: [undefined, 'SPECIFICATION', undefined, true, undefined],
   };
