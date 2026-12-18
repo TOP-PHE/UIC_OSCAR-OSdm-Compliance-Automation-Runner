@@ -265,6 +265,25 @@ What a company's Test Framework declares and how that reaches a run: the golden 
     YOUNG_CHILD / CHILD / ADULT as gamma's age bands. A request naming the
     network's places with the provider's own is refused. It moved no other
     scenario's checks (the 243 of *Checks by scenario* replayed alike).
+    **The OSDM architects' review** (#1636, 1.11.650 / OTST_V2.0.295,
+    simulator 0.89.0; five remarks of 2026-12-17; Flow 1b, a ticket the
+    retailer issued itself, is left open for the urban experts). A price is
+    optional in a pre-booking: none = the provider's, another = booked at
+    the provider's with `OFFER_PART_PRICE_CHANGE` (pointer at the price); a
+    sale already paid (`usedPaymentMethods`) must give it, another is
+    refused (`PRICE_NOT_APPLICABLE`), so the probe `price` is Flow 1's.
+    `requestedFulfillmentOptions` (OSDM `FulfillmentOption`) in each
+    specification, from the scenario's list; one the product does not have
+    is refused (`FULFILLMENT_OPTION_NOT_AVAILABLE`, probe
+    `fulfillmentOption`; `GET /products` names `fulfillmentOptions` for
+    `osdmDevelopment` providers only). The fare form has no `section` (the
+    fare and the trip fix it) and nothing of the specification's own:
+    `catalogueVersion` is each `FareSpecification`'s
+    (`directBooking.fares[].catalogueVersion`, else the scenario's),
+    passengers and price per fare only. `directBookingExpectPriceChange`: a
+    price wrong on purpose in a pre-booking, booked at the provider's and the
+    change said (a refusal is one failed check). `priceChecks()` grades the
+    three cases; `directBookingOf()` keeps its server twin.
   - **Place selection flows** (#766, PR 1 = 1.11.297): `placeSelectionFlows`
     (OSDM `PlaceSelectionFlow`: `AUTOMATIC_PLACE_SELECTION`, `…_PREFERENCES`,
     `…_NEARBY`, `MANUAL_PLACE_SELECTION_WITHOUT_FEE`, `…_WITH_FEE`). Absent =

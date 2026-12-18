@@ -219,12 +219,16 @@ const PROPOSALS = [{
     passengerRefs: 'texts',
     price: 'price',
     catalogueVersion: 'text',
+    // #1636: the fulfilment options asked, as an offer request asks them.
+    requestedFulfillmentOptions: 'fulfillmentOptions',
   },
   besides: { usedPaymentMethods: 'paymentMethods' },
 }];
 
 // #1528: the members of a fare described, and of OSDM's PaymentMethod a request sends.
-const FARE_SPECIFICATION = { fareRef: 'text', section: 'Section', passengerRefs: 'texts', price: 'price' };
+// #1636 (the OSDM architects' review): no section (the fare and the trip fix
+// it), the fare delivery per fare, the price optional (a pre-booking).
+const FARE_SPECIFICATION = { fareRef: 'text', catalogueVersion: 'text', passengerRefs: 'texts', price: 'price' };
 const PAYMENT_METHOD = { type: 'text', transactionId: 'text', voucherInformation: 'object' };
 
 function proposalOf(op, body) {
@@ -235,7 +239,7 @@ function proposalOf(op, body) {
 const isText = (v) => typeof v === 'string' && v.length > 0;
 // The draft's lists of objects: their members and the required ones.
 const DRAFT_LISTS = {
-  fareSpecifications: [FARE_SPECIFICATION, ['fareRef', 'section', 'passengerRefs', 'price']],
+  fareSpecifications: [FARE_SPECIFICATION, ['fareRef', 'catalogueVersion', 'passengerRefs']],
   paymentMethods: [PAYMENT_METHOD, ['type']],
 };
 function draftItemIssues(value, kind, version, at) {
@@ -244,7 +248,14 @@ function draftItemIssues(value, kind, version, at) {
   if (kind === 'object') return typeOf(value) === 'object' ? [] : [`${at}: expected an object`];
   if (DRAFT_LISTS[kind]) return draftListIssues(value, DRAFT_LISTS[kind][0], DRAFT_LISTS[kind][1], version, at);
   if (kind === 'price') return isPrice(value) ? [] : [`${at}: expected a Price (amount, currency, scale)`];
+  if (kind === 'fulfillmentOptions') return fulfillmentOptionsIssues(value, version, at);
   return requestIssues(value, kind, version, at);
+}
+
+// #1636: the fulfilment options asked, a list of OSDM's FulfillmentOption.
+function fulfillmentOptionsIssues(value, version, at) {
+  if (!Array.isArray(value) || value.length === 0) return [`${at}: expected a list of at least one item`];
+  return value.flatMap((item, i) => requestIssues(item, 'FulfillmentOption', version, `${at}[${i}]`));
 }
 
 // An amount: OSDM has Price in no request.

@@ -211,8 +211,9 @@ function isRefusalTest(scenario) {
   if (text(scenario.code).startsWith('NHF_')) return true;
   if (scenario.expectFares === false || text(scenario.requestedInformationProbe) || ['invalid', 'invalid_at_booking'].includes(text(scenario.bookingPurchaserMode))) return true;
   // #1524: a direct booking with a wrong price or catalogue version on purpose;
-  // #1539: or a product not sold for the places, zones or day named.
-  if (['price', 'catalogueVersion', 'product'].includes(text(scenario.directBookingExpectRejection))) return true;
+  // #1539: or a product not sold for the places, zones or day named; #1636:
+  // or a fulfilment option the product does not have.
+  if (['price', 'catalogueVersion', 'product', 'fulfillmentOption'].includes(text(scenario.directBookingExpectRejection))) return true;
   return REFUSAL_FLAGS.some((f) => armed(scenario[f]));
 }
 

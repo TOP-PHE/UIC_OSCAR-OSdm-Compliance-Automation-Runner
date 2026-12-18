@@ -4,6 +4,20 @@
   "current_release": "2026.696",
   "releases": [
     {
+      "release": "2026.698",
+      "date": "2026-12-18",
+      "server": "1.11.650",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1636. Listed without moving current_release; released by a release PR. Simulator 0.89.0 is released on its own.",
+        "Direct booking (OSDM proposal #1621) after the OSDM architects' review: a price is optional in a pre-booking (the provider books at its own; another price is booked at the provider's with OFFER_PART_PRICE_CHANGE) and required in a sale already paid; each specification may ask fulfilment options (requestedFulfillmentOptions, one the product does not have is refused); a fare names its own fare delivery (catalogueVersion per FareSpecification), no section, and the specification of fares holds no passengers, price or delivery of its own. A ticket the retailer issued itself (Flow 1b) is left open for the urban experts.",
+        "Collection OTST_V2.0.295: the request built and the checks of step 02 follow it; directBookingExpectPriceChange (a price wrong on purpose, to be booked at the provider's and the change said); probe fulfillmentOption; the price probe is a sale already paid's.",
+        "Server 1.11.650: Test Config (fares typed with an optional price and @delivery, the price-change switch, the new probe), the catalogue (three reference scenarios: OTST_DIRECT_BOOKING_NO_PRICE_1ADT, _PRICE_CHANGE_1ADT, _FARE_PRICE_CHANGE_1ADT), the news entry and the tests."
+      ]
+    },
+    {
       "release": "2026.697",
       "date": "2026-12-18",
       "server": "1.11.649",

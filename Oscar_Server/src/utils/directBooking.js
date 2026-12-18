@@ -19,9 +19,13 @@
  * catalogueVersion }; the collection's `directBooking.js` builds and checks it.
  *
  * #1528: the same envelope for fares, `directBooking.fares` [{ fareRef,
- * price }] instead of a product (one per passenger, the price their total
- * when left out), and Flow 1, a sale already paid elsewhere
- * (`directBooking.usedPaymentMethods`), booked and issued in one call.
+ * price, catalogueVersion }] instead of a product (one per passenger), and
+ * Flow 1, a sale already paid elsewhere (`directBooking.usedPaymentMethods`),
+ * booked and issued in one call.
+ *
+ * #1636 (the OSDM architects' review): a price is optional, but for a sale
+ * already paid; a fare names its own fare delivery (else the scenario's
+ * `catalogueVersion`), and a booking of fares has no price of its own.
  *
  * The Test Framework declares it in `directBooking`: the forms the provider
  * takes, `TRIP` (a product for a trip, named by a trip specification),
@@ -32,8 +36,9 @@
 
 const DIRECT_BOOKING_FORMS = Object.freeze(['TRIP', 'NON_TRIP', 'FARE', 'SOLD']);
 const DIRECT_BOOKING_TEXT = Object.freeze({ TRIP: 'for a trip', NON_TRIP: 'without a trip', FARE: 'of fares for a trip', SOLD: 'of a sale already paid (Flow 1)' });
-// #1539: 'product', a product the provider does not sell for the places, zones or day named.
-const PROBES = Object.freeze(['price', 'catalogueVersion', 'product']);
+// #1539: 'product', a product the provider does not sell for the places, zones or day named;
+// #1636: 'fulfillmentOption', a fulfilment option the product does not have.
+const PROBES = Object.freeze(['price', 'catalogueVersion', 'product', 'fulfillmentOption']);
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -63,18 +68,26 @@ const MAX_PAYMENT_METHODS = 4;
 const priceOf = (p) => ({ amount: p.amount, currency: p.currency, scale: Number.isInteger(p.scale) ? p.scale : 2 });
 const isSet = (v) => v !== undefined && v !== null && v !== '';
 
-// #1528: the fares, one per passenger: [{ fareRef, price }], or null.
-function faresOf(value) {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_FARES) return null;
-  const fares = value.map((f) => (isObj(f) && isText(f.fareRef, 120) && centsOf(f.price) !== null ? { fareRef: f.fareRef.trim(), price: priceOf(f.price) } : null));
-  return fares.includes(null) ? null : fares;
+// A price given as it is kept: undefined when none is given, null when it does not read.
+function givenPrice(value) {
+  if (!isSet(value)) return undefined;
+  return centsOf(value) === null ? null : priceOf(value);
 }
 
-// The total of fares in one currency (scale 2), or null when they are in several.
-function totalOf(fares) {
-  const currencies = [...new Set(fares.map((f) => f.price.currency))];
-  if (currencies.length !== 1) return null;
-  return { amount: fares.reduce((sum, f) => sum + centsOf(f.price), 0), currency: currencies[0], scale: 2 };
+// #1528, #1636: one fare, { fareRef, catalogueVersion, price? }, its delivery its own or the scenario's; null when it does not read.
+function fareOf(f, delivery) {
+  if (!isObj(f) || !isText(f.fareRef, 120)) return null;
+  const version = isSet(f.catalogueVersion) ? f.catalogueVersion : delivery;
+  const price = givenPrice(f.price);
+  if (!isText(version, 40) || price === null) return null;
+  return { fareRef: f.fareRef.trim(), catalogueVersion: version.trim(), ...(price ? { price } : {}) };
+}
+
+// The fares, one per passenger, or null.
+function faresOf(value, delivery) {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_FARES) return null;
+  const fares = value.map((f) => fareOf(f, delivery));
+  return fares.includes(null) ? null : fares;
 }
 
 // #1528, Flow 1: [{ type, transactionId? }]; undefined when none is named, null when it does not read.
@@ -89,33 +102,40 @@ function paymentMethodsOf(value) {
   return methods.includes(null) ? null : methods;
 }
 
-// The product or the fares, with the price; null when neither reads.
+// The product or the fares; null when neither reads. #1636: a product's
+// price is optional, a fare form has no price of its own.
 function soldOf(v) {
   if (isSet(v.productId) === isSet(v.fares)) return null;
-  if (isSet(v.productId)) return isText(v.productId, 120) && centsOf(v.price) !== null ? { productId: v.productId.trim(), price: priceOf(v.price) } : null;
-  const fares = faresOf(v.fares);
-  if (!fares) return null;
-  if (!isSet(v.price)) {
-    const total = totalOf(fares);
-    return total ? { fares, price: total } : null;
+  if (isSet(v.productId)) {
+    const price = givenPrice(v.price);
+    if (!isText(v.productId, 120) || !isText(v.catalogueVersion, 40) || price === null) return null;
+    return { productId: v.productId.trim(), catalogueVersion: v.catalogueVersion.trim(), ...(price ? { price } : {}) };
   }
-  return centsOf(v.price) === null ? null : { fares, price: priceOf(v.price) };
+  if (isSet(v.price)) return null;
+  if (isSet(v.catalogueVersion) && !isText(v.catalogueVersion, 40)) return null;
+  const fares = faresOf(v.fares, v.catalogueVersion);
+  return fares ? { fares } : null;
 }
 
+// What a sale names a price for: the product, or each fare.
+const pricesNamed = (sold) => (sold.fares ? sold.fares.map((f) => f.price) : [sold.price]);
+
 /**
- * The direct booking a scenario asks: { productId, price, catalogueVersion }
- * or (#1528) { fares, price, catalogueVersion }, with `usedPaymentMethods`
- * when it is already paid; null when its `directBooking` is absent or not
- * complete (Test Config keeps a block being typed). The collection's
- * directBookingOf() (library-bruno/directBooking.js) reads it the same way,
- * pinned by a test: change both or neither.
+ * The direct booking a scenario asks: { productId, catalogueVersion, price? }
+ * or (#1528) { fares: [{ fareRef, catalogueVersion, price? }] }, with
+ * `usedPaymentMethods` when it is already paid (then every price is given);
+ * null when its `directBooking` is absent or not complete (Test Config keeps
+ * a block being typed). The collection's directBookingOf()
+ * (library-bruno/directBooking.js) reads it the same way, pinned by a test:
+ * change both or neither.
  */
 function directBookingOf(value) {
-  if (!isObj(value) || !isText(value.catalogueVersion, 40)) return null;
+  if (!isObj(value)) return null;
   const sold = soldOf(value);
   const methods = paymentMethodsOf(value.usedPaymentMethods);
   if (!sold || methods === null) return null;
-  return { ...sold, catalogueVersion: value.catalogueVersion.trim(), ...(methods ? { usedPaymentMethods: methods } : {}) };
+  if (methods && pricesNamed(sold).some((p) => !p)) return null;
+  return { ...sold, ...(methods ? { usedPaymentMethods: methods } : {}) };
 }
 
 /** True when the scenario books directly (#1524). */

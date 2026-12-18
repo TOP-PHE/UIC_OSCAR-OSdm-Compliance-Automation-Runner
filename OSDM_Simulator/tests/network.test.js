@@ -62,10 +62,11 @@ after(async () => { await sim.close(); });
 const offers = (key, where, passengers = [adult], criteria = { currency: 'EUR' }) => call(sim.base, tokens[key], 'POST', `/${key}/offers`,
   { nonTripSearchCriteria: where, anonymousPassengerSpecifications: passengers, offerSearchCriteria: criteria });
 const productsOf = (body) => body.offers.map((o) => o.admissionOfferParts[0].summaryProductId);
-const book = (specs, passengers = [adult]) => call(sim.base, tokens.zeta, 'POST', '/zeta/bookings', {
+const book = (specs, passengers = [adult], extra = {}) => call(sim.base, tokens.zeta, 'POST', '/zeta/bookings', {
   offerSpecifications: specs,
   passengerSpecifications: passengers.map((p) => ({ ...p, detail })),
   purchaser: PURCHASER,
+  ...extra,
 });
 const spec = (productId, where, amount, passengerRefs = ['A']) => ({ productId, nonTripSearchCriteria: where, passengerRefs, price: euros(amount), catalogueVersion: CATALOGUE });
 
@@ -196,10 +197,20 @@ test('booked directly on zeta: each ticket at its price, confirmed as any bookin
   assert.deepEqual(family.body.booking.provisionalPrice, euros(385));
 });
 
-test('the old ticket price (2.50) is refused, naming the price that applies; so is a product on a stop place of another mode', async () => {
+test('#1636: the old ticket price (2.50) is booked at 2.55 and said in a pre-booking, refused when already paid; a product on a stop place of another mode is refused', async () => {
   const price = await book([spec(METRO, between(DEFENSE, LES_HALLES), 250)]);
-  assert.equal(price.body.code, 'PRICE_NOT_APPLICABLE');
-  assert.match(price.body.detail, /2\.55 EUR, not 2\.50 EUR/);
+  assert.equal(price.status, 200, JSON.stringify(price.body));
+  assert.deepEqual(price.body.booking.provisionalPrice, euros(255));
+  assert.equal(price.body.problems[0].code, 'urn:uic:problem:OFFER_PART_PRICE_CHANGE');
+  assert.match(price.body.problems[0].detail, /2\.55 EUR, not 2\.50 EUR: booked at 2\.55 EUR/);
+  const paid = await book([spec(METRO, between(DEFENSE, LES_HALLES), 250)], [adult], { usedPaymentMethods: [{ type: 'CARD' }] });
+  assert.equal(paid.body.code, 'PRICE_NOT_APPLICABLE');
+  assert.match(paid.body.detail, /2\.55 EUR, not 2\.50 EUR/);
+  // No price: the network's own, in euros.
+  const { price: _left, ...priceless } = spec(METRO, between(DEFENSE, LES_HALLES), 255);
+  const left = await book([priceless]);
+  assert.equal(left.status, 200, JSON.stringify(left.body));
+  assert.deepEqual(left.body.booking.provisionalPrice, euros(255));
   const mode = await book([spec(BUS_TRAM, between(DEFENSE_RAIL, LES_HALLES_RAIL), 205)]);
   assert.equal(mode.body.code, 'DIRECT_BOOKING_NOT_OFFERED');
   assert.match(mode.body.detail, /valid on bus, tram only; La Défense \(urn:x_idfm:zda:470549\) is asked for train and RER/);

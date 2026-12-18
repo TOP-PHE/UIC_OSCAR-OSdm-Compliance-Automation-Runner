@@ -268,7 +268,7 @@
       "card": { "code": "SIM_LOST_CARD", "name": "Replacement of a lost reduction card", "validityMinutes": 525600, "cards": [{ "code": "SIM_CARD_25", "number": "SIM-CARD-0001" }] }
     }
   },
-  "directBooking": { "catalogueVersion": "SIM-CATALOGUE-2026-12", "products": ["SIM_SINGLE_RIDE", "SIM_DAY_PASS", "SIM_TEN_RIDES", "SIM_ALL_DAY", "SIM_IDF_METRO_TRAIN_RER", "SIM_IDF_BUS_TRAM", "SIM_IDF_AIRPORT", "SIM_IDF_DAY_PASS"], "fareDeliveryId": "SIM-FARE-DELIVERY-2026-12" },
+  "directBooking": { "catalogueVersion": "SIM-CATALOGUE-2026-12", "products": ["SIM_SINGLE_RIDE", "SIM_DAY_PASS", "SIM_TEN_RIDES", "SIM_ALL_DAY", "SIM_IDF_METRO_TRAIN_RER", "SIM_IDF_BUS_TRAM", "SIM_IDF_AIRPORT", "SIM_IDF_DAY_PASS"], "fareDeliveryId": "SIM-FARE-DELIVERY-2026-12", "fulfillmentOptions": [{ "type": "ETICKET", "media": "PDF_A4" }, { "type": "ETICKET", "media": "RETAILER_APP" }] },
   "network": {
     "code": "SIM-IDF",
     "name": "Simulated Île-de-France network",
