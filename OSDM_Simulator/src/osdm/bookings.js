@@ -115,6 +115,9 @@ const SHORT_LIVED = Symbol('short lived');
 
 /** The lifetime of an offer made from this booking (refund): short or the default. */
 const lifetimeOf = (booking, defaultMs) => booking[SHORT_LIVED] || defaultMs;
+// #1626: the provider's clock of a booking made from offers of a trip on a clock of its own, in ms from the real time.
+const CLOCK_SKEW = Symbol('clock skew');
+const clockSkewOf = (booking) => booking?.[CLOCK_SKEW] || 0;
 
 const sumOf = (prices, currency) => ({ amount: prices.reduce((total, p) => total + p.amount, 0), currency, scale: 2 });
 // #781: a booking is in the currency its offers were sold in.
@@ -194,15 +197,25 @@ function admissionFrom(part, passengers, createdOn, confirmableUntil) {
   });
 }
 
+// #1626: a booking of offers made on a clock of their own is on that clock,
+// and so is a refusal of the request that names them.
+function clockSkewOfRequest(body, findOffer) {
+  const selections = Array.isArray(body?.offers) ? body.offers.slice(0, MAX_OFFERS_PER_BOOKING) : [];
+  return selections.map((s) => (typeof s?.offerId === 'string' ? findOffer(s.offerId)?.clockSkewMs : null))
+    .find((ms) => typeof ms === 'number') || 0;
+}
+
 /**
  * A new PREBOOKED booking. `findOffer(offerId)` gives what was remembered of an
  * offer of this client, or undefined.
  */
-function createBooking(body, findOffer, provider, nowMs) {
+function createBooking(body, findOffer, provider, realNowMs) {
   const selections = body.offers;
   if (!Array.isArray(selections) || selections.length === 0 || selections.length > MAX_OFFERS_PER_BOOKING) {
     throw bad(`offers must hold 1 to ${MAX_OFFERS_PER_BOOKING} offers`);
   }
+  const clockSkewMs = clockSkewOfRequest(body, findOffer);
+  const nowMs = realNowMs + clockSkewMs;
   const specs = Array.isArray(body.passengerSpecifications) ? body.passengerSpecifications : [];
   if (specs.length > MAX_PASSENGERS) throw bad(`at most ${MAX_PASSENGERS} passengerSpecifications`);
   const specByRef = new Map(specs.filter((s) => typeof s?.externalRef === 'string').map((s) => [s.externalRef, s]));
@@ -273,6 +286,7 @@ function createBooking(body, findOffer, provider, nowMs) {
   booking.provisionalPrice = sumOf(pricedPartsOf(booking).map(priceOf), currencyOf(booking, provider));
   Object.defineProperty(booking, ONE_FULFILLMENT, { value: oneFulfillment });
   Object.defineProperty(booking, SHORT_LIVED, { value: shortLivedMs });
+  Object.defineProperty(booking, CLOCK_SKEW, { value: clockSkewMs });
   // #611: a booking of offers that asked for information keeps asking while it is missing.
   persons.markRequestedInformation(booking, selections.some((s) => typeof s?.offerId === 'string' && findOffer(s.offerId)?.asksInfo));
   persons.showRequestedInformation(booking);
@@ -490,4 +504,4 @@ function exchangedBookedOffer(booking, entry, nowMs) {
   return bookedOffer;
 }
 
-module.exports = { createBooking, confirmBooking, releaseIfExpired, addOfferParts, addReservations, findPassenger, patchPassenger, setPurchaser, exchangedBookedOffer, lifetimeOf, currencyOf, partsOf, priceOf, heldIdsOf };
+module.exports = { createBooking, confirmBooking, releaseIfExpired, addOfferParts, addReservations, findPassenger, patchPassenger, setPurchaser, exchangedBookedOffer, lifetimeOf, clockSkewOf, clockSkewOfRequest, currencyOf, partsOf, priceOf, heldIdsOf };

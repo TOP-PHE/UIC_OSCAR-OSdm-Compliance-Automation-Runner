@@ -499,7 +499,11 @@ function refusedAt() {
  */
 function answerRefused(res, req) {
   const threat = threatOrNotRead(res);
-  if (!threat) return false;
+  if (!threat) {
+    // #1626: the first thing read of an answer is its clock (never throws).
+    require('./providerClock.js').noteAnswerClock(res, req);
+    return false;
+  }
   const check = CHECKS[threat.kind];
   const step = stepNameOf(req);
   try {
@@ -529,7 +533,10 @@ function stopOnScriptAnswer(r, label) {
     getHeaders: () => r.headers,
     getBody: () => r.data ?? r.body,
   });
-  if (!threat) return null;
+  if (!threat) {
+    require('./providerClock.js').noteScriptAnswerClock(r, label);
+    return null;
+  }
   const check = CHECKS[threat.kind];
   try {
     require('./testCapture.js').bruTest(check.name, () => {

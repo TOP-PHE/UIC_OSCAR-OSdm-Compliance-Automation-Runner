@@ -628,6 +628,58 @@
     {
       "id": 14,
       "resource_type": "TRAIN",
+      "label": "Train 9701 0000071–0000002",
+      "data": {
+        "originURN": "urn:uic:stn:0000071",
+        "destinationURN": "urn:uic:stn:0000002",
+        "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+        "productCategoryRef": "",
+        "productCategoryName": "",
+        "productCategoryShortName": "",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "9701",
+            "departureTime": "08:00:00+01:00",
+            "arrivalTime": "12:00:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 15,
+      "resource_type": "TRAIN",
+      "label": "Train 4659 0000072–0000002",
+      "data": {
+        "originURN": "urn:uic:stn:0000072",
+        "destinationURN": "urn:uic:stn:0000002",
+        "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+        "productCategoryRef": "",
+        "productCategoryName": "",
+        "productCategoryShortName": "",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "4659",
+            "departureTime": "08:00:00+01:00",
+            "arrivalTime": "12:00:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 16,
+      "resource_type": "TRAIN",
       "label": "Train 101 0000001–0000004",
       "data": {
         "originURN": "urn:uic:stn:0000001",
@@ -652,7 +704,7 @@
       }
     },
     {
-      "id": 15,
+      "id": 17,
       "resource_type": "TRAIN",
       "label": "Train 2202 0000004–0000002",
       "data": {
@@ -678,7 +730,7 @@
       }
     },
     {
-      "id": 16,
+      "id": 18,
       "resource_type": "TRAIN",
       "label": "Train 501 0000001–0000005",
       "data": {
@@ -704,7 +756,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 19,
       "resource_type": "TRAIN",
       "label": "Train 172 0000005–0000002",
       "data": {
@@ -730,7 +782,7 @@
       }
     },
     {
-      "id": 18,
+      "id": 20,
       "resource_type": "TRAIN",
       "label": "Train 101 0000095–0000004",
       "data": {
@@ -756,7 +808,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 21,
       "resource_type": "TRAIN",
       "label": "Train 511 0000092–0000002",
       "data": {
@@ -782,7 +834,7 @@
       }
     },
     {
-      "id": 20,
+      "id": 22,
       "resource_type": "TRAIN",
       "label": "Train 521 0000091–0000002",
       "data": {
@@ -808,7 +860,7 @@
       }
     },
     {
-      "id": 21,
+      "id": 23,
       "resource_type": "TRAIN",
       "label": "Train 171 0000091–0000002",
       "data": {
@@ -834,7 +886,7 @@
       }
     },
     {
-      "id": 22,
+      "id": 24,
       "resource_type": "TRAIN",
       "label": "Train 173 0000092–0000002",
       "data": {
@@ -860,7 +912,7 @@
       }
     },
     {
-      "id": 23,
+      "id": 25,
       "resource_type": "TRAIN",
       "label": "Train 103 0000001–0000004",
       "data": {
@@ -886,7 +938,7 @@
       }
     },
     {
-      "id": 24,
+      "id": 26,
       "resource_type": "TRAIN",
       "label": "Train 2204 0000004–0000002",
       "data": {
@@ -912,7 +964,7 @@
       }
     },
     {
-      "id": 25,
+      "id": 27,
       "resource_type": "TRAIN",
       "label": "Train 2210 0000080–0000002",
       "data": {
@@ -938,7 +990,7 @@
       }
     },
     {
-      "id": 26,
+      "id": 28,
       "resource_type": "TRAIN",
       "label": "Train 2211 0000081–0000002",
       "data": {
@@ -964,7 +1016,7 @@
       }
     },
     {
-      "id": 27,
+      "id": 29,
       "resource_type": "TRAIN",
       "label": "Train 2212 0000082–0000002",
       "data": {
@@ -990,7 +1042,7 @@
       }
     },
     {
-      "id": 28,
+      "id": 30,
       "resource_type": "TRAIN",
       "label": "Train 2213 0000083–0000002",
       "data": {
@@ -1016,7 +1068,7 @@
       }
     },
     {
-      "id": 29,
+      "id": 31,
       "resource_type": "TRAIN",
       "label": "Train 2214 0000084–0000002",
       "data": {
@@ -1042,7 +1094,7 @@
       }
     },
     {
-      "id": 30,
+      "id": 32,
       "resource_type": "TRAIN",
       "label": "Train 2215 0000085–0000002",
       "data": {
@@ -1068,7 +1120,7 @@
       }
     },
     {
-      "id": 31,
+      "id": 33,
       "resource_type": "TRAIN",
       "label": "Train 2216 0000086–0000002",
       "data": {
@@ -1094,7 +1146,7 @@
       }
     },
     {
-      "id": 32,
+      "id": 34,
       "resource_type": "TRAIN",
       "label": "Train 2217 0000087–0000002",
       "data": {
@@ -1120,7 +1172,7 @@
       }
     },
     {
-      "id": 33,
+      "id": 35,
       "resource_type": "TRAIN",
       "label": "Train 2218 0000088–0000002",
       "data": {
@@ -1146,7 +1198,7 @@
       }
     },
     {
-      "id": 34,
+      "id": 36,
       "resource_type": "TRAIN",
       "label": "Train 154 0000004–0000070",
       "data": {
@@ -1172,7 +1224,7 @@
       }
     },
     {
-      "id": 35,
+      "id": 37,
       "resource_type": "TRAIN",
       "label": "Train 168 0000089–0000002",
       "data": {
@@ -1198,7 +1250,7 @@
       }
     },
     {
-      "id": 36,
+      "id": 38,
       "resource_type": "TRAIN",
       "label": "Train 2260 0000060–0000002",
       "data": {
@@ -1224,7 +1276,7 @@
       }
     },
     {
-      "id": 37,
+      "id": 39,
       "resource_type": "TRAIN",
       "label": "Train 2261 0000061–0000002",
       "data": {
@@ -1250,7 +1302,7 @@
       }
     },
     {
-      "id": 38,
+      "id": 40,
       "resource_type": "TRAIN",
       "label": "Train 2262 0000062–0000002",
       "data": {
@@ -1276,7 +1328,7 @@
       }
     },
     {
-      "id": 39,
+      "id": 41,
       "resource_type": "TRAIN",
       "label": "Train 2263 0000063–0000002",
       "data": {
@@ -1302,7 +1354,7 @@
       }
     },
     {
-      "id": 40,
+      "id": 42,
       "resource_type": "TRAIN",
       "label": "Train 2264 0000064–0000002",
       "data": {
@@ -1328,7 +1380,7 @@
       }
     },
     {
-      "id": 41,
+      "id": 43,
       "resource_type": "TRAIN",
       "label": "Train 2265 0000065–0000002",
       "data": {
@@ -1354,26 +1406,9 @@
       }
     },
     {
-      "id": 42,
+      "id": 44,
       "resource_type": "JOURNEY",
       "label": "Trip 31104: 0000001–0000002, 2 legs",
-      "data": {
-        "legs": [
-          {
-            "trainResourceId": 14,
-            "serviceIndex": 0
-          },
-          {
-            "trainResourceId": 15,
-            "serviceIndex": 0
-          }
-        ]
-      }
-    },
-    {
-      "id": 43,
-      "resource_type": "JOURNEY",
-      "label": "Trip 31105: 0000001–0000002, 2 legs",
       "data": {
         "legs": [
           {
@@ -1388,9 +1423,9 @@
       }
     },
     {
-      "id": 44,
+      "id": 45,
       "resource_type": "JOURNEY",
-      "label": "Trip 31111: 0000095–0000002, 2 legs",
+      "label": "Trip 31105: 0000001–0000002, 2 legs",
       "data": {
         "legs": [
           {
@@ -1398,24 +1433,41 @@
             "serviceIndex": 0
           },
           {
-            "trainResourceId": 15,
+            "trainResourceId": 19,
             "serviceIndex": 0
           }
         ]
       }
     },
     {
-      "id": 45,
+      "id": 46,
+      "resource_type": "JOURNEY",
+      "label": "Trip 31111: 0000095–0000002, 2 legs",
+      "data": {
+        "legs": [
+          {
+            "trainResourceId": 20,
+            "serviceIndex": 0
+          },
+          {
+            "trainResourceId": 17,
+            "serviceIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 47,
       "resource_type": "JOURNEY",
       "label": "Trip 31124: 0000001–0000002, 2 legs",
       "data": {
         "legs": [
           {
-            "trainResourceId": 23,
+            "trainResourceId": 25,
             "serviceIndex": 0
           },
           {
-            "trainResourceId": 24,
+            "trainResourceId": 26,
             "serviceIndex": 0
           }
         ]
@@ -1590,6 +1642,9 @@
     "SIM_NONTRIP_OFFER_OPTION_DISCOVERY_ZONES_311",
     "SIM_FARE_NONTRIP_ZONE_1ADT_311",
     "SIM_FARE_NONTRIP_NUTS_1ADT_311",
-    "SIM_FARE_NONTRIP_PLACES_1ADT_311"
+    "SIM_FARE_NONTRIP_PLACES_1ADT_311",
+    "SIM_NHF_EXPIRED_OFFER_CLOCK_BEHIND_311",
+    "SIM_NHF_EXPIRED_BOOKING_CLOCK_BEHIND_311",
+    "SIM_NHF_EXPIRED_OFFER_CLOCK_AHEAD_311"
   ]
 }

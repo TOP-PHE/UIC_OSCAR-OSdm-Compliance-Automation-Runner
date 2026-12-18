@@ -32,6 +32,7 @@
 
 const { validationLogger } = require('./displays.js');
 const { refreshAccessTokenIfNeeded } = require('./auth.js');
+const { measuredOffset, offsetWords, headerOf } = require('./providerClock.js');
 
 const BUFFER_MS       = 15000;  // wait 15s past deadline to be safely expired
 const POST_MARGIN_MS  = 45000;  // budget headroom for fulfillment + GET + report
@@ -57,15 +58,20 @@ function planExpiredFlow(opts) {
   if (!deadlineRaw) {
     return { armed: false, waitMs: 0, budgetSource: '', reason: `provider returned no ${resourceLabel} deadline — cannot deterministically test expiry. Proceeding without the expiry assertion.` };
   }
-  const nowMs   = Date.now();
+  const nowMs   = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
   const limitMs = new Date(deadlineRaw).getTime();
   if (Number.isNaN(limitMs)) {
     return { armed: false, waitMs: 0, budgetSource: '', reason: `${resourceLabel} deadline '${deadlineRaw}' is not a valid date — skipping the expiry assertion.` };
   }
-  const wakeAtMs = limitMs + BUFFER_MS;
+  // #1626: the deadline is the provider's, so it is waited for by the
+  // provider's clock: the run's clock plus the offset measured on its answers
+  // (the smaller of two readings, at or below the true offset: never too short).
+  const clock    = opts.clock || measuredOffset();
+  const offsetMs = Number.isFinite(clock.offsetMs) ? clock.offsetMs : 0;
+  const wakeAtMs = limitMs + BUFFER_MS - offsetMs;
   const waitMs   = wakeAtMs - nowMs;
   if (waitMs <= 0) {
-    return { armed: true, waitMs: 0, budgetSource: 'already past', reason: '' };
+    return { armed: true, waitMs: 0, budgetSource: 'already past', reason: '', clock };
   }
 
   // Budget: per-scenario Max wait → server runHardDeadlineMs → conservative 8 min.
@@ -83,11 +89,20 @@ function planExpiredFlow(opts) {
       ? `Raise the scenario's Max wait to >= ${needMin} min and re-run.`
       : `Set the scenario's Max wait to >= ${needMin} min (or raise RUN_TIMEOUT_MS to >= ${needS}s) and re-run.`;
     return {
-      armed: false, waitMs, budgetSource,
+      armed: false, waitMs, budgetSource, clock,
       reason: `waiting ~${Math.ceil(waitMs/1000)}s until past the ${resourceLabel} deadline (${deadlineRaw}) would exceed this run's budget (source: ${budgetSource}). ${hint}`,
     };
   }
-  return { armed: true, waitMs, budgetSource, reason: '' };
+  return { armed: true, waitMs, budgetSource, reason: '', clock };
+}
+
+// #1626: which clock the wait follows.
+function clockNote(clock) {
+  if (!clock || !Number.isFinite(clock.offsetMs)) {
+    return 'no Date header nor createdOn seen in the provider\'s answers: waiting by the run\'s clock.';
+  }
+  const at = clock.source ? ` of ${clock.source}` : '';
+  return `waiting by the provider's clock, ${offsetWords(clock.offsetMs)} the run's (${clock.from}${at}).`;
 }
 
 /**
@@ -103,6 +118,10 @@ async function runExpiredFlowWait(opts) {
   const deadlineRaw   = opts.deadlineRaw;
 
   const deadlineNote = deadlineRaw ? ` (${deadlineRaw})` : '';
+  // #1626: the grade reads it, to tell a request that reached the provider
+  // before its own deadline.
+  try { bru.setEnvVar('__expiredFlowDeadline', deadlineRaw ? String(deadlineRaw) : ''); } catch { /* not in a run */ }
+  validationLogger(`[INFO] ${scenarioLabel}: ${clockNote(plan.clock)}`);
   if (plan.waitMs > 0) {
     validationLogger(`[INFO] ${scenarioLabel}: waiting ~${Math.ceil(plan.waitMs/1000)}s until just past the deadline${deadlineNote} before firing the request... (budget source: ${plan.budgetSource})`);
     await new Promise(function (r) { setTimeout(r, plan.waitMs); });
@@ -149,9 +168,13 @@ function gradeExpiredFlowResponse(opts) {
   const hasProblemBody      = isObj && !!(body.title || body.detail || body.code);
   const blob                = isObj ? JSON.stringify(body).toLowerCase() : '';
   const expiryKeywordFound  = /expir|time ?limit|deadline|too late|no longer|timed? ?out/.test(blob);
+  const late                = lateAcceptance(res, status, opts.deadlineRaw);
+  const inconclusive        = late.inconclusive;
 
   if (isAuthFailure) {
     validationLogger(`[WARNING] ${scenarioLabel}: provider returned ${status} (auth error) — this typically means the access token expired during the long wait, not that the request was rejected for being expired. Look for an earlier "[WARNING] auth: refresh-access-token ..." line; if the refresh failed, the OSCAR loopback endpoint at /v1/runs/{id}/refresh-access-token did not return a fresh token. Distinguishing this from a genuine expiry rejection requires a re-run with a successful refresh.`);
+  } else if (inconclusive) {
+    validationLogger(`[WARNING] ${scenarioLabel}: inconclusive. The provider accepted the request (${status}), but its answer is dated ${late.answeredAt}, before its own deadline (${late.deadlineRaw}): the request reached it while it was still valid, so this run did not test the expiry. Its clock is behind the run's by more than the measure showed.`);
   } else if (status >= 200 && status < 300) {
     validationLogger(`[ERROR] ${scenarioLabel}: provider returned ${status} and may have ACCEPTED an expired request — this should have been rejected.`);
   } else if (expiryKeywordFound) {
@@ -162,7 +185,42 @@ function gradeExpiredFlowResponse(opts) {
     validationLogger(`[WARNING] ${scenarioLabel}: unexpected status ${status} — cannot confirm expiry behaviour.`);
   }
 
-  return { status, isClientError, isAuthFailure, hasProblemBody, expiryKeywordFound, body };
+  return { status, isClientError, isAuthFailure, hasProblemBody, expiryKeywordFound, inconclusive, body };
+}
+
+// #1626: an acceptance dated, by the provider's own Date header, before its
+// deadline reached it in time: inconclusive (a WARNING), not a failure
+// (maintainer, 2026-12-18). The deadline is the one the wait was for, unless
+// the caller names one. Kept for the step that reads the result afterwards
+// (07 after a late confirmation), which then does not hold it to an expiry.
+function lateAcceptance(res, status, given) {
+  const deadlineRaw  = given === undefined ? envText('__expiredFlowDeadline') : given;
+  const answeredAt   = answerDate(res);
+  const inconclusive = status >= 200 && status < 300 && answeredBefore(answeredAt, deadlineRaw);
+  try { bru.setEnvVar('__expiredFlowInconclusive', inconclusive ? 'true' : ''); } catch { /* not in a run */ }
+  return { inconclusive, answeredAt, deadlineRaw };
+}
+
+function envText(name) {
+  try { return String(bru.getEnvVar(name) ?? ''); } catch { return ''; }
+}
+
+// The answer's Date header, or ''.
+function answerDate(res) {
+  try {
+    return headerOf(typeof res?.getHeaders === 'function' ? res.getHeaders() : res?.headers, 'date');
+  } catch {
+    return '';
+  }
+}
+
+// True when a Date header (whole seconds) is surely before a deadline: before
+// the deadline's own second.
+function answeredBefore(dateHeader, deadlineRaw) {
+  const answered = Date.parse(String(dateHeader || ''));
+  const deadline = Date.parse(String(deadlineRaw || ''));
+  if (!Number.isFinite(answered) || !Number.isFinite(deadline)) return false;
+  return answered < Math.floor(deadline / 1000) * 1000;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -487,6 +545,7 @@ module.exports = {
   advanceExpiredFlowQueueOrFinish,
   advanceExpiredFlowQueueAfterSkip,
   nhfTestPrefix,
+  answeredBefore,
 };
 
 // Expose to globalThis for the eval/require loader path (matches other library-bruno modules).

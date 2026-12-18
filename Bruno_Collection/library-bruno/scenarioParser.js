@@ -185,6 +185,8 @@ function resetScenarioEnvVars() {
     // resetScenarioEnvVars (early-return in getScenarioData) so these survive
     // within a multi-timer scenario.
     "__expiredFlowQueue", "__expiredFlowQueueIndex", "__expiredFlowSubRunPending", "__expiredFlowSkipCount",
+    // #1626: the deadline a wait was for, and whether its grade was inconclusive.
+    "__expiredFlowDeadline", "__expiredFlowInconclusive",
     "bookingPurchaserMode", "purchaserAdditionalData", "requestedInfoPurchaserProbeTargets", "__purchaserStepDone", "__purchaserWriteMethod",
     "__purchaserSweepIndex", "__purchaserSweepTotal", "bookingPurchaserSweepTarget", "__purchaserAtBookingPass", "__purchaserAtBookingProbe", "__purchaserAtBookingTarget",
     "placeSelectionProbes", "__placeProbeIndex", "placeProbeTarget", "__placeProbeSkipWarned",

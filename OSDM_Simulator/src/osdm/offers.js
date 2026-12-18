@@ -797,8 +797,16 @@ function problemsOf(passengers, offers, collective, refusals) {
 // collection then wait a minute, not half an hour. Null otherwise.
 function shortLivedMsOf(trips, provider) {
   const short = provider.shortDeadlines;
-  if (!short || !trips.some((t) => t.origin?.stopPlaceRef === short.stopPlaceRef)) return null;
+  const from = (t) => t.origin?.stopPlaceRef === short.stopPlaceRef || clockSkewMsOf([t], provider) !== 0;
+  if (!short || !trips.some(from)) return null;
   return short.seconds * 1000;
+}
+
+// #1626: the provider's clock for trips from a stop place of `clockSkews`, in
+// ms from the real time; 0 for any other trip.
+function clockSkewMsOf(trips, provider) {
+  const skew = (provider.clockSkews || []).find((s) => trips.some((t) => t.origin?.stopPlaceRef === s.stopPlaceRef));
+  return skew ? skew.seconds * 1000 : 0;
 }
 
 // #781: the provider as it sells in the currency asked. Its own currency, or
@@ -1020,9 +1028,12 @@ function checkPassengerLegs(passengers, pairs) {
   }
 }
 
-function buildOfferCollection(asked, providerAsIs, nowMs, known = {}) {
-  if (isNonTripRequest(asked)) return buildNonTripCollection(asked, providerAsIs, nowMs);
+function buildOfferCollection(asked, providerAsIs, realNowMs, known = {}) {
+  if (isNonTripRequest(asked)) return buildNonTripCollection(asked, providerAsIs, realNowMs);
   const trips = tripsOf(asked, providerAsIs, known);
+  // #1626: the offers of a trip from a stop place on a clock of its own are made on it.
+  const clockSkewMs = clockSkewMsOf(trips, providerAsIs);
+  const nowMs = realNowMs + clockSkewMs;
   // #227: optional parameters this provider ignores, refuses or answers without offers.
   const options = applyRequestOptions(asked, trips, providerAsIs);
   const { body } = options;
@@ -1074,7 +1085,14 @@ function buildOfferCollection(asked, providerAsIs, nowMs, known = {}) {
   if (beyondHorizon) problems.push(beyondHorizon);
   const response = { anonymousPassengerSpecifications: passengers, trips: allTrips, offers };
   if (problems.length > 0) response.problems = problems;
-  return { response, remembered, trips: allTrips };
+  keepClock(remembered, clockSkewMs);
+  return { response, remembered, trips: allTrips, clockSkewMs };
+}
+
+// #1626: the booking of offers made on a clock of their own is on that clock too.
+function keepClock(remembered, clockSkewMs) {
+  if (clockSkewMs === 0) return;
+  for (const entry of remembered) entry.clockSkewMs = clockSkewMs;
 }
 
 module.exports = { buildOfferCollection, productsOf, tripFromSearch, OFFER_LIFETIME_MS, MAX_PASSENGER_LEGS };

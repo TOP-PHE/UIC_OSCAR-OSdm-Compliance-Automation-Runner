@@ -1361,6 +1361,41 @@ Asserts that an exchange offer **cannot be turned into a booking** once its
 
 **Max wait (`expiredExchangeOfferMaxWaitMinutes`)** — same semantics.
 
+#### The provider's clock in the expired‑X tests (#1626)
+
+Every deadline above is written by the provider, on the provider's clock, and
+the provider checks it on that same clock. OSCAR therefore waits **by the
+provider's clock**, not by its own:
+
+- **OSCAR reads the provider's clock on every answer**: its `Date` header, and
+  the `createdOn` of what a `POST` made (offers, booking, fulfilments, refund
+  and exchange offers). It takes the smaller of the two readings, so it would
+  rather wait a little longer than send too early. The run log says it once,
+  and again when it moves by more than 5 s:
+  `[INFO] 🕒 Provider's clock: 1 min 30 s behind OSCAR's clock (Date header of 01. POST Get Offer).`
+- **The wait follows it.** A provider 90 s behind gets its request 90 s later
+  than OSCAR's clock would say; one 2 min ahead, 2 min earlier. The line
+  before each wait names the clock it follows:
+  `[INFO] expiredOfferTest (POST /bookings): waiting by the provider's clock, 1 min 30 s behind the run's (…)`.
+  When no answer carried a `Date` header or a `createdOn`, OSCAR waits by
+  its own clock, as before, and says so.
+- **Accepted before its own deadline: inconclusive, not a failure.** If the
+  provider still accepts the late request and its answer is dated (`Date`
+  header) **before** the deadline it wrote, the request reached it while it
+  was still valid: the run did not test the expiry. You get a `[WARNING] …:
+  inconclusive` and the 4xx check is not counted (nor, after a late
+  confirmation, the check that the booking's parts were released). An answer dated at or after
+  the deadline, or with no `Date` header, still fails as before.
+- **More than 2 minutes apart is the provider's to fix.** OSCAR's clock is kept
+  by NTP; beyond the 2 minutes of tolerance the line is a `[WARNING]`, which
+  names how far the provider's clock is off. (In a standalone run it stays an
+  `[INFO]`: the PC's own clock may be the one off.)
+
+The checks that compare a time the provider wrote with "now" (a deadline
+still in the future at the booking, a `createdOn` at or before now, the
+refundability windows of after‑sales conditions) also take "now" on the
+provider's clock, with the same 2 minutes of tolerance on top.
+
 #### Auto-expansion: multi-timer scenarios → one sub-run per timer
 
 When a scenario has **2 or more** expired-X timers enabled, OSCAR doesn't try

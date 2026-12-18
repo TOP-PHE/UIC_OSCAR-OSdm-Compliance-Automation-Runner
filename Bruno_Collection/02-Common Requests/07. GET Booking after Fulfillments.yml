@@ -51,7 +51,10 @@ runtime:
                 const _bookingExpired = _bk.status && EXPIRED.includes(String(_bk.status).toUpperCase());
                 const _allPartsExpired = _parts.length > 0 && _parts.every((s) => EXPIRED.includes(s));
                 validationLogger(`[INFO] Expired booking: booking.status=${_bk.status || "(none)"}, parts=[${_parts.join(", ") || "(none)"}]`);
-                test(`${_tag}Expired booking: admissions/reservations are EXPIRED/RELEASED/CANCELLED after the deadline`, () => {
+                // #1626: a confirmation accepted before the provider's own deadline (inconclusive at 06) left the parts confirmed: not held to an expiry.
+                if (String(bru.getEnvVar("__expiredFlowInconclusive")) === "true") {
+                    validationLogger("[INFO] Expired booking: the confirmation at 06 was inconclusive (accepted before the provider's own deadline): the parts are not held to an expiry.");
+                } else test(`${_tag}Expired booking: admissions/reservations are EXPIRED/RELEASED/CANCELLED after the deadline`, () => {
                     expect(_bookingExpired || _allPartsExpired,
                         `expected expired/released; booking.status=${_bk.status}, parts=[${_parts.join(", ")}]`).to.be.true;
                 });

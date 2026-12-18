@@ -28,7 +28,7 @@ const { charsOf } = require('./store');
 const { plainAddress, callerKey } = require('./addresses');
 const { buildOfferCollection, productsOf } = require('./osdm/offers');
 const { placeCollection, findPlaces, placeById, zoneCollection } = require('./osdm/nonTrip');
-const { createBooking, confirmBooking, releaseIfExpired, addOfferParts, addReservations, findPassenger, patchPassenger, setPurchaser, exchangedBookedOffer } = require('./osdm/bookings');
+const { createBooking, confirmBooking, releaseIfExpired, addOfferParts, addReservations, findPassenger, patchPassenger, setPurchaser, exchangedBookedOffer, clockSkewOf, clockSkewOfRequest } = require('./osdm/bookings');
 const { createRefundOffers, findRefundOffer, confirmRefundOffer, deleteRefundOffer } = require('./osdm/refunds');
 const { reductionCardCollection } = require('./osdm/reductionCards');
 const { productTagsOf } = require('./osdm/productTags');
@@ -191,9 +191,9 @@ function faultsOf(req, claims) {
 }
 
 // The answer to a request that threw, with the error faults applied; returns the status sent.
-function answerError(req, res, error, asked) {
+function answerError(req, res, error, asked, dated = {}) {
   const known = error instanceof HttpError;
-  const headers = { ...(known ? error.headers : {}) };
+  const headers = { ...(known ? error.headers : {}), ...dated };
   // A request refused before its body was read must not be followed by
   // another on the same connection: the rest of that body is still coming.
   if (!req.complete) headers.Connection = 'close';
@@ -250,6 +250,13 @@ function createApp({
   const budget = createWorkBudget({ msPerMinute: limits.workMsPerMinute, now });
   // How long each request waited for its body: time of the caller, not of the simulator.
   const waited = new WeakMap();
+  // #1626: the provider's clock for a request about a trip from a stop place of
+  // `clockSkews` (its offers, then their booking): what the request makes or
+  // checks is on it, and so is its answer's Date header. Any other: the real time.
+  const clockSkews = new WeakMap();
+  const onClockOf = (req, skewMs) => { if (skewMs) clockSkews.set(req, skewMs); };
+  const nowFor = (req) => now() + (clockSkews.get(req) || 0);
+  const datedOf = (req) => (clockSkews.has(req) ? { Date: new Date(nowFor(req)).toUTCString() } : {});
 
   async function bodyBytesOf(req) {
     const from = workClock();
@@ -432,10 +439,12 @@ function createApp({
       // it was paid; it is confirmed and issued in this same call.
       const paid = directBooking.paymentMethodsOf(asked);
       const { body, priceChanges } = withSpecifiedOffers(asked, provider, scope, Boolean(paid));
-      const booking = createBooking(body, (offerId) => store.get('offer', scope, offerId), provider, now());
+      const findOffer = (offerId) => store.get('offer', scope, offerId);
+      onClockOf(req, clockSkewOfRequest(body, findOffer));
+      const booking = createBooking(body, findOffer, provider, now());
       if (paid) {
         booking.paymentMethods = paid;
-        for (const fulfillment of confirmBooking(booking, provider, now())) store.put('fulfillment', scope, fulfillment.id, booking.id);
+        for (const fulfillment of confirmBooking(booking, provider, nowFor(req))) store.put('fulfillment', scope, fulfillment.id, booking.id);
       }
       store.put('booking', scope, booking.id, booking, bookingChars(booking));
       // #1299: a variant may answer without the trips (the stored booking keeps them).
@@ -451,8 +460,8 @@ function createApp({
       const booking = bookingOf(scope, bookingId);
       // #611: with an exchange pre-booked, this confirms the exchange.
       const pending = exchanges.pendingExchange(booking);
-      if (pending) return { fulfillments: exchanges.confirmExchange(booking, pending, provider, now(), (entry) => exchangedBookedOffer(booking, entry, now())) };
-      const issued = confirmBooking(booking, provider, now());
+      if (pending) return { fulfillments: exchanges.confirmExchange(booking, pending, provider, nowFor(req), (entry) => exchangedBookedOffer(booking, entry, nowFor(req))) };
+      const issued = confirmBooking(booking, provider, nowFor(req));
       for (const fulfillment of issued) store.put('fulfillment', scope, fulfillment.id, booking.id);
       return booking.fulfillmentDocuments ? { fulfillments: issued, fulfillmentDocuments: booking.fulfillmentDocuments } : { fulfillments: issued };
     });
@@ -507,11 +516,11 @@ function createApp({
     if (refundOfferId === undefined) {
       requireMethod(req, 'POST', 'GET');
       if (req.method === 'GET') return { refundOffers: booking.refundOffers || [] };
-      return { refundOffers: createRefundOffers(booking, await bodyOf(req), provider, now()) };
+      return { refundOffers: createRefundOffers(booking, await bodyOf(req), provider, nowFor(req)) };
     }
     requireMethod(req, 'GET', 'PATCH', 'DELETE');
     if (req.method === 'GET') return { refundOffer: findRefundOffer(booking, refundOfferId) };
-    if (req.method === 'PATCH') return { refundOffer: confirmRefundOffer(booking, refundOfferId, await bodyOf(req), provider, now()) };
+    if (req.method === 'PATCH') return { refundOffer: confirmRefundOffer(booking, refundOfferId, await bodyOf(req), provider, nowFor(req)) };
     deleteRefundOffer(booking, refundOfferId);
     return NO_CONTENT;
   }
@@ -524,12 +533,12 @@ function createApp({
       if (operationId !== undefined) throw notFound();
       requireMethod(req, 'POST');
       const known = { trip: (id) => store.get('trip', scope, id) };
-      const exchangeOffers = exchanges.createExchangeOffers(booking, await bodyOf(req), provider, now(), known);
+      const exchangeOffers = exchanges.createExchangeOffers(booking, await bodyOf(req), provider, nowFor(req), known);
       return { exchangeOffers, trips: exchanges.tripsOfExchangeOffers(booking, exchangeOffers) };
     }
     if (operationId === undefined) {
       requireMethod(req, 'POST');
-      return { exchangeOperation: exchanges.createExchangeOperation(booking, await bodyOf(req), provider, now()) };
+      return { exchangeOperation: exchanges.createExchangeOperation(booking, await bodyOf(req), provider, nowFor(req)) };
     }
     requireMethod(req, 'GET', 'DELETE');
     if (req.method === 'GET') return { exchangeOperation: exchanges.findExchangeOperation(booking, operationId) };
@@ -560,11 +569,11 @@ function createApp({
   }
 
   // GET /bookings/{id}
-  function bookingItself(provider, scope, bookingId) {
+  function bookingItself(req, provider, scope, bookingId) {
     const booking = bookingOf(scope, bookingId);
-    releaseIfExpired(booking, now());
+    releaseIfExpired(booking, nowFor(req));
     persons.showRequestedInformation(booking);
-    showRefundReceipt(booking, provider, now());
+    showRefundReceipt(booking, provider, nowFor(req));
     // #1045: a provider may list no fulfilment in the booking it gives.
     return { booking: variants.bookingAsRead(booking) };
   }
@@ -572,13 +581,15 @@ function createApp({
   // /bookings/{id} itself: GET reads it, DELETE deletes it (#776).
   function bookingMethod(req) {
     requireMethod(req, 'GET', 'DELETE');
-    return { GET: bookingItself, DELETE: (provider, scope, bookingId) => deleteBooking(scope, bookingId) }[req.method];
+    return { GET: bookingItself, DELETE: (asked, provider, scope, bookingId) => deleteBooking(scope, bookingId) }[req.method];
   }
 
   // #1464: a booking changes after it is stored (a purchaser, refund offers,
   // an exchange, documents), so its size is counted again after each request
   // that names it.
   async function bookingRoute(req, provider, scope, rest) {
+    const named = rest[0] === undefined ? undefined : store.get('booking', scope, rest[0]);
+    if (named) onClockOf(req, clockSkewOf(named));
     try {
       return await routeOfBooking(req, provider, scope, rest);
     } finally {
@@ -590,7 +601,7 @@ function createApp({
   async function routeOfBooking(req, provider, scope, rest) {
     const [bookingId, part, partId, ...more] = rest;
     if (bookingId === undefined) return newBooking(req, provider, scope);
-    if (part === undefined) return bookingMethod(req)(provider, scope, bookingId);
+    if (part === undefined) return bookingMethod(req)(req, provider, scope, bookingId);
     if (provider.exchange && (part === 'exchange-offers' || part === 'exchange-operations') && more.length === 0) {
       return exchangeRoute(req, provider, scope, bookingId, part, partId);
     }
@@ -611,7 +622,8 @@ function createApp({
       offer: (id) => store.get('offer', scope, id),
       trip: (id) => store.get('trip', scope, id),
     };
-    const { response, remembered, trips } = buildOfferCollection(await bodyOf(req), provider, now(), known);
+    const { response, remembered, trips, clockSkewMs } = buildOfferCollection(await bodyOf(req), provider, now(), known);
+    onClockOf(req, clockSkewMs);
     rememberOffers(scope, remembered);
     for (const trip of trips) store.put('trip', scope, trip.id, trip);
     return response;
@@ -759,7 +771,7 @@ function createApp({
     seen.faults = faultsOf(req, claims);
     const answer = await osdmRoute(req, provider, seen.client, segments.slice(1));
     if (answer === NO_CONTENT) {
-      res.writeHead(204, BASE_HEADERS);
+      res.writeHead(204, { ...BASE_HEADERS, ...datedOf(req) });
       res.end();
       return 204;
     }
@@ -772,11 +784,11 @@ function createApp({
     if (sent.raw) {
       const text = Buffer.from(sent.raw.text, 'utf8');
       const status = sent.raw.status || 200;
-      res.writeHead(status, { ...BASE_HEADERS, ...sent.raw.headers, 'Content-Type': sent.raw.contentType, 'Content-Length': text.length });
+      res.writeHead(status, { ...BASE_HEADERS, ...sent.raw.headers, ...datedOf(req), 'Content-Type': sent.raw.contentType, 'Content-Length': text.length });
       res.end(text);
       return status;
     }
-    sendJson(res, 200, sent.body);
+    sendJson(res, 200, sent.body, datedOf(req));
     return 200;
   }
 
@@ -789,7 +801,7 @@ function createApp({
     try {
       status = await dispatch(req, res, seen);
     } catch (error) {
-      status = answerError(req, res, error, seen.faults || []);
+      status = answerError(req, res, error, seen.faults || [], datedOf(req));
       if (!(error instanceof HttpError)) failure = error;
     }
     // #1464: the time worked for this request, without the wait for its body.

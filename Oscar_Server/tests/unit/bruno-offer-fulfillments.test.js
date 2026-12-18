@@ -303,7 +303,7 @@ describe('what OSDM leaves open is a WARNING line that says what it rests on', (
     expect(warnings(checksOf([fulfilment({ createdOn: at(CLOCK_TOLERANCE_MS) })]))).toEqual([]);
     expect(warnings(checksOf([fulfilment({ createdOn: at(-1) })]))).toEqual([]);
     expect(warnings(checksOf([fulfilment({ createdOn: at(CLOCK_TOLERANCE_MS + 1) })]))).toEqual([
-      `Refund offer[0]: fulfilment[0] (F1) has createdOn ${at(CLOCK_TOLERANCE_MS + 1)}, after OSCAR's clock by more than 120 s. `
+      `Refund offer[0]: fulfilment[0] (F1) has createdOn ${at(CLOCK_TOLERANCE_MS + 1)}, after now (the provider's clock as measured on its answers) by more than 120 s. `
       + 'OSDM states no rule, and the provider\'s clock is not OSCAR\'s: a warning, for a person to read.',
     ]);
   });
@@ -427,7 +427,7 @@ describe('what a run is told', () => {
   test('a createdOn after the machine\'s clock is a WARNING line, never a failed check', () => {
     const r = lookAt([fulfilment({ createdOn: new Date(Date.now() + 3_600_000).toISOString() })]);
     expect(r.results.every((x) => x.ok)).toBe(true);
-    expect(linesAt(r, 'WARNING')).toEqual([expect.stringContaining("after OSCAR's clock by more than 120 s")]);
+    expect(linesAt(r, 'WARNING')).toEqual([expect.stringContaining("after now (the provider's clock as measured on its answers) by more than 120 s")]);
   });
 
   describe('the parts of the booking it compares with', () => {
