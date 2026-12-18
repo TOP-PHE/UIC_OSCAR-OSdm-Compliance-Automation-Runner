@@ -148,7 +148,8 @@ runtime:
             const _grade = gradeExpiredFlowResponse({ res: res, scenarioLabel: "Expired add-reservation offer" });
             const _tag = nhfTestPrefix();
             const _resource = bru.getVar('addOfferPartResource') || 'offer-parts';
-            test(`${_tag}Expired add-reservation offer: POST /.../${_resource} is rejected with a client error (4xx) — an expired offer-part must not be addable to the booking (got ${_grade.status})`, () => {
+            // #1626: accepted before the provider's own deadline (its Date header): inconclusive, the grade's WARNING, not a failure.
+            if (!_grade.inconclusive) test(`${_tag}Expired add-reservation offer: POST /.../${_resource} is rejected with a client error (4xx) — an expired offer-part must not be addable to the booking (got ${_grade.status})`, () => {
                 expect(_grade.isClientError, `expected a 4xx rejection, got ${_grade.status}`).to.be.true;
             });
             if (_grade.isClientError && !_grade.isAuthFailure) {

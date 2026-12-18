@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The provider's clock: the expiry tests wait by it** (#1626; server 1.11.649 and collection OTST_V2.0.294, listed as 2026.697 without moving `current_release`; simulator 0.88.0).
+  - **Seen:** a user testing a provider in UTC+2 saw the expiry tests fail: the provider accepted the late request. Its clock was behind OSCAR's, so the request reached it while the deadline it wrote still held. OSCAR waited by its own clock.
+  - **Measured:** `library-bruno/providerClock.js` reads every answer first (from `answerRefused()` and `stopOnScriptAnswer()`, never throwing): the `Date` header's offset, and that of the newest `createdOn` a 2xx `POST` made. The smaller is used (both are written before the answer travels, a `Date` header in whole seconds): the error is on the side of waiting longer. One line in the run log, again when it moves by more than 5 s; within 2 s, "in step with". **Beyond `CLOCK_TOLERANCE_MS` (2 min) a WARNING on OSCAR, whose clock NTP keeps; standalone an INFO** that says the PC's clock may be the one off (decisions of 2026-12-18: Q6).
+  - **The wait:** `planExpiredFlow()` waits until the deadline plus 15 s on the provider's clock (`clock` in the plan, the line before the wait names it); with no reading, the run's clock as before.
+  - **The grade (Q4):** a late request accepted with an answer dated (`Date` header) before the deadline the provider wrote is **inconclusive**: a WARNING, and the six request files skip their 4xx check (`if (!_grade.inconclusive)`); after a late confirmation, 07 does not hold the parts to an expiry (`__expiredFlowInconclusive`). Dated at or after it, or with no `Date` header: the failure as before.
+  - **"Now" (Q5):** `providerNowMs()` in the checks of a provider's time against now (`bookings.js` deadline and fulfilment `createdOn`, `offers.js` `preBookableUntil`, `validUntil` and after-sales windows, `exchanges.js`, `refunds.js`, `offerFulfillments.js`, `fareRefund.js`), `CLOCK_TOLERANCE_MS` still on top. The fulfilment warning now says "after now (the provider's clock as measured on its answers)".
+  - **Checked** on a local simulator 0.88.0, standalone: with main's collection `SIM_NHF_EXPIRED_OFFER_CLOCK_BEHIND_38` failed 2 checks (`preBookableUntil` "in the past" at 01, the booking accepted at 02), `…_BOOKING_CLOCK_BEHIND_38` 5, `…_OFFER_CLOCK_AHEAD_38` 2 (fulfilment `createdOn` "after now") and skipped its probe (the wait exceeded its 3 minutes); with this one, 141, 213 and 141 checks, none failed, each waiting about 75 s. 23 other scenarios (the five expiry probes, refunds, exchanges, fares, non-trip, trip ids, idempotency) gave the same checks with both collections.
+  - **Documentation:** *Tester User Guide* (the expiry tests: *The provider's clock*), *OSCAR - OSDM Simulator scenarios* (the three scenarios), the developer note `collection-checks.md`; news entry.
+  - **Tests:** `bruno-provider-clock.test.js` (new), `bruno-expiredflow.test.js` (nine more), `bruno-offer-fulfillments.test.js` (the warning's words).
+
 - **The provider's time zone: "today" is the provider's day** (#1625; server 1.11.648 and collection OTST_V2.0.293, listed as 2026.696 without moving `current_release`; simulator 0.87.0).
   - **Seen:** a user testing a provider in UTC+2 saw `NHF_SALE_BEYOND_SALES_HORIZON` fail on a run started just after midnight. The collection counted `departureDaysFromToday` on the UTC calendar, where it was still the day before: the scenario asked for the provider's last sellable day, and the provider rightly gave offers. West of UTC the same happens in the evening to `OTST_SALE_AT_SALES_HORIZON` (one day beyond the horizon) and `NHF_SALE_DEPARTURE_IN_PAST` (the provider's today). The default trip date counted in the zone of the machine running Bruno: on OSCAR UTC, in a standalone run the PC's.
   - **Test Framework:** `timeZone`, an IANA name (`Europe/Prague`, `America/New_York`, `UTC`), so summer time follows by itself; under 💶 *Tariff Flexibility*, beside the sales horizon. **Absent = UTC** (maintainer, 2026-12-17): no run changes until a Test Manager declares one. One rule (`public/js/provider-time-zone.js`) for the editor, the three framework writers (a 400 for a name that is not a zone: letters, digits and `/ _ + -`, one that `Intl` knows) and the runner, which writes `providerTimeZone` in the run's environment file. The checklist does not ask it yet (decision 2 of #1625).
@@ -1352,6 +1362,19 @@ Their entries are under *[Unreleased]* above.
 - **#1633, on a local simulator** whose gamma counts its horizon in `Pacific/Kiritimati` (UTC+14), at 17:00 UTC: `SIM_NHF_BEYOND_SALES_HORIZON_38` failed with main's collection and passed with the new one and the zone declared; without a zone, as before. The editor's field checked in a browser.
 - **This PR:** the lint and the whole Jest suite.
 - **Not verified:** a real provider east of UTC, around its midnight. No news entry here: each change that users see has its own.
+
+## [simulator-0.88.0] — 2026-12-18
+
+Issue #1626. Simulator 0.88.0. Released on its own; the server and collection of #1626 are listed in `compatibility.json` (2026.697) without moving `current_release`. Two stop places on a clock of the provider's own, for the collection's reading of a provider's clock.
+
+**What to do with this release.**
+- **Before approving the promotion:** *Simulator · update the installed simulator* (started by the merge) installs 0.88.0; the installed simulator then reports 0.88.0 on `/healthz`. Its restart clears every booking and token, as any update does.
+- **At the start:** no setting. Only trips from the two new stop places change.
+
+### Simulator 0.88.0
+- **`clockSkews`** in every profile: `urn:uic:stn:0000071` 90 s behind the real time, `urn:uic:stn:0000072` 150 s ahead. What a trip from them makes (offers, then their booking, refund and exchange offers, fulfilments) is made, timed and checked on that clock, and the `Date` header of every answer about it (a refusal included) is written on it. Their trips are short-lived too (`shortDeadlines`, 60 s). Any other answer keeps the real time.
+- **Scenarios:** `SIM_NHF_EXPIRED_OFFER_CLOCK_BEHIND_38`, `SIM_NHF_EXPIRED_BOOKING_CLOCK_BEHIND_38`, `SIM_NHF_EXPIRED_OFFER_CLOCK_AHEAD_38` (trips 65 and 66) and their copies in every version, in the run list.
+- **Tests:** `clock-skews.test.js` (new), `datafile.test.js`.
 
 ## [simulator-0.87.0] — 2026-12-17
 

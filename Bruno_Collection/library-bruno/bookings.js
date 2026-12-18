@@ -849,6 +849,8 @@ const POST_CONFIRMATION_STAGE_RE = /CONFIRMED|FULFILLED|REFUNDED|EXCHANGED/i;
 // How far a provider's clock may be ahead of OSCAR's before a time it says is
 // "now" counts as in the future: one value for every such check (#1334).
 const { CLOCK_TOLERANCE_MS } = require('./clockTolerance.js');
+// #1626: 'now' on the provider's clock, as measured on its answers.
+const { providerNowMs } = require('./providerClock.js');
 
 function isPostConfirmationStage(expectedBookedOffersStatus) {
   return POST_CONFIRMATION_STAGE_RE.test(String(expectedBookedOffersStatus || ''));
@@ -1031,7 +1033,7 @@ function checkConfirmationDeadline(booking, expectedBookedOffersStatus) {
     bru.setEnvVar('bookingConfirmationTimeLimit', String(_confirmDeadline));
     test(`booking confirmation deadline is a valid future datetime — source: ${_confirmSource}`, () => {
       expect(Number.isNaN(confirmLimit.getTime()), `confirmation deadline is not a valid date`).to.be.false;
-      expect(confirmLimit.getTime()).to.be.above(Date.now(),
+      expect(confirmLimit.getTime()).to.be.above(providerNowMs(),
         `confirmation deadline is already in the past: ${_confirmDeadline}`);
       validationLogger(`[DEBUG] booking confirmation deadline: ${_confirmDeadline} (source: ${_confirmSource})`);
     });
@@ -1463,7 +1465,7 @@ function validateFulfillments(fulfillments, index, expectedFulfillmentStatus, re
       // created a few milliseconds "in the future" is not a defect.
       test(`Fulfillment[${idx}] createdOn is a valid datetime at or before now (clock tolerance ${CLOCK_TOLERANCE_MS / 1000} s)`, () => {
         expect(fulfillment.createdOn).to.be.a("string").and.not.be.empty;
-        expect(createdOnDate.getTime()).to.be.at.most(Date.now() + CLOCK_TOLERANCE_MS);
+        expect(createdOnDate.getTime()).to.be.at.most(providerNowMs() + CLOCK_TOLERANCE_MS);
         validationLogger(`[DEBUG] Fulfillment[${idx}] createdOn: ${fulfillment.createdOn}`);
       });
     } else {

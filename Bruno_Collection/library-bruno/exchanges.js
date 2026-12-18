@@ -129,7 +129,7 @@ function validateExchangeOfferResponse(exchangeOffer, index, expectedFulfillment
   test(`Exchange offer[${index}].preBookableUntil is a valid future datetime (OSDM: required)`, () => {
     expect(exchangeOffer.preBookableUntil, 'preBookableUntil is required').to.be.a('string');
     expect(Number.isNaN(_pbu.getTime()), `preBookableUntil is not a valid date: ${exchangeOffer.preBookableUntil}`).to.be.false;
-    expect(_pbu.getTime()).to.be.above(Date.now(),
+    expect(_pbu.getTime()).to.be.above(require('./providerClock.js').providerNowMs(),
       `preBookableUntil is in the past: ${exchangeOffer.preBookableUntil}`);
   });
 
@@ -305,7 +305,7 @@ function validateExchangeFeesConsistentWithAfterSalesConditions(exchangeOffer) {
   // expectedRefundForParts threads the action through effectiveRefundability;
   // its .expectedFee is the sum of the active-window fee over value-bearing parts
   // (price > 0) \u2014 exactly what the declared EXCHANGE schedule charges right now.
-  const r = expectedRefundForParts(parts, Date.now(), "EXCHANGE");
+  const r = expectedRefundForParts(parts, require('./providerClock.js').providerNowMs(), "EXCHANGE");
 
   if (!r.ok) {
     validationLogger(`[INFO] Exchange fee not schedule-decodable (${r.reason}) \u2014 OSCAR does not assert exchangeFee against the conditions here; the provider's exchangeFee (${exchangeFee.amount}${exchangeFee.currency ? ' ' + exchangeFee.currency : ''}) stands on its own.`);

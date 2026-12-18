@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-18-provider-clock",
+    "date": "December 18, 2026",
+    "tag": "Improvement",
+    "title": "The provider's clock: the expiry tests wait by it",
+    "summary": "OSCAR reads the provider's clock on each of its answers and waits by it before the late request of an expiry test. A provider whose clock is behind no longer gets that request while its deadline still holds; one that accepts it before its own deadline is told as inconclusive, not as a failure.",
+    "content": "The expiry tests (offer, booking, refund offer, exchange offer, added reservation or ancillary) wait until a deadline the provider wrote, then send a request that must be refused. The provider wrote that deadline on its own clock and checks it on that clock. OSCAR waited by its own clock: with a provider whose clock is behind, the request arrived while the deadline still held, the provider rightly accepted it, and the test failed.\n\nOSCAR now reads the provider's clock on every answer, from its Date header and from the creation time of what it made, and waits by that clock. The run log says how far the provider's clock is from OSCAR's, and the line before each wait says which clock it follows. When the provider still accepts the late request and its answer is dated before the deadline it wrote, the test is reported as inconclusive (a warning), not as a failure. The checks that compare a time the provider wrote with now (a deadline still to come, a creation time at or before now) use the provider's clock too, with the same two minutes of tolerance.\n\nOSCAR's clock is kept by NTP. When the provider's clock is more than two minutes away from it, the run log says so in a warning: that is for the provider to put right.\n\nNothing to do: this applies to every run. The Tester User Guide describes it under the expiry tests."
+  },
+  {
     "id": "2026-12-17-provider-time-zone",
     "date": "December 17, 2026",
     "tag": "Improvement",

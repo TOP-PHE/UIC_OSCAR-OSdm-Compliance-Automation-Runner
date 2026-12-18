@@ -42,6 +42,8 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 const { OSDM_FULFILLMENT_STATUSES } = require('./osdmEnums.js');
 const { CLOCK_TOLERANCE_MS } = require('./clockTolerance.js');
+// #1626: 'now' on the provider's clock, as measured on its answers.
+const { providerNowMs } = require('./providerClock.js');
 
 /** `Fulfillment.required`, the same from OSDM 3.5 to 3.12. */
 const REQUIRED_MEMBERS = ['id', 'status', 'bookingRef', 'createdOn'];
@@ -215,7 +217,7 @@ function offerFulfillmentChecks(fulfillments, context = {}) {
     warned(what, unexpectedItems(entries, expected), `, where OSCAR expects ${expected.join(' or ')} at this step`, WHY.expected),
     warned(what, noPartItems(entries, context), ': no booking part named', WHY.noParts),
     warned(what, dates.unreadable, ', which does not read as a date and time', WHY.unreadable),
-    warned(what, dates.future, `, after OSCAR's clock by more than ${CLOCK_TOLERANCE_MS / 1000} s`, WHY.future),
+    warned(what, dates.future, `, after now (the provider's clock as measured on its answers) by more than ${CLOCK_TOLERANCE_MS / 1000} s`, WHY.future),
   );
   return checks;
 }
@@ -259,7 +261,7 @@ function checkOfferFulfillments(what, fulfillments, expectedStatuses, offerPartI
     knownPartIds: knownPartIds(offerPartIds),
     expectedStatuses,
     fareSale: bru.getEnvVar('__fareSale') === 'true',
-    nowMs: Date.now(),
+    nowMs: providerNowMs(),
   };
   for (const check of offerFulfillmentChecks(fulfillments, context)) {
     if (check.level === 'FAIL') bruTest(check.title, () => { if (!check.ok) throw new Error(check.message); });
