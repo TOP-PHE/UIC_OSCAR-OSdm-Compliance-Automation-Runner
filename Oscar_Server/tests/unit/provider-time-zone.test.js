@@ -153,6 +153,8 @@ describe('the editor\'s list of zones', () => {
     const deeper = zonesAt(WINTER).find((zone) => zone.name.split('/').length === 3);
     expect(deeper.city).toBe(deeper.name.split('/').slice(1).join(' / ').replaceAll('_', ' '));
     expect(TZ.offsetText('Mars/Base', WINTER)).toBe('');
+    expect(TZ.offsetText('+02:00', WINTER)).toBe('');
+    expect(TZ.offsetText(undefined, WINTER)).toBe('');
   });
 
   test('a browser that cannot list its zones gets none: the editor keeps a text field', () => {

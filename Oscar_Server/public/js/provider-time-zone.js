@@ -64,6 +64,8 @@
 
   /** "UTC+01:00": the zone's offset at `now`, or '' when it cannot be read. */
   function offsetText(zone, now) {
+    // Only a name with the shape of a zone is read, as everywhere in this module.
+    if (typeof zone !== 'string' || !ZONE_PATTERN.test(zone)) return '';
     try {
       const part = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })
         .formatToParts(now).find((p) => p.type === 'timeZoneName');
