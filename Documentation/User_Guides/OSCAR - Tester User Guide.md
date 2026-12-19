@@ -1606,6 +1606,12 @@ log volume only — never assertion outcomes.
 - **Concurrency** — OSCAR can run several sessions in parallel up to the global
   limit **and** the per‑company limit (the lower wins). If a vendor misbehaves
   under parallel load, set that company's limit to **1** to serialise.
+- **The Company Queue** (Dashboard and New Run) shows the slots in use out of
+  the company's limit, the scenarios running and the next 10 waiting, then one
+  line for the others ("… and 207 more queued"; issue #1640). Every run of a
+  batch is in the dashboard's list of runs below it. Before 1.11.652 the panel
+  listed every waiting run, so a batch of a whole data file put the list of
+  runs out of view, and New Run showed the limit as "?".
 - You'll get a **run** in the dashboard with a live status; when it finishes the
   **report** and a downloadable **JSON results** artifact are attached.
 

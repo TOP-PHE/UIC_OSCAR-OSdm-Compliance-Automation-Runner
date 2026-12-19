@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The Company Queue no longer hides the list of runs** (#1640; server 1.11.652, listed as 2026.700 without moving `current_release`).
+  - **Seen:** the maintainer, running every simulator scenario on gamma (about 220 runs, 3 at a time). Reproduced on a throwaway server with 3 running and 217 queued runs: the Dashboard's *Company Queue* panel was 5,122 px tall, its *Test Runs* table started 5,342 px down; New Run's panel was 7,207 px, said "3/? slots used" with an empty bar, and its table passed its card by 86 px with a 44-character code and a 42-character e-mail.
+  - **The list:** `queueShown()` (`public/js/queue-shown.js`, browser global `OscarQueueShown`, loaded by both pages before their script) keeps every run that is not queued and the first 10 queued, in the queue's order; `moreText()` writes "… and N more queued". Every run is still in the Dashboard's list of runs.
+  - **The limit:** `run.js` read `slots_total`, which `GET /v1/runs/queue-status` has never sent (since the first version of the monorepo); it reads `concurrent_limit`, as the Dashboard does.
+  - **The width:** New Run's table has `overflow-wrap:anywhere`; the position and the status stay on one line. The Dashboard's code and e-mail wrap too.
+  - **Checked** in Chromium on a throwaway server: Dashboard panel 385 px with the runs table on the first screen; New Run "3/3 slots used", bar full, panel 807 px, table 26 px inside its card.
+  - **Documentation:** *Tester User Guide* (§ 5, the Company Queue); news entry.
+  - **Tests:** `queue-shown.test.js` (the list, the pages' loading order and use, the limit read, the wrapping).
+
 - **The provider's time zone is chosen in a list** (a follow-up of #1625; server 1.11.651, listed as 2026.699 without moving `current_release`).
   - **Seen:** the maintainer, trying #1625 on production: the field asked for an IANA name, and nobody knows them by heart.
   - **The list:** `zoneChoices()` (`public/js/provider-time-zone.js`) gives the zones the browser knows (`Intl.supportedValuesOf('timeZone')`, 418 in Chromium and Node 22), grouped by area, each named by its city (`America/Argentina/La_Rioja` → *Argentina / La Rioja*) and shown with its offset of the day (`offsetText()`, `longOffset`: *UTC+01:00*), UTC first. The editor (`fwTimeZoneHtml()` in `scenarios.js`) draws it once per page (`fwZoneChoices()`, a fifth of a second), *Not declared (UTC)* first. A zone saved that the list does not hold (an alias such as `Europe/Kyiv` where the engine knows `Europe/Kiev`, or `Etc/GMT-3`) is kept, marked *(as saved)*, never changed on display. A browser that cannot list its zones keeps the text field. The writers' check (`timeZoneProblem()`) is unchanged.

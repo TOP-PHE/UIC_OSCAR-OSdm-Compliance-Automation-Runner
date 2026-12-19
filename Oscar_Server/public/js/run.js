@@ -1,4 +1,4 @@
-/* global esc, oscarReportError, oscarToastAfterNav, parseServerTs */  // esc.js, nav.js, loaded before it by the page
+/* global esc, oscarReportError, oscarToastAfterNav, parseServerTs, OscarQueueShown */  // esc.js, nav.js, js/queue-shown.js, loaded before it by the page
 // Copyright [2026] [International Union of Railways (UIC)]
 //
 //    Licensed under the Apache License, Version 2.0 (the "License");
@@ -308,8 +308,11 @@ async function pollQueueStatus() {
     panel.style.display = 'block';
 
     const used = data.slots_used != null ? data.slots_used : data.runs.filter(function(r) { return r.status === 'RUNNING'; }).length;
-    const total = data.slots_total != null ? data.slots_total : '?';
-    const pct = data.slots_total ? Math.round((used / data.slots_total) * 100) : 0;
+    // The route's limit is `concurrent_limit`: the page read a `slots_total`
+    // the route never sent, and showed "3/?" with an empty bar (#1640).
+    const limit = Number(data.concurrent_limit) || 0;
+    const total = limit || '?';
+    const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
 
     var html = '';
     // Slot usage bar
@@ -320,7 +323,8 @@ async function pollQueueStatus() {
     html += '</div></div>';
 
     // Runs table
-    html += '<table style="width:100%;border-collapse:collapse;font-size:13px">';
+    // A long scenario code or e-mail wraps, so the table keeps to its card (#1640).
+    html += '<table style="width:100%;border-collapse:collapse;font-size:13px;overflow-wrap:anywhere">';
     html += '<thead><tr style="border-bottom:2px solid #eceff1;text-align:left">';
     html += '<th style="padding:6px 8px;color:#78909c;font-size:11px;font-weight:700">#</th>';
     html += '<th style="padding:6px 8px;color:#78909c;font-size:11px;font-weight:700">SCENARIO</th>';
@@ -328,8 +332,10 @@ async function pollQueueStatus() {
     html += '<th style="padding:6px 8px;color:#78909c;font-size:11px;font-weight:700">STATUS</th>';
     html += '</tr></thead><tbody>';
 
+    // The runs going and the next queued, then one line (#1640).
+    var listed = OscarQueueShown.queueShown(data.runs);
     var queuePos = 0;
-    data.runs.forEach(function(run) {
+    listed.shown.forEach(function(run) {
       var pos = '';
       if (run.status === 'QUEUED') { queuePos++; pos = '#' + queuePos; }
 
@@ -350,13 +356,16 @@ async function pollQueueStatus() {
       }
 
       html += '<tr style="border-bottom:1px solid #f5f5f5">';
-      html += '<td style="padding:6px 8px;color:#90a4ae;font-weight:700">' + esc(pos) + '</td>';
+      html += '<td style="padding:6px 8px;color:#90a4ae;font-weight:700;white-space:nowrap">' + esc(pos) + '</td>';
       html += '<td style="padding:6px 8px">' + esc(scenario) + '</td>';
       html += '<td style="padding:6px 8px">' + esc(email) + youBadge + '</td>';
-      html += '<td style="padding:6px 8px">' + statusBadge + '</td>';
+      html += '<td style="padding:6px 8px;white-space:nowrap">' + statusBadge + '</td>';
       html += '</tr>';
     });
 
+    if (listed.more > 0) {
+      html += '<tr><td colspan="4" style="padding:6px 8px;color:#78909c">' + esc(OscarQueueShown.moreText(listed.more)) + '</td></tr>';
+    }
     html += '</tbody></table>';
     content.innerHTML = html;
   } catch (e) {

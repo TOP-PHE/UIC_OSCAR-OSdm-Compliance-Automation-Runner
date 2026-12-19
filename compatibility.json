@@ -4,6 +4,18 @@
   "current_release": "2026.699",
   "releases": [
     {
+      "release": "2026.700",
+      "date": "2026-12-19",
+      "server": "1.11.652",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1640. Listed without moving current_release; released by a release PR.",
+        "Server 1.11.652: the Company Queue panels of the Dashboard and New Run list the runs going and the next 10 queued, then one line for the others (public/js/queue-shown.js): a batch of a whole data file put the Dashboard's list of runs 5,300 px down the page. New Run reads the route's concurrent_limit (it read a slots_total the route never sent, and showed \"3/?\"), and its table wraps long codes and e-mails instead of passing its card."
+      ]
+    },
+    {
       "release": "2026.699",
       "date": "2026-12-18",
       "server": "1.11.651",
