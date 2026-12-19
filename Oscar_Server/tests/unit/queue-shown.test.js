@@ -26,16 +26,15 @@ function queue(running, queued) {
 
 describe('queueShown()', () => {
   test('a batch of 220 runs: the 3 going, the next 10 queued, 207 left out', () => {
-    const { shown, more } = Q.queueShown(queue(3, 217));
+    const { shown, more, line } = Q.queueShown(queue(3, 217));
     expect(shown.map((r) => r.id)).toEqual(['r0', 'r1', 'r2', 'q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9']);
     expect(more).toBe(207);
-    expect(Q.moreText(more)).toBe('… and 207 more queued');
+    expect(line).toBe('… and 207 more queued');
   });
 
   test('a short queue is listed whole, with no line under it', () => {
     const runs = queue(2, Q.MAX_QUEUED_SHOWN);
-    expect(Q.queueShown(runs)).toEqual({ shown: runs, more: 0 });
-    expect(Q.moreText(0)).toBe('');
+    expect(Q.queueShown(runs)).toEqual({ shown: runs, more: 0, line: '' });
   });
 
   test('every run going is listed, whatever their number', () => {
@@ -46,13 +45,12 @@ describe('queueShown()', () => {
 
   test('the queue order is kept, a run going after queued ones included', () => {
     const runs = [{ id: 'a', status: 'QUEUED' }, { id: 'b', status: 'RUNNING' }, { id: 'c', status: 'QUEUED' }];
-    expect(Q.queueShown(runs, 1)).toEqual({ shown: [runs[0], runs[1]], more: 1 });
+    expect(Q.queueShown(runs, 1)).toEqual({ shown: [runs[0], runs[1]], more: 1, line: '… and 1 more queued' });
   });
 
   test('an answer without runs lists nothing', () => {
-    expect(Q.queueShown(undefined)).toEqual({ shown: [], more: 0 });
-    expect(Q.queueShown([null])).toEqual({ shown: [null], more: 0 });
-    expect(Q.moreText('x')).toBe('');
+    expect(Q.queueShown(undefined)).toEqual({ shown: [], more: 0, line: '' });
+    expect(Q.queueShown([null])).toEqual({ shown: [null], more: 0, line: '' });
   });
 });
 
@@ -67,7 +65,7 @@ describe('the two pages', () => {
   test.each(['js/dashboard.js', 'js/run.js'])('%s lists the queue through the helper and writes the line under it', (file) => {
     const src = read(file);
     expect(src).toContain('OscarQueueShown.queueShown(data.runs)');
-    expect(src).toContain('esc(OscarQueueShown.moreText(');
+    expect(src).toMatch(/esc\((listed\.)?line\)/);
     expect(src).not.toMatch(/data\.runs\.(map|forEach)\(/);
   });
 

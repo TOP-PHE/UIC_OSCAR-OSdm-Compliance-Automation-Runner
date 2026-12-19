@@ -863,7 +863,7 @@ async function pollQueueInfo() {
       `${data.slots_used}/${data.concurrent_limit} slots used — ${data.slots_available} available`;
     // The runs going and the next queued, then one line (#1640): a whole
     // batch listed here put the runs table out of view.
-    const { shown, more } = OscarQueueShown.queueShown(data.runs);
+    const { shown, line } = OscarQueueShown.queueShown(data.runs);
     const rows = shown.map(r => {
       const you = r.is_current_user ? ' <strong style="color:#0090D4">(you)</strong>' : '';
       const status = r.status === 'RUNNING'
@@ -875,9 +875,7 @@ async function pollQueueInfo() {
         <span style="color:#78909c;overflow-wrap:anywhere">${esc(r.user_email || '—')}${you}</span>
       </div>`;
     }).join('');
-    const moreLine = more > 0
-      ? `<div style="padding:4px 0;color:#78909c">${esc(OscarQueueShown.moreText(more))}</div>`
-      : '';
+    const moreLine = line ? `<div style="padding:4px 0;color:#78909c">${esc(line)}</div>` : '';
     document.getElementById('qi-runs').innerHTML = rows + moreLine;
   } catch { /* optional panel: a failure here is not shown to the user */ }
 }

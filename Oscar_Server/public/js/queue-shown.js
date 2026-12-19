@@ -27,7 +27,8 @@
   /**
    * The runs a panel lists, in the queue's order: every run that is not
    * queued (the runs going), and the first `maxQueued` queued ones. `more`
-   * counts the queued runs left out.
+   * counts the queued runs left out, and `line` is the line under the list
+   * ('' when none is left out).
    */
   function queueShown(runs, maxQueued = MAX_QUEUED_SHOWN) {
     const shown = [];
@@ -43,13 +44,8 @@
       }
       shown.push(run);
     }
-    return { shown, more };
+    return { shown, more, line: more > 0 ? `… and ${more} more queued` : '' };
   }
 
-  /** The line under the list, '' when no run is left out. */
-  function moreText(more) {
-    return Number(more) > 0 ? `… and ${Number(more)} more queued` : '';
-  }
-
-  return { MAX_QUEUED_SHOWN, queueShown, moreText };
+  return { MAX_QUEUED_SHOWN, queueShown };
 }));

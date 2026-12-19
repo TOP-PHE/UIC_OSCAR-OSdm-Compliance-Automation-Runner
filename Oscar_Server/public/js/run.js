@@ -333,7 +333,7 @@ async function pollQueueStatus() {
     html += '</tr></thead><tbody>';
 
     // The runs going and the next queued, then one line (#1640).
-    var listed = OscarQueueShown.queueShown(data.runs);
+    const listed = OscarQueueShown.queueShown(data.runs);
     var queuePos = 0;
     listed.shown.forEach(function(run) {
       var pos = '';
@@ -363,8 +363,8 @@ async function pollQueueStatus() {
       html += '</tr>';
     });
 
-    if (listed.more > 0) {
-      html += '<tr><td colspan="4" style="padding:6px 8px;color:#78909c">' + esc(OscarQueueShown.moreText(listed.more)) + '</td></tr>';
+    if (listed.line) {
+      html += '<tr><td colspan="4" style="padding:6px 8px;color:#78909c">' + esc(listed.line) + '</td></tr>';
     }
     html += '</tbody></table>';
     content.innerHTML = html;
