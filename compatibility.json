@@ -4,6 +4,18 @@
   "current_release": "2026.699",
   "releases": [
     {
+      "release": "2026.701",
+      "date": "2026-12-19",
+      "server": "1.11.653",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1642. Listed without moving current_release; released by a release PR. The collection does not change.",
+        "Server 1.11.653: a run's raw results file (artifact json_results, the .json of a batch's archive) is masked before it is kept, in both run modes (a child process, and a pod that sends its results). Bruno CLI masks only the header names of its own list: the subscription key, Requestor and a company's dedicated headers were kept in clear. By name, in each headers object, the Report Builder's list and the company's dedicated headers (any case); by value, every credential of the run (access token, subscription key, extra token-request values, the run's secret, a renewed token), wherever it is written: in a URL, a body, a body kept as text, a header. A file whose credentials cannot be masked is not kept, and the run says so. The Report Builder's rows are unchanged. Results files kept before this version are not rewritten by it (the maintainer's choice, 2026-12-19): they keep the subscription key until their run is deleted, the encrypted backups too; testers should change their subscription key."
+      ]
+    },
+    {
       "release": "2026.700",
       "date": "2026-12-19",
       "server": "1.11.652",

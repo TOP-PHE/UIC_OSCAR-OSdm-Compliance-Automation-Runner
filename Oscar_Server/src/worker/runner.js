@@ -50,8 +50,9 @@ const { normalizeRole } = require('../api/middleware/auth');
 const { safeJoinUuid } = require('../utils/paths');
 const { templatesForRunner, runRefusal, frameworkRunRefusal } = require('../utils/datafileTemplates');
 const runSecrets = require('../utils/runSecrets');
-const { holdRunSecrets, forgetRunSecrets, maskRunSecrets } = require('./runLineSecrets');
+const { holdRunSecrets, heldRunSecrets, forgetRunSecrets, maskRunSecrets } = require('./runLineSecrets');
 const runTimeline = require('./runTimeline');
+const { redactResults } = require('../reports/redactResults');
 const { usableUrlRefusal } = require('../utils/urlPolicy');
 const { administrationRefusal } = require('../services/simulatorAdmin');
 const { versionRefusal } = require('../utils/osdmVersion');
@@ -912,6 +913,27 @@ async function storeArtifact(runId, content, dest) {
 }
 
 /**
+ * The run's results file as it is kept (#1642): Bruno masks only the header
+ * names of its own list, so the credential headers of the Report Builder's
+ * list and the company's dedicated headers are masked by name, and the run's
+ * values (those its lines are masked of, the stored credentials, the values
+ * of the dedicated headers) wherever they are written. Null when the file
+ * cannot be masked: it is then not kept.
+ */
+async function maskedResults(runId, content) {
+  try {
+    const { secretsOfRun } = require('../reports/structureResults');
+    const { runSecrets, dedicatedNames } = secretsOfRun(runId);
+    const masked = await redactResults(content, { dedicatedNames, values: [...heldRunSecrets(runId), ...runSecrets] });
+    if (masked.places > 0) logEvent(runId, 'info', `[runner] Results file: credentials masked in ${masked.places} place(s) before it is kept.`);
+    return masked.content;
+  } catch (err) {
+    logEvent(runId, 'error', `[runner] The results file is not kept: its credential values could not be masked (${err.message}).`);
+    return null;
+  }
+}
+
+/**
  * 10. Links every scenario report of the run as an artifact.
  *
  * Two HTML files may exist in Validation_Reports after a run:
@@ -1022,9 +1044,10 @@ async function mergeAndStoreResults({ runId, runCwd, valDir, bruJsonFile, envNam
     }
   }
 
-  // The raw JSON results into the run artifact dir, then clean up the source
+  // The JSON results, masked (#1642), into the run artifact dir, then clean up the source
   const destJson = path.join(runArtifactDir, '.bru_results.json');
-  if (await storeArtifact(runId, results, destJson)) {
+  const kept = await maskedResults(runId, results);
+  if (kept !== null && await storeArtifact(runId, kept, destJson)) {
     dbRun(
       `INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?, ?, 'json_results', '.bru_results.json', ?)`,
       [uuidv4(), runId, destJson]
@@ -1081,8 +1104,9 @@ function reportCodeOf(name, envShort) {
   return middle.startsWith(`${envShort}_`) ? middle.slice(envShort.length + 1) : null;
 }
 
-// One file the run's pod sent, stored as an artifact of the run.
-async function linkUploadedResult(runId, name, dest, type, filename) {
+// One file the run's pod sent, stored as an artifact of the run; `keep`
+// gives what is stored of it, null for nothing.
+async function linkUploadedResult(runId, name, dest, type, filename, keep = async (content) => content) {
   let content;
   try {
     content = await readRunResult(runId, name);
@@ -1090,7 +1114,8 @@ async function linkUploadedResult(runId, name, dest, type, filename) {
     logEvent(runId, 'error', `[runner] ${name}, sent by the run's pod, could not be read: ${err.message}`);
     return false;
   }
-  if (!(await storeArtifact(runId, content, dest))) return false;
+  content = await keep(content);
+  if (content === null || !(await storeArtifact(runId, content, dest))) return false;
   dbRun(`INSERT INTO run_artifacts (id, run_id, type, filename, path) VALUES (?, ?, ?, ?, ?)`, [uuidv4(), runId, type, filename, dest]);
   return true;
 }
@@ -1119,7 +1144,8 @@ async function linkUploadedResults({ runId, envShort, runArtifactDir }) {
   }
   const results = bruResultsName(runId);
   if (names.includes(results)) {
-    await linkUploadedResult(runId, results, path.join(runArtifactDir, MERGE_RESULTS_NAME), 'json_results', MERGE_RESULTS_NAME);
+    await linkUploadedResult(runId, results, path.join(runArtifactDir, MERGE_RESULTS_NAME), 'json_results', MERGE_RESULTS_NAME,
+      (content) => maskedResults(runId, content));
   }
   await removeRunResults(runId);
 }

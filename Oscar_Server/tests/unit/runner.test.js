@@ -152,6 +152,41 @@ function getDecryptedEvents(runId) {
   return rows.map(r => ({ level: r.level, message: colDecrypt(r.message) }));
 }
 
+// #1642: a results file as Bruno writes it, holding the run's credentials
+// where Bruno leaves them: a header of no list of its own, a URL, a body; the
+// stored copy, decrypted.
+const RESULTS_KEY = '0123456789abcdef0123456789abcdef';
+const RESULTS_TOKEN = 'tok-results-0123456789-abcdef';
+const RESULTS_VENDOR = 'vendor-header-value-0042';
+function resultsHolding(runSecret) {
+  return JSON.stringify([{ iterationIndex: 0, summary: {}, results: [{
+    test: { filename: '02-Common Requests/01. POST Get Offer.yml' },
+    request: {
+      method: 'POST', url: `https://vendor.example/osdm/offers?subscription-key=${RESULTS_KEY}`,
+      headers: { 'Ocp-Apim-Subscription-Key': RESULTS_KEY, Authorization: 'Bearer ********', 'X-Vendor-Key': RESULTS_VENDOR, 'X-OSCAR-Run-Secret': runSecret, Accept: 'application/json' },
+      data: { echo: `token ${RESULTS_TOKEN}` },
+    },
+    response: { status: 200, headers: { 'content-type': 'application/json' }, data: { offers: [] } },
+    testResults: [{ description: 'answers 200', status: 'pass' }],
+  }] }], null, 2);
+}
+function keptResults(runId) {
+  const { decryptFromFile } = require('../../src/utils/at-rest');
+  return decryptFromFile(path.join(ARTIFACTS_DIR, runId, '.bru_results.json')).toString('utf8');
+}
+function expectNoCredential(text, runSecret) {
+  for (const value of [RESULTS_KEY, RESULTS_TOKEN, RESULTS_VENDOR, runSecret]) expect(text.includes(value)).toBe(false);
+  const { headers } = JSON.parse(text)[0].results[0].request;
+  expect(headers['Ocp-Apim-Subscription-Key']).toBe('0123456789…[masked 18 chars]…cdef');
+  expect(headers.Authorization).toBe('Bearer ********');
+  expect(headers.Accept).toBe('application/json');
+}
+const RESULTS_COMPANY = { extraHeaders: JSON.stringify([{ name: 'X-Vendor-Key', value: RESULTS_VENDOR }]) };
+function withResultsCredentials(userId, companyId) {
+  const { encrypt } = require('../../src/db/db');
+  run('UPDATE tester_credentials SET subscription_key_enc = ? WHERE user_id = ? AND company_id = ?', [encrypt(RESULTS_KEY), userId, companyId]);
+}
+
 // #1312: how many times each step of a run was observed, the steps observed
 // once more between two readings, and the line a run's log gets.
 const runTimeline = require('../../src/worker/runTimeline');
@@ -597,6 +632,51 @@ describe('executeRun — spawn happy paths', () => {
     expect(artifacts.some(a => a.type === 'json_results' && a.filename === '.bru_results.json')).toBe(true);
   });
 
+  // #1642: Bruno's JSON reporter leaves the subscription key, a dedicated
+  // header and any value in a URL or a body as they were sent.
+  async function localRunWithResults(results, company = RESULTS_COMPANY) {
+    const { companyId, userId } = seedCompanyUser(company);
+    withResultsCredentials(userId, companyId);
+    const runId = seedRun(companyId, userId);
+    resolveAccessToken.mockResolvedValueOnce(RESULTS_TOKEN);
+    fs.mkdirSync(path.dirname(MERGE_REPORT_JS), { recursive: true });
+    fs.writeFileSync(MERGE_REPORT_JS, '// stub, never executed (spawn is mocked)');
+    const mainProc = makeFakeProc();
+    const mergeProc = makeFakeProc();
+    spawn.mockReturnValueOnce(mainProc).mockReturnValueOnce(mergeProc);
+    const runPromise = executeRun({ runId, companyId, userId });
+    await waitForSpawnCalls(1);
+    const runSecret = spawn.mock.calls[0][2].env.OSCAR_RUN_SECRET;
+    fs.writeFileSync(path.join(VAL_DIR, `.bru_results_${runId.slice(0, 8)}.json`), results(runSecret));
+    mainProc.emit('close', 0);
+    await waitForSpawnCalls(2);
+    mergeProc.emit('close', 0);
+    await runPromise;
+    return { runId, runSecret };
+  }
+
+  test('#1642: the results file is kept with none of the run\'s credentials in it', async () => {
+    const { runId, runSecret } = await localRunWithResults(resultsHolding);
+    expect(runSecret.length).toBeGreaterThanOrEqual(8);
+    expectNoCredential(keptResults(runId), runSecret);
+    const events = getDecryptedEvents(runId);
+    // The request's headers (one place), the URL, the body.
+    expect(events.some((e) => e.message === '[runner] Results file: credentials masked in 3 place(s) before it is kept.')).toBe(true);
+  });
+
+  test('#1642: a results file whose credentials cannot be masked is not kept, and the run says so', async () => {
+    // Not JSON: a quote too many before a headers object, so that a
+    // dedicated header's value is read as a text that starts in the object
+    // and ends after it.
+    const company = { extraHeaders: JSON.stringify([{ name: 'X-Vendor-Key', value: '1} tail-value' }]) };
+    const { runId } = await localRunWithResults(() => 'x" {"headers": {"Requestor": "abcdefghij", "n": 1} tail-value}', company);
+    const artifacts = require('../../src/db/db').all('SELECT type FROM run_artifacts WHERE run_id = ?', [runId]);
+    expect(artifacts.some((a) => a.type === 'json_results')).toBe(false);
+    expect(fs.existsSync(path.join(ARTIFACTS_DIR, runId, '.bru_results.json'))).toBe(false);
+    expect(getDecryptedEvents(runId).some((e) => e.level === 'error'
+      && e.message === '[runner] The results file is not kept: its credential values could not be masked (two places to mask overlap in a way JSON does not allow).')).toBe(true);
+  });
+
   test('links the mergeReport.js HTML as a fallback when reportGenerator produced none', async () => {
     const { companyId, userId } = seedCompanyUser();
     const runId = seedRun(companyId, userId);
@@ -910,10 +990,11 @@ describe('executeRun — RUN_ISOLATION=pod (#1130)', () => {
     RemoteProcess.mockReset();
   });
 
-  async function startPodRun() {
-    const { companyId, userId } = seedCompanyUser();
+  async function startPodRun({ withCredentials = false } = {}) {
+    const { companyId, userId } = seedCompanyUser(withCredentials ? RESULTS_COMPANY : {});
+    if (withCredentials) withResultsCredentials(userId, companyId);
     const runId = seedRun(companyId, userId);
-    resolveAccessToken.mockResolvedValueOnce('tok-pod');
+    resolveAccessToken.mockResolvedValueOnce(withCredentials ? RESULTS_TOKEN : 'tok-pod');
     spawn.mockClear();
     const calls = [];
     RemoteProcess.mockImplementation(function FakeRemote(agent, request) {
@@ -1076,6 +1157,17 @@ describe('executeRun — RUN_ISOLATION=pod (#1130)', () => {
     await done;
     const artifacts = require('../../src/db/db').all('SELECT type, filename FROM run_artifacts WHERE run_id = ?', [runId]);
     expect(artifacts.map((a) => `${a.type}:${a.filename}`).sort()).toEqual(['html_report:report_SIM_SALE_1ADT.html', 'json_results:.bru_results.json']);
+    expect(await runResults.listRunResults(runId)).toEqual([]);
+  });
+
+  test('#1642: the results the pod sent are kept with none of the run\'s credentials in them', async () => {
+    const { runId, request, proc, done } = await startPodRun({ withCredentials: true });
+    const runSecret = request.env.OSCAR_RUN_SECRET;
+    expect(request.env.OSCAR_SUBSCRIPTION_KEY).toBe(RESULTS_KEY);
+    await runResults.storeRunResult(runId, `.bru_results_${runId.slice(0, 8)}.json`, Buffer.from(resultsHolding(runSecret)));
+    proc.emit('close', 0);
+    await done;
+    expectNoCredential(keptResults(runId), runSecret);
     expect(await runResults.listRunResults(runId)).toEqual([]);
   });
 

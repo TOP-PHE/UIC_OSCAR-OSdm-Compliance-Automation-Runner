@@ -601,7 +601,9 @@ Runner: invoke mergeReport.js {envName} (merges .bru_results.json + .report_tmp.
    only runs after Bruno completes and its output is used only if reportGenerator.js
    produced nothing)
       ↓
-Runner: copy Validation_Reports/.bru_results.json → data/artifacts/{runId}/.bru_results.json
+Runner: copy Validation_Reports/.bru_results.json → data/artifacts/{runId}/.bru_results.json,
+  masked first (#1642, reports/redactResults.js: credential and dedicated headers by name,
+  the run's credentials by value; a file that cannot be masked is not kept)
   → INSERT into run_artifacts (type = json_results)
       ↓
 DB: UPDATE run (status = COMPLETED | FAILED, exit_code, completed_at)

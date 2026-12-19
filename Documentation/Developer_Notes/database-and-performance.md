@@ -529,6 +529,20 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     by a search for its next quote; a place reached by that search is not
     known to be outside an escape, so the two are never mixed inside one
     wait (`far`): the tests caught exactly that.
+  - **A results file is masked on its bytes, in turns, before it is kept**
+    (#1642, 1.11.653; `reports/redactResults.js`). The `headers`
+    objects are found by `Buffer.indexOf` and parsed one at a time (1 MB
+    at most); each value of the run is found by `Buffer.indexOf` a window
+    at a time (`WINDOW_BYTES`, 1 MB); whether a place is inside a text is
+    read from the start of its line, a long line a window at a time. 116 MB
+    with 2,751 places: 166–205 ms in all, no step longer than 18 ms but for
+    a garbage collection; one line of 50 MB: 22 ms at most. A first version
+    matched the names anywhere in a lower-case copy of the file: 1.7–2 s,
+    steps of 130 ms (a string's `indexOf` cost 6.6 ms a MB for 13 names,
+    `Buffer.indexOf` 0.2). **A search over a whole file is
+    `Buffer.indexOf`, never a string's.** Its tests hold it to a
+    reference that parses the file, on 300 files drawn at random at four
+    window sizes.
   - **`extractStructuredResults()`** reads in slices as it stores:
     `timeRead` runs each piece (a part decrypted, a slice of entries
     found and parsed), so `results_read` is the sum of its pieces. A file
@@ -555,7 +569,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - The call that takes a pod's result file keeps the body it was given,
     not a copy of it. Still whole in memory, each for the time of a call:
     that body (`express.raw`, two a run at most) and the run's file the
-    runner reads before it stores it.
+    runner reads before it stores it, with its masked copy (#1642).
   - Proved on the file the pinned CLI writes and on 300 files drawn at
     random, in every layout: the rows stored are those the code before
     stored, entry kept or read again. Tests pass `smallBytes: 0` (every
