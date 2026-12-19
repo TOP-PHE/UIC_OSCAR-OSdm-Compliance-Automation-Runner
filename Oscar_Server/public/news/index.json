@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-19-queue-panels",
+    "date": "December 19, 2026",
+    "tag": "Fix",
+    "title": "The Company Queue no longer hides the list of runs",
+    "summary": "The Company Queue on the Dashboard and on New Run shows the scenarios running and the next 10 waiting, then one line for the others. New Run shows the slot limit again.",
+    "content": "With a batch of a whole data file (about 220 scenarios, 3 at a time), the Company Queue listed every waiting scenario, one line each: on the Dashboard the list of runs ended up thousands of pixels down the page, and on New Run the table was wider than its card.\n\nBoth panels now show the scenarios running and the next 10 waiting, then one line such as \"… and 207 more queued\". Every run of the batch is still in the Dashboard's list of runs. Long scenario codes and e-mail addresses wrap, so New Run's table keeps to its card, and New Run shows the slots in use out of the company's limit (\"3/3\"), where it showed \"3/?\"."
+  },
+  {
     "id": "2026-12-18-time-zone-list",
     "date": "December 18, 2026",
     "tag": "Improvement",

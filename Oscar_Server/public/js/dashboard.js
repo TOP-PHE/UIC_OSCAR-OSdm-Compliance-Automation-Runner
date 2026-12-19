@@ -1,4 +1,4 @@
-/* global esc, logout, oscarReportError, oscarToast, parseServerTs, OscarBatchDownload */  // esc.js, nav.js, js/batch-download.js, loaded before it by the page
+/* global esc, logout, oscarReportError, oscarToast, parseServerTs, OscarBatchDownload, OscarQueueShown */  // esc.js, nav.js, js/batch-download.js, js/queue-shown.js, loaded before it by the page
 // Copyright [2026] [International Union of Railways (UIC)]
 //
 //    Licensed under the Apache License, Version 2.0 (the "License");
@@ -861,18 +861,22 @@ async function pollQueueInfo() {
     if (stopBtn) stopBtn.style.display = (user.role !== 'certification_user') ? 'inline-block' : 'none';
     document.getElementById('qi-slots').textContent =
       `${data.slots_used}/${data.concurrent_limit} slots used — ${data.slots_available} available`;
-    const rows = data.runs.map(r => {
+    // The runs going and the next queued, then one line (#1640): a whole
+    // batch listed here put the runs table out of view.
+    const { shown, line } = OscarQueueShown.queueShown(data.runs);
+    const rows = shown.map(r => {
       const you = r.is_current_user ? ' <strong style="color:#0090D4">(you)</strong>' : '';
       const status = r.status === 'RUNNING'
         ? '<span style="color:#e65100;font-weight:700">RUNNING</span>'
         : `<span style="color:#1565c0">QUEUED #${r.position}</span>`;
       return `<div style="display:flex;gap:12px;padding:3px 0;border-bottom:1px solid #f5f5f5">
         <span style="min-width:60px">${status}</span>
-        <span style="min-width:200px;font-weight:600;color:#1a2e40">${esc(queueScenarioText(r))}</span>
-        <span style="color:#78909c">${esc(r.user_email || '—')}${you}</span>
+        <span style="min-width:200px;font-weight:600;color:#1a2e40;overflow-wrap:anywhere">${esc(queueScenarioText(r))}</span>
+        <span style="color:#78909c;overflow-wrap:anywhere">${esc(r.user_email || '—')}${you}</span>
       </div>`;
     }).join('');
-    document.getElementById('qi-runs').innerHTML = rows;
+    const moreLine = line ? `<div style="padding:4px 0;color:#78909c">${esc(line)}</div>` : '';
+    document.getElementById('qi-runs').innerHTML = rows + moreLine;
   } catch { /* optional panel: a failure here is not shown to the user */ }
 }
 setInterval(pollQueueInfo, 3000);
