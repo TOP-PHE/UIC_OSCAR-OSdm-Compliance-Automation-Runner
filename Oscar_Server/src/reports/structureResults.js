@@ -163,6 +163,15 @@ function maskSecretsInValue(v, secrets) {
   return s;
 }
 
+// #1642: a value OSCAR masked already. The results file is masked before it
+// is kept (reports/redactResults.js) with the function above, and read back
+// here: such a value is kept as it is, so a row says what it said before
+// (masked again, its count would be that of the masked form).
+const MASKED_FORM = /…\[masked \d+ chars\]…/;
+function maskedAlready(v) {
+  return typeof v === 'string' && (v === REDACTED_MARKER || MASKED_FORM.test(v));
+}
+
 // #1467: `dedicatedNames` are the names (lower case) of the company's
 // dedicated headers. Their values are the Test Manager's (GET /v1/company
 // hides them from everyone else), so they are masked like a credential in
@@ -173,9 +182,8 @@ function redactHeaders(headersObj, secrets = [], dedicatedNames = null) {
   const out = {};
   for (const [k, v] of Object.entries(headersObj)) {
     const name = String(k).toLowerCase();
-    out[k] = SENSITIVE_HEADER_NAMES.has(name) || dedicatedNames?.has(name)
-      ? maskCredentialValue(v)              // a credential header, or a dedicated one: mask the whole value
-      : maskSecretsInValue(v, secrets);     // any other header: mask only a credential substring
+    if (!SENSITIVE_HEADER_NAMES.has(name) && !dedicatedNames?.has(name)) out[k] = maskSecretsInValue(v, secrets);   // any other header: mask only a credential substring
+    else out[k] = maskedAlready(v) ? v : maskCredentialValue(v);   // a credential header, or a dedicated one: the whole value, once (#1642)
   }
   return out;
 }
@@ -852,4 +860,6 @@ async function extractStructuredResults(runId, companyId, {
 module.exports = {
   extractStructuredResults, classifyVendorCapability, serializeBounded, redactHeaders, runDedicatedHeaders, SLICE_MS,
   KEEP_BYTES, SMALL_FILE_BYTES, WHOLE_FILE_BYTES, RESULTS_BYTES_AT_ONCE,
+  // #1642: what reports/redactResults.js masks a results file with.
+  SENSITIVE_HEADER_NAMES, REDACTED_MARKER, maskCredentialValue, maskedAlready, secretsOfRun,
 };
