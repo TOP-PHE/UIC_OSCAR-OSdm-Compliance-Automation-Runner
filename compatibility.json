@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.696",
+  "current_release": "2026.699",
   "releases": [
     {
       "release": "2026.699",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "A follow-up of #1625. Listed without moving current_release; released by a release PR.",
+        "Release 2026.699 (current_release): everything merged since 2026.696. Servers 1.11.649, 1.11.650 and 1.11.651 (the entries 2026.697, 2026.698 and 2026.699, PRs #1635, #1637 and #1638) and collections OTST_V2.0.294 and OTST_V2.0.295. Issue #1626: the provider's clock is measured on its answers and the expiry tests wait by it; a late request accepted before the provider's own deadline is inconclusive (a WARNING). Issue #1636: direct booking (OSDM proposal #1621) after the OSDM architects' review. A follow-up of #1625: the Test Framework's time zone is chosen in a list. Simulators 0.88.0 and 0.89.0 are released on their own. No migration, no setting to change.",
         "Server 1.11.651: the Test Framework's time zone is chosen in a list (maintainer, 2026-12-18: nobody knows the IANA names by heart): the zones the browser knows (Intl.supportedValuesOf), grouped by area, each named by its city and shown with its offset of the day, UTC first; a zone saved that the list does not hold is kept, marked as saved; a text field where the browser cannot list its zones. The writers' check is unchanged."
       ]
     },

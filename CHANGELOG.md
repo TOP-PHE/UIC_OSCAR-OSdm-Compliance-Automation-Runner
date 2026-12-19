@@ -1354,6 +1354,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.651] / [collection-OTST_V2.0.295] — 2026-12-19
+
+Release 2026.699 (`current_release`). Servers 1.11.649, 1.11.650 and 1.11.651 and collections OTST_V2.0.294 and OTST_V2.0.295, listed as 2026.697, 2026.698 and 2026.699, are released with it. Simulators 0.88.0 and 0.89.0 are released on their own (their sections below).
+
+**Release 2026.699 (`current_release`)**, with everything merged since 2026.696:
+- Server 1.11.649 with collection OTST_V2.0.294 (2026.697, PR #1635, issue #1626): the provider's clock is measured on every answer (the `Date` header and the `createdOn` of what a POST made; the smaller offset) and said in the run log, a WARNING on OSCAR beyond the 2 minutes of tolerance. The expiry tests wait by the provider's clock. A late request accepted with an answer dated before the provider's own deadline is **inconclusive**, a WARNING, not a failure. The checks of a provider's time against now take now on its clock.
+- Server 1.11.650 with collection OTST_V2.0.295 (2026.698, PR #1637, issue #1636): direct booking (OSDM proposal #1621) after the OSDM architects' review. The price is optional in a pre-booking (another price is booked at the provider's, with `OFFER_PART_PRICE_CHANGE`) and required in a sale already paid. Each specification may ask fulfilment options. A fare names its own fare delivery and no section. Three new reference scenarios.
+- Server 1.11.651 (2026.699, PR #1638, a follow-up of #1625): the Test Framework's *Time zone of the provider's days* is chosen in a list (each zone by its city and its offset of the day, UTC first) instead of typed. The PR's title says 1.11.650; its files give 1.11.651.
+- Simulators 0.88.0 (PR #1635) and 0.89.0 (PR #1637), released on their own. The installed simulator runs 0.89.0.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before this PR is merged:** nothing waits. The auto-tag runs of #1635 and #1638 tagged `server-v1.11.649` and `server-v1.11.651`. The one of #1637 was cancelled when #1638's started, so `server-v1.11.650` has no tag, and this PR's run will not make it (it tags only what its own commit changes). If you want it, it names commit `1d18374a`.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.699`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`, and the production smoke test then runs by itself. The VPS's checkout moves to collection OTST_V2.0.295.
+- **At the start:** no migration, no setting to change.
+- **After it, to read once:** a run's log says the provider's clock. On `zeta`, direct bookings of fares and the earlier price probes failed in production until this release (the collection lagged the simulator 0.89.0 installed on 18/12); they pass from it.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release* (oscartest is off for now).
+
+#### How it was checked
+- **Each PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar), and so did `main` at `3bdcacb8`, the commit this release names.
+- **#1635, on a local simulator 0.88.0**: the three clock scenarios failed with the collection before (2, 5 and 2 checks) and passed with OTST_V2.0.294 (141, 213 and 141 checks); 23 other scenarios gave the same checks with both.
+- **#1637, on a local simulator 0.89.0**: the 25 direct booking scenarios, none failed.
+- **#1638, in a browser** on a throwaway server: 420 choices in 11 groups, a zone saved shown by its city, an alias kept *(as saved)*.
+- **This PR:** the lint and the release tests (`compatibility.json`).
+- **Not verified:** a real provider whose clock is behind, and a real direct booking provider (OSDM proposal #1621 is in no OSDM version yet). No news entry here: each change that users see has its own.
+
 ## [server-1.11.648] / [collection-OTST_V2.0.293] — 2026-12-17
 
 Release 2026.696 (`current_release`). Servers 1.11.647 and 1.11.648 and collection OTST_V2.0.293, listed as 2026.695 and 2026.696, are released with it. Simulators 0.86.0 and 0.87.0 are released on their own (their sections below).
