@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-21-token-address",
+    "date": "December 21, 2026",
+    "tag": "Security",
+    "title": "A token URL on another address asks for the client ID and secret again",
+    "summary": "In API Config, OAuth2 credentials are entered for one token address. If you move the token URL to another host, enter the client ID and the client secret again in the same save.",
+    "content": "In API Config, the client ID and the client secret you save for OAuth2 are sent to the token URL, and to no other address. They are now tied to the address of that token URL (its host and port), as they already are to the OSDM endpoint.\n\nIf you change the token URL to another address, the save has to carry the client ID and the client secret again (and the extra credential, when you use one). Otherwise API Config answers \"The token URL is on another address than the one the saved client ID and client secret were entered for\" and saves nothing. Changing only the path of the token URL asks nothing. The same holds for the OSDM credentials a Test Manager keeps for a Company API account.\n\nNo action is required: credentials already saved keep working. You only meet this when you move a token URL to another host."
+  },
+  {
     "id": "2026-12-19-queue-panels",
     "date": "December 19, 2026",
     "tag": "Fix",

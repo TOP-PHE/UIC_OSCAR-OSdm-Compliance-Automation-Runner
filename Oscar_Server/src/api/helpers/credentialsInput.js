@@ -105,6 +105,40 @@ function keyModeRefusal(stored, fields) {
   return key ? null : 'The subscription key mode needs a subscription key: enter one, or choose another authentication mode.';
 }
 
+/**
+ * #1647: the client ID, the client secret and the extra credential are sent
+ * to the token URL, and a save that does not name one of them keeps the one
+ * stored. So they are entered for one token address (scheme, host and port),
+ * as they are for one endpoint (utils/credentialEndpoint.js): a save that
+ * moves the token URL to another address names each of them that is stored,
+ * to enter it again or to empty it, or it is refused. Those saved while there
+ * was no token URL are tied to none. Another path on the same address asks
+ * nothing. `stored` is the row as it is before the save.
+ */
+const SENT_TO_THE_TOKEN_URL = Object.freeze([
+  ['client_id_enc', 'client ID'],
+  ['client_secret_enc', 'client secret'],
+  ['oauth_extra_enc', 'extra credential'],
+]);
+
+// "a", "a and b", "a, b and c".
+function inWords(names) {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+function tokenAddressRefusal(stored, fields) {
+  if (!stored || !fields.token_url) return null;
+  const savedFor = endpointOrigin(stored.token_url);
+  if (savedFor && savedFor === endpointOrigin(fields.token_url)) return null;
+  const kept = SENT_TO_THE_TOKEN_URL.filter(([column]) => stored[column] && !(column in fields)).map(([, name]) => name);
+  if (kept.length === 0) return null;
+  const several = kept.length > 1;
+  const saved = savedFor
+    ? `The token URL is on another address than the one the saved ${inWords(kept)} ${several ? 'were' : 'was'} entered for.`
+    : `The saved ${inWords(kept)} ${several ? 'were' : 'was'} entered while there was no token URL.`;
+  return `${saved} Enter ${several ? 'them' : 'it'} again with this token URL, or clear the saved credentials first.`;
+}
+
 // A secret as it is stored: trimmed and encrypted, or null when emptied.
 function storedSecret(value) {
   return value ? encrypt(String(value).trim()) : null;
@@ -134,7 +168,7 @@ function credentialFieldsOf(body, stored = null) {
   const fields = fieldsOfBody(b);
   const changed = Object.keys(fields);
   if (changed.length === 0) return { error: 'No fields to update.' };
-  const keyRefusal = keyModeRefusal(stored, fields);
+  const keyRefusal = keyModeRefusal(stored, fields) || tokenAddressRefusal(stored, fields);
   if (keyRefusal) return { error: keyRefusal };
   if (changed.some(f => AUTH_FIELDS.has(f))) {
     fields.cached_token_enc = null;
@@ -155,4 +189,4 @@ function saveCredentialFields(userId, companyId, fields) {
   return safeUserCreds(credentialsFor(userId, companyId));
 }
 
-module.exports = { safeUserCreds, credentialFieldsOf, saveCredentialFields, keyModeRefusal, AUTH_MODES };
+module.exports = { safeUserCreds, credentialFieldsOf, saveCredentialFields, keyModeRefusal, tokenAddressRefusal, AUTH_MODES };

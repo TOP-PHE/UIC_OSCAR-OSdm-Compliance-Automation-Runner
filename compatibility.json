@@ -4,6 +4,18 @@
   "current_release": "2026.699",
   "releases": [
     {
+      "release": "2026.702",
+      "date": "2026-12-21",
+      "server": "1.11.654",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1647. Listed without moving current_release; released by a release PR. Server 1.11.653 and release 2026.701 are those of #1644, open when this was written.",
+        "Server 1.11.654: OAuth2 credentials saved in API Config are entered for one token address. A save that moves the token URL to another address (scheme, host or port) names the client ID, the client secret and, when one is saved, the extra credential, each entered again or emptied; otherwise it is answered 400 and nothing is stored. The same for the credentials a Test Manager keeps for a Company API account. Another path on the same address asks nothing, and credentials saved before keep working."
+      ]
+    },
+    {
       "release": "2026.700",
       "date": "2026-12-19",
       "server": "1.11.652",
