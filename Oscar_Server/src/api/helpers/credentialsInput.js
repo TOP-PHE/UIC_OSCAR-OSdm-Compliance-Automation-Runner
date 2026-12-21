@@ -133,10 +133,12 @@ function tokenAddressRefusal(stored, fields) {
   const kept = SENT_TO_THE_TOKEN_URL.filter(([column]) => stored[column] && !(column in fields)).map(([, name]) => name);
   if (kept.length === 0) return null;
   const several = kept.length > 1;
+  const were = several ? 'were' : 'was';
+  const them = several ? 'them' : 'it';
   const saved = savedFor
-    ? `The token URL is on another address than the one the saved ${inWords(kept)} ${several ? 'were' : 'was'} entered for.`
-    : `The saved ${inWords(kept)} ${several ? 'were' : 'was'} entered while there was no token URL.`;
-  return `${saved} Enter ${several ? 'them' : 'it'} again with this token URL, or clear the saved credentials first.`;
+    ? `The token URL is on another address than the one the saved ${inWords(kept)} ${were} entered for.`
+    : `The saved ${inWords(kept)} ${were} entered while there was no token URL.`;
+  return `${saved} Enter ${them} again with this token URL, or clear the saved credentials first.`;
 }
 
 // A secret as it is stored: trimmed and encrypted, or null when emptied.
