@@ -870,6 +870,135 @@ describe('pages — helpers taken out of nested conditionals (#527)', () => {
     });
   });
 
+  // #1649: the Alerting section starts with one line that says which file
+  // Alertmanager reads (server_info.alerting_file). A warning whenever alerts
+  // are not sent from the file OSCAR makes from the page's settings.
+  describe('admin.html — which file Alertmanager reads (#1649)', () => {
+    const esc = require('../../public/js/esc.js').esc;
+    const alertingFileNote = loadFunction('admin.html', 'alertingFileNote', { esc });
+    const alertingFileHtml = loadFunction('admin.html', 'alertingFileHtml', { alertingFileNote });
+    const file = (state, more = {}) => ({ state, writable: true, path: '/etc/oscar-managed/alertmanager.yml', last_error: null, last_error_at: null, ...more });
+
+    test('the file OSCAR wrote from the settings: no warning, and where to check the whole path', () => {
+      const note = alertingFileNote(file('recipients'));
+      expect(note.warn).toBe(false);
+      expect(note.html.startsWith('✅ <strong>The file Alertmanager reads is the one OSCAR wrote from these settings.</strong>')).toBe(true);
+      expect(note.html).toContain('section 14.4');
+      expect(note.html).toContain('<code>/etc/oscar-managed/alertmanager.yml</code>');
+      expect(note.html).not.toContain('14.7');
+    });
+
+    test.each([
+      ['silent', 'No alert is sent.', 'it sends nothing'],
+      ['not_oscars', 'The file Alertmanager reads was not written by OSCAR.', 'Alerts are not sent from the settings below'],
+      ['missing', 'Alertmanager has no file from OSCAR.', 'No alert is sent from the settings below'],
+      ['unreadable', 'OSCAR cannot read the file Alertmanager reads.', 'section 14.7'],
+    ])('%s: a warning that says why alerts are not sent from these settings', (state, title, why) => {
+      const note = alertingFileNote(file(state));
+      expect(note.warn).toBe(true);
+      expect(note.html.startsWith(`⚠️ <strong>${title}</strong>`)).toBe(true);
+      expect(note.html).toContain(why);
+      expect(note.html).not.toContain('✅');
+    });
+
+    test('silent, not OSCAR\'s and missing say to click Apply', () => {
+      for (const state of ['silent', 'not_oscars', 'missing']) {
+        expect([state, alertingFileNote(file(state)).html.includes('click <strong>Apply alerting config</strong> below')]).toEqual([state, true]);
+      }
+    });
+
+    test('a server that shares no file with Alertmanager: said, without a warning', () => {
+      const note = alertingFileNote({ state: 'not_shared', writable: null, path: null, last_error: null, last_error_at: null });
+      expect(note.warn).toBe(false);
+      expect(note.html.startsWith('ℹ️ <strong>This server shares no file with Alertmanager.</strong>')).toBe(true);
+      expect(note.html).toContain('naming both compose files');
+      expect(note.html).not.toContain('File:');
+    });
+
+    test('a file the server\'s user cannot write is a warning, whatever the file', () => {
+      for (const state of ['recipients', 'silent', 'not_oscars', 'missing']) {
+        const note = alertingFileNote(file(state, { writable: false }));
+        expect([state, note.warn]).toEqual([state, true]);
+        expect(note.html.startsWith('⚠️ ')).toBe(true);
+        expect(note.html).toContain('<strong>The server\'s user cannot write it:</strong>');
+        expect(note.html).toContain('section 14.7');
+      }
+      // Not known (a server from before) is not "cannot".
+      expect(alertingFileNote(file('recipients', { writable: null })).warn).toBe(false);
+    });
+
+    test('the reason of the last failure is shown as text, with its time, and is a warning', () => {
+      const reason = 'Could not write /etc/oscar-managed/alertmanager.yml: EACCES: permission denied, open \'<img src=x onerror=alert(1)>\'';
+      const note = alertingFileNote(file('recipients', { last_error: reason, last_error_at: '2026-12-21T10:02:03.456Z' }));
+      expect(note.warn).toBe(true);
+      expect(note.html).toContain('<strong>The last write or reload failed (2026-12-21 10:02:03 UTC):</strong> ' + esc(reason));
+      expect(note.html).not.toContain('<img');
+      expect(note.html.startsWith('⚠️ ')).toBe(true);
+      // Without a time, the reason alone; a time that is markup is shown as text.
+      expect(alertingFileNote(file('silent', { last_error: 'x' })).html).toContain('<strong>The last write or reload failed:</strong> x');
+      expect(alertingFileNote(file('silent', { last_error: 'x', last_error_at: '<b>now</b>' })).html).not.toContain('<b>now');
+    });
+
+    test('the path is shown as text', () => {
+      const note = alertingFileNote(file('recipients', { path: '/x/<script>alert(1)</script>.yml' }));
+      expect(note.html).not.toContain('<script>');
+      expect(note.html).toContain('&lt;script&gt;');
+    });
+
+    test('no state, or one that is not a word: nothing is drawn; a state the page does not know is a warning', () => {
+      for (const nothing of [undefined, null, {}, { state: 3 }, { state: null }]) {
+        expect(alertingFileNote(nothing)).toBeNull();
+        expect(alertingFileHtml(nothing)).toBe('');
+      }
+      for (const odd of ['later', 'constructor', '__proto__', 'toString']) {
+        const note = alertingFileNote(file(odd));
+        expect([odd, note.warn]).toEqual([odd, true]);
+        expect(note.html).toContain('OSCAR cannot say which file Alertmanager reads.');
+      }
+    });
+
+    test('the page has words for every state the server gives', () => {
+      const source = fs.readFileSync(path.resolve(PUBLIC_DIR, '..', 'src', 'utils', 'alertmanagerConfig.js'), 'utf8');
+      const start = source.indexOf('function fileState(');
+      const body = source.slice(start, source.indexOf('module.exports', start));
+      const states = [...new Set([...body.matchAll(/(?:return |\? |: |state: )'([a-z_]+)'/g)].map((m) => m[1]))].sort();
+      expect(states).toEqual(['missing', 'not_oscars', 'not_shared', 'recipients', 'silent', 'unreadable']);
+      for (const state of states) {
+        expect([state, alertingFileNote(file(state)).html.includes('cannot say which file')]).toEqual([state, false]);
+      }
+    });
+
+    test('the box: the warning\'s colours for a warning, the note\'s otherwise', () => {
+      expect(alertingFileHtml(file('silent'))).toMatch(/^<div style="[^"]*color:#7c5800;[^"]*background:#fff8e1;[^"]*">⚠️ /);
+      expect(alertingFileHtml(file('recipients'))).toMatch(/^<div style="[^"]*color:#546e7a;[^"]*background:#f5fcff;[^"]*">✅ /);
+    });
+
+    test('it is drawn at the top of the section, and again from the answer of an Apply', () => {
+      const page = read('admin.html');
+      const section = page.slice(page.indexOf('async function loadConfig()'), page.indexOf('async function saveConfig()'));
+      const intro = section.indexOf('alerting.intro');
+      const state = section.indexOf('\'<div id="alerting-file-state">\' + alertingFileHtml(si.alerting_file) + \'</div>\'');
+      const rows = section.indexOf('alertingKeys.map(configRow)');
+      expect(intro).toBeGreaterThan(-1);
+      expect(state).toBeGreaterThan(intro);
+      expect(rows).toBeGreaterThan(state);
+      const applied = section.slice(section.indexOf('async function applyAlertmanagerConfig()'));
+      const answer = applied.indexOf('const data = await r.json();');
+      expect(applied.indexOf('showAlertingFile(data.alerting_file);')).toBeGreaterThan(answer);
+      expect(applied.indexOf('showAlertingFile(data.alerting_file);')).toBeLessThan(applied.indexOf('if (data.ok)'));
+
+      const box = { innerHTML: 'before' };
+      const document = { getElementById: (id) => (id === 'alerting-file-state' ? box : null) };
+      loadFunction('admin.html', 'showAlertingFile', { document, alertingFileHtml })(file('silent'));
+      expect(box.innerHTML).toBe(alertingFileHtml(file('silent')));
+      // An answer without a state (Kubernetes, a network error) leaves the line as it is.
+      loadFunction('admin.html', 'showAlertingFile', { document, alertingFileHtml })(undefined);
+      expect(box.innerHTML).toBe(alertingFileHtml(file('silent')));
+      // A page without the section: nothing to draw into, no error.
+      expect(() => loadFunction('admin.html', 'showAlertingFile', { document: { getElementById: () => null }, alertingFileHtml })(file('silent'))).not.toThrow();
+    });
+  });
+
   describe("admin.html — the mail server's settings are shown, not saved (#1363)", () => {
     const esc = require('../../public/js/esc.js').esc;
     const configFieldId = loadFunction('admin.html', 'configFieldId');

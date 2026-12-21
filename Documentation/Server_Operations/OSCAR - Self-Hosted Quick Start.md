@@ -466,7 +466,9 @@ Then in the admin UI:
 2. Click **⚡ Apply alerting config to Alertmanager**. OSCAR generates
    `alertmanager.yml` from the mail server of Step 7 and the
    recipient list, writes it to a shared docker volume, and hot-reloads
-   Alertmanager.
+   Alertmanager. The first line of the Alerting card says which file
+   Alertmanager reads: it must read *the one OSCAR wrote from these
+   settings* (*Server Admin Guide*, 14.7).
 3. Verify with a synthetic alert:
    ```bash
    curl -XPOST http://127.0.0.1:9093/api/v2/alerts -H 'Content-Type: application/json' -d '[{

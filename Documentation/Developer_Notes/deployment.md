@@ -68,6 +68,41 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   `HOME=/tmp`. **A new place they write is a volume first**, or it fails with
   `EROFS`. The kind job runs the real compose file (isolated mode, the job's
   image, `smoke.sh` with `OSCAR_CONTAINER=oscar`) and checks it.
+- **The volume the server shares with Alertmanager is the server's to write;
+  Alertmanager only reads it** (#1649, 1.11.655; VPS with the monitoring
+  overlay). Docker gives a new, empty volume the content and the owner of the
+  image folder it is first mounted on, so:
+  - the server image makes `/etc/oscar-managed` and gives it to uid 1000
+    (group 0 with the owner's rights, read by the others), and Alertmanager
+    mounts `alertmanager-config` read-only and `nocopy` (long syntax):
+    whichever container is created first, the folder is the server's and
+    nothing of Alertmanager's image is in it. **A volume a container writes
+    and another's image has a folder for is mounted `nocopy` by the other.**
+  - **No `depends_on` between the two**: created before its file is written,
+    Alertmanager ends and `restart: unless-stopped` starts it again.
+  - The server's start is `seedAtStart()` (`utils/alertmanagerConfig.js`):
+    the file from Server Config, or, with no mail server or no recipient,
+    `silentConfig()` (one `null` receiver) written with an exclusive create
+    (`wx`): **only where no file is; a file that is there is never replaced
+    by the one that sends nothing**. The button (`applyConfig()`) writes
+    nothing when nothing is set. The file is written before the function
+    first waits, so before the server answers a request.
+  - `alertingFile()` is what Server Config says: the state read from the
+    file's first two lines (`OSCAR_MARK`, `SILENT_MARK`: change a mark and
+    files written before read as not OSCAR's), whether the server's user can
+    write it, and the reason of the last write or reload that failed, kept in
+    memory. `server_info.alerting_file`, file mode only. **A new state gets
+    its words in `alertingFileNote()` (`public/js/admin.js`) and its row in
+    the Server Admin Guide's 14.7**: `ui-scripts.test.js` and
+    `alerting-volume.test.js` hold the three together.
+  - A volume made before keeps its owner: the guide's step is `chown
+    1000:65534` of the folder and the file **on the host** (the container
+    has no capability to do it).
+  - Docker's part cannot be tried on the maintainer's PC:
+    `kubernetes/ci/alerting-volume.sh`, started by `smoke.sh` when
+    `OSCAR_CONTAINER` is set (the kind job's compose step), reads the mounts
+    from `docker compose config` and tries both orders on a new volume, then
+    a volume holding Alertmanager's own file and the guide's step.
 - **Both images say `NODE_ENV=production`** (#221, 1.11.635), as the
   compose file and the manifests already did for the containers they start.
   What a developer's server alone does, and why a container started by hand
@@ -132,9 +167,11 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - **`replicas: 1` and `Recreate`, never more**: SQLite, the in-memory queue
     and `withDatafileLock` are one process's.
   - **The image's program is root's** (#1489, 1.11.601): no `chown` of
-    `/app`, `chmod -R go-w /app`, and only `/app/data` and
-    `/app/run-workspaces` belong to the server's user. `ci/smoke.sh` reads
-    owner and mode in the running container.
+    `/app`, `chmod -R go-w /app`, and under `/app` only `/app/data` and
+    `/app/run-workspaces` belong to the server's user (outside it,
+    `/etc/oscar-managed` since #1649: the folder of Alertmanager's file on
+    a Docker host). `ci/smoke.sh` reads owner and mode in the running
+    container.
   - **The image is `USER 1000` by number and `/app/data` is group 0's too**
     (OpenShift: any uid in group 0; Kubernetes checks `runAsNonRoot` only
     against a numeric user). `HOME=/tmp` (an emptyDir) in the settings.

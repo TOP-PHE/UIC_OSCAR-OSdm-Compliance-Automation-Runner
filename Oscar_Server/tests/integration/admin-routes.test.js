@@ -1532,6 +1532,124 @@ describe('POST /v1/admin/alertmanager/apply', () => {
       if (saved !== undefined) process.env.KUBERNETES_SERVICE_HOST = saved;
     }
   });
+
+  // #1649: with a file, the two routes say which file Alertmanager has,
+  // whether the server's user can write it, and why the last write or reload
+  // failed. On real files, each test in a folder of its own.
+  describe('the file\'s state (#1649)', () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const am = require('../../src/utils/alertmanagerConfig');
+    const KEYS = ['ALERTMANAGER_CONFIG_PATH', 'KUBERNETES_SERVICE_HOST'];
+    const MAIL = ['SMTP_HOST', 'SMTP_FROM', 'ALERT_RECIPIENTS'];
+    const admin = () => `Bearer ${makeToken('administrator')}`;
+    let folder;
+    let file;
+    let saved;
+    let stored;
+    let origFetch;
+
+    const setting = (key, value) => run(
+      `INSERT INTO server_config (key, value, updated_at, updated_by) VALUES (?, ?, datetime('now'), 'test')
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [key, value]);
+
+    beforeEach(() => {
+      folder = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-alerting-route-'));
+      file = path.join(folder, 'alertmanager.yml');
+      saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+      for (const k of KEYS) delete process.env[k];
+      stored = MAIL.map((k) => [k, get('SELECT value FROM server_config WHERE key = ?', [k])]);
+      setting('SMTP_HOST', 'smtp.example.org');
+      setting('SMTP_FROM', 'noreply@example.org');
+      setting('ALERT_RECIPIENTS', 'admin@example.org');
+      origFetch = global.fetch;
+      global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, text: async () => '' });
+      am._forgetOutcome();
+    });
+    afterEach(() => {
+      global.fetch = origFetch;
+      for (const k of KEYS) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+      for (const [k, row] of stored) {
+        if (row) setting(k, row.value);
+        else run('DELETE FROM server_config WHERE key = ?', [k]);
+      }
+      am._forgetOutcome();
+      fs.rmSync(folder, { recursive: true, force: true });
+    });
+
+    const config = () => request(app).get('/v1/admin/config').set('Authorization', admin());
+    const apply = () => request(app).post('/v1/admin/alertmanager/apply').set('Authorization', admin());
+
+    test('GET /v1/admin/config: a server started without the shared volume says so', async () => {
+      const res = await config();
+      expect(res.status).toBe(200);
+      expect(res.body.server_info.alerting_file).toEqual({ state: 'not_shared', writable: null, path: null, last_error: null, last_error_at: null });
+    });
+
+    test('GET /v1/admin/config: the state of the file the environment names', async () => {
+      process.env.ALERTMANAGER_CONFIG_PATH = file;
+      expect((await config()).body.server_info.alerting_file).toEqual({ state: 'missing', writable: true, path: file, last_error: null, last_error_at: null });
+      fs.writeFileSync(file, am.silentConfig());
+      expect((await config()).body.server_info.alerting_file).toMatchObject({ state: 'silent', writable: true });
+      fs.writeFileSync(file, 'route:\n  receiver: other\n');
+      expect((await config()).body.server_info.alerting_file).toMatchObject({ state: 'not_oscars', writable: true });
+    });
+
+    test('on Kubernetes the answer holds no file state, as before', async () => {
+      process.env.KUBERNETES_SERVICE_HOST = '10.43.0.1';
+      const res = await config();
+      expect(res.body.server_info.alerting_mode).toBe('kubernetes');
+      expect(res.body.server_info.alerting_file).toBeUndefined();
+      const applied = await apply();
+      expect(applied.status).toBe(409);
+      expect(applied.body.alerting_file).toBeUndefined();
+    });
+
+    test('POST apply: the answer carries the state read after the attempt', async () => {
+      process.env.ALERTMANAGER_CONFIG_PATH = file;
+      fs.writeFileSync(file, am.silentConfig());
+      const res = await apply();
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ ok: true, written: true, reloaded: true, configPath: file });
+      expect(res.body.alerting_file).toEqual({ state: 'recipients', writable: true, path: file, last_error: null, last_error_at: null });
+      expect(fs.readFileSync(file, 'utf8')).toBe(am.renderConfig());
+    });
+
+    test('a refused write is answered, then said by GET /v1/admin/config until a write goes through', async () => {
+      // A file where the folder should be: the system refuses the write.
+      const blocked = path.join(file, 'alertmanager.yml');
+      fs.writeFileSync(file, 'not a folder');
+      process.env.ALERTMANAGER_CONFIG_PATH = blocked;
+      const res = await apply();
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ ok: false, written: false, reloaded: false });
+      expect(res.body.error).toContain(`Could not write ${blocked}: `);
+      expect(res.body.alerting_file.last_error).toBe(res.body.error);
+      expect(global.fetch).not.toHaveBeenCalled();
+      const said = (await config()).body.server_info.alerting_file;
+      expect(said.last_error).toBe(res.body.error);
+      expect(said.last_error_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+
+      process.env.ALERTMANAGER_CONFIG_PATH = path.join(folder, 'other.yml');
+      expect((await apply()).body.ok).toBe(true);
+      expect((await config()).body.server_info.alerting_file).toMatchObject({ state: 'recipients', last_error: null, last_error_at: null });
+    });
+
+    test('nothing set: the button answers the error as before, and writes no file', async () => {
+      process.env.ALERTMANAGER_CONFIG_PATH = file;
+      setting('ALERT_RECIPIENTS', '');
+      const res = await apply();
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ ok: false, written: false, reloaded: false });
+      expect(res.body.error).toMatch(/ALERT_RECIPIENTS is empty/);
+      expect(fs.existsSync(file)).toBe(false);
+      expect(res.body.alerting_file).toMatchObject({ state: 'missing', last_error: null });
+    });
+  });
 });
 
 // ── GET /v1/admin/deployment (#1187) ──────────────────────────────────────────

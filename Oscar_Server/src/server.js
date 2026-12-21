@@ -1232,20 +1232,15 @@ httpServers.push(app.listen(PORT, () => {
   log.info({ port: PORT, collection: process.env.COLLECTION_PATH, bru: process.env.BRU_CMD, dataDir: DATAFILES_DIR },
     'OSCAR — OSDM Conformance Automation Runner started');
 
-  // ── Best-effort Alertmanager config seed (v1.9.0) ────────────────────────
-  // If the operator has configured SMTP + ALERT_RECIPIENTS and the
-  // alertmanager-config volume is mounted (env var present), template
-  // alertmanager.yml from current DB values and try to reload Alertmanager.
-  // Fire-and-forget — failure is logged but never blocks startup. The
-  // common case where this matters: a fresh metrics-stack rollout with an
-  // empty volume → without this, alertmanager would refuse to start
-  // because there's no config file. With this, OSCAR seeds it on boot.
+  // ── Alertmanager's file, written at the start (v1.9.0, #1649) ────────────
+  // With the volume shared with Alertmanager (env var present), the file is
+  // made from the current settings and Alertmanager asked to read it again.
+  // While no mail server or no recipient is set, a file that sends nothing is
+  // written where there is none, so that Alertmanager starts; a file in place
+  // is never replaced by it. Never awaited, never blocks the start: Server
+  // Config says what the file is and why a write or a reload failed.
   if (process.env.ALERTMANAGER_CONFIG_PATH) {
-    const amCfg = require('./utils/alertmanagerConfig');
-    amCfg.applyConfig().then(r => {
-      if (r.ok) log.info({ configPath: r.configPath }, 'Alertmanager config seeded + reloaded on startup');
-      else log.warn({ result: r }, 'Alertmanager config seed on startup did not fully succeed (typically: SMTP/recipients not yet configured, or alertmanager not yet running) — admin can re-run via Server Config tab');
-    }).catch(err => log.warn({ err: err.message }, 'Alertmanager config seed on startup threw'));
+    require('./utils/alertmanagerConfig').seedAtStart(log);
   }
 }));
 

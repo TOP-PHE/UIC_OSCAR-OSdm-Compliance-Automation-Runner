@@ -1158,6 +1158,56 @@ function alertingParts(mode, commands) {
   };
 }
 
+// What Alertmanager has for a file (#1649, server_info.alerting_file): whose
+// file it is, whether the server's user can write it, and the reason of the
+// last write or reload that failed. A warning whenever alerts are not sent
+// from the file OSCAR makes from these settings. The reason and the path are
+// the server's words: escaped.
+function alertingFileNote(file) {
+  if (!file || typeof file.state !== 'string') return null;
+  const apply = 'click <strong>Apply alerting config</strong> below';
+  const texts = {
+    recipients: { warn: false, html: '<strong>The file Alertmanager reads is the one OSCAR wrote from these settings.</strong> Alerts go to the recipients below. To check the whole path, send the test alert of the <em>Server Admin Guide</em>, section 14.4.' },
+    silent: { warn: true, html: '<strong>No alert is sent.</strong> The file Alertmanager reads is the one OSCAR wrote while no mail server or no recipient was set: it sends nothing. Set the mail server and at least one recipient, save, then ' + apply + '.' },
+    not_oscars: { warn: true, html: '<strong>The file Alertmanager reads was not written by OSCAR.</strong> Alerts are not sent from the settings below. To replace it with OSCAR\'s, ' + apply + '.' },
+    missing: { warn: true, html: '<strong>Alertmanager has no file from OSCAR.</strong> No alert is sent from the settings below. To write it, ' + apply + '.' },
+    unreadable: { warn: true, html: '<strong>OSCAR cannot read the file Alertmanager reads.</strong> It cannot say whose file it is, nor whether alerts are sent from the settings below (<em>Server Admin Guide</em>, section 14.7).' },
+    not_shared: { warn: false, html: '<strong>This server shares no file with Alertmanager.</strong> It was started without the monitoring stack\'s compose file, so it writes no alerting configuration. With the monitoring stack, create the server again naming both compose files (<em>installation-guide</em>, section 3).' },
+  };
+  const known = Object.hasOwn(texts, file.state) ? texts[file.state]
+    : { warn: true, html: '<strong>OSCAR cannot say which file Alertmanager reads.</strong>' };
+  let warn = known.warn;
+  let html = known.html;
+  if (file.writable === false) {
+    warn = true;
+    html += ' <strong>The server\'s user cannot write it:</strong> a change of these settings does not reach Alertmanager. One step on the machine gives the folder back to the server (<em>Server Admin Guide</em>, section 14.7).';
+  }
+  if (file.last_error) {
+    warn = true;
+    const when = file.last_error_at ? ' (' + esc(String(file.last_error_at).slice(0, 19).replace('T', ' ')) + ' UTC)' : '';
+    html += ' <strong>The last write or reload failed' + when + ':</strong> ' + esc(file.last_error);
+  }
+  if (file.path) html += ' <span style="color:#78909c">File: <code>' + esc(file.path) + '</code></span>';
+  let icon = file.state === 'not_shared' ? 'ℹ️ ' : '✅ ';
+  if (warn) icon = '⚠️ ';
+  return { warn: warn, html: icon + html };
+}
+
+// The note above, in its box; nothing where the server gives no state
+// (Kubernetes, or a server from before #1649).
+function alertingFileHtml(file) {
+  const note = alertingFileNote(file);
+  if (!note) return '';
+  return '<div style="font-size:12px;color:' + (note.warn ? '#7c5800' : '#546e7a') + ';margin-bottom:14px;padding:10px 14px;background:' + (note.warn ? '#fff8e1' : '#f5fcff') + ';border-left:3px solid ' + (note.warn ? '#f9a825' : '#0090D4') + ';border-radius:4px">' +
+    note.html + '</div>';
+}
+
+// After an Apply, the state is drawn again from the answer's own.
+function showAlertingFile(file) {
+  const box = document.getElementById('alerting-file-state');
+  if (box && file) box.innerHTML = alertingFileHtml(file);
+}
+
 // What a successful save says about Alertmanager.
 function savedConfigMessage(mode) {
   const next = mode === 'kubernetes'
@@ -1246,6 +1296,7 @@ async function loadConfig() {
     const alerting = alertingParts(_alertingMode, si.alerting_commands);
     html += '<div style="font-size:13px;font-weight:700;color:#bf360c;text-transform:uppercase;letter-spacing:.4px;margin:20px 0 10px;padding-top:14px;border-top:1px solid #eceff1">🔔 Alerting</div>';
     html += '<div style="font-size:12px;color:#78909c;margin-bottom:14px">' + alerting.intro + '</div>';
+    html += '<div id="alerting-file-state">' + alertingFileHtml(si.alerting_file) + '</div>';
     html += alertingKeys.map(configRow).join('');
     html += alerting.end;
   }
@@ -1272,6 +1323,7 @@ async function applyAlertmanagerConfig() {
       headers: { ...authHeaders, 'Content-Type': 'application/json' }
     });
     const data = await r.json();
+    showAlertingFile(data.alerting_file);
     if (data.ok) {
       out.style.background = '#e8f5e9';
       out.style.color = '#2e7d32';
@@ -1297,7 +1349,7 @@ The new config is live. Trigger a synthetic alert to verify end-to-end:
 
 Common causes:
   • SMTP_HOST (set in the server's environment) or ALERT_RECIPIENTS (above) empty
-  • alertmanager-config volume not mounted into the OSCAR container (operator action — see Admin Guide § 14)
+  • the alertmanager-config volume's folder is not the server user's, or the volume is not mounted into the OSCAR container (Server Admin Guide, section 14.7)
   • Alertmanager container not running or unreachable on http://alertmanager:9093`;
     }
   } catch (err) {

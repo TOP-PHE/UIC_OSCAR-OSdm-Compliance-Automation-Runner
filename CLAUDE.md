@@ -359,6 +359,8 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
 - Text answers are compressed by the proxy, never by OSCAR
 - No container mounts the Docker socket
 - The VPS's `oscar` and `oscar-runner` containers are read-only
+- The volume the server shares with Alertmanager is the server's to write; Alertmanager only reads it
+  - No `depends_on` between the two
 - Both images say `NODE_ENV=production`
 - Deploy:
 - Kubernetes and OpenShift: one pod

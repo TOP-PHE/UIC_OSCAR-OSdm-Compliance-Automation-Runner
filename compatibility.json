@@ -4,6 +4,19 @@
   "current_release": "2026.699",
   "releases": [
     {
+      "release": "2026.703",
+      "date": "2026-12-21",
+      "server": "1.11.655",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1649. Listed without moving current_release; released by a release PR. Server 1.11.653 and release 2026.701 are those of #1644, open when this was written.",
+        "Server 1.11.655, on a Docker host with the monitoring stack: the volume the server shares with Alertmanager is the server's to write, whichever container is created first. The server image owns the folder the volume is mounted on (/etc/oscar-managed), and Alertmanager mounts the volume read-only, without its image's files copied into it. At its start the server writes Alertmanager's file from Server Config; with no mail server or no recipient set, and only where no file is yet, it writes one that sends nothing, so that Alertmanager starts. A file that is there is never replaced by that one. The Alerting section of Server Config says which file Alertmanager reads, whether the server's user can write it, and the reason of the last write or reload that failed (GET /v1/admin/config, server_info.alerting_file; also in the answer of POST /v1/admin/alertmanager/apply).",
+        "An installation made earlier keeps its volume and its file as they are. When the page says the server's user cannot write the file: one step on the machine, Server Admin Guide, section 14.7, then Apply alerting config. Kubernetes is unchanged. No migration, no setting to change."
+      ]
+    },
+    {
       "release": "2026.702",
       "date": "2026-12-21",
       "server": "1.11.654",

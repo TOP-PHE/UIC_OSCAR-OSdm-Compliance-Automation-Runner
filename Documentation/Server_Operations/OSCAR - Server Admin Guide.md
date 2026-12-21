@@ -500,6 +500,26 @@ If it still happens after upgrading, the lock is lasting longer than a second.
 Exclude `data\` from OneDrive, or move the install outside the synced folder.
 The Linux VPS deployment is not affected.
 
+### 9.10 *Apply alerting config* answers "Could not write"
+
+```
+Could not write /etc/oscar-managed/alertmanager.yml: EACCES: permission denied, open '/etc/oscar-managed/alertmanager.yml'
+```
+
+On a Docker host with the monitoring stack, the server writes Alertmanager's
+file on the volume the two containers share. The write is refused when the
+volume's folder, or the file in it, does not belong to the server's user
+(uid 1000). The line at the top of the **Alerting** section of Server Config
+says so too, and the server's log holds the same reason at its start.
+
+**Fix:** one step on the machine, then **Apply alerting config** again:
+section 14.7.
+
+A reason that ends with `EROFS: read-only file system` is another case: the
+server was created without the monitoring stack's compose file, so it has no
+such volume. Create it again naming both files (*installation-guide*,
+section 3).
+
 ---
 
 ## 10. Verifying the Full Installation
@@ -1094,6 +1114,15 @@ Rule definitions live in `OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml`. Edit
 tab in OSCAR**, and Alertmanager's file is written from there. The mail
 server itself is set in the server's environment (section 7, "SMTP").
 
+**A new installation needs no step on the machine for that file** (from
+server 1.11.655, #1649). The volume the two containers share is the
+server's to write, whichever of the two Docker creates first, and Alertmanager
+only reads it. The server writes the file at each start: the one made from
+these settings once a mail server and a recipient are set; until then, and
+only where no file is yet, one that sends nothing, so that Alertmanager
+starts. A file that is there is never replaced by the one that sends nothing.
+An installation made with an earlier version may need one step: 14.7.
+
 After you `git pull` v1.9.0 on the VPS:
 
 ```bash
@@ -1111,7 +1140,9 @@ sudo docker compose \
 docker ps --format 'table {{.Names}}\t{{.Status}}'
 #    └── oscar should show "(healthy)" after ~30 s
 curl -s http://127.0.0.1:9093/api/v2/status | head -20
-#    └── alertmanager should respond (may show "no config" briefly until step 3)
+#    └── alertmanager should respond. On a new volume it starts once the
+#        server has written its file: Docker starts it again by itself, give
+#        it a minute.
 ```
 
 **Then in the OSCAR web UI:**
@@ -1122,6 +1153,8 @@ curl -s http://127.0.0.1:9093/api/v2/status | head -20
 4. Under **Alerting** — fill in `ALERT_RECIPIENTS` (comma-separated admin emails) and accept the default `1h` / `4h` re-page intervals. Click *Save*.
 5. Click **⚡ Apply alerting config to Alertmanager**. The button generates `alertmanager.yml` from the same SMTP credentials you set above, writes it to the shared docker volume, hot-reloads Alertmanager, and surfaces the verbatim result inline.
    On Kubernetes (from server 1.11.495) the page shows no button but the commands that make Alertmanager's Secret from these values, to run on the machine: guide *OSCAR - k3s on one VPS*, section 8a, step 1.
+6. Read the line at the top of the **Alerting** section: it says which file Alertmanager reads. *The file Alertmanager reads is the one OSCAR wrote from these settings* is the state to reach. Any other state is a warning that says why alerts are not sent from these settings, and what to do: 14.7.
+7. Send the test alert of 14.4.
 
 **Legacy cleanup (optional):** the v1.8.x host file
 `/opt/OSCAR/OSCAR_Deploy/alertmanager/alertmanager.yml` is no longer
@@ -1143,6 +1176,7 @@ Within ~30 s the alert appears in `https://oscar.uic.org/prometheus/alerts` (sta
 
 If no email arrives:
 
+0. Server Config → **Alerting**: the line at the top of the section says which file Alertmanager reads (14.7). Alerts go to the recipients only from the file OSCAR wrote from these settings.
 1. `docker logs oscar-alertmanager --tail 50` — SMTP errors appear verbatim here.
 2. Wrong recipient list? Edit `alertmanager.yml`, `docker exec oscar-alertmanager kill -HUP 1`, replay the curl.
 3. SMTP working in OSCAR (test email succeeds) but not in Alertmanager? Different config files — Alertmanager has its own copy of credentials in its yml; they don't share with OSCAR's Server Config DB.
@@ -1177,6 +1211,62 @@ no VPS access needed. Two complementary patterns:
 - **Explicit list** — comma- or newline-separated emails. Add / remove members
   from the UI. Each save is audit-logged so the trail of who-added-whom is
   recoverable.
+
+### 14.7 The file Alertmanager reads: its state, and a write that is refused (#1649)
+
+On a Docker host, the **Alerting** section of Server Config starts with one
+line that says which file Alertmanager reads. It is a warning whenever alerts
+are not sent from the file OSCAR makes from the settings of the page.
+
+| The line says | What it means | What to do |
+|---|---|---|
+| *The file Alertmanager reads is the one OSCAR wrote from these settings.* | Alerts go to the recipients of the page. | Send the test alert of 14.4. |
+| *No alert is sent.* … *the one OSCAR wrote while no mail server or no recipient was set* | At its start the server found no file and nothing to make one from: it wrote one that sends nothing, so that Alertmanager starts. | Set the mail server (section 7, "SMTP") and at least one recipient, save, then **Apply alerting config**. |
+| *The file Alertmanager reads was not written by OSCAR.* | Another file is in the volume: the one Alertmanager's image comes with, or one edited by hand. Alerts are not sent from the settings of the page. | **Apply alerting config** replaces it with OSCAR's. When the line adds that the server's user cannot write it: the step below. |
+| *Alertmanager has no file from OSCAR.* | The volume holds no file. | **Apply alerting config**. When the write is refused: the step below. |
+| *OSCAR cannot read the file Alertmanager reads.* | The file's rights keep the server's user from reading it. | The step below. |
+| *This server shares no file with Alertmanager.* | The server was created without the monitoring stack's compose file. | With the monitoring stack, create it again naming both files: *installation-guide*, section 3. |
+
+Two additions come with any of these lines when they apply:
+
+- ***The server's user cannot write it***: a change of the settings does not
+  reach Alertmanager until the step below is done.
+- ***The last write or reload failed***, with the time and the reason the
+  server met: the system's refusal of the write, or Alertmanager's answer to
+  the reload, with the file's path. OSCAR puts no password in it. After a
+  start of the whole machine it may show for a
+  minute or two, while Alertmanager is not up yet: the server asks it again by
+  itself. The server's log holds the same reason
+  (`docker logs oscar 2>&1 | grep -i alertmanager`).
+
+**An installation made before server 1.11.655: one step on the machine, when
+the line says the server's user cannot write the file.** The volume's folder
+then belongs to another user than the server's (uid 1000), and so does the
+file in it: the server cannot write there, and **Apply alerting config**
+answers `Could not write /etc/oscar-managed/alertmanager.yml: EACCES:
+permission denied`. Give the folder and the file to the server's user, and to
+group 65534, Alertmanager's, which reads them:
+
+```bash
+DIR=$(sudo docker inspect oscar --format '{{range .Mounts}}{{if eq .Destination "/etc/oscar-managed"}}{{.Source}}{{end}}{{end}}')
+echo "$DIR"     # /var/lib/docker/volumes/oscar_deploy_alertmanager-config/_data
+sudo ls -ln "$DIR"
+sudo chown 1000:65534 "$DIR" "$DIR/alertmanager.yml"
+```
+
+`echo` shows nothing when the server has no such volume (the last row of the
+table). When the folder holds no `alertmanager.yml`, name the folder alone
+in the last line.
+
+Then, in Server Config, click **Apply alerting config**. No container is
+created again and nothing restarts.
+
+**Check:** load Server Config again. The line reads *The file Alertmanager
+reads is the one OSCAR wrote from these settings*, with no warning. Then send
+the test alert of 14.4: it reaches the recipients.
+
+Nothing else changes for such an installation: Alertmanager reads the file
+its volume holds, as before, and now mounts the volume read-only.
 
 ---
 
