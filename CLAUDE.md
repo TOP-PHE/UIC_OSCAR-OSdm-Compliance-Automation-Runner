@@ -435,6 +435,7 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
 - Auth-profile dispatcher
 - Three authentication modes: bearer, oauth2, subscription_key
 - Credentials go to the endpoint they were saved for
+- OAuth2 credentials go to the token address they were entered for
 - The company's OSDM endpoint is the Test Manager's to change
 - The administration path of the registered simulator is no company's OSDM endpoint and no tester's token URL
 - API Config is one page for the company and all its providers; "Working on" is for the working pages only

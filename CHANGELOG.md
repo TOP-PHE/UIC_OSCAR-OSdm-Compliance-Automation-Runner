@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **OAuth2 credentials are entered for one token address** (#1647; server 1.11.654, listed as 2026.702 without moving `current_release`).
+  - **The rule:** the client ID, the client secret and the extra credential are sent to the token URL, and a save that names none of them keeps those stored. A save that moves the token URL to another address (scheme, host or port) now names each of them that is stored, entered again or emptied. Otherwise it is answered 400 with a sentence that names what to enter again, and nothing of it is stored. Those saved while there was no token URL are tied to none. Another path on the same address asks nothing. It is the rule the endpoint already has (1.11.462), for the token address.
+  - **Where:** `tokenAddressRefusal()` in `api/helpers/credentialsInput.js`, read by `credentialFieldsOf()` against the stored row: so `PATCH /v1/me/credentials` and `PATCH /v1/company/api-accounts/:id/credentials` alike. No migration: credentials saved before keep working, and nothing is asked until a token URL moves.
+  - **The page:** unchanged. API Config shows the sentence under the section, as it shows any refusal of a save.
+  - **Documentation:** *Tester User Guide* (first steps, troubleshooting), *Test Automation API Guide* (§ 1, § 11.2), the OpenAPI description, the developer note *providers-and-credentials*; news entry. The Tester User Guide's PDF is not regenerated here.
+  - **Tests:** `credentials-token-address.test.js` (12 tests): both save routes against two stand-in token services on two addresses, what the next token request sends, and the rule on its own (scheme, host, port; never the path). Eleven changes that each take a part of the rule away fail it.
+  - **Version:** 1.11.653 is #1644's, open when this was written.
+
 - **The Company Queue no longer hides the list of runs** (#1640; server 1.11.652, listed as 2026.700 without moving `current_release`).
   - **Seen:** the maintainer, running every simulator scenario on gamma (about 220 runs, 3 at a time). Reproduced on a throwaway server with 3 running and 217 queued runs: the Dashboard's *Company Queue* panel was 5,122 px tall, its *Test Runs* table started 5,342 px down; New Run's panel was 7,207 px, said "3/? slots used" with an empty bar, and its table passed its card by 86 px with a 44-character code and a 42-character e-mail.
   - **The list:** `queueShown()` (`public/js/queue-shown.js`, browser global `OscarQueueShown`, loaded by both pages before their script) keeps every run that is not queued and the first 10 queued, in the queue's order, and gives the line "… and N more queued" under them. Every run is still in the Dashboard's list of runs.

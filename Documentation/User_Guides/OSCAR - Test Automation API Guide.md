@@ -80,7 +80,9 @@ A step that stops: § 11 has the messages met, step by step.
    company or provider it tests, as you would your own credentials, and use
    *Test the account's credentials*. Its runs use these, never yours. Choose
    OAuth2 where the provider gives a client id and secret: a pre-obtained
-   bearer token expires, and the account's runs would then fail.
+   bearer token expires, and the account's runs would then fail. As for your
+   own, the client id and secret are entered for one token address: a token
+   URL moved to another host asks for them again in the same save (#1647).
 3. **Give it a public key.** In the card *Signing in to the API*, paste the
    public key your company made (§ 3). Note the account's **client id** and the
    **token endpoint** shown there: your automation needs both.
@@ -530,6 +532,7 @@ the `.pub` text into OSCAR.
 | `HTTP 400 — providers must be a list of 1 to 20 ids, not names` | A name was sent in `providers` | The ids of `GET /v1/api/key`, the company's included |
 | `HTTP 404 — Unknown company or provider, or one this account is not given` | An id of another company, or of a provider not ticked for the account | An id `GET /v1/api/key` lists |
 | `HTTP 409 — X: Cannot start run — missing: …` | The account has no OSDM credentials for that provider | **API Config** opened from the account's row (*Set its OSDM credentials*): the page then says *The account's credentials*. Your own are not changed |
+| API Config answers **The token URL is on another address than the one the saved client ID and client secret were entered for** | The account's OAuth2 credentials are entered for one token address (#1647) | Enter the client id and the client secret again in the same save as the new token URL |
 | Runs fail with 401 after some minutes | The account's credentials are a pre-obtained bearer token, which expires | Choose OAuth2 (client id and secret, token URL): OSCAR then gets a token at each run |
 
 The account's credentials may be the same OSDM client as yours. Two users of one
