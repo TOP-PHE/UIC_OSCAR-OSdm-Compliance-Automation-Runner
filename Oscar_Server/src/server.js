@@ -1238,9 +1238,10 @@ httpServers.push(app.listen(PORT, () => {
   // While no mail server or no recipient is set, a file that sends nothing is
   // written where there is none, so that Alertmanager starts; a file in place
   // is never replaced by it. Never awaited, never blocks the start: Server
-  // Config says what the file is and why a write or a reload failed.
+  // Config says what the file is and why a write or a reload failed. The
+  // promise is set aside on purpose (void): seedAtStart() never rejects.
   if (process.env.ALERTMANAGER_CONFIG_PATH) {
-    require('./utils/alertmanagerConfig').seedAtStart(log);
+    void require('./utils/alertmanagerConfig').seedAtStart(log);
   }
 }));
 

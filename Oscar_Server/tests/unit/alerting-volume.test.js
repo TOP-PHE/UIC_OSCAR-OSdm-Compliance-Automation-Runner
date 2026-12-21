@@ -99,7 +99,7 @@ describe('the server\'s start', () => {
     const server = read('Oscar_Server/src/server.js');
     const listen = server.slice(server.indexOf('httpServers.push(app.listen(PORT'), server.indexOf('// The internal port (#1130)'));
     expect(listen.length).toBeGreaterThan(200);
-    expect(listen).toMatch(/if \(process\.env\.ALERTMANAGER_CONFIG_PATH\) \{\n\s+require\('\.\/utils\/alertmanagerConfig'\)\.seedAtStart\(log\);\n\s+\}/);
+    expect(listen).toMatch(/if \(process\.env\.ALERTMANAGER_CONFIG_PATH\) \{\n\s+void require\('\.\/utils\/alertmanagerConfig'\)\.seedAtStart\(log\);\n\s+\}/);
     expect(listen).not.toContain('applyConfig');
     expect(listen).not.toContain('await ');
   });
