@@ -45,6 +45,13 @@ function clearConfig(key) {
   run('DELETE FROM server_config WHERE key = ?', [key]);
 }
 
+// When the file was last written, read from the open file itself: no look at
+// the path first, then a read of it.
+function writtenAt(file) {
+  const fd = fs.openSync(file, 'r');
+  try { return fs.fstatSync(fd).mtimeMs; } finally { fs.closeSync(fd); }
+}
+
 // Restore fetch + fs.writeFileSync after each test so mocks don't leak.
 let origFetch;
 beforeEach(() => { origFetch = global.fetch; });
@@ -534,10 +541,10 @@ describe('#1649 — the file at the start, and its state', () => {
     ])('%s is there: it is left as it is, and nothing is reloaded', async (_name, textOf) => {
       const before = textOf();
       fs.writeFileSync(file, before);
-      const stat = fs.statSync(file);
+      const written = writtenAt(file);
       const r = await am.seedConfig(env);
       expect(fs.readFileSync(file, 'utf8')).toBe(before);
-      expect(fs.statSync(file).mtimeMs).toBe(stat.mtimeMs);
+      expect(writtenAt(file)).toBe(written);
       expect(r).toMatchObject({ ok: false, written: false, reloaded: false, silent: false, kept: true });
       expect(r.error).toMatch(/SMTP_HOST is empty/);
       expect(global.fetch).not.toHaveBeenCalled();
