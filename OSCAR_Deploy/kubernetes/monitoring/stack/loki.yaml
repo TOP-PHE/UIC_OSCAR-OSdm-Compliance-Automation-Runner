@@ -8,7 +8,9 @@
 # Loki, the logs' store: the VPS's image and configuration
 # (docker-compose.metrics.yml, OSCAR_Deploy/loki/loki-config.yaml), one
 # replica, its data on a volume. No access control of its own: only Alloy
-# (which writes) and Grafana (which reads) reach it (network-policy.yaml).
+# (which writes), Grafana (which reads) and Prometheus (which reads its
+# figures, monitoring/oscar/loki-service-monitor.yaml) reach it
+# (network-policy.yaml).
 apiVersion: v1
 kind: Service
 metadata:

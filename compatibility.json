@@ -4,6 +4,20 @@
   "current_release": "2026.699",
   "releases": [
     {
+      "release": "2026.705",
+      "date": "2026-12-22",
+      "server": "1.11.657",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1655. Listed without moving current_release; released by a release PR. Server 1.11.656 and release 2026.704 are those of #1654, server 1.11.653 and release 2026.701 those of #1644, both open when this was written.",
+        "Server 1.11.657, on a Docker host with the monitoring stack: the alert chain is watched. Prometheus also reads Alertmanager, Loki and Promtail (jobs alertmanager, loki, promtail of prometheus.yml), and the group oscar.alert-chain of oscar-alerts.yml adds seven alerts: an alert e-mail not delivered (OscarAlertNotificationFailed), Alertmanager's configuration not loaded (OscarAlertmanagerConfigNotLoaded), Prometheus unable to hand its alerts to Alertmanager (OscarAlertsNotReachingAlertmanager), a rule that cannot be evaluated (OscarAlertRuleFailing), and Alertmanager, Loki or Promtail not answering (OscarAlertmanagerDown, OscarLokiDown, OscarPromtailDown).",
+        "A weekly test e-mail: the alert OscarAlertingHeartbeat always fires, and the configuration the server writes for Alertmanager (renderConfig) mails it to the alert recipients on Monday between 08:00 and 09:00 UTC, once, by the path every alert takes. On Kubernetes the chart's Watchdog takes the same route; InfoInhibitor and \"info\" alerts are still mailed to nobody. The existing alerts, their recipients and their repeat intervals are unchanged.",
+        "An installation made earlier restarts Prometheus once, with the compose files the server was made from (Server Admin Guide, section 14.8); the server writes Alertmanager's file at its own start. On Kubernetes the group oscar.alert-chain is not installed (the chart kube-prometheus-stack has its own rules), Prometheus reads Loki's own figures, and Alertmanager's Secret is made again once from the configuration OSCAR renders (k3s guide, section 8a, step 1). No migration, no setting to change."
+      ]
+    },
+    {
       "release": "2026.703",
       "date": "2026-12-21",
       "server": "1.11.655",
