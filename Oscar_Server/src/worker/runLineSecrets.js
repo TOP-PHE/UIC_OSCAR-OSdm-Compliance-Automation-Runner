@@ -36,6 +36,11 @@ function holdRunSecrets(runId, values) {
   if (kept.size > 0) held.set(runId, kept);
 }
 
+/** The values held for a run (#1642: masked in its results file too). */
+function heldRunSecrets(runId) {
+  return [...(held.get(runId) || [])];
+}
+
 /** Forget a run's values: it ended. */
 function forgetRunSecrets(runId) {
   held.delete(runId);
@@ -60,4 +65,4 @@ function maskRunSecrets(runId, line) {
   return text;
 }
 
-module.exports = { holdRunSecrets, forgetRunSecrets, maskRunSecrets, MIN_LENGTH };
+module.exports = { holdRunSecrets, heldRunSecrets, forgetRunSecrets, maskRunSecrets, MIN_LENGTH };

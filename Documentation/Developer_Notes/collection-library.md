@@ -125,6 +125,21 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
     reports `reportGenerator.js` (`_dedicatedHeaders()`, from `__extraHeaders`)
     which notes the names in its capture (`meta.maskedHeaders`) for
     `mergeReport.js`, a process without the run's variables.
+  - **The results file is masked before it is kept** (#1642, 1.11.660).
+    Bruno's own JSON results (the artifact `json_results`, the `.json` of
+    a batch's archive) mask only Bruno's list of header names: the
+    subscription key was kept in clear. `reports/redactResults.js` masks
+    the file's bytes before `storeArtifact()`, in both modes
+    (`maskedResults()` in `runner.js`, for `mergeAndStoreResults()` and
+    `linkUploadedResult()`): the Report Builder's names and the company's
+    dedicated names in each `headers` object, and by value the run's held
+    values and `secretsOfRun()`'s wherever they are written in a text. A
+    file it cannot mask is not kept. **A new copy of a run's file that is
+    kept or handed out is masked the same way.** The Report Builder reads
+    the file back with the same rows: `redactHeaders()` keeps a value
+    masked already (`maskedAlready()`). Files kept before 1.11.660 are not
+    rewritten (the maintainer's choice, 2026-12-19): they keep the key until
+    their run is deleted, and testers were told to change it.
   - To regenerate a few sections of *Checks by scenario* from a partial
     recording, take their head from `describeRecording()` and keep their
     distinctive checks (counted over every scenario).
@@ -166,7 +181,9 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   merged report did not name `Requestor` and showed it another way.
   `mergeReport.js` masks by name only: its process holds none of the run's
   values. `worker/runLineSecrets.js` masks a run's log lines, another form
-  on purpose. **A request Bruno skipped is in its report with the headers
+  on purpose. The results file is masked with the server's list and
+  function, which `reports/redactResults.js` imports: not a fourth copy
+  (#1642). **A request Bruno skipped is in its report with the headers
   its file declares**, templates as written (`Requestor: {{requestor}}`):
   the raw runs of a replay hold 84 such headers, none of them sent.
 - **`parseScenarioData()` is split by stage** (#1388, OTST_V2.0.269; M2 of

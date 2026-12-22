@@ -250,6 +250,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   - A token and a credential are text
   - Lines and checks are kept masked
   - A company's dedicated headers are masked in what is kept
+  - The results file is masked before it is kept
   - A heredoc in a Bash command halves doubled backslashes
 - A run's secret works from the run only; an answer meant to attack OSCAR stops the run
 - A credential header is masked alike in three places, and a test holds them together
@@ -349,6 +350,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A text is put in lower case once per address found, never once per place found; a whole report is rewritten an address at a turn
   - An address is replaced where it is in the text, whatever the letters before it: a place found in the lower case is brought back to the text
   - The entries of a results file are found by their bytes
+  - A results file is masked on its bytes, in turns, before it is kept
   - `extractStructuredResults()`
   - `resultsRoom`
   - The comparison of two runs
