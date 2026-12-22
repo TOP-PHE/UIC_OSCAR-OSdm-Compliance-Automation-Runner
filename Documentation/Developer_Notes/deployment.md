@@ -112,10 +112,13 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   `oscar.alert-chain` of `oscar-alerts.yml` reads those jobs and
   Prometheus's own.
   - **A metric name of a rule is read in the source of the pinned version**,
-    not remembered: Prometheus v3.16.0 (`notifier/`, `rules/group.go`) and
+    not remembered: Prometheus v3.17.0 (`notifier/`, `rules/group.go`) and
     Alertmanager v0.35.1 (`notify/metrics.go`, `config/coordinator.go`).
-    In 3.16 `prometheus_notifications_errors_total` and `…_dropped_total`
-    carry an `alertmanager` label. A new pin is a new reading:
+    Since 3.16 `prometheus_notifications_errors_total` and `…_dropped_total`
+    carry an `alertmanager` label. Read again at the move from v3.16.0 to
+    v3.17.0 (2026-12-22): the four files of `notifier/` are the same, and
+    `prometheus_rule_evaluation_failures_total` keeps its one label,
+    `rule_group`. A new pin is a new reading:
     `ci/alert-rules.sh` looks for each figure, with its labels, in what the
     pinned images really answer.
   - **A labelled counter is summed before it meets another condition**
