@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-22-new-browser-email",
+    "date": "December 22, 2026",
+    "tag": "Security",
+    "title": "An e-mail when your account is signed in to from a new browser",
+    "summary": "When your OSCAR account is signed in to from a browser OSCAR had not seen for it, you now receive an e-mail: when, from which address and with which browser. If it was you, there is nothing to do.",
+    "content": "OSCAR already knows the browsers you sign in from, by a cookie, for 90 days after their last sign-in. From this update, a sign-in to your account from any other browser sends you an e-mail. It says when the sign-in was made, from which address, how the browser names itself, and whether a two-factor code was given.\n\nIf it was you, there is nothing to do: a new computer, another browser, a private window or erased cookies make a browser new, and it is known from then on.\n\nIf it was not you, someone has your password. Choose a new one at once with \"Forgot password?\" on the sign-in page: a new password ends every session of your account and makes its other browsers unknown again. Then tell your Test Manager or an OSCAR administrator, and turn on two-factor authentication from your account page if it is not on yet.\n\nA script that signs in with your password and keeps no cookie is a new browser at each sign-in, so it sends you one e-mail each time. For automated tests, use a Company API account instead (Test Automation API Guide)."
+  },
+  {
     "id": "2026-12-22-results-file-masked",
     "date": "December 22, 2026",
     "tag": "Security",

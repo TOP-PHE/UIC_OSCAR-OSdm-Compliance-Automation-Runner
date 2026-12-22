@@ -25,6 +25,7 @@ const { normalizeRole } = require('../middleware/auth');
 const { loginAttempts } = require('../../utils/metrics');
 const SessionCookie = require('../../utils/sessionCookie');
 const KnownBrowsers = require('./knownBrowsers');
+const NewBrowser = require('./newBrowserNotice');
 const { originOf } = require('../../utils/requestOrigin');
 const AuditTrail = require('../../utils/auditTrail');
 
@@ -87,6 +88,10 @@ function logUserEvent(req, user, eventType) {
  * Whoever gets a session has given the account's password, and its code when
  * the second factor is on: the browser is known for the account from here
  * (#1487), for the sign-in's count of wrong passwords.
+ *
+ * A sign-in from a browser the account had not used is a line of its own in
+ * the authentication log, and its owner is told by e-mail (#1668). The e-mail
+ * is not waited for: it delays and refuses no sign-in.
  */
 function issueSession(req, res, user, { mfa = false, eventType = 'login_success', signIn = true } = {}) {
   const company = get('SELECT * FROM companies WHERE id = ?', [user.company_id]);
@@ -96,7 +101,11 @@ function issueSession(req, res, user, { mfa = false, eventType = 'login_success'
   setSessionCookie(res, token);
   // #1493: a session that went through a code makes the browser's count of
   // wrong codes its own.
-  KnownBrowsers.remember(req, res, user.email, undefined, { codeProved: mfa });
+  const kept = KnownBrowsers.remember(req, res, user.email, undefined, { codeProved: mfa });
+  if (signIn && kept?.isNew) {
+    logUserEvent(req, user, NewBrowser.EVENT);
+    NewBrowser.tellOwnerOfNewBrowser(req, user, { mfa });
+  }
   return {
     token,
     user:    { id: user.id, email: user.email, role: normalizeRole(user.role) },

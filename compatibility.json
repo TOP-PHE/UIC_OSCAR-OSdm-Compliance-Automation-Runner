@@ -4,6 +4,17 @@
   "current_release": "2026.708",
   "releases": [
     {
+      "release": "2026.709",
+      "date": "2026-12-22",
+      "server": "1.11.661",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.661 (listed, current_release not moved): an account's owner receives an e-mail when the account is signed in to from a browser OSCAR had not seen for it (#1668). A browser is known for an account from a completed sign-in or from a password reset it carried through, for 90 days after its last sign-in (#1487); KnownBrowsers.remember() now answers whether the browser was new, and issueSession() then writes a line login_new_browser in the authentication log and calls tellOwnerOfNewBrowser() (api/helpers/newBrowserNotice.js). The e-mail says when, from which address and with which browser, whether a two-factor code was given, and what to do when it was not the owner; it holds no secret, is not waited for and blocks no sign-in. Nothing is sent for a known browser, a refused sign-in, the browser that carried a password reset through, or a session renewed for someone already signed in. No migration, no setting. Collection and simulator unchanged."
+      ]
+    },
+    {
       "release": "2026.708",
       "date": "2026-12-22",
       "server": "1.11.660",

@@ -82,6 +82,8 @@ function rememberNow(req, res, normalizedEmail, now, codeProved) {
   const expires = now + B.MAX_AGE_SECONDS;
 
   let mine = tokens.find((token) => accountOf.get(B.keptOf(token)) === emailKey);
+  // #1668: whether the account had seen this browser before this sign-in.
+  const isNew = !mine;
   if (mine) {
     run('UPDATE known_browser SET last_used_at = ?, expires_at = ? WHERE token_hash = ?', [now, expires, B.keptOf(mine)]);
   } else {
@@ -96,6 +98,7 @@ function rememberNow(req, res, normalizedEmail, now, codeProved) {
   // the table no longer holds leaves it.
   const others = tokens.filter((token) => token !== mine && accountOf.has(B.keptOf(token)));
   res.cookie(B.cookieName(), B.valueOf([mine, ...others]), { ...B.cookieOptions(), maxAge: B.MAX_AGE_SECONDS * 1000 });
+  return { isNew };
 }
 
 /**
@@ -103,12 +106,17 @@ function rememberNow(req, res, normalizedEmail, now, codeProved) {
  * kept, or kept 90 days more, and the cookie is set on `res`. `codeProved`
  * says the sign-in went through a two-factor code. Never throws: the sign-in
  * it follows has succeeded whatever happens here.
+ *
+ * Answers { isNew }: true when the account had not seen this browser before
+ * (#1668), and null when the browser could not be kept, so that nothing is
+ * said of a browser nothing is known of.
  */
 function remember(req, res, normalizedEmail, now = nowSeconds(), { codeProved = false } = {}) {
   try {
-    rememberNow(req, res, String(normalizedEmail).toLowerCase(), now, codeProved);
+    return rememberNow(req, res, String(normalizedEmail).toLowerCase(), now, codeProved);
   } catch (err) {
     log.warn({ err: err?.message }, 'The browser of a sign-in was not kept as known');
+    return null;
   }
 }
 
