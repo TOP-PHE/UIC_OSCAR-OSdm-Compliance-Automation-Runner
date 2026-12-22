@@ -1132,6 +1132,61 @@ OSCAR writes every administration action in the audit log (section 13.10). The s
 - **Not sent:** the two-factor reset made by the command on the server (section 13.5) sends nothing, since that command opens the database alone; its audit line reads `(no request: a command on the server)`. The first administrator made with the bootstrap token has nobody to tell.
 - **With a single administrator**, the only e-mail is the one to that administrator's own address. Two administrators or more is what makes these e-mails a second pair of eyes.
 
+### 13.12 The server images of earlier releases, and the disk (#1652)
+
+Each promotion pulls the server image of its release by its digest, about 800 MB. Until #1652 nothing removed the images of the releases before: a machine that had run 27 releases held 22 GB of server images no container used.
+
+**What the deploy script does.** Once `oscar` is healthy on the new image, `refresh-collection.sh` removes the other images of `ghcr.io/top-phe/oscar-server`, except the one in service just before, which stays so that a way back downloads nothing (*auto-deploy-setup.md*, *Rolling back production*). It removes each by its digest and nothing else:
+
+- never an image of another repository: those of Grafana, Prometheus, Loki, Promtail and Alertmanager are not its business;
+- never a prune, and never a forced removal: Docker refuses an image a container uses, and the script then writes a `NOTE` line. The deploy is done by then and the promotion stays green;
+- nothing when a promotion is run again on the release in service, and nothing when the server did not become healthy.
+
+What it did is in the deploy log:
+
+```bash
+journalctl -t oscar-deploy --since "-30 days" | grep -E "images of|NOTE: docker"
+```
+
+The usual line is `images of ghcr.io/top-phe/oscar-server: 1 removed, 2 kept`.
+
+**It takes effect once the installed copy of the script is the new one.** A promotion runs `/usr/local/sbin/oscar-refresh-collection`, a copy made by hand, never the checkout's file: *auto-deploy-setup.md*, step 4, *Updating the installed script*. Until then promotions go on as before and remove no image. The first promotion after it removes every earlier server image but the one it replaces.
+
+The removal was tested with a stand-in for Docker, not on a real one. To see on the machine that Docker lists the server's images as the script reads them (this changes nothing):
+
+```bash
+sudo docker image ls --all --digests --format '{{.Repository}} {{.Digest}}' | grep -c '^ghcr.io/top-phe/oscar-server sha256:'
+```
+
+It prints how many server images the machine holds: 1 at least while the server runs. With `0` the script would remove nothing and write `NOTE: docker's list of images does not show …` in the deploy log: report it on the repository.
+
+**A machine installed before: free the room once.** Look first:
+
+```bash
+df -h /
+sudo docker system df
+sudo docker image ls --all --digests ghcr.io/top-phe/oscar-server
+sudo docker ps -a --format '{{.Names}}\t{{.Status}}'
+```
+
+Keep `--all`: a recent Docker may leave an image without a tag out of its list, and an image pulled by digest has none. Every container of the installation should be in the last list, running: an image is kept for a container that exists, even stopped, and removed when its container is gone.
+
+```bash
+sudo docker image prune -a
+```
+
+It asks to confirm, then removes **every image that no container uses, of every repository**: the server images of earlier releases, the monitoring images of versions the compose files no longer name, and the previous server image too (the next way back then downloads its image). The images of the containers listed above stay.
+
+```bash
+sudo docker builder prune -a
+```
+
+It asks to confirm, then removes **the build cache**: what `docker build` and `docker compose build` kept to build again faster (the *Build Cache* line of `docker system df`). A machine has some only when an image was built on it. Nothing that runs uses it; the next build on the machine starts from nothing.
+
+Neither removes a container or a volume: no data goes. Do not use `docker system prune` for this: it also removes stopped containers and unused networks.
+
+Then `df -h /` and `sudo docker system df` again. From there on the deploy script keeps the server's images to two.
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.
