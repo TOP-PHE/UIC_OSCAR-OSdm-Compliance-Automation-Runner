@@ -84,7 +84,7 @@ const ALERTS = {
 };
 const NAMES = Object.keys(ALERTS);
 // The labels a figure carries beyond its target's, as the pinned versions
-// give them (Alertmanager v0.35.1 notify/metrics.go, Prometheus v3.16.0
+// give them (Alertmanager v0.35.1 notify/metrics.go, Prometheus v3.17.0
 // notifier/): a rule sums over them before the figure meets a condition, so
 // that one alert fires whatever the reason or the Alertmanager.
 const SUMMED = {
