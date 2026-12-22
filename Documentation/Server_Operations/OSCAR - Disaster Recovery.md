@@ -180,7 +180,7 @@ killed left behind: remove it too, when no backup is running.
 **4. Run the backup again** (the command at the top of this section).
 
 **Still not enough room:** `docker system df` shows what Docker could give
-back, and *OSCAR - Server Admin Guide*, section 13.10, how to take it back
+back, and *OSCAR - Server Admin Guide*, section 13.12, how to take it back
 (the server images of earlier releases, the build cache). Or write to
 another disk: `OSCAR_BACKUP_DIR` for the archive and `TMPDIR` for the database
 copy, both set in front of the command, for example

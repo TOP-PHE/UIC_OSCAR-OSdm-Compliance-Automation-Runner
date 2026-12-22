@@ -168,7 +168,7 @@ images of ghcr.io/top-phe/oscar-server: 1 removed, 2 kept
 
 This holds once the installed copy of the script is the new one (*Updating
 the installed script*, below). On a machine that ran releases before it, the
-room is freed once by hand: *Server Admin Guide*, section 13.10.
+room is freed once by hand: *Server Admin Guide*, section 13.12.
 
 **Moving an existing VPS to deploy by digest** (once). Before it, Watchtower
 followed `:stable`. On the VPS as `ubuntu`:
@@ -426,7 +426,7 @@ https://github.com/UICrail/OSCAR-OSdm-Compliance-Automation-Runner/pkgs/containe
   were removed and kept.
 - **Disk**: the deploy removes the server images of earlier releases itself
   (#1652). What else Docker holds, and the commands for a machine installed
-  before: *Server Admin Guide*, section 13.10.
+  before: *Server Admin Guide*, section 13.12.
 - **GHCR pull token rotation** (a private package only): re-issue the token,
   run `docker login ghcr.io -u … -p …` again on the VPS. The
   `~/.docker/config.json` is updated and the next deployment's

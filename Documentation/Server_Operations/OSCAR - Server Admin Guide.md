@@ -1079,7 +1079,7 @@ docker inspect oscar oscar-runner --format '{{.Name}} read-only={{.HostConfig.Re
 
 Both lines end `read-only=true`. Then run a scenario, and `docker logs oscar 2>&1 | grep -c EROFS` (and `oscar-runner`) answer `0`.
 
-### 13.10 The server images of earlier releases, and the disk (#1652)
+### 13.12 The server images of earlier releases, and the disk (#1652)
 
 Each promotion pulls the server image of its release by its digest, about 800 MB. Until #1652 nothing removed the images of the releases before: a machine that had run 27 releases held 22 GB of server images no container used.
 
