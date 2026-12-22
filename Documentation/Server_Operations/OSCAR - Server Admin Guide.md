@@ -1187,6 +1187,29 @@ Neither removes a container or a volume: no data goes. Do not use `docker system
 
 Then `df -h /` and `sudo docker system df` again. From there on the deploy script keeps the server's images to two.
 
+### 13.13 A sign-in from a browser the account had not used (server 1.11.661, #1668)
+
+OSCAR knows the browsers that have signed in to an account, by a cookie, for 90 days after their last sign-in (13.6). A sign-in from any other browser is told to the account's owner and written in the authentication log.
+
+| What | Where |
+|---|---|
+| The e-mail | To the account's own address. Subject *OSCAR — sign-in to your account from a new browser*. |
+| The line | `login_new_browser` in the authentication log, right after the sign-in's own line (`login_success`), with the same address and browser (13.10). |
+
+- **What the e-mail says:** the account, when the sign-in was made (UTC), the address it came from (the one the proxy hands over), how the browser names itself (cut to 200 characters), whether a two-factor code was given, and what to do: nothing when it was the owner; a new password at once when it was not, then a word to the Test Manager or an administrator.
+- **When it is sent:** at each completed sign-in from a browser the account does not know. That is every account, whatever its role, with or without a second factor. With a factor on, the password alone sends nothing: the e-mail follows the right code.
+- **When it is not:** a browser the account knows; a wrong password or a wrong code (13.5 and 13.6 cover those); the browser that carried a password reset through, which is known from the reset; the session an account's page renews when its owner turns the factor on or off.
+- **It holds no secret:** neither the session, nor the cookie that makes a browser known, nor anything of the password.
+- **An e-mail that cannot be sent blocks no sign-in.** It is not waited for; the failure is logged and counted (`oscar_smtp_send_total{result="failure"}`, alert `OscarSmtpDegraded`). The line of the log is written either way.
+- **A script that signs in with a password and keeps no cookie** is a new browser at each sign-in: one e-mail and one line each time. Give such a script a Company API account (*OSCAR - Test Automation API Guide*), which never signs in to the pages.
+
+**When an owner says "it was not me".**
+
+1. Have them choose a new password with *Forgot password?*: it ends every session of the account and forgets its other browsers. Do not wait for the rest.
+2. Read the account's lines in the authentication log around that time: `login_new_browser` gives the address and the browser, and the lines after it say what was done from that session.
+3. For an administrator's or a certifier's account, read 13.11 as well: the sensitive actions made from it were mailed to the other administrators.
+4. If the account has a second factor and the code was given, the phone or the secret is in other hands too: reset the factor (13.5) once the password is changed.
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.

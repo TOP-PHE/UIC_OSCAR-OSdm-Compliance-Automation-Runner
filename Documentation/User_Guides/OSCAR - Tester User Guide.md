@@ -497,6 +497,38 @@ Two forms of the sign-in page send you a link by e-mail (server 1.11.604,
   last one you received, spam folder included: its link is the one that
   works.
 
+### 2.8 An e-mail when your account is signed in to from a new browser
+
+OSCAR knows the browsers you sign in from, by a cookie, for 90 days after
+their last sign-in (2.6). When your account is signed in to from any other
+browser, you receive an e-mail (server 1.11.661, #1668). It says:
+
+- when the sign-in was made, and from which address;
+- how the browser names itself;
+- whether the password alone was given, or the password and a two-factor
+  code.
+
+**If it was you**, there is nothing to do. A new computer, another browser,
+a private window or erased cookies make a browser new; it is known from
+then on.
+
+**If it was not you**, someone has your password:
+
+1. Choose a new password at once with *Forgot password?* on the sign-in
+   page. A new password ends every session of your account and makes its
+   other browsers unknown again.
+2. Tell your Test Manager or an OSCAR administrator.
+3. Turn on two-factor authentication (2.5) if it is not on yet.
+
+No e-mail is sent for a browser your account already knows, for a wrong
+password (2.6 covers those), or for the browser you chose a new password
+from.
+
+**A script that signs in with your password** and keeps no cookie is a new
+browser at each sign-in, so you receive one e-mail each time. For automated
+tests, use a Company API account instead (*OSCAR - Test Automation API
+Guide*): it has no password and never signs in to the pages.
+
 ## 3. Provider setup — Framework, Test data & Discovery
 
 Everything in this section is the **provider setup** a `test_manager` does
