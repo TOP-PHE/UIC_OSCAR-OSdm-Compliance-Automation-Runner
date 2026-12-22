@@ -585,8 +585,8 @@ describe('on the tools themselves, in CI (ci/alert-rules.sh)', () => {
     ]);
     // The list is the rules' own: every figure, under its job.
     const listed = script.slice(script.indexOf('figures=(\n') + 'figures=(\n'.length);
-    const figures = listed.slice(0, listed.indexOf('\n)\n')).split('\n').map((line) => line.trim().replaceAll("'", ''));
-    expect([...figures].sort()).toEqual([...new Set(NAMES.flatMap((name) => ALERTS[name].reads))].sort());
+    const inScript = listed.slice(0, listed.indexOf('\n)\n')).split('\n').map((line) => line.trim().replaceAll("'", ''));
+    expect([...inScript].sort()).toEqual([...new Set(NAMES.flatMap((name) => ALERTS[name].reads))].sort());
     // And the labels the rules sum over.
     for (const [figure, how] of Object.entries(SUMMED)) {
       const job = figure.startsWith('alertmanager_') ? 'alertmanager' : 'prometheus';
