@@ -30,6 +30,14 @@ jest.mock('../../src/utils/mailer', () => ({
   sendAccountNotice: jest.fn(() => Promise.resolve({ devMode: true })),
 }));
 
+// The sign-ins of this file come from browsers their account has not used:
+// the e-mail of such a sign-in is integration/new-browser-notice.test.js's
+// (#1668), and is left out of the notices counted here.
+jest.mock('../../src/api/helpers/newBrowserNotice', () => ({
+  ...jest.requireActual('../../src/api/helpers/newBrowserNotice'),
+  tellOwnerOfNewBrowser: jest.fn(),
+}));
+
 const express = require('express');
 const bcrypt  = require('bcrypt');
 const request = require('supertest');

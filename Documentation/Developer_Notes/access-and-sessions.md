@@ -310,6 +310,19 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   that carried it through. An account keeps twenty browsers, those that
   never came back with their cookie going first (`trim()`). Pinned by
   `known-browsers.test.js`: nine changes that each take a rule away fail it.
+  **A sign-in from a browser the account had not used tells its owner**
+  (#1668, 1.11.661). `remember()` answers `{ isNew }`, or null when the
+  browser could not be kept (nothing is said of a browser nothing is known
+  of). `issueSession()` then, for a sign-in only (`signIn`; never a session
+  renewed by the account page), writes the line `login_new_browser` and
+  calls `tellOwnerOfNewBrowser()` (`api/helpers/newBrowserNotice.js`): when,
+  the address of `originOf(req)`, the browser's own name cut to 200
+  characters, whether a code was given, and a link made by `linkTo()`. Not
+  awaited, never thrown. The browser that carries a reset through is kept by
+  the reset itself, so its next sign-in is not new. **A test file that
+  counts the account notices and signs in through the route mocks
+  `tellOwnerOfNewBrowser`** (three do), or its counts hold one notice more
+  per new browser; `new-browser-notice.test.js` is the notice's own.
 - **Wrong passwords and codes typed a few at a time make a series: its
   owner is told at the 20th, and a wrong one 3 hours later pauses the
   count** (#221 review, 1.11.634, migration 71; maintainer 2026-12-10: an
