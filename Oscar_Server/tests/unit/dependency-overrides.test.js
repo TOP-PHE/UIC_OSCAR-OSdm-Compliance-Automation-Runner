@@ -18,9 +18,12 @@
  */
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { builtinModules } = require('node:module');
 
 const SERVER = path.join(__dirname, '..', '..');
+const COLLECTION = path.join(SERVER, '..', 'Bruno_Collection');
 const TREES = [
   { name: 'the server', dir: SERVER },
   { name: 'the Bruno CLI', dir: path.join(SERVER, 'bruno-cli') },
@@ -42,6 +45,12 @@ function compare(a, b) {
   return 0;
 }
 
+/** Whether a plain `version` is `floor` ([major, minor, patch]) or above. */
+function atLeast(version, floor) {
+  const got = numbersOf(version);
+  return got !== null && compare(got, floor) >= 0;
+}
+
 /** Whether `version` is in `^floor`: the same major, and not below the floor. */
 function inCaret(version, range) {
   const floor = numbersOf(range.slice(1));
@@ -57,16 +66,52 @@ function overrideValues(overrides, where = '') {
   });
 }
 
-/** The lockfile entry a package at `from` gets for `name`: its own copy, else the nearest above. */
-function resolved(packages, from, name) {
+/** Where the lockfile holds what a package at `from` gets for `name`: its own copy, else the nearest above. */
+function resolvedKey(packages, from, name) {
   let at = from;
   for (;;) {
     const key = `${at ? `${at}/` : ''}node_modules/${name}`;
-    if (packages[key]) return packages[key];
+    if (packages[key]) return key;
     if (!at) return null;
     const cut = at.lastIndexOf('/node_modules/');
     at = cut === -1 ? '' : at.slice(0, cut);
   }
+}
+
+/** The lockfile entry a package at `from` gets for `name`. */
+function resolved(packages, from, name) {
+  const key = resolvedKey(packages, from, name);
+  return key === null ? null : packages[key];
+}
+
+/** The names of every package `name` loads when the root requires it: itself and what it depends on, all the way down. */
+function loadedWith(packages, name) {
+  const first = resolvedKey(packages, '', name);
+  const seen = new Set(first === null ? [] : [first]);
+  for (const key of seen) {
+    for (const dependency of Object.keys(packages[key].dependencies || {})) {
+      const next = resolvedKey(packages, key, dependency);
+      if (next !== null) seen.add(next);
+    }
+  }
+  return [...seen].map(key => key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length));
+}
+
+/** The package a `require()` names, or null for a file of the collection or a module of Node. */
+function packageRequired(specifier) {
+  if (/^[./]/.test(specifier) || specifier.startsWith('node:') || builtinModules.includes(specifier)) return null;
+  return specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+}
+
+/** Every package the scripts under `dir` require: the library's files and the request files. */
+function packagesRequiredUnder(dir) {
+  const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.(?:js|cjs|mjs|yml|yaml|bru)$/.test(entry.name) && !entry.parentPath.split(path.sep).includes('node_modules'));
+  const found = files.flatMap((file) => {
+    const text = fs.readFileSync(path.join(file.parentPath, file.name), 'utf8');
+    return [...text.matchAll(/\brequire\(\s*["'`]([^"'`]+)["'`]\s*\)/g)].map(match => packageRequired(match[1]));
+  });
+  return [...new Set(found.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
 const named = (packages, name) => Object.entries(packages).filter(([key]) => key === `node_modules/${name}` || key.endsWith(`/node_modules/${name}`));
@@ -103,6 +148,43 @@ describe.each(TREES)('the overrides of $name', ({ dir }) => {
   });
 });
 
+/**
+ * Two floors of the Bruno CLI's tree are versions published as ES modules
+ * only (#1651): parse5 from 8 and css-what from 8 have no CommonJS build, and
+ * their fixes are in those versions alone. Bruno's developer sandbox compiles
+ * what a script requires as CommonJS (`sandbox/node-vm/cjs-loader.js` of
+ * `@usebruno/js`), so a script cannot require them, nor a package that
+ * requires one of them: the run's step fails on "Error loading module".
+ * Nothing of a run loads them today; this is what keeps it so.
+ */
+describe('the packages of the Bruno CLI\'s tree that a script cannot require', () => {
+  const dir = path.join(SERVER, 'bruno-cli');
+  const pkg = json(dir, 'package.json');
+  const { packages } = json(dir, 'package-lock.json');
+  const FLOORS = { parse5: [8, 1, 1], 'css-what': [8, 1, 0] };
+
+  test.each(Object.entries(FLOORS))('the lockfile holds no %s below its fix, and the override is a floor at or above it', (name, floor) => {
+    const held = named(packages, name).map(([key, entry]) => [key, entry.version]);
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.filter(([, version]) => !atLeast(version, floor))).toEqual([]);
+    expect(pkg.overrides[name]).toMatch(/^\^\d+\.\d+\.\d+$/);
+    expect(atLeast(pkg.overrides[name].slice(1), floor)).toBe(true);
+  });
+
+  test('the collection requires no package that loads one of them', () => {
+    const required = packagesRequiredUnder(COLLECTION);
+    // The reading finds what the collection does require.
+    expect(required).toContain('ajv');
+    const wrong = required.filter(name => loadedWith(packages, name).some(loaded => Object.hasOwn(FLOORS, loaded)));
+    expect(wrong).toEqual([]);
+  });
+
+  test('cheerio, which Bruno offers to scripts, is one of the packages that load them', () => {
+    expect(loadedWith(packages, 'cheerio')).toEqual(expect.arrayContaining(['cheerio', 'parse5', 'css-what']));
+    expect(loadedWith(packages, 'ajv')).not.toEqual(expect.arrayContaining(['parse5']));
+  });
+});
+
 describe('the helpers of this file', () => {
   test('a caret range keeps the major and starts at its floor', () => {
     expect(inCaret('11.0.9', '^11.0.5')).toBe(true);
@@ -125,5 +207,50 @@ describe('the helpers of this file', () => {
 
   test('nested overrides are read too', () => {
     expect(overrideValues({ a: '^1.0.0', b: { c: '2.0.0' } })).toEqual([['a', '^1.0.0'], ['b > c', '2.0.0']]);
+  });
+
+  test('a floor is met by its own version and by a later one, never by an earlier one or by a version with a suffix', () => {
+    expect(atLeast('8.1.1', [8, 1, 1])).toBe(true);
+    expect(atLeast('9.0.0', [8, 1, 1])).toBe(true);
+    expect(atLeast('8.1.0', [8, 1, 1])).toBe(false);
+    expect(atLeast('7.3.0', [8, 1, 1])).toBe(false);
+    expect(atLeast('8.1.1-beta', [8, 1, 1])).toBe(false);
+  });
+
+  test('what a package loads is itself and its dependencies all the way down, each from the copy it gets', () => {
+    const packages = {
+      'node_modules/a': { dependencies: { b: '^1.0.0' } },
+      'node_modules/b': { dependencies: { c: '^1.0.0', a: '^1.0.0' } },
+      'node_modules/c': {},
+      'node_modules/b/node_modules/c': { dependencies: { '@scope/d': '^2.0.0' } },
+      'node_modules/@scope/d': {},
+      'node_modules/e': {},
+    };
+    expect(loadedWith(packages, 'a').sort((x, y) => x.localeCompare(y))).toEqual(['@scope/d', 'a', 'b', 'c']);
+    expect(loadedWith(packages, 'e')).toEqual(['e']);
+    expect(loadedWith(packages, 'nothing')).toEqual([]);
+  });
+
+  test('a require names a package, unless it names a file or a module of Node', () => {
+    expect(packageRequired('ajv')).toBe('ajv');
+    expect(packageRequired('ajv/dist/2020')).toBe('ajv');
+    expect(packageRequired('@usebruno/js/src/x')).toBe('@usebruno/js');
+    expect(packageRequired('./validators')).toBeNull();
+    expect(packageRequired('../library-bruno/offers.js')).toBeNull();
+    expect(packageRequired('/abs/file.js')).toBeNull();
+    expect(packageRequired('fs')).toBeNull();
+    expect(packageRequired('node:crypto')).toBeNull();
+  });
+
+  test('the packages required under a folder are read from every file below it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-requires-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'deep', 'er'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'one.js'), 'const a = require("ajv"); const f = require(\'fs\'); require( `cheerio` );');
+      fs.writeFileSync(path.join(dir, 'deep', 'er', 'two.yml'), 'script: |-\n  const p = require(\'parse5\');\n  const l = require("./local");\n  notrequire("x");');
+      expect(packagesRequiredUnder(dir)).toEqual(['ajv', 'cheerio', 'parse5']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

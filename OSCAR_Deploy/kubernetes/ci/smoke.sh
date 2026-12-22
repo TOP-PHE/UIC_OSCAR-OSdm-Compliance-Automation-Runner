@@ -20,7 +20,9 @@
 #   OSCAR_NAMESPACE  optional, the namespace of deploy/oscar (oscar by default);
 #                    kubectl reads the Test Manager's activation link there
 #   OSCAR_CONTAINER  optional: a Docker container to read it from instead
-#                    (docker exec), for the VPS's compose file (#1446)
+#                    (docker exec), for the VPS's compose file (#1446). The
+#                    volume the server shares with Alertmanager is then tried
+#                    too, with that container's image (alerting-volume.sh, #1649)
 #   SMOKE_ACCOUNT_FILE  optional: where to write the Test Manager's and the
 #                    administrator's e-mail and password, the administrator's
 #                    second factor (#1414), the scenario and the run, as JSON,
@@ -205,4 +207,21 @@ if [ -n "${SMOKE_ACCOUNT_FILE:-}" ]; then
   jq -n --arg e "$tm_email" --arg p "$tm_password" --arg s "$scenario" --arg r "$run_id" \
     --arg ae "$admin_email" --arg ap "$admin_password" --arg am "$admin_mfa_secret" \
     '{tm_email: $e, tm_password: $p, admin_email: $ae, admin_password: $ap, admin_mfa_secret: $am, scenario: $s, run_id: $r}' > "$SMOKE_ACCOUNT_FILE"
+fi
+
+# #1649, on a Docker host only: the volume the server shares with
+# Alertmanager, on a real Docker, whichever container is created first.
+if [ -n "${OSCAR_CONTAINER:-}" ]; then
+  step "the volume shared with Alertmanager (alerting-volume.sh)"
+  OSCAR_SERVER_IMAGE=$(docker inspect "$OSCAR_CONTAINER" --format '{{.Config.Image}}') \
+    bash "$(dirname "$0")/alerting-volume.sh"
+fi
+
+# #1655, on a Docker host only: the alert chain's rules on Prometheus's own
+# tool, the configuration this server renders on Alertmanager's, and the
+# services themselves, with the images the compose file pins.
+if [ -n "${OSCAR_CONTAINER:-}" ]; then
+  step "the alert chain's rules and the weekly test e-mail (alert-rules.sh)"
+  OSCAR_SERVER_IMAGE=$(docker inspect "$OSCAR_CONTAINER" --format '{{.Config.Image}}') \
+    bash "$(dirname "$0")/alert-rules.sh"
 fi

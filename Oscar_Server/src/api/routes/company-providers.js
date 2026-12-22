@@ -190,8 +190,8 @@ router.post('/', providerMutationLimiter, (req, res) => {
   const id = uuidv4();
   run(`INSERT INTO companies (id, name, slug, auth_mode, api_base, parent_id) VALUES (?, ?, ?, 'bearer', ?, ?)`,
     [id, name, freeSlug(parent.slug, name), endpoint.write, parent.id]);
-  auditLog(req.user.id, id, req.user.email, `provider_created:${parent.id}`);
-  if (duplicateOf) auditLog(req.user.id, id, req.user.email, 'company_update:api_base:duplicate_endpoint_confirmed');
+  auditLog(req.user.id, id, req.user.email, `provider_created:${parent.id}`, req);
+  if (duplicateOf) auditLog(req.user.id, id, req.user.email, 'company_update:api_base:duplicate_endpoint_confirmed', req);
   return res.status(201).json({ provider: providerView(get('SELECT * FROM companies WHERE id = ?', [id])) });
 });
 
@@ -210,7 +210,7 @@ router.patch('/:id', providerMutationLimiter, (req, res) => {
     return res.status(409).json({ status: 409, title: 'Conflict', detail: 'A provider with this name already exists.' });
   }
   run(`UPDATE companies SET name = ?, updated_at = datetime('now') WHERE id = ?`, [name, provider.id]);
-  auditLog(req.user.id, provider.id, req.user.email, 'provider_renamed');
+  auditLog(req.user.id, provider.id, req.user.email, 'provider_renamed', req);
   return res.json({ provider: providerView(get('SELECT * FROM companies WHERE id = ?', [provider.id])) });
 });
 
@@ -278,7 +278,7 @@ router.put('/:id/operator', providerMutationLimiter, (req, res) => {
        ON CONFLICT(provider_id) DO UPDATE SET operator_id = excluded.operator_id, status = 'waiting',
          requested_by = excluded.requested_by, requested_at = excluded.requested_at, decided_by = NULL, decided_at = NULL`,
     [provider.id, target.id, req.user.id]);
-  auditLog(req.user.id, provider.id, req.user.email, `provider_operator_linked:${target.id}`);
+  auditLog(req.user.id, provider.id, req.user.email, `provider_operator_linked:${target.id}`, req);
   return res.json({ provider: providerView(provider) });
 });
 
@@ -288,7 +288,7 @@ router.delete('/:id/operator', providerMutationLimiter, (req, res) => {
   if (!provider) return res.status(404).json(NOT_FOUND);
   const removed = run('DELETE FROM provider_operator WHERE provider_id = ?', [provider.id]);
   if (!removed?.changes) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'This provider is linked to no company.' });
-  auditLog(req.user.id, provider.id, req.user.email, 'provider_operator_unlinked');
+  auditLog(req.user.id, provider.id, req.user.email, 'provider_operator_unlinked', req);
   return res.json({ provider: providerView(provider) });
 });
 
@@ -322,7 +322,7 @@ router.put('/:id/access/:userId', providerMutationLimiter, (req, res) => {
   if (!tester) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'Tester not found.' });
   run(`INSERT OR IGNORE INTO provider_access (company_id, user_id, granted_by) VALUES (?, ?, ?)`,
     [provider.id, tester.id, req.user.email]);
-  auditLog(req.user.id, provider.id, req.user.email, `provider_access_granted:${tester.id}`);
+  auditLog(req.user.id, provider.id, req.user.email, `provider_access_granted:${tester.id}`, req);
   return res.json({ provider_id: provider.id, user_id: tester.id, granted: true });
 });
 
@@ -333,7 +333,7 @@ router.delete('/:id/access/:userId', providerMutationLimiter, (req, res) => {
   // By (provider, user), whoever the user now is: a grant is always removable.
   const removed = run('DELETE FROM provider_access WHERE company_id = ? AND user_id = ?', [provider.id, req.params.userId]);
   if (!removed?.changes) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'Tester not found.' });
-  auditLog(req.user.id, provider.id, req.user.email, `provider_access_withdrawn:${req.params.userId}`);
+  auditLog(req.user.id, provider.id, req.user.email, `provider_access_withdrawn:${req.params.userId}`, req);
   return res.json({ provider_id: provider.id, user_id: req.params.userId, granted: false });
 });
 

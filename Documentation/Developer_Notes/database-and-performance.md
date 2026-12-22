@@ -530,7 +530,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     known to be outside an escape, so the two are never mixed inside one
     wait (`far`): the tests caught exactly that.
   - **A results file is masked on its bytes, in turns, before it is kept**
-    (#1642, 1.11.653; `reports/redactResults.js`). The `headers`
+    (#1642, 1.11.660; `reports/redactResults.js`). The `headers`
     objects are found by `Buffer.indexOf` and parsed one at a time (1 MB
     at most); each value of the run is found by `Buffer.indexOf` a window
     at a time (`WINDOW_BYTES`, 1 MB); whether a place is inside a text is

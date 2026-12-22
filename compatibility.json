@@ -4,15 +4,92 @@
   "current_release": "2026.699",
   "releases": [
     {
-      "release": "2026.701",
-      "date": "2026-12-19",
-      "server": "1.11.653",
+      "release": "2026.708",
+      "date": "2026-12-22",
+      "server": "1.11.660",
       "collection": "OTST_V2.0.295",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Issue #1642. Listed without moving current_release; released by a release PR. The collection does not change.",
-        "Server 1.11.653: a run's raw results file (artifact json_results, the .json of a batch's archive) is masked before it is kept, in both run modes (a child process, and a pod that sends its results). Bruno CLI masks only the header names of its own list: the subscription key, Requestor and a company's dedicated headers were kept in clear. By name, in each headers object, the Report Builder's list and the company's dedicated headers (any case); by value, every credential of the run (access token, subscription key, extra token-request values, the run's secret, a renewed token), wherever it is written: in a URL, a body, a body kept as text, a header. A file whose credentials cannot be masked is not kept, and the run says so. The Report Builder's rows are unchanged. Results files kept before this version are not rewritten by it (the maintainer's choice, 2026-12-19): they keep the subscription key until their run is deleted, the encrypted backups too; testers should change their subscription key."
+        "Issue #1642. Listed without moving current_release; released by a release PR. The collection does not change. Server 1.11.653 and release 2026.701 were kept for this change while it was open, and the entries written meanwhile name them so; they stay unused.",
+        "Server 1.11.660: a run's raw results file (artifact json_results, the .json of a batch's archive) is masked before it is kept, in both run modes (a child process, and a pod that sends its results). Bruno CLI masks only the header names of its own list: the subscription key, Requestor and a company's dedicated headers were kept in clear. By name, in each headers object, the Report Builder's list and the company's dedicated headers (any case); by value, every credential of the run (access token, subscription key, extra token-request values, the run's secret, a renewed token), wherever it is written: in a URL, a body, a body kept as text, a header. A file whose credentials cannot be masked is not kept, and the run says so. The Report Builder's rows are unchanged. Results files kept before this version are not rewritten by it (the maintainer's choice, 2026-12-19): they keep the subscription key until their run is deleted, the encrypted backups too; testers should change their subscription key."
+      ]
+    },
+    {
+      "release": "2026.707",
+      "date": "2026-12-22",
+      "server": "1.11.659",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1657. Listed without moving current_release; released by a release PR. Server 1.11.653 and release 2026.701 are those of #1644, open when this was written.",
+        "Server 1.11.659: the administrators are told by e-mail of the sensitive administration actions, by the two e-mails they already received when an administrator or a certifier was invited, deleted or made the other (the other administrators whose account is in use; the one who acts, at its own address). New: a second factor reset, whatever the account; the pending account of an administrator or a certifier approved; the session secret replaced; a setting of Server Config changed; a company deleted; the OSDM simulator's address or key saved or removed, one of its accounts added or deleted, a secret replaced, a subscription key given or removed. An invited administrator or certifier that chooses its password: every administrator but that account.",
+        "Each of these e-mails says when and from which address the request came (the address of the action's audit line, #1656), and holds no secret and no setting's value: Server Config is told by the names of the settings whose stored value changed, and a save that changes nothing sends nothing. When the list of alert recipients changes, the addresses it held and those it holds are told, each of its own address only. An e-mail that cannot be sent blocks no action (logged, counted by oscar_smtp_send_total). Server Admin Guide, section 13.11."
+      ]
+    },
+    {
+      "release": "2026.706",
+      "date": "2026-12-22",
+      "server": "1.11.658",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1656. Listed without moving current_release; released by a release PR. Server 1.11.656 and release 2026.704 are those of #1654, 1.11.657 and 2026.705 those of #1658, 1.11.653 and 2026.701 those of #1644, all open when this was written.",
+        "Server 1.11.658: every line of the audit trail keeps the address and the browser of the request it comes from, as the sign-in lines did. The address is the one the trusted proxy hands over, never a header the caller writes; the browser's name is kept to 512 characters. A line with no request behind it (a two-factor reset by command on the server, an endpoint suspended by a run) has no address and says why in place of the browser. The administrator's Server Activity page already showed the two columns. What is audited, the text of each event and the lines written before are unchanged. No collection change."
+      ]
+    },
+    {
+      "release": "2026.705",
+      "date": "2026-12-22",
+      "server": "1.11.657",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1655. Listed without moving current_release; released by a release PR. Server 1.11.656 and release 2026.704 are those of #1654, server 1.11.653 and release 2026.701 those of #1644, both open when this was written.",
+        "Server 1.11.657, on a Docker host with the monitoring stack: the alert chain is watched. Prometheus also reads Alertmanager, Loki and Promtail (jobs alertmanager, loki, promtail of prometheus.yml), and the group oscar.alert-chain of oscar-alerts.yml adds seven alerts: an alert e-mail not delivered (OscarAlertNotificationFailed), Alertmanager's configuration not loaded (OscarAlertmanagerConfigNotLoaded), Prometheus unable to hand its alerts to Alertmanager (OscarAlertsNotReachingAlertmanager), a rule that cannot be evaluated (OscarAlertRuleFailing), and Alertmanager, Loki or Promtail not answering (OscarAlertmanagerDown, OscarLokiDown, OscarPromtailDown).",
+        "A weekly test e-mail: the alert OscarAlertingHeartbeat always fires, and the configuration the server writes for Alertmanager (renderConfig) mails it to the alert recipients on Monday between 08:00 and 09:00 UTC, once, by the path every alert takes. On Kubernetes the chart's Watchdog takes the same route; InfoInhibitor and \"info\" alerts are still mailed to nobody. The existing alerts, their recipients and their repeat intervals are unchanged.",
+        "An installation made earlier restarts Prometheus once, with the compose files the server was made from (Server Admin Guide, section 14.8); the server writes Alertmanager's file at its own start. On Kubernetes the group oscar.alert-chain is not installed (the chart kube-prometheus-stack has its own rules), Prometheus reads Loki's own figures, and Alertmanager's Secret is made again once from the configuration OSCAR renders (k3s guide, section 8a, step 1). No migration, no setting to change."
+      ]
+    },
+    {
+      "release": "2026.704",
+      "date": "2026-12-22",
+      "server": "1.11.656",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1651. Listed without moving current_release; released by a release PR. Server 1.11.653 and release 2026.701 are those of #1644, open when this was written.",
+        "Server 1.11.656, dependency and base image updates only, no code change: the required image scan failed since 2026-12-22 on parse5 7.3.0 in the Bruno CLI's tree (HIGH, CVE-2026-133245). Two overrides floors there: parse5 ^8.1.1 and css-what ^8.1.0 (three medium alerts). The lockfile moves parse5 7.3.0 to 8.1.1, the entities under it 6.0.1 to 9.0.0 and css-what 6.2.2 to 8.1.0, nothing else; the Bruno CLI stays 4.4.0. These versions are ES modules only, which Bruno's developer sandbox does not load: a collection script can no longer require parse5, css-what, css-select or cheerio-select. The collection requires none of them, and cheerio could not be required before either. No run loads any of them: checked by file hash of the two installed trees and by the files the 224 runs of the OSDM 3.8 simulator scenarios load. The simulator replay of those 224 scenarios gives the same recordings with the two trees (65,450 checks, 73 failed as those scenarios expect) and the same exit codes.",
+        "Base image: node:22-slim moves from sha256:de170b39…122f38d (Node 22.23.4) to sha256:c88745c2…d14b31e (Node 22.24.0, published 2026-12-19) in the server image, the run image and the simulator's compose file. The weekly scan of that image as published stays red on the npm it ships (cross-spawn 7.0.6, CRITICAL, unchanged; OSCAR's images remove that npm), and has no finding left in Debian's packages. An installed simulator takes it at its next docker compose up -d; the simulator's version does not move. No migration, no setting to change."
+      ]
+    },
+    {
+      "release": "2026.703",
+      "date": "2026-12-21",
+      "server": "1.11.655",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1649. Listed without moving current_release; released by a release PR. Server 1.11.653 and release 2026.701 are those of #1644, open when this was written.",
+        "Server 1.11.655, on a Docker host with the monitoring stack: the volume the server shares with Alertmanager is the server's to write, whichever container is created first. The server image owns the folder the volume is mounted on (/etc/oscar-managed), and Alertmanager mounts the volume read-only, without its image's files copied into it. At its start the server writes Alertmanager's file from Server Config; with no mail server or no recipient set, and only where no file is yet, it writes one that sends nothing, so that Alertmanager starts. A file that is there is never replaced by that one. The Alerting section of Server Config says which file Alertmanager reads, whether the server's user can write it, and the reason of the last write or reload that failed (GET /v1/admin/config, server_info.alerting_file; also in the answer of POST /v1/admin/alertmanager/apply).",
+        "An installation made earlier keeps its volume and its file as they are. When the page says the server's user cannot write the file: one step on the machine, Server Admin Guide, section 14.7, then Apply alerting config. Kubernetes is unchanged. No migration, no setting to change."
+      ]
+    },
+    {
+      "release": "2026.702",
+      "date": "2026-12-21",
+      "server": "1.11.654",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1647. Listed without moving current_release; released by a release PR. Server 1.11.653 and release 2026.701 are those of #1644, open when this was written.",
+        "Server 1.11.654: OAuth2 credentials saved in API Config are entered for one token address. A save that moves the token URL to another address (scheme, host or port) names the client ID, the client secret and, when one is saved, the extra credential, each entered again or emptied; otherwise it is answered 400 and nothing is stored. The same for the credentials a Test Manager keeps for a Company API account. Another path on the same address asks nothing, and credentials saved before keep working."
       ]
     },
     {

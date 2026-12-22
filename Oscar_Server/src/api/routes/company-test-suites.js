@@ -92,7 +92,7 @@ router.post('/', (req, res) => {
   run('INSERT INTO test_suite (id, company_id, name, selection, codes, created_by) VALUES (?, ?, ?, ?, ?, ?)',
     [id, distributor.id, suite.name, suite.selection ? JSON.stringify(suite.selection) : null,
       suite.codes ? JSON.stringify(suite.codes) : null, req.user.id]);
-  auditLog(req.user.id, distributor.id, req.user.email, `test_suite_created:${id}`);
+  auditLog(req.user.id, distributor.id, req.user.email, `test_suite_created:${id}`, req);
   return res.status(201).json(suiteView(suiteRow(id, distributor.id)));
 });
 
@@ -112,7 +112,7 @@ router.patch('/:id', (req, res) => {
   if (nameTaken(next.name, distributor.id, row.id)) return res.status(409).json(TAKEN);
   run("UPDATE test_suite SET name = ?, selection = ?, codes = ?, updated_at = datetime('now') WHERE id = ?",
     [next.name, next.selection ? JSON.stringify(next.selection) : null, next.codes ? JSON.stringify(next.codes) : null, row.id]);
-  auditLog(req.user.id, distributor.id, req.user.email, `test_suite_updated:${row.id}`);
+  auditLog(req.user.id, distributor.id, req.user.email, `test_suite_updated:${row.id}`, req);
   return res.json(suiteView(suiteRow(row.id, distributor.id)));
 });
 
@@ -121,7 +121,7 @@ router.delete('/:id', (req, res) => {
   const row = distributor && suiteRow(req.params.id, distributor.id);
   if (!row) return res.status(404).json(NOT_FOUND);
   run('DELETE FROM test_suite WHERE id = ?', [row.id]);
-  auditLog(req.user.id, distributor.id, req.user.email, `test_suite_deleted:${row.id}`);
+  auditLog(req.user.id, distributor.id, req.user.email, `test_suite_deleted:${row.id}`, req);
   return res.json({ deleted: true, id: row.id });
 });
 

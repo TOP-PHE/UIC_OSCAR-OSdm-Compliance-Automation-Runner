@@ -900,7 +900,7 @@ router.post('/stop-all', (req, res) => {
   // Audit is best-effort — never let a logging hiccup block the stop.
   try {
     auditLog(req.user.id, companyId || null, req.user.email,
-      `emergency_stop:${scope}:running=${runningCancelled},queued=${queuedCancelled}`);
+      `emergency_stop:${scope}:running=${runningCancelled},queued=${queuedCancelled}`, req);
   } catch (_) { /* ignore */ }
 
   return res.json({
@@ -1384,7 +1384,7 @@ function shareWithCertifier(req, runRow) {
       WHERE id = ?`,
     [req.user.email, runRow.id]
   );
-  auditLog(req.user.id, runRow.company_id, req.user.email, `run_shared_with_certifier:${runRow.id}`);
+  auditLog(req.user.id, runRow.company_id, req.user.email, `run_shared_with_certifier:${runRow.id}`, req);
 }
 
 function unshareWithCertifier(req, runRow) {
@@ -1392,7 +1392,7 @@ function unshareWithCertifier(req, runRow) {
     `UPDATE runs SET shared_with_certifier_at = NULL, shared_with_certifier_by = NULL WHERE id = ?`,
     [runRow.id]
   );
-  auditLog(req.user.id, runRow.company_id, req.user.email, `run_unshared_with_certifier:${runRow.id}`);
+  auditLog(req.user.id, runRow.company_id, req.user.email, `run_unshared_with_certifier:${runRow.id}`, req);
 }
 
 // ── DELETE /v1/runs/:id/share — revoke certifier access to THIS run ──────────
@@ -1449,7 +1449,7 @@ function shareEach(req, runRows, results) {
            VALUES (?, ?, ?, datetime('now'), NULL, NULL)
            ON CONFLICT(run_id, company_id) DO UPDATE SET shared_by = excluded.shared_by, shared_at = excluded.shared_at,
              revoked_by = NULL, revoked_at = NULL`, [runRow.id, target.companyId, req.user.id]);
-    auditLog(req.user.id, runRow.company_id, req.user.email, `run_shared_with_operator:${runRow.id}:${target.companyId}`);
+    auditLog(req.user.id, runRow.company_id, req.user.email, `run_shared_with_operator:${runRow.id}:${target.companyId}`, req);
     results.push({ id: runRow.id, shared: true });
   }
 }
@@ -1460,7 +1460,7 @@ function unshareRuns(req, runRows) {
     for (const runRow of runRows) {
       const done = dbRun(`UPDATE run_share SET revoked_by = ?, revoked_at = datetime('now')
                            WHERE run_id = ? AND revoked_at IS NULL`, [req.user.id, runRow.id]);
-      if (done?.changes) auditLog(req.user.id, runRow.company_id, req.user.email, `run_unshared_with_operator:${runRow.id}`);
+      if (done?.changes) auditLog(req.user.id, runRow.company_id, req.user.email, `run_unshared_with_operator:${runRow.id}`, req);
       results.push({ id: runRow.id, shared: false });
     }
   });

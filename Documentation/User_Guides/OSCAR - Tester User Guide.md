@@ -109,6 +109,12 @@ Do these once before your first run.
    *required in this mode*, #1631), and a run is not started when the key is
    missing. **🔌 Test my credentials** then asks
    `GET /versions` with the key alone.
+   Your OAuth2 credentials are **entered for one token address**: the client
+   ID and the client secret (and the extra credential, when you use one) are
+   sent to the token URL's host, and to no other. If you move the token URL to
+   another host (or another port), enter them again in the same save: API
+   Config otherwise says so and saves nothing (#1647). Changing only the path
+   of the token URL asks nothing.
 3. **Confirm the company `api_base`** points at the right sandbox (e.g.
    `https://osdm-5.platform.bileto.zone/api`). It is shown on the API config
    page as **OSDM API Endpoint**. This is company‑level config, shared by every
@@ -2049,6 +2055,7 @@ shown. A company whose shared reports were all withdrawn leaves the list.
 | Saving or uploading answers **… in systemInfoParameters, "…" is not a system information parameter** | That section of the data file holds the two ids the System Info requests read, `coachId` and `productId`, each empty (`null`), a number or plain text. Each of its keys becomes a variable of every run, so no other name may stand there. | Remove the key named from the file. A key the file already held is ignored by the runs, with one WARNING line in the run log. |
 | API Config answers **The OSDM API endpoint contains "{{"** | The endpoint is an address. The test engine would replace `{{…}}` with the value of a variable in every request. | Enter the address itself. |
 | API Config answers **… is under the administration address of the OSDM simulator registered on this server** (or a run fails at once with it) | From 1.11.641 that address is not an OSDM endpoint nor a token URL: OSCAR's administrators alone use it. | Enter the address of one of the simulator's providers: the simulator's address followed by the provider's name (for a token URL, then `/token`). |
+| API Config answers **The token URL is on another address than the one the saved client ID and client secret were entered for** (or **… were entered while there was no token URL**) | Saved OAuth2 credentials are entered for one token address (its scheme, host and port) and are sent only there (#1647). A save that moves the token URL to another address has to carry them again. | Enter the client ID and the client secret again in the same save (and the extra credential when the message names it), or use **🗑 Clear my credentials for <name>** first, then enter the new ones. Another path on the same address asks nothing. |
 | API Config answers **client_id contains "{{"** (or another credential field) | A credential is text. The test engine would replace `{{…}}` with one of its own values in every request (#1467). | Enter the value without them. Only the custom token request keeps placeholders such as `{{client_id}}`, which OSCAR fills in itself. |
 | A run fails at once with **This run was not started: your requestor (API Config) contains "{{"** (or your subscription key, your extra credential) | The same, in a value saved before this rule existed. | Open API Config and save the value again without them. |
 | A run fails with **The access token contains "{{"** | The token your token endpoint answered, or the one typed in API Config, holds them. It is not sent. | Correct the token in API Config, or have the token endpoint corrected. |

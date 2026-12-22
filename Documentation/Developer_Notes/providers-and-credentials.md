@@ -40,6 +40,22 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
   (never tied at first use: whoever sets that endpoint would get them). Test
   fixtures that insert credentials call `tieToEndpoint()`
   (`tests/helpers/credentials.js`, also in `credentialsAsMigrated()`).
+- **OAuth2 credentials go to the token address they were entered for**
+  (#1647, 1.11.654). The client ID, the client secret and the extra
+  credential are sent to the token URL, and a save that names none of them
+  keeps those stored. `tokenAddressRefusal()`
+  (`api/helpers/credentialsInput.js`, read by `credentialFieldsOf()` against
+  the stored row) refuses a save that moves `token_url` to another origin
+  (scheme, host, port) unless it names each stored value of
+  `SENT_TO_THE_TOKEN_URL`, entered again or emptied. Those saved while there
+  was no token URL are tied to none; another path on the same origin asks
+  nothing. No column holds it: `saveCredentialFields()` is the only writer of
+  these columns, so the rule holds at the save. **A new route that saves
+  credentials passes the stored row to `credentialFieldsOf()`, and a new
+  stored value that a token request carries goes in that list.**
+  `credentials-token-address.test.js` runs both save routes against two
+  stand-in token services on two addresses, and reads what the next token
+  request sends.
 - **The company's OSDM endpoint is the Test Manager's to change** (#544,
   v1.11.207). `companies.api_base` is company-wide: every run of every tester
   goes to it with that tester's token, and `PATCH /v1/company` used to take it

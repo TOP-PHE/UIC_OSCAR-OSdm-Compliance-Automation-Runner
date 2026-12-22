@@ -78,6 +78,7 @@ default — adjust in `OSCAR_Deploy/loki/loki-config.yaml` if disk pressure).
 - **Restarts from the host** (`oscar-autoheal`, a systemd timer, every 30 s; the sidecar until #1434) restart any container labelled `autoheal=true` that fails its Docker healthcheck (3× in 90s). Self-healing for the common transient hangs — no human action needed.
 - **Alertmanager** routes Prometheus alerts to email, with deduping, grouping, and re-paging. Hooks into the same SMTP relay you set up for OSCAR's own emails (Brevo, etc.).
 - **Pre-defined alert ruleset** covers OSCAR down, restart loops, queue stuck, sustained run failure, SMTP degradation, login attack burst, memory leak, event-loop lag.
+- **The alert chain is watched, and a weekly test e-mail says it works** (server 1.11.657, #1655): Prometheus reads Alertmanager, Loki and Promtail too, seven alerts say when a link of the chain is broken, and one e-mail a week reaches the alert recipients by the path every alert takes. See *The alert chain* below.
 
 Full operational guide: [`OSCAR - Server Admin Guide.md` § 14](OSCAR%20-%20Server%20Admin%20Guide.md#14-operational-monitoring--alerting-v18).
 
@@ -664,6 +665,55 @@ server has stopped that pod and every pod of its company already: something
 in the pod read its secret, so a run there may have been compromised by the
 provider under test. The server's log names the company.
 
+### The alert chain (#1655)
+
+An alert reaches a mailbox by a chain: Prometheus evaluates the rules and
+hands each firing alert to Alertmanager, which mails it through the mail
+server; Loki and Promtail keep the logs an alert is read with. Prometheus
+reads each link of it (`prometheus/prometheus.yml`), on a network it shares
+with the service:
+
+| Job | Read at | What it gives |
+|---|---|---|
+| `prometheus` | `localhost:9090/metrics` | Prometheus itself: the alerts it sends, the rules it evaluates |
+| `alertmanager` | `alertmanager:9093/metrics` | the notifications sent and failed, the configuration file loaded or refused |
+| `loki` | `loki:3100/metrics` | Loki's own figures |
+| `promtail` | `promtail:9080/metrics` | Promtail's own figures |
+
+The rules are the group `oscar.alert-chain` of
+`prometheus/alerts/oscar-alerts.yml`:
+
+| Alert | Reads | Fires when |
+|---|---|---|
+| `OscarAlertNotificationFailed` (critical) | `alertmanager_notifications_failed_total` | Alertmanager gave up on a notification in the last 15 minutes |
+| `OscarAlertmanagerConfigNotLoaded` (warning) | `alertmanager_config_last_reload_successful` | Alertmanager refused its configuration file, for 5 minutes |
+| `OscarAlertsNotReachingAlertmanager` (critical) | `prometheus_notifications_errors_total`, `prometheus_notifications_dropped_total`, `prometheus_notifications_alertmanagers_discovered` | Prometheus fails to send alerts, drops some, or knows no Alertmanager, for 10 minutes |
+| `OscarAlertRuleFailing` (warning) | `prometheus_rule_evaluation_failures_total` | a rule fails at each evaluation, for 10 minutes |
+| `OscarAlertmanagerDown` (critical) | `up{job="alertmanager"}` | no answer for 5 minutes |
+| `OscarLokiDown` (warning) | `up{job="loki"}` | no answer for 5 minutes |
+| `OscarPromtailDown` (warning) | `up{job="promtail"}` | no answer for 5 minutes |
+| `OscarAlertingHeartbeat` (heartbeat) | nothing: it always fires | mailed once a week |
+
+**The weekly test e-mail.** `OscarAlertingHeartbeat` always fires. The
+configuration OSCAR writes for Alertmanager gives it a route of its own, open
+on Monday between 08:00 and 09:00 UTC only (a `time_intervals` entry,
+`oscar-weekly-test`), with a repeat interval longer than that hour: one
+e-mail a week to the alert recipients, `[OSCAR FIRING] OscarAlertingHeartbeat`.
+It travels by the path every alert takes, so a Monday without it says that
+alerts may not arrive. The alerts above travel by that path too: while it is
+broken they show on Prometheus's Alerts page (`/prometheus/alerts`), not in
+the mailbox.
+
+What each alert means, what to do, and the one step of an installation made
+before server 1.11.657 (Prometheus is restarted once, to read the new jobs
+and rules): [*Server Admin Guide*, 14.8](OSCAR%20-%20Server%20Admin%20Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655).
+
+The rules have unit tests for Prometheus's own tool
+(`OSCAR_Deploy/prometheus/tests/alert-chain.test.yml`, `promtool test rules`),
+which CI runs with the images the compose file pins
+(`OSCAR_Deploy/kubernetes/ci/alert-rules.sh`), together with Alertmanager's
+own check of the configuration OSCAR writes (`amtool check-config`).
+
 ### On Kubernetes (#1147)
 
 This page's stack is the VPS's (`docker-compose.metrics.yml`). On a cluster:
@@ -673,6 +723,16 @@ This page's stack is the VPS's (`docker-compose.metrics.yml`). On a cluster:
 - on one machine with k3s, `monitoring/stack` installs Prometheus,
   Alertmanager, Grafana and Loki as well (*OSCAR - k3s on one VPS*, section
   8a).
+
+The alert chain there (#1655): the chart kube-prometheus-stack reads
+Prometheus and Alertmanager itself and has its own rules for them
+(`AlertmanagerFailedToSendAlerts`, `AlertmanagerFailedReload`,
+`PrometheusErrorSendingAlertsToAnyAlertmanager`,
+`PrometheusNotConnectedToAlertmanagers`, `PrometheusRuleFailures`,
+`TargetDown`), so the group `oscar.alert-chain` is not among the rules a
+cluster gets. `monitoring/oscar` adds the reading of Loki's own figures (job
+`loki`). The weekly test e-mail is the chart's `Watchdog`, its alert that
+always fires: the configuration OSCAR renders gives it the same weekly route.
 
 In pod mode a run is a pod, which OSCAR's own process figures do not see.
 Its memory and CPU come from the kubelet (cAdvisor), its limit and end from
@@ -864,8 +924,12 @@ Three steps:
 | External `https://oscar.uic.org/metrics` returns OSCAR HTML | nginx snippet not installed | Re-do nginx step, reload nginx |
 | External `https://oscar.uic.org/metrics` returns the metrics in clear | nginx snippet not installed correctly | Re-do nginx step, **immediate fix** |
 | `refresh-collection.sh` fails with "working tree dirty" on the deploy workflow | Local edits in `/opt/OSCAR/` block `git pull` | `sudo -u ubuntu git -C /opt/OSCAR status` to see what's dirty; `git checkout -- .` to discard tracked-file edits; `rm /opt/OSCAR/FETCH_HEAD` if that's the only "untracked" entry |
-| **Alertmanager won't start — `error loading config: yaml: did not find expected key`** | `alertmanager.yml` not created on host (gitignored — only `.example` ships) | `cp alertmanager/alertmanager.yml.example alertmanager/alertmanager.yml` then edit + `docker compose up -d alertmanager` |
-| **Alerts fire in Prometheus but no email arrives** | Alertmanager SMTP credentials wrong | `docker logs oscar-alertmanager --tail 50` shows the SMTP error verbatim. Note: Alertmanager has its OWN config file — it doesn't reuse OSCAR's Server Config DB |
+| **Alertmanager keeps restarting — `open /etc/alertmanager/alertmanager.yml: no such file or directory`** | The OSCAR server has not written Alertmanager's file on the volume they share: it is not up yet, it was created without `docker-compose.metrics.yml`, or its write was refused | The server writes the file at each start, and Docker starts Alertmanager again by itself. If it lasts: Server Config → **Alerting**, whose first line says which file Alertmanager reads (*Server Admin Guide*, 14.7) |
+| **Server Config → *Apply alerting config* answers `Could not write /etc/oscar-managed/alertmanager.yml: EACCES`** | The volume's folder does not belong to the server's user (an installation made before server 1.11.655) | One step on the machine, then *Apply* again: *Server Admin Guide*, 14.7 |
+| **Alerts fire in Prometheus but no email arrives** | The file Alertmanager reads is not the one OSCAR wrote from Server Config, or the mail server refuses | Server Config → **Alerting**: the first line says which file Alertmanager reads (*Server Admin Guide*, 14.7). Then `docker logs oscar-alertmanager --tail 50` shows the SMTP error verbatim |
+| **The weekly test e-mail did not come on Monday** | A link of the alert chain is broken, or Prometheus has not read the rules of the release | *Server Admin Guide*, 14.8, *A Monday without it*: Prometheus's Alerts page first, then Server Config → **Alerting** |
+| **The weekly test e-mail comes every 4 hours** | The file Alertmanager reads was written before server 1.11.657 and has no weekly window | Server Config → **Alerting** → **Apply alerting config** (*Server Admin Guide*, 14.8) |
+| **After the move to server 1.11.657, Prometheus has no `alertmanager`, `loki` or `promtail` target** | Prometheus reads its configuration when it starts, and was not restarted | Restart it once with the compose files the server was made from: *Server Admin Guide*, 14.8 |
 | **Autoheal restarts oscar repeatedly** | Healthcheck failing because OSCAR can't actually reach DB / disk | `docker exec oscar node -e "fetch('http://127.0.0.1:3001/health').then(r=>r.json()).then(console.log)"` — shows which subsystem is unhealthy |
 | **`oscar` container shows `(unhealthy)` but it was not restarted** | The host's timer is not installed (`systemctl list-timers oscar-autoheal.timer`; *Server Admin Guide*, 13.8), or the container is missing the `autoheal=true` label | Recreate with `docker compose up -d --force-recreate oscar` (label only applies on create, not start) |
 

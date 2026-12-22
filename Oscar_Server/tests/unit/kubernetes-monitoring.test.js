@@ -38,6 +38,7 @@ const alloyConfig = read('OSCAR_Deploy/kubernetes/monitoring/stack/config.alloy'
 const lokiDocs = docs('OSCAR_Deploy/kubernetes/monitoring/stack/loki.yaml');
 const oscarPart = yaml.load(read('OSCAR_Deploy/kubernetes/monitoring/oscar/kustomization.yaml'));
 const serviceMonitor = one('OSCAR_Deploy/kubernetes/monitoring/oscar/service-monitor.yaml', 'ServiceMonitor');
+const lokiMonitor = one('OSCAR_Deploy/kubernetes/monitoring/oscar/loki-service-monitor.yaml', 'ServiceMonitor');
 const clusterRules = one('OSCAR_Deploy/kubernetes/monitoring/oscar/cluster-rules.yaml', 'PrometheusRule');
 const k8sDashboard = JSON.parse(read('OSCAR_Deploy/kubernetes/monitoring/oscar/dashboards/oscar-kubernetes.json'));
 const vpsPrometheus = yaml.load(read('OSCAR_Deploy/prometheus/prometheus.yml'));
@@ -107,13 +108,17 @@ describe('the chart (kube-prometheus-stack, by k3s\'s Helm controller)', () => {
     expect(values.alertmanager.config).toBeUndefined();
     expect(guide).toContain('kubectl -n monitoring create secret generic oscar-alertmanager --from-file=alertmanager.yaml=');
     expect(k3sSteps).toContain('kubectl -n monitoring create secret generic oscar-alertmanager --from-file=alertmanager.yaml=');
-    // The example: the VPS's receiver, and the chart's two alerts that must
-    // not be mailed.
+    // The example: the VPS's receiver, the chart's InfoInhibitor, which must
+    // not be mailed, and its Watchdog, mailed once a week as the test of
+    // the alert chain (#1655; alert-chain.test.js holds that route to the
+    // one the server renders).
     const example = yaml.load(read('OSCAR_Deploy/kubernetes/monitoring/alertmanager.yaml.example'));
     const vps = yaml.load(read('OSCAR_Deploy/alertmanager/alertmanager.yml.example'));
     expect(example.route.receiver).toBe(vps.route.receiver);
     expect(example.inhibit_rules).toEqual(vps.inhibit_rules);
-    expect(example.route.routes[0]).toEqual({ matchers: ['alertname =~ "Watchdog|InfoInhibitor"'], receiver: 'null' });
+    expect(example.route.routes[0]).toEqual({ matchers: ['alertname = "InfoInhibitor"'], receiver: 'null' });
+    expect(example.route.routes[1]).toMatchObject({ matchers: ['alertname =~ "OscarAlertingHeartbeat|Watchdog"'], receiver: vps.route.receiver });
+    expect(example.time_intervals).toEqual(vps.time_intervals);
     expect(example.receivers.map(r => r.name)).toEqual(['null', vps.route.receiver]);
   });
 
@@ -254,10 +259,14 @@ describe('who reaches Prometheus, Alertmanager and Loki', () => {
     }
   });
 
-  test('Prometheus: Grafana and itself; Alertmanager: Prometheus and Grafana; Loki: Alloy and Grafana', () => {
+  test('Prometheus: Grafana and itself; Alertmanager: Prometheus and Grafana; Loki: Alloy, Grafana and Prometheus', () => {
     expect(sources('prometheus').sort()).toEqual(['grafana', 'prometheus']);
     expect(sources('alertmanager').sort()).toEqual(['grafana', 'prometheus']);
-    expect(sources('loki').sort()).toEqual(['alloy', 'grafana']);
+    // #1655: Prometheus reads Loki's own figures (loki-service-monitor.yaml).
+    expect(sources('loki').sort()).toEqual(['alloy', 'grafana', 'prometheus']);
+    const loki = policies.find(p => p.metadata.name === 'loki').spec.ingress;
+    expect(loki).toHaveLength(1);
+    expect(loki[0].ports).toEqual([{ protocol: 'TCP', port: 3100 }]);
     // Alloy: nobody (#1438); its own page listens on the pod's loopback.
     expect(policies.find(p => p.metadata.name === 'alloy').spec.ingress).toBeUndefined();
     for (const p of policies) {
@@ -375,7 +384,14 @@ describe('what OSCAR adds (monitoring/oscar)', () => {
       const job = ep.relabelings.find(r => r.targetLabel === 'job').replacement;
       jobs[job] = ep;
     }
-    for (const sc of vpsPrometheus.scrape_configs.filter(s => s.job_name !== 'prometheus')) {
+    // The VPS's other jobs are not OSCAR's to read here (#1655): the chart
+    // reads Prometheus and Alertmanager itself, Loki has a ServiceMonitor of
+    // its own (next test), and a cluster has Alloy where the VPS has Promtail.
+    const NOT_THE_SERVERS = ['prometheus', 'alertmanager', 'loki', 'promtail'];
+    const theServers = vpsPrometheus.scrape_configs.filter(s => !NOT_THE_SERVERS.includes(s.job_name));
+    expect(theServers.map(s => s.job_name).sort()).toEqual(Object.keys(jobs).sort());
+    for (const sc of theServers) expect(sc.static_configs[0].targets).toEqual(['oscar:3001']);
+    for (const sc of theServers) {
       const ep = jobs[sc.job_name];
       expect([sc.job_name, ep && ep.path]).toEqual([sc.job_name, sc.metrics_path]);
       expect(ep.params).toEqual(sc.params);
@@ -384,7 +400,24 @@ describe('what OSCAR adds (monitoring/oscar)', () => {
     }
   });
 
-  test('the VPS\'s alert rules are its PrometheusRules, one per file, the groups as they are', () => {
+  test('Loki\'s own figures are read too, under the VPS\'s job name, and its policy lets Prometheus in (#1655)', () => {
+    const lokiService = lokiDocs.find(d => d.kind === 'Service');
+    expect(lokiMonitor.metadata.namespace).toBe(lokiService.metadata.namespace);
+    // A ServiceMonitor selects Services by their own labels, in its namespace.
+    expect(lokiMonitor.spec.selector.matchLabels).toEqual({ 'app.kubernetes.io/name': 'loki' });
+    expect(lokiService.metadata.labels).toMatchObject(lokiMonitor.spec.selector.matchLabels);
+    expect(lokiMonitor.spec.namespaceSelector).toBeUndefined();
+    expect(lokiMonitor.spec.endpoints).toEqual([{ port: lokiService.spec.ports[0].name, path: '/metrics', interval: vpsPrometheus.global.scrape_interval }]);
+    // No job label is set: the job is the Service's name, which is the VPS's job.
+    expect(lokiMonitor.spec.jobLabel).toBeUndefined();
+    const vpsJob = vpsPrometheus.scrape_configs.find(s => s.job_name === lokiService.metadata.name);
+    expect(vpsJob.static_configs[0].targets).toEqual([`${lokiService.metadata.name}:${lokiService.spec.ports[0].port}`]);
+    expect(oscarPart.resources).toContain('loki-service-monitor.yaml');
+    const check = read('OSCAR_Deploy/kubernetes/ci/check-monitoring.sh');
+    expect(check).toMatch(/for job in [^\n]*\bkube-prometheus-stack-alertmanager loki; do/);
+  });
+
+  test('the VPS\'s alert rules are its PrometheusRules, one per file, the groups as they are but for a Docker host\'s own', () => {
     const generator = require(path.join(MON, 'generate-rules.js'));
     expect(read('OSCAR_Deploy/kubernetes/monitoring/oscar/prometheus-rules.yaml')).toBe(generator.render());
     const rules = docs('OSCAR_Deploy/kubernetes/monitoring/oscar/prometheus-rules.yaml');
@@ -393,7 +426,30 @@ describe('what OSCAR adds (monitoring/oscar)', () => {
     for (const [i, f] of files.entries()) {
       expect(rules[i].kind).toBe('PrometheusRule');
       expect(rules[i].metadata.namespace).toBe('monitoring');
-      expect(rules[i].spec.groups).toEqual(yaml.load(read(`OSCAR_Deploy/prometheus/alerts/${f}`)).groups);
+      const groups = yaml.load(read(`OSCAR_Deploy/prometheus/alerts/${f}`)).groups;
+      expect(rules[i].spec.groups).toEqual(groups.filter(g => !generator.DOCKER_HOST_GROUPS.includes(g.name)));
+    }
+    // #1655: the alert chain's group is a Docker host's. On a cluster the
+    // chart has its own rules for Alertmanager and Prometheus, under its own
+    // job names, and its own Watchdog: the group's rules would select
+    // nothing there, and its heartbeat would be a second weekly e-mail.
+    expect(generator.DOCKER_HOST_GROUPS).toEqual(['oscar.alert-chain']);
+    const vpsGroups = yaml.load(read('OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml')).groups.map(g => g.name);
+    expect(vpsGroups).toContain('oscar.alert-chain');
+    const clusterGroupNames = rules.flatMap(r => r.spec.groups.map(g => g.name));
+    expect(clusterGroupNames).toEqual(expect.arrayContaining(vpsGroups.filter(g => g !== 'oscar.alert-chain')));
+    expect(clusterGroupNames).not.toContain('oscar.alert-chain');
+    expect(rules.flatMap(r => r.spec.groups.flatMap(g => g.rules.map(x => x.alert)))).not.toContain('OscarAlertingHeartbeat');
+    // The chart's own rules for the chain, and its Watchdog, are left on.
+    for (const k of ['alertmanager', 'prometheus', 'general', 'kubernetesApps']) expect((values.defaultRules.rules || {})[k]).not.toBe(false);
+    expect(values.defaultRules.disabled).toBeUndefined();
+    expect(values.defaultRules.create).not.toBe(false);
+    const check = read('OSCAR_Deploy/kubernetes/ci/check-monitoring.sh');
+    expect(check).toContain('.data.groups | all(.name != "oscar.alert-chain")');
+    for (const rule of ['Watchdog', 'TargetDown', 'AlertmanagerFailedToSendAlerts', 'AlertmanagerFailedReload',
+      'PrometheusErrorSendingAlertsToAnyAlertmanager', 'PrometheusNotConnectedToAlertmanagers', 'PrometheusRuleFailures']) {
+      expect([rule, new RegExp(`for rule in [^;]*\\b${rule}\\b`).test(check)]).toEqual([rule, true]);
+      expect([rule, guide.includes(`\`${rule}\``)]).toEqual([rule, true]);
     }
     expect(oscarPart.resources).toEqual(expect.arrayContaining(['service-monitor.yaml', 'prometheus-rules.yaml', 'cluster-rules.yaml', '../../../grafana']));
   });

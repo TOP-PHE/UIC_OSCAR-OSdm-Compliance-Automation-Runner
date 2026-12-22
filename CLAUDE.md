@@ -71,6 +71,8 @@ this section until 2026-12-12; each was moved to its note as it was.
 
 How an account is made, signs in and keeps its session; two-factor authentication and the pauses of the sign-in; what an administrator may and may not do; the bootstrap route and the mail settings; and `canUserSeeRun()`, the one rule for reading a run. Code: `Oscar_Server/src/api/routes/auth.js` and `admin.js`, `Oscar_Server/src/api/middleware/auth.js`, `Oscar_Server/src/api/helpers/run-access.js`.
 
+- The administrators are told by e-mail of a sensitive administration action
+- An audit line says where it comes from
 - Access is asked, checked twice, then given; no company list is public
 - A browser's session is the httpOnly cookie alone
   - The cookie's name and attributes are `utils/sessionCookie.js`
@@ -153,6 +155,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   - `/usr/local/bin/bru` is a symlink to `node_modules/.bin/bru`
   - The hand patches of #428/#532 are `overrides` now.
   - `rimraf` ^6.1.4 there, and `glob` ^14 in the server, are for `minimatch` 11
+  - `parse5` ^8.1.1 and `css-what` ^8.1.0 there are ES modules only, and a script cannot require them
   - `--ignore-scripts`
   - Both `FROM` lines carry a digest.
 - Several Dependabot npm PRs open at once: combine them
@@ -361,6 +364,15 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
 - Text answers are compressed by the proxy, never by OSCAR
 - No container mounts the Docker socket
 - The VPS's `oscar` and `oscar-runner` containers are read-only
+- The volume the server shares with Alertmanager is the server's to write; Alertmanager only reads it
+  - No `depends_on` between the two
+- The alert chain is watched by rules of its own, and one alert that always fires is mailed once a week
+  - A metric name of a rule is read in the source of the pinned version
+  - A labelled counter is summed before it meets another condition
+  - The alert that always fires has a severity of its own
+  - The annotations of these rules hold no `{{ }}`
+  - On a cluster the group is left out
+  - An installed VPS restarts Prometheus once
 - Both images say `NODE_ENV=production`
 - Deploy:
 - Kubernetes and OpenShift: one pod
@@ -437,6 +449,7 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
 - Auth-profile dispatcher
 - Three authentication modes: bearer, oauth2, subscription_key
 - Credentials go to the endpoint they were saved for
+- OAuth2 credentials go to the token address they were entered for
 - The company's OSDM endpoint is the Test Manager's to change
 - The administration path of the registered simulator is no company's OSDM endpoint and no tester's token URL
 - API Config is one page for the company and all its providers; "Working on" is for the working pages only

@@ -12,8 +12,9 @@
  * administrator changes among accounts (#1612, #1614):
  *  - the other administrators, when an administrator or a certifier is
  *    invited, deleted, or made the other; the administrator who acts is told
- *    at its own address too, and for a second factor it resets on such an
- *    account;
+ *    at its own address too; a second factor reset on any account is told
+ *    the same way (#1657), and each of these notices says when the request
+ *    came and from which address;
  *  - a company's Test Managers, when an administrator changes the role of an
  *    account of their company or deletes one, where the whole company is not
  *    told already (admin-account-rules.test.js); where the company has
@@ -82,6 +83,9 @@ const notices = () => mailer.sendAccountNotice.mock.calls.map(([notice]) => noti
 const sentTo = () => sorted(notices().map(notice => notice.to));
 const noticesTo = (address) => notices().filter(notice => notice.to === address);
 const ACTING = { subject: 'OSCAR — a change made from your administrator account', heading: 'A change was made from your administrator account' };
+// #1657: a notice to administrators says when the request came and from
+// which address (here the test's own, the loopback).
+const WHEN_AND_FROM = /^When: \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\. From the address (::ffff:)?127\.0\.0\.1\.$/;
 
 // The administrators of this server: the one who acts, two others, one whose
 // account is not active and one invited who has not chosen a password yet.
@@ -105,8 +109,9 @@ function expectActingTold(done) {
   expect(own).toHaveLength(1);
   expect(own[0]).toMatchObject(ACTING);
   expect(own[0].lines[0]).toBe(`From your account, ${actor.email}: ${done}.`);
-  expect(own[0].lines[1]).toMatch(/^If it was not you, reset your password/);
-  expect(own[0].lines).toHaveLength(2);
+  expect(own[0].lines[1]).toMatch(WHEN_AND_FROM);
+  expect(own[0].lines[2]).toMatch(/^If it was not you, reset your password/);
+  expect(own[0].lines).toHaveLength(3);
   expect(own[0].url).toMatch(/\/admin\.html\?tab=users$/);
 }
 beforeEach(() => { mailer.sendAccountNotice.mockClear(); mailer.sendAccessNotice.mockClear(); });
@@ -135,7 +140,8 @@ describe('the other administrators are told', () => {
       const [notice] = noticesTo(other.email);
       expect(notice).toMatchObject({ subject: `OSCAR — ${words} was invited`, heading: `${heading} was invited` });
       expect(notice.lines[0]).toBe(`${actor.email} invited ${email} as ${words}.`);
-      expect(notice.lines).toHaveLength(2);
+      expect(notice.lines).toHaveLength(3);
+      expect(notice.lines[2]).toMatch(WHEN_AND_FROM);
       expect(notice.url).toMatch(/\/admin\.html\?tab=users$/);
     }
     expectActingTold(`${email} was invited as ${words}`);
@@ -214,7 +220,8 @@ describe("an administrator's or a certifier's account deleted, or its second fac
       const [notice] = noticesTo(other.email);
       expect(notice).toMatchObject({ subject: `OSCAR — the account of ${words} was deleted`, heading });
       expect(notice.lines[0]).toBe(`${actor.email} deleted the account of ${account.email}, ${words}.`);
-      expect(notice.lines).toHaveLength(2);
+      expect(notice.lines).toHaveLength(3);
+      expect(notice.lines[2]).toMatch(WHEN_AND_FROM);
       expect(notice.url).toMatch(/\/admin\.html\?tab=users$/);
     }
     expectActingTold(`the account of ${account.email}, ${words}, was deleted`);
@@ -224,22 +231,33 @@ describe("an administrator's or a certifier's account deleted, or its second fac
   test.each([
     ['a certifier', 'certification_user'],
     ['an administrator', 'administrator'],
-  ])('the second factor of %s reset: its owner as before, and the one who acts', async (words, role) => {
+  ])('the second factor of %s reset: its owner as before, every other administrator, and the one who acts', async (words, role) => {
     const account = keep(addUser(role, PLAT));
     run(`UPDATE users SET mfa_enabled_at = datetime('now'), mfa_secret_enc = 'kept' WHERE id = ?`, [account.id]);
     expect((await as(actor.id).post(`/v1/admin/users/${account.id}/mfa/reset`)).status).toBe(200);
     expect(row(account.id).mfa_enabled_at).toBeNull();
-    expect(sentTo()).toEqual(sorted([account.email, actor.email]));
+    // The account has its own notice only, an administrator's too.
+    expect(sentTo()).toEqual(sorted([account.email, actor.email, first.email, second.email]));
     expect(noticesTo(account.email).map(notice => notice.subject)).toEqual(['OSCAR — your two-factor authentication was reset']);
-    expectActingTold(`the second factor of ${account.email}, ${words}, was reset`);
+    const done = `the second factor of ${account.email}, ${words}, was reset`;
+    for (const other of [first, second]) {
+      const [notice] = noticesTo(other.email);
+      expect(notice).toMatchObject({ subject: 'OSCAR — a second factor was reset', heading: 'A second factor was reset' });
+      expect(notice.lines[0]).toBe(`From the account of ${actor.email}: ${done}.`);
+      expect(notice.lines[2]).toMatch(WHEN_AND_FROM);
+      expect(notice.lines).toHaveLength(3);
+    }
+    expectActingTold(done);
   });
 
-  test('the second factor of an account of a company reset: its owner only', async () => {
+  test('the second factor of an account of a company reset: its owner, and every administrator (#1657)', async () => {
     const company = addCompany('Factor');
     const tester = addUser('company_user', company.id);
     run(`UPDATE users SET mfa_enabled_at = datetime('now'), mfa_secret_enc = 'kept' WHERE id = ?`, [tester.id]);
     expect((await as(actor.id).post(`/v1/admin/users/${tester.id}/mfa/reset`)).status).toBe(200);
-    expect(sentTo()).toEqual([tester.email]);
+    expect(sentTo()).toEqual(sorted([tester.email, actor.email, first.email, second.email]));
+    expect(noticesTo(first.email)[0].lines[0]).toBe(`From the account of ${actor.email}: the second factor of ${tester.email} was reset.`);
+    expectActingTold(`the second factor of ${tester.email} was reset`);
   });
 
   test('a refusal tells nobody: its own account, an account that is not there, no factor to reset', async () => {
@@ -369,7 +387,8 @@ describe("a company's Test Managers are told", () => {
       const [notice] = noticesTo(other.email);
       expect(notice).toMatchObject({ subject: `OSCAR — an account of ${company.name} was deleted`, heading: `An account of ${company.name} was deleted` });
       expect(notice.lines[0]).toBe(`${actor.email} deleted the account of ${deleted.email}, ${words} of ${company.name}, which has nobody to be told of it.`);
-      expect(notice.lines).toHaveLength(2);
+      expect(notice.lines).toHaveLength(3);
+      expect(notice.lines[2]).toMatch(WHEN_AND_FROM);
       expect(notice.url).toMatch(/\/admin\.html\?tab=users$/);
     }
   });

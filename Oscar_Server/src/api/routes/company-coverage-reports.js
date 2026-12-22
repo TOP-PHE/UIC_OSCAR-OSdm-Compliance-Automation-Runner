@@ -115,7 +115,7 @@ router.post('/coverage/reports', publishLimiter, async (req, res) => {
       [id, companyId, number, days, colEncrypt(JSON.stringify(report)), comparison ? colEncrypt(JSON.stringify(comparison)) : null,
         previous ? previous.id : null, JSON.stringify(runIdsOf(report)), JSON.stringify(summaryOf(report)), req.user.email]);
     });
-    auditLog(req.user.id, companyId, req.user.email, `coverage_report_published:${id}`);
+    auditLog(req.user.id, companyId, req.user.email, `coverage_report_published:${id}`, req);
     return res.status(201).json(listItem(get('SELECT * FROM coverage_report WHERE id = ?', [id])));
   } catch (err) {
     log.error({ err, companyId }, 'coverage report not published');
@@ -183,7 +183,7 @@ router.post('/coverage/reports/:id/share', changeLimiter, (req, res) => {
       runsShared += Number(changed?.changes || 0);
     }
   });
-  auditLog(req.user.id, companyId, req.user.email, `coverage_report_shared:${row.id}:${runsShared}_runs`);
+  auditLog(req.user.id, companyId, req.user.email, `coverage_report_shared:${row.id}:${runsShared}_runs`, req);
   return res.json({ ...listItem(get('SELECT * FROM coverage_report WHERE id = ?', [row.id])), runsShared });
 });
 
@@ -195,7 +195,7 @@ router.post('/coverage/reports/:id/withdraw', changeLimiter, (req, res) => {
   if (!row.shared_at) return res.status(409).json({ status: 409, title: 'Conflict', detail: 'This report is not shared with the certifier.' });
   if (row.withdrawn_at) return res.status(409).json({ status: 409, title: 'Conflict', detail: 'This report is already withdrawn.' });
   run("UPDATE coverage_report SET withdrawn_at = datetime('now'), withdrawn_by = ? WHERE id = ?", [req.user.email, row.id]);
-  auditLog(req.user.id, companyId, req.user.email, `coverage_report_withdrawn:${row.id}`);
+  auditLog(req.user.id, companyId, req.user.email, `coverage_report_withdrawn:${row.id}`, req);
   return res.json(listItem(get('SELECT * FROM coverage_report WHERE id = ?', [row.id])));
 });
 

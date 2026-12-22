@@ -28,6 +28,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { REQUIRED_ROLES, REMOVE_FACTOR_SQL, FORGET_BROWSER_CODES_SQL, browsersKeyOf } = require('../utils/mfaReset');
+const { withoutRequest } = require('../utils/requestOrigin');
+
+// The audit line of this command has no request behind it (#1656).
+const FROM_A_COMMAND = withoutRequest('a command on the server');
 
 const USAGE = 'usage: node src/cli/reset-mfa.js <e-mail of the account>';
 
@@ -54,8 +58,8 @@ function main(args, { log = console.log, file = process.env.OSCAR_DB_PATH || pat
     try {
       db.prepare(FORGET_BROWSER_CODES_SQL).run(browsersKeyOf(user.email));
     } catch { /* a database the server has not opened since #1493 has no such columns: the factor is removed all the same */ }
-    db.prepare("INSERT INTO auth_events (user_id, company_id, email, event_type, created_at) VALUES (?, ?, ?, 'mfa_reset_by_command', datetime('now'))")
-      .run(user.id, user.company_id, user.email);
+    db.prepare("INSERT INTO auth_events (user_id, company_id, email, event_type, ip, user_agent, created_at) VALUES (?, ?, ?, 'mfa_reset_by_command', ?, ?, datetime('now'))")
+      .run(user.id, user.company_id, user.email, FROM_A_COMMAND.ip, FROM_A_COMMAND.userAgent);
     const had = user.mfa_enabled_at || user.mfa_pending_enc ? 'removed' : 'was not on';
     const next = REQUIRED_ROLES.includes(user.role)
       ? 'a new one is set up at the next sign-in'

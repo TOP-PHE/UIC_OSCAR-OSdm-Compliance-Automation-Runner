@@ -223,7 +223,7 @@ router.post('/ai-analysis/access/request', requestLimiter, (req, res) => {
     const reaccept = A.accessState(existing) === 'needs_acceptance';
     saveAcceptance(existing, target.id, req.user.id, reaccept);
     auditLog(req.user.id, target.id, req.user.email,
-      `${reaccept ? 'ai_access_reaccepted' : 'ai_access_requested'}:v${A.COMMITMENT.version}`);
+      `${reaccept ? 'ai_access_reaccepted' : 'ai_access_requested'}:v${A.COMMITMENT.version}`, req);
     if (!reaccept) asked.push(target.name);
   }
   if (asked.length) notifyAdministrators(req, company, asked);
@@ -383,7 +383,7 @@ router.put('/ai-analysis/config', configLimiter, async (req, res) => {
     testedAt, next.baseUrl, next.model, next.priceInput, next.priceOutput]);
   const fields = C.changedFields(stored, next);
   auditLog(req.user.id, owner, req.user.email,
-    `ai_config_saved:${next.connector}${fields.length ? ':' + fields.join(',') : ''}${test ? ':tested' : ''}`);
+    `ai_config_saved:${next.connector}${fields.length ? ':' + fields.join(',') : ''}${test ? ':tested' : ''}`, req);
 
   return res.status(stored ? 200 : 201).json({
     config: C.configView(rowOf(owner, req.user.id)),
@@ -415,7 +415,7 @@ router.post('/ai-analysis/config/test', testLimiter, async (req, res) => {
   if (!given && test.ok) {
     run(`UPDATE ai_config SET tested_at = ? WHERE company_id = ? AND user_id = ?`, [new Date().toISOString(), owner, req.user.id]);
   }
-  auditLog(req.user.id, owner, req.user.email, `ai_config_tested:${config.connector}:${test.ok ? 'ok' : 'failed'}`);
+  auditLog(req.user.id, owner, req.user.email, `ai_config_tested:${config.connector}:${test.ok ? 'ok' : 'failed'}`, req);
   return res.json({ test: testView(test) });
 });
 
@@ -458,7 +458,7 @@ router.delete('/ai-analysis/config', configLimiter, (req, res) => {
   const stored = rowOf(owner, req.user.id);
   if (!stored) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'No AI service is configured here.' });
   run('DELETE FROM ai_config WHERE company_id = ? AND user_id = ?', [owner, req.user.id]);
-  auditLog(req.user.id, owner, req.user.email, `ai_config_removed:${stored.connector}`);
+  auditLog(req.user.id, owner, req.user.email, `ai_config_removed:${stored.connector}`, req);
   return res.status(204).end();
 });
 
@@ -492,7 +492,7 @@ router.put('/ai-analysis/setup', configLimiter, (req, res) => {
   run(`INSERT INTO ai_setup (company_id, user_id, mode) VALUES (?, ?, ?)
        ON CONFLICT (company_id, user_id) DO UPDATE SET mode = excluded.mode, updated_at = datetime('now')`,
   [company.id, req.user.id, mode]);
-  if (before !== mode) auditLog(req.user.id, company.id, req.user.email, `ai_setup_mode:${mode}`);
+  if (before !== mode) auditLog(req.user.id, company.id, req.user.email, `ai_setup_mode:${mode}`, req);
   return res.json(setupView(company, req.user.id));
 });
 

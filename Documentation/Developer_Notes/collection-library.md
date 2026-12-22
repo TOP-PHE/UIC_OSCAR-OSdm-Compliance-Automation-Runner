@@ -125,7 +125,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
     reports `reportGenerator.js` (`_dedicatedHeaders()`, from `__extraHeaders`)
     which notes the names in its capture (`meta.maskedHeaders`) for
     `mergeReport.js`, a process without the run's variables.
-  - **The results file is masked before it is kept** (#1642, 1.11.653).
+  - **The results file is masked before it is kept** (#1642, 1.11.660).
     Bruno's own JSON results (the artifact `json_results`, the `.json` of
     a batch's archive) mask only Bruno's list of header names: the
     subscription key was kept in clear. `reports/redactResults.js` masks
@@ -137,7 +137,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
     file it cannot mask is not kept. **A new copy of a run's file that is
     kept or handed out is masked the same way.** The Report Builder reads
     the file back with the same rows: `redactHeaders()` keeps a value
-    masked already (`maskedAlready()`). Files kept before 1.11.653 are not
+    masked already (`maskedAlready()`). Files kept before 1.11.660 are not
     rewritten (the maintainer's choice, 2026-12-19): they keep the key until
     their run is deleted, and testers were told to change it.
   - To regenerate a few sections of *Checks by scenario* from a partial

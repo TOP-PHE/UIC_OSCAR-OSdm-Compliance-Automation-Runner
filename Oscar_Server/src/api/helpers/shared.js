@@ -18,6 +18,7 @@ const { get, all, run } = require('../../db/db');
 const { stripTrailingSlashes } = require('../../utils/osdm-client');
 const { normalizeRole } = require('../middleware/auth');
 const { isDeveloperMode } = require('../../utils/serverMode');
+const { originFor } = require('../../utils/requestOrigin');
 const { administrationRefusal } = require('../../services/simulatorAdmin');
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -53,13 +54,19 @@ function ensurePlatformCompany() {
 
 /**
  * Record an audit event in the auth_events table.
- * Failures are silently swallowed so audit logging never blocks request handling.
+ *
+ * `from` says where the line comes from (#1656): the request being served,
+ * whose address and browser the line keeps as the sign-in lines do, or
+ * `withoutRequest(why)` (utils/requestOrigin.js) when no request is behind it.
+ * A call that names neither is written as "(no request: not said)", and a
+ * test reads every call of the source and refuses one.
  */
-function auditLog(userId, companyId, email, eventType) {
+function auditLog(userId, companyId, email, eventType, from) {
   try {
+    const { ip, userAgent } = originFor(from);
     run(
-      `INSERT INTO auth_events (user_id, company_id, email, event_type, created_at) VALUES (?, ?, ?, ?, datetime('now'))`,
-      [userId, companyId, email, eventType]
+      `INSERT INTO auth_events (user_id, company_id, email, event_type, ip, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
+      [userId, companyId, email, eventType, ip, userAgent]
     );
   } catch (_) { /* never block on audit failures */ }
 }
