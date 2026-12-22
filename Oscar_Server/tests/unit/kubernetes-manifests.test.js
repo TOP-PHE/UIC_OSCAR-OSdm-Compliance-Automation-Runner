@@ -664,7 +664,8 @@ describe('the cluster images of each release (publish-cluster-images.yml)', () =
 
   test('it builds with build-images.sh and pushes the bundle and the run image, never the server image', () => {
     expect(text).toContain('OSCAR_Deploy/kubernetes/build-images.sh "$PREFIX" "$TAG"');
-    expect([...text.matchAll(/docker push "\$PREFIX\/([a-z-]+):\$TAG"/g)].map(m => m[1])).toEqual(['oscar', 'oscar-run']);
+    // Each through push_image, which sends an image again when docker push fails (#1662, cluster-images-push.test.js).
+    expect([...text.matchAll(/^ +push_image "\$PREFIX\/([a-z-]+):\$TAG"$/gm)].map(m => m[1])).toEqual(['oscar', 'oscar-run']);
     const build = read('build-images.sh');
     expect(build).toContain('-t "$prefix/oscar:$tag"');
     expect(build).toContain('-t "$prefix/oscar-run:$tag"');

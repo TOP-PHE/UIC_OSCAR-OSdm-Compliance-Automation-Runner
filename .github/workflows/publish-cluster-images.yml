@@ -137,13 +137,36 @@ jobs:
 
       - name: Push
         # Not oscar-server: promote-release.yml publishes that one.
+        #
+        # An image is sent again when docker push fails (#1662). docker push
+        # asks the registry for each layer right after it has sent it, and
+        # stops for good on "unknown blob" when the registry does not know
+        # the layer yet. Release 2026.708: three runs of this job stopped
+        # there, on another layer each time, and the registry knew the layer
+        # minutes later. A second push in the same job sends only what the
+        # registry does not hold. A new run of the job builds the images
+        # again, so it sends every layer again: it is not a second try.
         env:
           PREFIX: ${{ steps.img.outputs.prefix }}
           TAG: ${{ steps.ref.outputs.tag }}
+          PUSH_TRIES: '5'
+          PUSH_PAUSE_SECONDS: '20'
         run: |
           set -euo pipefail
-          docker push "$PREFIX/oscar:$TAG"
-          docker push "$PREFIX/oscar-run:$TAG"
+          push_image() {
+            local image=$1 try=1
+            until docker push "$image"; do
+              if [ "$try" -ge "$PUSH_TRIES" ]; then
+                echo "::error::docker push $image failed $try times: this image is not published."
+                return 1
+              fi
+              echo "::warning::docker push $image failed (try $try of $PUSH_TRIES): sent again in $PUSH_PAUSE_SECONDS s."
+              sleep "$PUSH_PAUSE_SECONDS"
+              try=$((try + 1))
+            done
+          }
+          push_image "$PREFIX/oscar:$TAG"
+          push_image "$PREFIX/oscar-run:$TAG"
           {
             echo "## Cluster images of $TAG"
             echo ""
