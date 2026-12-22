@@ -134,7 +134,7 @@ module.exports = {
   },
   '/v1/admin/alertmanager/apply': {
     post: { tags, summary: 'Write the alerting configuration from the server settings and reload the alert service', security: bearer,
-      description: `${ADMIN} Built from the SMTP and alerting settings of the server configuration. Answers 200 whatever the outcome: { ok, mode, written, reloaded, configPath, reloadUrl, reloadStatus, reloadBody, error }. On Kubernetes nothing is written: 409 with mode kubernetes and the commands that make Alertmanager's Secret (#1175).`,
+      description: `${ADMIN} Built from the SMTP and alerting settings of the server configuration. Answers 200 whatever the outcome: { ok, mode, written, reloaded, configPath, reloadUrl, reloadStatus, reloadBody, error, alerting_file }, alerting_file being the file's state as GET /v1/admin/config gives it in server_info, read after the attempt (#1649). With no mail server or no recipient set, nothing is written and error says which is missing. On Kubernetes nothing is written: 409 with mode kubernetes and the commands that make Alertmanager's Secret (#1175).`,
       responses: { 200: { description: 'The outcome of each step' }, 401: r401, 403: r403, 409: { description: 'On Kubernetes: nothing written, the commands to run instead' }, 429: r429 } },
   },
   '/v1/admin/test-email': {

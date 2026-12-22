@@ -15,12 +15,16 @@
  *   2. writeConfig()   — fs interaction (idempotent, creates parent dirs)
  *   3. reload()        — POST /-/reload via Node fetch (mocked)
  *   4. applyConfig()   — orchestrator combining the above
+ * and, since #1649 (the last part of this file, on real files):
+ *   5. seedConfig() / seedAtStart() — what the server writes at its start
+ *   6. fileState() / alertingFile() — what Server Config says of the file
  *
  * Uses real DB writes via the shared test SQLite (the `getConfig` chain is
  * the easiest way to seed values without mocking Node's require cache).
  */
 
 const fs   = require('fs');
+const os   = require('os');
 const path = require('path');
 
 const { run } = require('../../src/db/db');
@@ -39,6 +43,13 @@ function setConfig(key, value) {
 
 function clearConfig(key) {
   run('DELETE FROM server_config WHERE key = ?', [key]);
+}
+
+// When the file was last written, read from the open file itself: no look at
+// the path first, then a read of it.
+function writtenAt(file) {
+  const fd = fs.openSync(file, 'r');
+  try { return fs.fstatSync(fd).mtimeMs; } finally { fs.closeSync(fd); }
 }
 
 // Restore fetch + fs.writeFileSync after each test so mocks don't leak.
@@ -354,5 +365,418 @@ describe('applyConfig — on Kubernetes', () => {
     expect(lines[2]).toMatch(/^ {2}&& sudo kubectl -n monitoring create secret generic oscar-alertmanager --from-file=alertmanager\.yaml="\$HOME\/alertmanager\.yaml" --dry-run=client -o yaml \| sudo kubectl apply -f -$/);
     expect(lines[3]).toBe('shred -u ~/alertmanager.yaml');
     expect(lines).toHaveLength(4);
+  });
+});
+
+// ── #1649: the file at the server's start, and what Server Config says of it ──
+// On a Docker host the server writes Alertmanager's file on a volume the two
+// containers share. At its start it writes the one made from Server Config,
+// or, where no file is yet and nothing can be made, one that sends nothing,
+// so that Alertmanager starts; a file in place is never replaced by that one.
+// alertingFile() is what Server Config shows: whose file it is, whether the
+// server's user can write it, and why the last write or reload failed.
+// These tests use real files, each in a folder of its own.
+
+describe('#1649 — the file at the start, and its state', () => {
+  const STOCK = "route:\n  receiver: 'web.hook'\nreceivers:\n  - name: 'web.hook'\n    webhook_configs:\n      - url: 'http://127.0.0.1:5001/'\n";
+  const answers = (status, body = '') => ({ ok: status >= 200 && status < 300, status, text: async () => body });
+  const refused = (code) => () => { throw Object.assign(new Error(`${code}: permission denied, open '/etc/oscar-managed/alertmanager.yml'`), { code }); };
+  let folder;
+  let file;
+  let env;
+
+  function settings(host, recipients) {
+    setConfig('SMTP_HOST', host);
+    setConfig('SMTP_USER', 'u');
+    setConfig('SMTP_PASS', 'xsmtpsib-secret-1649');
+    setConfig('SMTP_FROM', 'noreply@example.org');
+    setConfig('ALERT_RECIPIENTS', recipients);
+  }
+  const nothingSet = () => settings('', '');
+  const allSet = () => settings('smtp.example.org', 'admin@example.org');
+
+  beforeEach(() => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-alerting-'));
+    file = path.join(folder, 'alertmanager.yml');
+    env = { ALERTMANAGER_CONFIG_PATH: file };
+    am._forgetOutcome();
+    global.fetch = jest.fn().mockResolvedValue(answers(200));
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  describe('silentConfig', () => {
+    test('loads as YAML, names one receiver that sends nothing, and no mail server', () => {
+      const text = am.silentConfig();
+      const cfg = require('js-yaml').load(text);
+      expect(cfg).toEqual({ route: { receiver: 'null' }, receivers: [{ name: 'null' }] });
+      expect(text).not.toMatch(/smtp|email_configs|webhook/);
+    });
+
+    test('its first line is the one of every file OSCAR writes, its second says it sends nothing', () => {
+      const lines = am.silentConfig().split('\n');
+      expect(lines[0].startsWith(am.OSCAR_MARK)).toBe(true);
+      expect(lines[1].startsWith(am.SILENT_MARK)).toBe(true);
+      allSet();
+      const made = am.renderConfig().split('\n');
+      expect(made[0]).toBe(lines[0]);
+      expect(made[1].startsWith(am.SILENT_MARK)).toBe(false);
+    });
+  });
+
+  describe('writeConfig, only where no file is', () => {
+    test('creates the file when there is none', () => {
+      am.writeConfig('a: 1\n', { configPath: file, onlyIfAbsent: true });
+      expect(fs.readFileSync(file, 'utf8')).toBe('a: 1\n');
+    });
+
+    test('is refused by the system when a file is there, which stays as it is', () => {
+      fs.writeFileSync(file, STOCK);
+      let code = null;
+      try { am.writeConfig('a: 1\n', { configPath: file, onlyIfAbsent: true }); }
+      catch (err) { code = err.code; }
+      expect(code).toBe('EEXIST');
+      expect(fs.readFileSync(file, 'utf8')).toBe(STOCK);
+    });
+
+    test('without it, the file is replaced, as before', () => {
+      fs.writeFileSync(file, STOCK);
+      am.writeConfig('a: 1\n', { configPath: file });
+      expect(fs.readFileSync(file, 'utf8')).toBe('a: 1\n');
+    });
+
+    test('makes the folders that are missing', () => {
+      const deep = path.join(folder, 'a', 'b', 'alertmanager.yml');
+      am.writeConfig('a: 1\n', { configPath: deep });
+      expect(fs.readFileSync(deep, 'utf8')).toBe('a: 1\n');
+    });
+  });
+
+  describe('fileState', () => {
+    test('no file: missing', () => {
+      expect(am.fileState(file)).toBe('missing');
+    });
+
+    test('the file made from Server Config: recipients', () => {
+      allSet();
+      fs.writeFileSync(file, am.renderConfig());
+      expect(am.fileState(file)).toBe('recipients');
+    });
+
+    test('the file that sends nothing: silent', () => {
+      fs.writeFileSync(file, am.silentConfig());
+      expect(am.fileState(file)).toBe('silent');
+    });
+
+    test('a file OSCAR did not write: not_oscars, whatever it holds further down', () => {
+      fs.writeFileSync(file, STOCK);
+      expect(am.fileState(file)).toBe('not_oscars');
+      fs.writeFileSync(file, `# my own file\n${am.SILENT_MARK}\n${am.OSCAR_MARK}\n${STOCK}`);
+      expect(am.fileState(file)).toBe('not_oscars');
+      fs.writeFileSync(file, '');
+      expect(am.fileState(file)).toBe('not_oscars');
+    });
+
+    test('a file made by an earlier version of OSCAR is OSCAR\'s', () => {
+      fs.writeFileSync(file, '# Auto-generated by OSCAR (do not edit by hand — changes will be overwritten).\n# Source of truth: Server Config tab → SMTP + Alerting sections.\n\nglobal:\n');
+      expect(am.fileState(file)).toBe('recipients');
+    });
+
+    test('something that cannot be read as a file: unreadable', () => {
+      fs.mkdirSync(file);
+      expect(am.fileState(file)).toBe('unreadable');
+    });
+
+    test('only the first bytes are read, and the file is closed', () => {
+      fs.writeFileSync(file, am.silentConfig() + '#'.repeat(100000));
+      const open = jest.spyOn(fs, 'openSync');
+      const close = jest.spyOn(fs, 'closeSync');
+      const whole = jest.spyOn(fs, 'readFileSync');
+      expect(am.fileState(file)).toBe('silent');
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(whole).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('seedConfig — nothing to make a file from', () => {
+    beforeEach(nothingSet);
+
+    test('no file yet: the one that sends nothing is written, and Alertmanager asked to read it', async () => {
+      const r = await am.seedConfig(env);
+      expect(fs.readFileSync(file, 'utf8')).toBe(am.silentConfig());
+      expect(r).toMatchObject({ ok: true, written: true, reloaded: true, silent: true, kept: false, configPath: file, error: null });
+      expect(r.reason).toMatch(/SMTP_HOST is empty/);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(am.alertingFile(env)).toMatchObject({ state: 'silent', writable: true, last_error: null });
+    });
+
+    // The server calls it when it starts to listen: the file is there before
+    // it answers its first request, whatever Alertmanager then says.
+    test('the file is written before the function first waits', async () => {
+      let answer;
+      global.fetch = jest.fn(() => new Promise((resolve) => { answer = resolve; }));
+      const pending = am.seedConfig(env, { delays: [] });
+      expect(fs.existsSync(file)).toBe(true);
+      expect(am.fileState(file)).toBe('silent');
+      answer(answers(200));
+      expect((await pending).ok).toBe(true);
+    });
+
+    test('a mail server but no recipient: the same', async () => {
+      settings('smtp.example.org', '');
+      const r = await am.seedConfig(env);
+      expect(r.silent).toBe(true);
+      expect(r.reason).toMatch(/ALERT_RECIPIENTS is empty/);
+      expect(am.fileState(file)).toBe('silent');
+    });
+
+    test.each([
+      ['a file OSCAR did not write', () => STOCK],
+      ['the file OSCAR made from Server Config', () => { allSet(); const text = am.renderConfig(); nothingSet(); return text; }],
+      ['the file that sends nothing', () => am.silentConfig()],
+      ['an empty file', () => ''],
+    ])('%s is there: it is left as it is, and nothing is reloaded', async (_name, textOf) => {
+      const before = textOf();
+      fs.writeFileSync(file, before);
+      const written = writtenAt(file);
+      const r = await am.seedConfig(env);
+      expect(fs.readFileSync(file, 'utf8')).toBe(before);
+      expect(writtenAt(file)).toBe(written);
+      expect(r).toMatchObject({ ok: false, written: false, reloaded: false, silent: false, kept: true });
+      expect(r.error).toMatch(/SMTP_HOST is empty/);
+      expect(global.fetch).not.toHaveBeenCalled();
+      // Nothing was tried, so nothing is kept as a failure.
+      expect(am.alertingFile(env).last_error).toBeNull();
+    });
+
+    test('the write of the silent file is refused: said, and kept as the last failure', async () => {
+      jest.spyOn(fs, 'writeFileSync').mockImplementation(refused('EACCES'));
+      const r = await am.seedConfig(env);
+      expect(r).toMatchObject({ ok: false, written: false, silent: false, kept: false });
+      expect(r.error).toMatch(/^Could not write .*EACCES/);
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(am.alertingFile(env).last_error).toBe(r.error);
+    });
+  });
+
+  describe('seedConfig — a mail server and a recipient are set', () => {
+    beforeEach(allSet);
+
+    test('no file yet: the file made from Server Config is written', async () => {
+      const r = await am.seedConfig(env);
+      expect(fs.readFileSync(file, 'utf8')).toBe(am.renderConfig());
+      expect(r).toMatchObject({ ok: true, written: true, reloaded: true, silent: false, kept: false, reason: null });
+      expect(am.alertingFile(env)).toMatchObject({ state: 'recipients', writable: true, last_error: null });
+    });
+
+    test.each([
+      ['a file OSCAR did not write', () => STOCK],
+      ['the file that sends nothing', () => am.silentConfig()],
+    ])('%s is there: it is replaced, as before', async (_name, textOf) => {
+      fs.writeFileSync(file, textOf());
+      const r = await am.seedConfig(env);
+      expect(r.ok).toBe(true);
+      expect(fs.readFileSync(file, 'utf8')).toBe(am.renderConfig());
+    });
+
+    test('the write is refused: said with the file\'s path, nothing reloaded, kept as the last failure', async () => {
+      fs.writeFileSync(file, STOCK);
+      jest.spyOn(fs, 'writeFileSync').mockImplementation(refused('EACCES'));
+      const r = await am.seedConfig(env);
+      expect(r).toMatchObject({ ok: false, written: false, reloaded: false, kept: false });
+      expect(r.error).toContain(`Could not write ${file}: EACCES`);
+      expect(r.error).toContain('Server Admin Guide, section 14.7');
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(am.alertingFile(env)).toMatchObject({ state: 'not_oscars', last_error: r.error });
+    });
+
+    test('Alertmanager not there yet: the reload is asked again, and what is kept is how it ended', async () => {
+      global.fetch = jest.fn()
+        .mockRejectedValueOnce(new Error('ECONNREFUSED'))
+        .mockRejectedValueOnce(new Error('ECONNREFUSED'))
+        .mockResolvedValue(answers(200));
+      const wait = jest.fn(async () => {});
+      const r = await am.seedConfig(env, { delays: [10, 20, 30], wait });
+      expect(wait.mock.calls).toEqual([[10], [20]]);
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+      expect(r).toMatchObject({ ok: true, reloaded: true, reloadStatus: 200, error: null });
+      expect(am.alertingFile(env).last_error).toBeNull();
+    });
+
+    test('Alertmanager never there: asked once per pause and no more, the failure kept', async () => {
+      global.fetch = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
+      const wait = jest.fn(async () => {});
+      const r = await am.seedConfig(env, { delays: [10, 20, 30], wait });
+      expect(global.fetch).toHaveBeenCalledTimes(4);
+      expect(r).toMatchObject({ ok: false, written: true, reloaded: false, reloadStatus: 0 });
+      expect(r.error).toMatch(/returned no response: ECONNREFUSED/);
+      expect(am.alertingFile(env)).toMatchObject({ state: 'recipients', last_error: r.error });
+    });
+
+    test('an answer of Alertmanager, even a refusal, is not asked again', async () => {
+      global.fetch = jest.fn().mockResolvedValue(answers(500, 'failed to reload config'));
+      const wait = jest.fn(async () => {});
+      const r = await am.seedConfig(env, { delays: [10, 20], wait });
+      expect(wait).not.toHaveBeenCalled();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(r.error).toMatch(/returned 500: failed to reload config/);
+    });
+
+    test('by default it waits by itself, for about two minutes in all', async () => {
+      const total = am.SEED_RELOAD_DELAYS_MS.reduce((a, b) => a + b, 0);
+      expect(total).toBeGreaterThanOrEqual(60000);
+      expect(total).toBeLessThanOrEqual(180000);
+      global.fetch = jest.fn().mockRejectedValueOnce(new Error('ECONNREFUSED')).mockResolvedValue(answers(200));
+      const r = await am.seedConfig(env, { delays: [1] });
+      expect(r.ok).toBe(true);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  test('seedConfig on Kubernetes: nothing written, the commands instead', async () => {
+    nothingSet();
+    const write = jest.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
+    jest.spyOn(fs, 'mkdirSync').mockImplementation(() => {});
+    const r = await am.seedConfig({ KUBERNETES_SERVICE_HOST: '10.43.0.1' });
+    expect(write).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ mode: 'kubernetes', written: false, commands: am.KUBERNETES_COMMANDS });
+  });
+
+  describe('applyConfig, the button, is as before', () => {
+    test('nothing set and no file: the error, and no file is written', async () => {
+      nothingSet();
+      const r = await am.applyConfig(env);
+      expect(r).toMatchObject({ ok: false, written: false, reloaded: false });
+      expect(r.error).toMatch(/SMTP_HOST is empty/);
+      expect(r.silent).toBeUndefined();
+      expect(fs.existsSync(file)).toBe(false);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    test('all set: the file made from Server Config, at the path of the environment given', async () => {
+      allSet();
+      const r = await am.applyConfig(env);
+      expect(r).toMatchObject({ ok: true, written: true, reloaded: true, configPath: file });
+      expect(fs.readFileSync(file, 'utf8')).toBe(am.renderConfig());
+    });
+  });
+
+  describe('alertingFile — what Server Config says', () => {
+    test('a server started without the volume: not_shared, nothing about a file', () => {
+      expect(am.alertingFile({})).toEqual({ state: 'not_shared', writable: null, path: null, last_error: null, last_error_at: null });
+      // On Kubernetes with no path named too: the route does not ask there.
+      expect(am.alertingFile({ KUBERNETES_SERVICE_HOST: '10.43.0.1' }).state).toBe('not_shared');
+    });
+
+    test('the state of the file, its path, and whether the server\'s user can write it', () => {
+      fs.writeFileSync(file, STOCK);
+      expect(am.alertingFile(env)).toEqual({ state: 'not_oscars', writable: true, path: file, last_error: null, last_error_at: null });
+      const access = jest.spyOn(fs, 'accessSync').mockImplementation(refused('EACCES'));
+      expect(am.alertingFile(env)).toMatchObject({ state: 'not_oscars', writable: false });
+      expect(access).toHaveBeenCalledWith(file, fs.constants.W_OK);
+    });
+
+    test('no file: what counts is the nearest folder that exists', () => {
+      const deep = path.join(folder, 'a', 'b', 'alertmanager.yml');
+      expect(am.alertingFile({ ALERTMANAGER_CONFIG_PATH: deep })).toMatchObject({ state: 'missing', writable: true, path: deep });
+      const access = jest.spyOn(fs, 'accessSync').mockImplementation(refused('EACCES'));
+      expect(am.alertingFile({ ALERTMANAGER_CONFIG_PATH: deep }).writable).toBe(false);
+      expect(access).toHaveBeenCalledWith(folder, fs.constants.W_OK);
+    });
+
+    test('the reason of a refused write is kept with its time, and holds no secret of the settings', async () => {
+      allSet();
+      const write = jest.spyOn(fs, 'writeFileSync').mockImplementation(refused('EACCES'));
+      const before = Date.now();
+      const r = await am.applyConfig(env);
+      write.mockRestore();
+      const said = am.alertingFile(env);
+      expect(said.last_error).toBe(r.error);
+      expect(said.last_error).toContain(file);
+      expect(said.last_error).not.toContain('xsmtpsib-secret-1649');
+      expect(Date.parse(said.last_error_at)).toBeGreaterThanOrEqual(before - 1000);
+      expect(said.last_error_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    });
+
+    test('a request that writes nothing does not erase it; a write and a reload that go through do', async () => {
+      allSet();
+      const write = jest.spyOn(fs, 'writeFileSync').mockImplementation(refused('EACCES'));
+      const failed = await am.applyConfig(env);
+      write.mockRestore();
+      nothingSet();
+      await am.applyConfig(env);
+      expect(am.alertingFile(env).last_error).toBe(failed.error);
+      fs.writeFileSync(file, STOCK);
+      await am.seedConfig(env);
+      expect(am.alertingFile(env).last_error).toBe(failed.error);
+      allSet();
+      expect((await am.applyConfig(env)).ok).toBe(true);
+      expect(am.alertingFile(env)).toMatchObject({ state: 'recipients', last_error: null, last_error_at: null });
+    });
+
+    test('a reload that failed is kept too, cut to a length', async () => {
+      allSet();
+      global.fetch = jest.fn().mockResolvedValue(answers(500, 'x'.repeat(5000)));
+      const r = await am.applyConfig(env);
+      expect(r.error.length).toBeGreaterThan(5000);
+      const said = am.alertingFile(env);
+      expect(said.state).toBe('recipients');
+      expect(said.last_error).toBe(r.error.slice(0, 600));
+    });
+  });
+
+  describe('seedAtStart — what the log says, and never a rejection', () => {
+    const logOf = () => ({ info: jest.fn(), warn: jest.fn() });
+    const quick = { delays: [], wait: async () => {} };
+
+    test('the file made from Server Config: one information line', async () => {
+      allSet();
+      const log = logOf();
+      const r = await am.seedAtStart(log, env, quick);
+      expect(r.ok).toBe(true);
+      expect(log.info).toHaveBeenCalledWith({ configPath: file }, 'Alertmanager config seeded + reloaded on startup');
+      expect(log.warn).not.toHaveBeenCalled();
+    });
+
+    test('the file that sends nothing: a warning that says what to set', async () => {
+      nothingSet();
+      const log = logOf();
+      await am.seedAtStart(log, env, quick);
+      expect(log.info).not.toHaveBeenCalled();
+      expect(log.warn).toHaveBeenCalledTimes(1);
+      expect(log.warn.mock.calls[0][1]).toMatch(/sends nothing: set the mail server and the alert recipients/);
+      expect(log.warn.mock.calls[0][0]).toMatchObject({ configPath: file, reloaded: true });
+    });
+
+    test('a file left as it is: a warning that says so', async () => {
+      nothingSet();
+      fs.writeFileSync(file, STOCK);
+      const log = logOf();
+      await am.seedAtStart(log, env, quick);
+      expect(log.warn.mock.calls[0][1]).toMatch(/the file in place was left as it is/);
+      expect(log.warn.mock.calls[0][0].reason).toMatch(/SMTP_HOST is empty/);
+    });
+
+    test('a refused write: a warning with the result, which holds the reason', async () => {
+      allSet();
+      jest.spyOn(fs, 'writeFileSync').mockImplementation(refused('EACCES'));
+      const log = logOf();
+      await am.seedAtStart(log, env, quick);
+      expect(log.warn.mock.calls[0][1]).toMatch(/did not fully succeed/);
+      expect(log.warn.mock.calls[0][0].result.error).toMatch(/Could not write .*EACCES/);
+    });
+
+    test('anything thrown on the way is a warning, never a rejection', async () => {
+      allSet();
+      global.fetch = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
+      const log = logOf();
+      const r = await am.seedAtStart(log, env, { delays: [1], wait: () => Promise.reject(new Error('boom')) });
+      expect(r).toBeNull();
+      expect(log.warn).toHaveBeenCalledWith({ err: 'boom' }, 'Alertmanager config seed on startup threw');
+    });
   });
 });

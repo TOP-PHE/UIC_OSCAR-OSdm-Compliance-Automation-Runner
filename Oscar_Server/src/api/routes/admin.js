@@ -1244,6 +1244,9 @@ router.get('/config', (req, res) => {
     private_targets_allowed: allowPrivate(),
   };
   if (serverInfo.alerting_mode === 'kubernetes') serverInfo.alerting_commands = alertmanagerConfig.KUBERNETES_COMMANDS;
+  // #1649: with a file, whose file Alertmanager has, whether the server's
+  // user can write it, and why the last write or reload failed.
+  else serverInfo.alerting_file = alertmanagerConfig.alertingFile();
 
   return res.json({ config, server_info: serverInfo });
 });
@@ -1401,8 +1404,9 @@ router.post('/alertmanager/apply', async (req, res) => {
   auditLog(req.user.id, null, req.user.email,
     `alertmanager_apply:${result.ok ? 'ok' : 'failed'}:${result.error || ''}`);
   // 200 even on partial failure (file written, reload failed) — the response
-  // carries the diagnostic detail. The UI surfaces it inline regardless.
-  return res.json(result);
+  // carries the diagnostic detail. The UI surfaces it inline regardless, and
+  // draws the file's state again from alerting_file (#1649).
+  return res.json({ ...result, alerting_file: alertmanagerConfig.alertingFile() });
 });
 
 // ── POST /v1/admin/rotate-jwt-secret — invalidate all sessions ───────────────

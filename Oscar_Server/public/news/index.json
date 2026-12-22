@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-21-alerting-file-state",
+    "date": "December 21, 2026",
+    "tag": "Improvement",
+    "title": "Server Config says which file Alertmanager reads",
+    "summary": "For administrators of an OSCAR installed with Docker and the monitoring stack: the Alerting section of Server Config now starts with a line that says whether alerts are sent from the settings of the page, and why not when they are not.",
+    "content": "For the administrators of an OSCAR installed with Docker and the monitoring stack. On Kubernetes nothing changes.\n\nOSCAR writes Alertmanager's configuration from the mail server and the alert recipients of Server Config. The Alerting section of that page now starts with one line that says which file Alertmanager reads: the one OSCAR wrote from these settings; one that sends nothing, because no mail server or no recipient was set when the server started; or a file OSCAR did not write. When the server cannot write the file, or the last write or reload failed, the line says so with the reason.\n\nA new installation needs no step on the machine for that file: the server can write it whichever container starts first, and until a mail server and a recipient are set, Alertmanager starts on a configuration that sends nothing. A file that is there is never replaced by that one.\n\nWhat to do: open Admin, Server Config, Alerting, and read the line. If it says that the server's user cannot write the file, do the one step of the Server Admin Guide, section 14.7, on the machine, then click Apply alerting config. Then send the test alert of section 14.4 to see it arrive."
+  },
+  {
     "id": "2026-12-21-token-address",
     "date": "December 21, 2026",
     "tag": "Security",

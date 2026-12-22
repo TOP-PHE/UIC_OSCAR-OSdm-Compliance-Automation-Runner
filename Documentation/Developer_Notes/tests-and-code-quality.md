@@ -233,9 +233,10 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
     runs, then taken out). With the delay at 10 s the line is gone without
     those files; with them, the two workers that had run them still held their
     listeners and their threads' ports and were ended by force. One more file
-    outlives its results, by 5 s: `alertmanagerConfig.test.js` (`reload()` in
-    `utils/alertmanagerConfig.js` leaves its timer when `fetch` fails). The
-    other 423 test files, run alone, end by themselves. **To look at one file:
+    outlived its results, by 5 s, until 1.11.655: `alertmanagerConfig.test.js`
+    (`reload()` in `utils/alertmanagerConfig.js` left its timer when `fetch`
+    failed; it clears it now). The other 423 test files, run alone, end by
+    themselves. **To look at one file:
     `timeout -s KILL 60 npx jest <file>`, then the same with
     `--detectOpenHandles`.** A file that stays open fails no test: only the
     time limit tells it.

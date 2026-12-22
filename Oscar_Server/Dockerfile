@@ -122,11 +122,18 @@ RUN mkdir -p data/artifacts data/datafiles
 # The runs' working folders (RUN_WORKSPACES_DIR), outside data/: with run
 # isolation the runner agent's container shares this folder, never data/.
 RUN mkdir -p run-workspaces
+# Where the server writes Alertmanager's file on a Docker host (#1649,
+# ALERTMANAGER_CONFIG_PATH). OSCAR_Deploy/docker-compose.metrics.yml mounts
+# the volume the two containers share on it: a new, empty volume takes this
+# folder's owner and rights at its first mount, so the server's user can
+# write the file there and Alertmanager's user, which is another, can read it.
+RUN mkdir -p /etc/oscar-managed
 
 # Security: run as non-root user
-# The official node image already has a 'node' user (uid 1000). Only the two
+# The official node image already has a 'node' user (uid 1000). Only the
 # folders written at run time are its own: SQLite, data files and artifacts
-# under /app/data, the runs' working folders under /app/run-workspaces.
+# under /app/data, the runs' working folders under /app/run-workspaces, and
+# /etc/oscar-managed for Alertmanager's file (others read it, never write).
 #
 # The program (#1489) stays root's, as COPY left it, and nobody else may
 # write it: src/, public/, node_modules/ and package.json are read and run by
@@ -135,14 +142,15 @@ RUN mkdir -p run-workspaces
 #
 # OpenShift (#1059): its default security policy runs the container under an
 # arbitrary uid in group 0, and Kubernetes can only check `runAsNonRoot`
-# against a numeric USER. So the two folders also belong to group 0 with the
+# against a numeric USER. So these folders also belong to group 0 with the
 # owner's rights, and USER names uid 1000 (the same `node` user, so Docker
-# and the VPS see no difference). On a cluster they are mounted volumes
-# (OSCAR_Deploy/kubernetes/).
+# and the VPS see no difference). On a cluster the first two are mounted
+# volumes (OSCAR_Deploy/kubernetes/), and the third is not used.
 RUN chmod -R go-w /app && \
-    chown -R node:node /app/data /app/run-workspaces && \
-    chgrp -R 0 /app/data /app/run-workspaces && \
-    chmod -R g=u /app/data /app/run-workspaces
+    chown -R node:node /app/data /app/run-workspaces /etc/oscar-managed && \
+    chgrp -R 0 /app/data /app/run-workspaces /etc/oscar-managed && \
+    chmod -R g=u /app/data /app/run-workspaces /etc/oscar-managed && \
+    chmod o=rx /etc/oscar-managed
 USER 1000
 
 # The image is a production server: a container started without NODE_ENV
