@@ -967,9 +967,17 @@ in the Secret: *Is it there?* and *What it holds* above show it.
 | `deployments.apps "oscar" not found`, or `container not found` | OSCAR is not running. `sudo kubectl -n oscar get pods` must show `1/1` first. |
 
 Good to know:
-- From server 1.11.494 the file sends the chart's Watchdog (an alert that
-  always fires) and its "info" alerts to no one; an earlier server's file
-  mails the Watchdog every 4 hours.
+- **The weekly test e-mail** (from server 1.11.657, #1655). The chart's
+  `Watchdog` is an alert that always fires. The file mails it once a week, on
+  Monday between 08:00 and 09:00 UTC, to the alert recipients:
+  `[OSCAR FIRING] Watchdog`, by the path every alert takes. A Monday without
+  it says that alerts may not arrive (*The alert chain*, below). The chart's
+  `InfoInhibitor` and its "info" alerts go to no one.
+- **A Secret made from an earlier server** keeps what that server wrote: from
+  1.11.494 to 1.11.656 the `Watchdog` goes to no one (no weekly e-mail);
+  before 1.11.494 it is mailed every 4 hours. Run the block above once on
+  server 1.11.657 or later to get the weekly e-mail. A Secret made *By hand*:
+  take the weekly route and the `time_intervals` block of the example.
 - *Apply alerting config* on that page writes the VPS's file: never needed
   here, and never clicked (from server 1.11.495 the page shows this block in
   its place).
@@ -1068,6 +1076,21 @@ What differs from the VPS:
   Secret of step 1: after a change in Server Config, run step 1's lines
   again. A Secret made by hand: edit a copy of the example again, then
   `sudo kubectl -n monitoring create secret generic oscar-alertmanager --from-file=alertmanager.yaml="$HOME/alertmanager.yaml" --dry-run=client -o yaml | sudo kubectl apply -f -`.
+- **The alert chain** (#1655). The chart reads Prometheus and Alertmanager
+  itself and watches them with its own rules, mailed like any alert:
+  `AlertmanagerFailedToSendAlerts` (an alert e-mail was not delivered),
+  `AlertmanagerFailedReload` (Alertmanager refused its configuration),
+  `PrometheusErrorSendingAlertsToAnyAlertmanager` and
+  `PrometheusNotConnectedToAlertmanagers` (Prometheus cannot hand its alerts
+  over), `PrometheusRuleFailures` (a rule cannot be evaluated), and
+  `TargetDown` (Alertmanager or Loki stops answering). The VPS's own group
+  for it, `oscar.alert-chain`, is not installed here. Prometheus reads
+  Loki's own figures (job `loki`). Alloy, which stands in for the VPS's
+  Promtail, shows its figures to its own pod only: the chart's
+  `KubePodNotReady` and `KubePodCrashLooping` watch its pod. These alerts
+  travel by the chain they watch: while it is broken they show on
+  Prometheus's page (next point), and the weekly `Watchdog` e-mail of step 1
+  does not come.
 - **Prometheus's and Alertmanager's pages are not published.** To look at
   them: `sudo kubectl -n monitoring port-forward service/kube-prometheus-stack-prometheus 9090`
   on the machine, `ssh -L 9090:localhost:9090 <machine>` from your PC, then
@@ -1194,6 +1217,10 @@ sudo kubectl apply -k OSCAR_Deploy/kubernetes/monitoring/oscar
   k3s within minutes; new dashboards and alert rules come with
   `monitoring/oscar`.
 - Alertmanager's Secret is not in these files: it stays as 8a step 1 made it.
+  **The first time the machine moves to server 1.11.657 or later, run 8a
+  step 1's block *With Server Config's values* once** (the one that ends
+  with `shred`): the Secret then mails the chart's `Watchdog` once a
+  week, the test of the alert chain (#1655). Until then nothing changes.
 - `sudo kubectl -n monitoring get pods`, read just after the block, shows the
   pods as they were. k3s applies a changed chart within minutes
   (`sudo kubectl get jobs -A | grep helm`: `Complete` for

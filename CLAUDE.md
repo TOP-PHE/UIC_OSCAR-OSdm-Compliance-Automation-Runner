@@ -363,6 +363,13 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
 - The VPS's `oscar` and `oscar-runner` containers are read-only
 - The volume the server shares with Alertmanager is the server's to write; Alertmanager only reads it
   - No `depends_on` between the two
+- The alert chain is watched by rules of its own, and one alert that always fires is mailed once a week
+  - A metric name of a rule is read in the source of the pinned version
+  - A labelled counter is summed before it meets another condition
+  - The alert that always fires has a severity of its own
+  - The annotations of these rules hold no `{{ }}`
+  - On a cluster the group is left out
+  - An installed VPS restarts Prometheus once
 - Both images say `NODE_ENV=production`
 - Deploy:
 - Kubernetes and OpenShift: one pod

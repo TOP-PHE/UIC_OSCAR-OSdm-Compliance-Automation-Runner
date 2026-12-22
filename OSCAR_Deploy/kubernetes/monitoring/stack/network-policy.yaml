@@ -12,7 +12,9 @@
 # - Grafana: Traefik only (the way in, behind OSCAR's sign-in check);
 # - Prometheus: Grafana, and Prometheus itself (its own figures);
 # - Alertmanager: Prometheus, which sends it the alerts, and Grafana;
-# - Loki: Alloy, which writes, and Grafana, which reads;
+# - Loki: Alloy, which writes, Grafana, which reads, and Prometheus, which
+#   reads Loki's own figures at /metrics (#1655; on the VPS the two share
+#   the "monitoring" network too);
 # - Alloy: nobody (it reads the logs and writes to Loki; its own page
 #   listens on the pod's loopback only).
 # The other pods of the chart (operator, kube-state-metrics) are left as the
@@ -108,6 +110,9 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: grafana
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
       ports:
         - { protocol: TCP, port: 3100 }
 ---
