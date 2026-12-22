@@ -91,6 +91,21 @@ release's tag:
 There is no `:stable` or `:latest` for a cluster: it runs the release its
 overlay names, and moves to another by changing that tag (section 10).
 
+**Before you move to a release, check that its two images are there**: they
+are published by a job of their own, after the release, and that job can
+fail while the release itself went well.
+
+```bash
+RELEASE=release-2026.529          # ← yours: the release to deploy
+docker manifest inspect ghcr.io/top-phe/oscar:$RELEASE > /dev/null && echo "oscar: there"
+docker manifest inspect ghcr.io/top-phe/oscar-run:$RELEASE > /dev/null && echo "oscar-run: there"
+```
+
+When one is missing (`manifest unknown`), the cluster cannot pull it: stay on
+the release you run, and ask the maintainers to publish that release's images
+(GitHub → Actions → *Publish · cluster images to GHCR* → *Run workflow*, with
+the release's tag), or build your own as below.
+
 **Building your own** (for a registry of yours, or to check what you run):
 from a checkout of the **release** you deploy, so that the server and the
 collection are a pair OSCAR has tested together:

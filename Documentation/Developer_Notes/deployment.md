@@ -311,6 +311,20 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     `ghcr.io/top-phe/oscar` and `oscar-run`, tagged with the release only,
     built by `build-images.sh`. The overlays name them with a release
     `compatibility.json` lists (a test), not necessarily the current one.
+    **Its push is tried again, in the same job** (#1662, `push_image()`,
+    `PUSH_TRIES` 5, `PUSH_PAUSE_SECONDS` 20): `docker push` asks the registry
+    for each layer right after it has sent it, and stops for good on `unknown
+    blob` when the registry does not know it yet. Release 2026.708: three
+    runs stopped there, on another layer each time (the 8th, the 18th, the
+    2nd), and the registry knew the layer minutes later. **A new run of the
+    job is not a second try**: it builds the images again, so every layer is
+    new and sent again. The server image is pushed by buildx
+    (`promote-release.yml`), which makes no such check. A release whose job
+    failed is published by `workflow_dispatch` with its tag: the workflow
+    file is `main`'s, the checkout the tag's, so **the step's script holds
+    its retry itself, not a file of the checkout**.
+    `cluster-images-push.test.js` runs the step's own script with stand-ins
+    for `docker` and `sleep`.
   - **Moving data in or out of the volume is `oscar-data.sh`** (`load` a VPS
     backup's `data/`, `save` a cold copy): OSCAR's Deployment to 0, a pod
     made from that Deployment's own image, security context and claim (jq),
