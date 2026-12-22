@@ -178,12 +178,13 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     back.
   - **The list is `docker image ls --all --digests --format '{{.Repository}}
     {{.Digest}}'`, of every repository, and the script keeps the lines whose
-    name is exactly the server's.** `--all`: since Docker 29 the CLI leaves
-    out an image without a tag, and an image pulled by digest has none.
-    `--digests`: without it, an image held by digests alone is one line that
-    names no digest. Both are read in the CLI's source (`image/list.go`,
-    `formatter/image.go`), not tried on a Docker 29: so nothing is removed
-    unless the list shows the digest just started.
+    name is exactly the server's.** `--all`: without it the CLI's current
+    source leaves out every image without a tag, and an image pulled by
+    digest has none (`image/list.go`, read on 2026-12-22; at 29.0.0 it left
+    out only an image with neither tag nor digest). `--digests`: without it,
+    an image held by digests alone is one line that names no digest
+    (`formatter/image.go`). Both are read, not tried on a real Docker: so
+    nothing is removed unless the list shows the digest just started.
   - **What docker answers stays out of the log** (it can name a path or a
     container): the `NOTE` line gives how many images docker did not remove
     and the first one's digest, after `images of <repository>: N removed, M

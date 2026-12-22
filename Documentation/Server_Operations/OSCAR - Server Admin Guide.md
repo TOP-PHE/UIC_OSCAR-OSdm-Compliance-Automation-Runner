@@ -1099,6 +1099,14 @@ The usual line is `images of ghcr.io/top-phe/oscar-server: 1 removed, 2 kept`.
 
 **It takes effect once the installed copy of the script is the new one.** A promotion runs `/usr/local/sbin/oscar-refresh-collection`, a copy made by hand, never the checkout's file: *auto-deploy-setup.md*, step 4, *Updating the installed script*. Until then promotions go on as before and remove no image. The first promotion after it removes every earlier server image but the one it replaces.
 
+The removal was tested with a stand-in for Docker, not on a real one. To see on the machine that Docker lists the server's images as the script reads them (this changes nothing):
+
+```bash
+sudo docker image ls --all --digests --format '{{.Repository}} {{.Digest}}' | grep -c '^ghcr.io/top-phe/oscar-server sha256:'
+```
+
+It prints how many server images the machine holds: 1 at least while the server runs. With `0` the script would remove nothing and write `NOTE: docker's list of images does not show …` in the deploy log: report it on the repository.
+
 **A machine installed before: free the room once.** Look first:
 
 ```bash
@@ -1108,7 +1116,7 @@ sudo docker image ls --all --digests ghcr.io/top-phe/oscar-server
 sudo docker ps -a --format '{{.Names}}\t{{.Status}}'
 ```
 
-`--all` is needed: since Docker 29 the list leaves out an image without a tag, and an image pulled by digest has none. Every container of the installation should be in the last list, running: an image is kept for a container that exists, even stopped, and removed when its container is gone.
+Keep `--all`: a recent Docker may leave an image without a tag out of its list, and an image pulled by digest has none. Every container of the installation should be in the last list, running: an image is kept for a container that exists, even stopped, and removed when its container is gone.
 
 ```bash
 sudo docker image prune -a

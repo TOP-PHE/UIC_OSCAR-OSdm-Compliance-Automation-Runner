@@ -152,10 +152,10 @@ const hasBash = (process.platform !== 'win32' || process.env.OSCAR_TEST_BASH ===
 const bashTest = hasBash ? test : test.skip;
 
 // The images it holds are the lines of $STUB_DIR/images, "<repository> <digest>"
-// each, none with a tag. As the Docker CLI does, it lists an image without a
-// tag only with --all, and its digest only with --digests; a removal takes out
-// the one line its reference names, and what it writes on stderr is not for
-// the script's log.
+// each, none with a tag. It lists them as the Docker CLI's current source does:
+// an image without a tag only with --all, and its digest only with --digests.
+// A removal takes out the one line its reference names, and what it writes on
+// stderr is not for the script's log.
 const DOCKER_STUB = `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$STUB_DIR/docker.log"
 state="$STUB_DIR/running"

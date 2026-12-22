@@ -249,8 +249,9 @@ log "starting ${SERVICES[*]} on $IMAGE@$DIGEST (before: ${PREVIOUS:-none})"
 # The list is docker's, of every repository, read here for this one's lines:
 #   --digests  one line per digest (without it, an image pulled by digest
 #              is one line that names none);
-#   --all      since Docker 29 the list leaves out an image without a tag,
-#              and an image pulled by digest has none.
+#   --all      a Docker CLI may leave an image without a tag out of its list
+#              (the CLI's current source does; 29.0 did not yet), and an
+#              image pulled by digest has none.
 # Nothing is removed unless that list holds the image just started: a list
 # that does not show it is not one to remove from.
 #
