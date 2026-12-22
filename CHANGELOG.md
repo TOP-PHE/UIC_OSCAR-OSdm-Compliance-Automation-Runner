@@ -1458,6 +1458,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.660] / [collection-OTST_V2.0.295] — 2026-12-22
+
+Release 2026.708 (`current_release`). Servers 1.11.652 and 1.11.654 to 1.11.660, listed as 2026.700 and 2026.702 to 2026.708, are released with it. The collection stays OTST_V2.0.295 and the simulator 0.89.0.
+
+**Release 2026.708 (`current_release`)**, with everything merged since 2026.699:
+- Server 1.11.652 (2026.700, PR #1641, issue #1640): the Company Queue panels of the Dashboard and New Run list the runs going and the next 10 queued, then one line for the others; the list of runs is no longer pushed down the page.
+- Server 1.11.654 (2026.702, PR #1648, issue #1647): OAuth2 credentials saved in API Config are entered for one token address. A save that moves the token URL to another address asks for the client ID, the client secret and the extra credential again, or empties them.
+- Server 1.11.655 (2026.703, PR #1650, issue #1649): on a Docker host with the monitoring stack, the server writes Alertmanager's file at its start, and Server Config says which file is read.
+- Server 1.11.656 (2026.704, PR #1654, issue #1651): `parse5` 8.1.1 and `css-what` 8.1.0 in the Bruno CLI's tree, `node:22-slim` at its digest of 2026-12-19 (Node 22.24.0). No code change.
+- Server 1.11.657 (2026.705, PR #1658, issue #1655): the alert chain is watched (Alertmanager, Loki and Promtail read by Prometheus, eight alerts), and a weekly test e-mail on Monday between 08:00 and 09:00 UTC says the chain works.
+- Server 1.11.658 (2026.706, PR #1659, issue #1656): every line of the audit trail keeps the address and the browser of the request it comes from.
+- Server 1.11.659 (2026.707, PR #1660, issue #1657): the administrators are told by e-mail of the sensitive administration actions (a second factor reset, the session secret replaced, a setting of Server Config changed, a company deleted, the simulator's administration changed, an invited administrator or certifier in use).
+- Server 1.11.660 (2026.708, PR #1644, issue #1642): a run's results file is masked before it is kept. Results files stored before are left as they are: **testers should change their subscription key** (the news entry says how).
+- No version (PR #1653, issue #1652): the VPS's deploy script removes the server images of earlier releases, once its installed copy is the new one.
+- Servers 1.11.653 and release 2026.701 were kept for #1642 while it was open; they stay unused.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before the promotion, on the VPS:** install the new copy of the deploy script (*auto-deploy-setup.md*, step 4, *Updating the installed script*), if it is not done yet. Without it the promotion goes on as before and removes no image.
+- **Tags:** `server-v1.11.652`, `server-v1.11.654`, `server-v1.11.655` and `server-v1.11.658` exist. The auto-tag runs of #1654 and #1658 were cancelled while another waited, so `server-v1.11.656` (commit `245cbf4f`) and `server-v1.11.657` (commit `d18d7806`) have no tag. When this was written, the run of #1660 (`server-v1.11.659`, commit `192f70bd`) waited for its approval and the run of #1644 (`server-v1.11.660`, commit `7bc39dd8`) was queued behind it. This PR's run makes none of these: it tags only what its own commit changes.
+- **Before this PR is merged:** approve the run of #1660, then the run of #1644 once it asks. A run still queued when this PR's run arrives is cancelled, and its `server-v` tag is then not made; the release does not need it.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.708`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. With the new deploy script installed, the log then says how many server images were removed and kept.
+- **At the start:** no migration, no setting to change. The server writes Alertmanager's file, with the route of the weekly test e-mail.
+- **After it, on the VPS, once:** restart Prometheus with the compose files the server was made from, so that it reads its three new jobs and the alert chain's rules (*Server Admin Guide*, section 14.8, with three lines to check). The first weekly test e-mail then comes on the next Monday morning.
+- **After it, for the users:** the news tell testers to change their subscription key, and administrators what the new e-mails are.
+- **The simulator's host** takes the new `node:22-slim` image at its next `git pull` and `docker compose up -d` in its deployment folder; its version does not move, and nothing presses.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*; the Secret of Alertmanager is made again from Server Config (section 8a) for the weekly test e-mail (oscartest is off for now).
+
+#### How it was checked
+- **Each PR passed the full CI** on its last commit (lint, unit and integration tests, the two CodeQL analyses, the Trivy image scan, Sonar).
+- **#1658:** the rules and the rendered Alertmanager file were checked by `promtool` and `amtool` in the kind job, with the real containers' metrics.
+- **#1659 and #1660:** each action through its real route behind one proxy; faults tried one at a time, each failing a test (7 and 27).
+- **#1644:** 300 files drawn at random against a reference that parses them, and 21 more cases at four window sizes: no value of the run left, the JSON still valid.
+- **#1653:** with a stand-in for Docker, not on a real one; the guide gives a read-only line for the machine.
+- **This PR:** the lint and the release tests (`compatibility.json`).
+- **Not verified:** the alert chain and the weekly e-mail on the production VPS (after the restart of Prometheus), and the removal of images by a real promotion.
+
 ## [server-1.11.651] / [collection-OTST_V2.0.295] — 2026-12-19
 
 Release 2026.699 (`current_release`). Servers 1.11.649, 1.11.650 and 1.11.651 and collections OTST_V2.0.294 and OTST_V2.0.295, listed as 2026.697, 2026.698 and 2026.699, are released with it. Simulators 0.88.0 and 0.89.0 are released on their own (their sections below).
