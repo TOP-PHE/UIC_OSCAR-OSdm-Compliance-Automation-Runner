@@ -1557,6 +1557,32 @@ const MIGRATIONS = [
                   SET invited_until = (SELECT MAX(t.expires_at) FROM password_reset_tokens t WHERE t.user_id = users.id AND t.welcome = 1)
                 WHERE invited_until IS NULL`);
   }},
+  { version: 74, name: 'audit-trail-tied', up: () => {
+      // The lines of the audit trail (auth_events) are tied to one another
+      // (#1669, utils/auditChain.js): an entry per line written from the day
+      // the trail starts, and one row saying where the trail starts and ends.
+      // The values are made with a key that is not in the database, so the
+      // tables are made here and filled by the server, which has the key.
+      // No foreign key: an entry outlives the line it names, which is how a
+      // line that was removed is found. The lines of before get no entry.
+      db.exec(`CREATE TABLE IF NOT EXISTS audit_chain (
+        seq          INTEGER PRIMARY KEY,
+        event_id     INTEGER NOT NULL UNIQUE,
+        user_hash    TEXT NOT NULL,
+        company_hash TEXT NOT NULL,
+        line_hash    TEXT NOT NULL,
+        chain_hash   TEXT NOT NULL
+      )`);
+      db.exec(`CREATE TABLE IF NOT EXISTS audit_chain_head (
+        id            INTEGER PRIMARY KEY CHECK (id = 1),
+        base_event_id INTEGER NOT NULL,
+        start_seq     INTEGER NOT NULL,
+        started_at    TEXT NOT NULL,
+        seq           INTEGER NOT NULL,
+        chain_hash    TEXT NOT NULL,
+        mac           TEXT NOT NULL
+      )`);
+  }},
 ];
 
 // An index a migration makes on a table whose statistics the database holds

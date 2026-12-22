@@ -26,6 +26,7 @@ const { loginAttempts } = require('../../utils/metrics');
 const SessionCookie = require('../../utils/sessionCookie');
 const KnownBrowsers = require('./knownBrowsers');
 const { originOf } = require('../../utils/requestOrigin');
+const AuditTrail = require('../../utils/auditTrail');
 
 const JWT_EXPIRY     = '8h';
 const JWT_EXPIRY_SEC = 8 * 60 * 60;   // same as JWT_EXPIRY in seconds
@@ -66,8 +67,9 @@ function authClientMeta(req) {
 }
 
 function logAuthEvent({ userId = null, companyId = null, email = null, eventType, ip = null, userAgent = null }) {
-  run(`INSERT INTO auth_events (user_id, company_id, email, event_type, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?)`,
-    [userId, companyId, email, eventType, ip, userAgent]);
+  // Written and tied to the line before it (#1669). It throws as the
+  // statement it replaces did: a sign-in is not answered without its line.
+  AuditTrail.writeOrThrow({ userId, companyId, email, eventType, ip, userAgent });
 }
 
 /** Logs an authentication event of `user` for this request. */

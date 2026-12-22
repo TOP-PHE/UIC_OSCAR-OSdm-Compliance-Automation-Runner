@@ -426,8 +426,43 @@ function httpDurationMiddlewareFor(listener) {
 }
 const httpDurationMiddleware = httpDurationMiddlewareFor('public');
 
+// ── The audit trail (#1669) ──────────────────────────────────────────────────
+// Set by utils/auditTrail.js: the state at the last check (one series per
+// state, 1 for the one it is in), the places where it did not hold, when it
+// was last checked, and the place of its last line as this server wrote or
+// read it. That place only goes up while the server runs: a lower value
+// after a restart says the trail in the database is shorter than it was.
+const AUDIT_TRAIL_STATES = Object.freeze(['whole', 'broken', 'not_started', 'not_checked']);
+const auditTrailState = new promClient.Gauge({
+  name: 'oscar_audit_trail_state',
+  help: 'The audit trail at its last check: 1 for the state it is in, 0 for the others (whole, broken, not_started, not_checked: no check since the server started, or the last one could not be made)',
+  labelNames: ['state'],
+  registers: [register]
+});
+for (const state of AUDIT_TRAIL_STATES) auditTrailState.set({ state }, state === 'not_checked' ? 1 : 0);
+const auditTrailBreaks = new promClient.Gauge({
+  name: 'oscar_audit_trail_breaks',
+  help: 'Places where the audit trail did not hold at its last check',
+  registers: [register]
+});
+const auditTrailSeq = new promClient.Gauge({
+  name: 'oscar_audit_trail_seq',
+  help: "The place of the audit trail's last line, as this server wrote or read it: it only goes up while the server runs",
+  registers: [register]
+});
+const auditTrailChecked = new promClient.Gauge({
+  name: 'oscar_audit_trail_last_check_timestamp_seconds',
+  help: 'When the audit trail was last checked, as Unix time (0: not since the server started)',
+  registers: [register]
+});
+
 module.exports = {
   register,
+  AUDIT_TRAIL_STATES,
+  auditTrailState,
+  auditTrailBreaks,
+  auditTrailSeq,
+  auditTrailChecked,
   httpDurationMiddleware,
   httpDurationMiddlewareFor,
   routeLabel,

@@ -19,6 +19,7 @@ const { stripTrailingSlashes } = require('../../utils/osdm-client');
 const { normalizeRole } = require('../middleware/auth');
 const { isDeveloperMode } = require('../../utils/serverMode');
 const { originFor } = require('../../utils/requestOrigin');
+const AuditTrail = require('../../utils/auditTrail');
 const { administrationRefusal } = require('../../services/simulatorAdmin');
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -64,10 +65,8 @@ function ensurePlatformCompany() {
 function auditLog(userId, companyId, email, eventType, from) {
   try {
     const { ip, userAgent } = originFor(from);
-    run(
-      `INSERT INTO auth_events (user_id, company_id, email, event_type, ip, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
-      [userId, companyId, email, eventType, ip, userAgent]
-    );
+    // Written and tied to the line before it (#1669, utils/auditTrail.js).
+    AuditTrail.write({ userId, companyId, email, eventType, ip, userAgent });
   } catch (_) { /* never block on audit failures */ }
 }
 
@@ -186,7 +185,8 @@ function linkTo(req, pagePath) {
   let set = String(process.env.APP_URL || '');
   while (set.endsWith('/')) set = set.slice(0, -1);
   if (set) return `${set}${pagePath}`;
-  if (!isDeveloperMode()) return undefined;
+  // No request behind the e-mail (the server writes it by itself): no link.
+  if (!isDeveloperMode() || !req) return undefined;
   return `${req.protocol}://${req.get('host')}${pagePath}`;
 }
 

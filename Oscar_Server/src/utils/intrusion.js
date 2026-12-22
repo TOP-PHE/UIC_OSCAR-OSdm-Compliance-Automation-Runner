@@ -31,6 +31,7 @@ const { get, all, run, transaction } = require('../db/db');
 const log = require('./logger').child({ module: 'intrusion' });
 const keptPods = require('../worker/keptPods');
 const { withoutRequest } = require('./requestOrigin');
+const AuditTrail = require('./auditTrail');
 
 // The audit line of a finding comes from a run, not from a request (#1656).
 const FROM_A_RUN = withoutRequest('found in a run');
@@ -107,8 +108,12 @@ function recordIntrusion({ runId, companyId, userId, kind, step }, notify = noti
            WHERE id = ? AND endpoint_suspended_at IS NULL`, [companyId]);
       run(`UPDATE tester_credentials SET cached_token_enc = NULL, cached_token_expires_at = NULL, cached_token_cred_fp = NULL
            WHERE company_id = ?`, [companyId]);
-      run(`INSERT INTO auth_events (user_id, company_id, email, event_type, ip, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
-        [userId || null, companyId, null, `intrusion_detected:${kind}:${runId}`, FROM_A_RUN.ip, FROM_A_RUN.userAgent]);
+      // Its line of the audit trail, tied (#1669), in this transaction: the
+      // record and its line are kept together or not at all.
+      AuditTrail.writeOrThrow({
+        userId: userId || null, companyId, email: null, eventType: `intrusion_detected:${kind}:${runId}`,
+        ip: FROM_A_RUN.ip, userAgent: FROM_A_RUN.userAgent,
+      });
     });
     const event = get('SELECT * FROM security_event WHERE id = ?', [id]);
     Promise.resolve().then(() => notify(event)).catch(err => log.error({ err: err.message, runId }, 'intrusion alert not sent'));
