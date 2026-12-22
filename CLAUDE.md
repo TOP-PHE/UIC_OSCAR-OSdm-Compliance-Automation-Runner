@@ -363,6 +363,11 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - No `depends_on` between the two
 - Both images say `NODE_ENV=production`
 - Deploy:
+- The deploy script removes the server images of earlier releases itself: by digest, after the `deployed` line, and nothing in it fails a deploy
+  - Kept: the digest in service, the one `.env` named before it was rewritten, and the one the container was made from
+  - A removal names `ghcr.io/top-phe/oscar-server@<digest>` and nothing else
+  - The list is `docker image ls --all --digests --format '{{.Repository}} {{.Digest}}'`, of every repository, and the script keeps the lines whose name is exactly the server's.
+  - What docker answers stays out of the log
 - Kubernetes and OpenShift: one pod
   - `replicas: 1` and `Recreate`, never more
   - The image's program is root's

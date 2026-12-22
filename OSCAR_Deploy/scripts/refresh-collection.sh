@@ -45,6 +45,10 @@
 #     can move decides what runs.
 #   - Waits for the server to be healthy on that image, and fails when it is
 #     not (the workflow then goes red).
+#   - Then removes the images of that repository that earlier releases left,
+#     but the one in service before this one (#1652): by their digests, never
+#     an image of another repository, never a prune. What it cannot remove is
+#     a NOTE in the log; the deploy is done by then and stays done.
 #   - Logs to syslog so you can audit deploys with `journalctl -t oscar-deploy`.
 
 set -euo pipefail
@@ -190,6 +194,9 @@ if as_needed docker inspect oscar-runner >/dev/null 2>&1; then
 fi
 
 PREVIOUS=$(as_needed grep -E '^OSCAR_IMAGE_DIGEST=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- || true)
+# The image the server runs before this deploy, as its container names it:
+# what .env names, unless .env was changed by hand since.
+WAS_RUNNING=$(as_needed docker inspect oscar --format '{{.Config.Image}}' 2>/dev/null || true)
 
 # OSCAR_IMAGE_DIGEST=<digest> in .env: the line replaced, else added on a
 # line of its own. Only a checked digest ever reaches it.
@@ -222,6 +229,86 @@ if ! (cd "$DEPLOY_DIR" && as_needed docker compose "${COMPOSE_ARGS[@]}" up -d --
 fi
 log "starting ${SERVICES[*]} on $IMAGE@$DIGEST (before: ${PREVIOUS:-none})"
 
+# ── The images of earlier releases ──────────────────────────────────────────
+# Every deploy pulls its image by digest and nothing else on the machine
+# removes one: about 800 MB a release, until the disk is full (#1652). Called
+# once the server is healthy on the new image, and only then.
+#
+# Kept: the image in service, and the one in service before it (the digest
+# .env named and the one the container was made from), for a way back without
+# a download (auto-deploy-setup.md, "Rolling back production"). When the
+# image in service did not change (a promotion run again), the one before it
+# is not known, and nothing is removed.
+#
+# Removed: the other digests of this repository, each by its own reference,
+# `docker image rm <repository>@<digest>`. That names one reference of this
+# repository and nothing else, so an image of another repository is never
+# touched, and without --force docker refuses an image a container uses.
+# Never a prune: it would take the monitoring stack's images too.
+#
+# The list is docker's, of every repository, read here for this one's lines:
+#   --digests  one line per digest (without it, an image pulled by digest
+#              is one line that names none);
+#   --all      since Docker 29 the list leaves out an image without a tag,
+#              and an image pulled by digest has none.
+# Nothing is removed unless that list holds the image just started: a list
+# that does not show it is not one to remove from.
+#
+# The caller ignores this function's status: nothing in it fails a deploy.
+remove_earlier_images() {
+  local listed repo digest before removed=0 kept=0 failed=0 first_failed=""
+  # The digests to keep, and whether the image in service before is known.
+  local keep=" $DIGEST " known=0
+  before="${WAS_RUNNING#"$IMAGE@"}"
+  if [ "$before" = "$WAS_RUNNING" ]; then
+    before=""
+  fi
+  for digest in "$PREVIOUS" "$before"; do
+    if [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] && [ "$digest" != "$DIGEST" ]; then
+      keep+="$digest "
+      known=1
+    fi
+  done
+
+  if ! listed=$(as_needed docker image ls --all --digests --format '{{.Repository}} {{.Digest}}' 2>/dev/null); then
+    log "NOTE: docker did not list its images: none of $IMAGE removed."
+    return 0
+  fi
+  # This repository's digests, each once.
+  local -a ours=()
+  local seen=" "
+  while read -r repo digest _; do
+    if [ "$repo" = "$IMAGE" ] && [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] && [[ "$seen" != *" $digest "* ]]; then
+      ours+=("$digest")
+      seen+="$digest "
+    fi
+  done <<< "$listed"
+  if [[ "$seen" != *" $DIGEST "* ]]; then
+    log "NOTE: docker's list of images does not show $IMAGE@$DIGEST: none of $IMAGE removed."
+    return 0
+  fi
+  if [ "$known" = 0 ]; then
+    log "images of $IMAGE: 0 removed, ${#ours[@]} kept (the image in service did not change, or .env named none: the one before it is not known)"
+    return 0
+  fi
+
+  for digest in "${ours[@]}"; do
+    if [[ "$keep" == *" $digest "* ]]; then
+      kept=$((kept + 1))
+    elif as_needed docker image rm "$IMAGE@$digest" >/dev/null 2>&1 </dev/null; then
+      removed=$((removed + 1))
+    else
+      failed=$((failed + 1))
+      first_failed="${first_failed:-$digest}"
+    fi
+  done
+  log "images of $IMAGE: $removed removed, $((kept + failed)) kept"
+  if [ "$failed" -gt 0 ]; then
+    log "NOTE: docker did not remove $failed of the images of earlier releases (a container uses them, or it refused; the first: $IMAGE@$first_failed). They are among those kept; the deploy is not affected."
+  fi
+  return 0
+}
+
 # Healthy, on the image just pulled, within the wait.
 WAITED=0
 RUNNING_ID=""
@@ -231,6 +318,8 @@ while :; do
   STATE=$(as_needed docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}no health check{{end}}' oscar 2>/dev/null || true)
   if [ "$RUNNING_ID" = "$WANT_ID" ] && [ "$STATE" = "healthy" ]; then
     log "deployed $IMAGE@$DIGEST: oscar is healthy (after ${WAITED} s)"
+    # After that line, which the promotion reads, and whatever it does: 0.
+    remove_earlier_images || true
     exit 0
   fi
   if [ "$WAITED" -ge "$HEALTH_WAIT_SECONDS" ]; then

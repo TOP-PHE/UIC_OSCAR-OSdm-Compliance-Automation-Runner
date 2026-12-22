@@ -155,6 +155,46 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   more to say, and `set -e` then stops the script with 141 and no line. The
   changed files are cut with `sed -n '1,20p'`; a pipe that may stop early
   ends in `|| true` when its status does not matter.
+- **The deploy script removes the server images of earlier releases itself:
+  by digest, after the `deployed` line, and nothing in it fails a deploy**
+  (#1652; on 2026-12-22 the VPS held 27 of them, 22.5 GB, its disk at 90 %).
+  `remove_earlier_images()` in `refresh-collection.sh`, called once, as
+  `remove_earlier_images || true`, between the `deployed` line the promotion
+  reads and `exit 0`: never before the server is healthy on the new image,
+  never on a failure, never without a digest in the request.
+  - **Kept: the digest in service, the one `.env` named before it was
+    rewritten, and the one the container was made from** (`PREVIOUS`, and
+    `WAS_RUNNING`: `{{.Config.Image}}` read before `compose up`; they differ
+    when `.env` was changed by hand). When neither is a digest of the
+    repository other than the new one (a promotion run again, an `.env`
+    that names no digest), the image before is not known and **nothing is
+    removed**: a call that changes nothing must not remove more than a
+    deploy would.
+  - **A removal names `ghcr.io/top-phe/oscar-server@<digest>` and nothing
+    else**: one reference of that repository, so an image of another
+    repository is not touched even where it has the same digest. No
+    `--force` (docker refuses an image a container uses), and no prune: it
+    would take the monitoring stack's images and the image kept for the way
+    back.
+  - **The list is `docker image ls --all --digests --format '{{.Repository}}
+    {{.Digest}}'`, of every repository, and the script keeps the lines whose
+    name is exactly the server's.** `--all`: since Docker 29 the CLI leaves
+    out an image without a tag, and an image pulled by digest has none.
+    `--digests`: without it, an image held by digests alone is one line that
+    names no digest. Both are read in the CLI's source (`image/list.go`,
+    `formatter/image.go`), not tried on a Docker 29: so nothing is removed
+    unless the list shows the digest just started.
+  - **What docker answers stays out of the log** (it can name a path or a
+    container): the `NOTE` line gives how many images docker did not remove
+    and the first one's digest, after `images of <repository>: N removed, M
+    kept`.
+  - The stub docker of `deploy-by-digest.test.js` holds its images as the
+    lines of a file and lists them as the CLI does (nothing without `--all`,
+    no digest without `--digests`); a removal takes out the one line its
+    reference names. **A change of the script is tried on a copy of the files
+    the test reads** (`REPO_ROOT` is three folders above the test), never on
+    the checkout's script: a campaign stopped half-way then leaves nothing to
+    put back.
 - **Kubernetes and OpenShift: one pod** (#1059, 1.11.443). `OSCAR_Deploy/kubernetes/`
   and *OSCAR - Kubernetes and OpenShift Deployment Guide*. On a cluster the
   collection is **in the image**: `build-images.sh` builds the server image

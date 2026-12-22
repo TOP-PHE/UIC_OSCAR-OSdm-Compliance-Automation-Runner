@@ -126,12 +126,49 @@ build gave), the script, after moving the checkout:
   server was made from (its `com.docker.compose.*` labels), so the
   monitoring overlay's additions stay;
 - waits up to five minutes for `oscar` to be healthy on that image, and fails
-  otherwise: the promotion then goes red.
+  otherwise: the promotion then goes red;
+- then removes the server images that earlier releases left on the machine
+  (#1652, below).
 
 It uses docker and `.env` as `ubuntu` when `ubuntu` may (the `docker` group,
 and `.env` readable and writable by it), else through `sudo -n`; with
 neither, it says so and deploys nothing. Each step is in
 `journalctl -t oscar-deploy`.
+
+**The images of earlier releases** (#1652). The server image of a release is
+about 800 MB, and nothing else on the machine removes one. Once `oscar` is
+healthy on the new image, and only then, the script removes the images of
+`ghcr.io/top-phe/oscar-server` other than:
+
+- the one in service;
+- the one in service just before it: the digest `.env` named, and the one the
+  container was made from when `.env` was changed by hand since. It stays
+  for a way back without a download (*Rolling back production*, below).
+
+It removes each by its digest
+(`docker image rm ghcr.io/top-phe/oscar-server@sha256:…`), so it never names
+an image of another repository, the monitoring stack's among them, and it
+never prunes. Docker itself refuses an image a container still uses. The log
+then says:
+
+```
+images of ghcr.io/top-phe/oscar-server: 1 removed, 2 kept
+```
+
+- **A removal docker refuses is a `NOTE` line**, with how many images stay
+  and the digest of the first one. The deploy was said and done before, and
+  the promotion stays green.
+  `sudo docker image rm ghcr.io/top-phe/oscar-server@sha256:…` typed by hand
+  gives docker's reason.
+- **A promotion run again on the release in service removes nothing**
+  (`0 removed, … kept`): the image in service did not change, so the one
+  before it is not known. The next release removes.
+- **Without a digest** (the manual *Refresh* workflow) the script touches no
+  image.
+
+This holds once the installed copy of the script is the new one (*Updating
+the installed script*, below). On a machine that ran releases before it, the
+room is freed once by hand: *Server Admin Guide*, section 13.10.
 
 **Moving an existing VPS to deploy by digest** (once). Before it, Watchtower
 followed `:stable`. On the VPS as `ubuntu`:
@@ -175,7 +212,8 @@ and nothing moves on the VPS. Install the new copy, then run the promotion
 again.
 
 **Updating the installed script** (after a release that changes
-`refresh-collection.sh`; once for #1510, before the next promotion). On the
+`refresh-collection.sh`; once for #1510, before the next promotion; once for
+#1652, and until then promotions go on as before and remove no image). On the
 VPS as `ubuntu`:
 
 ```bash
@@ -370,6 +408,10 @@ sudo docker compose $(printf -- '-f %s ' ${FILES//,/ }) up -d oscar
 The collection stays at the release the checkout is on. Fix in CI and release again: the
 next promotion writes its own digest over this one.
 
+The image in service just before the current one is still on the machine
+(#1652): starting it again downloads nothing. An older digest is pulled from
+the registry by the same `docker compose up`.
+
 ### Viewing image history on GHCR
 
 https://github.com/UICrail/OSCAR-OSdm-Compliance-Automation-Runner/pkgs/container/oscar-server  
@@ -380,7 +422,11 @@ https://github.com/UICrail/OSCAR-OSdm-Compliance-Automation-Runner/pkgs/containe
 ## Operational notes
 
 - **Audit deploys** with `journalctl -t oscar-deploy`: each checkout move,
-  and each image started, by digest.
+  each image started, by digest, and how many images of earlier releases
+  were removed and kept.
+- **Disk**: the deploy removes the server images of earlier releases itself
+  (#1652). What else Docker holds, and the commands for a machine installed
+  before: *Server Admin Guide*, section 13.10.
 - **GHCR pull token rotation** (a private package only): re-issue the token,
   run `docker login ghcr.io -u … -p …` again on the VPS. The
   `~/.docker/config.json` is updated and the next deployment's

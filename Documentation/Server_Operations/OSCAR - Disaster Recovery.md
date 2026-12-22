@@ -180,7 +180,8 @@ killed left behind: remove it too, when no backup is running.
 **4. Run the backup again** (the command at the top of this section).
 
 **Still not enough room:** `docker system df` shows what Docker could give
-back (`docker image prune` removes the images left without a tag). Or write to
+back, and *OSCAR - Server Admin Guide*, section 13.10, how to take it back
+(the server images of earlier releases, the build cache). Or write to
 another disk: `OSCAR_BACKUP_DIR` for the archive and `TMPDIR` for the database
 copy, both set in front of the command, for example
 `OSCAR_BACKUP_DIR=/mnt/backup TMPDIR=/mnt/backup OSCAR_BACKUP_PASSPHRASE_FILE=~/.oscar-backup-pass /opt/OSCAR/OSCAR_Deploy/scripts/oscar-backup.sh`.
