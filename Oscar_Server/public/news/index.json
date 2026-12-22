@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-22-audit-log-address-browser",
+    "date": "December 22, 2026",
+    "tag": "Improvement",
+    "title": "The audit log shows where every action came from",
+    "summary": "For administrators: every line of the audit log now shows the address and the browser of the request it comes from. Until now only the sign-in lines did.",
+    "content": "For administrators. Nothing changes for Test Managers, testers and certifiers.\n\nThe audit log is the table *Recent Login Events* of Admin → Server Activity. It lists the sign-ins and every action OSCAR records: an invitation, a role changed, an account deleted, a server setting, a company's endpoint, a data file uploaded, an API key made.\n\nUntil now only the sign-in lines showed an address and a browser. From this version every line does: the address the request came from, as your proxy hands it over, and the name the browser or tool gave.\n\nA line with no request behind it has no address and says why in place of the browser, for example `(no request: a command on the server)` for a two-factor reset made on the server itself.\n\nThe lines written before this version keep what they hold: a dash in the two columns.\n\nIf every line shows the same private address, your proxy does not hand the caller's address over. The Server Admin Guide, section 13.10, says what to check."
+  },
+  {
     "id": "2026-12-21-alerting-file-state",
     "date": "December 21, 2026",
     "tag": "Improvement",

@@ -67,7 +67,7 @@ router.patch('/', (req, res) => {
   const companyId = scopedCompanyId(req);
   const shown = saveCredentialFields(req.user.id, companyId, input.fields);
 
-  auditLog(req.user.id, companyId, req.user.email, `me_credential_update:${input.changed.join(',')}`);
+  auditLog(req.user.id, companyId, req.user.email, `me_credential_update:${input.changed.join(',')}`, req);
 
   return res.json(shown);
 });
@@ -92,7 +92,7 @@ router.post('/test', credentialsTestLimiter, async (req, res) => {
   if (denyAdminAndCertifier(req, res)) return;
   const companyId = req.companyId;
   const result = await testCredentials(req.user.id, companyId);
-  auditLog(req.user.id, companyId, req.user.email, `credentials_tested:${result.outcome}`);
+  auditLog(req.user.id, companyId, req.user.email, `credentials_tested:${result.outcome}`, req);
   return res.json(result);
 });
 

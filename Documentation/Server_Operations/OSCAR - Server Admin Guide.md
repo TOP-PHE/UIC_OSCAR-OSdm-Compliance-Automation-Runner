@@ -788,7 +788,7 @@ Once you log in as **administrator**, the top navigation exposes a set of admin-
 
 ### 13.2 Server Activity
 
-`/admin.html?tab=activity`. Live counters: total runs / users / companies, runs in last 24 h, login successes vs. failures, top submitters, latest 50 auth events. Refreshes on tab-switch.
+`/admin.html?tab=activity`. Live counters: total runs / users / companies, runs in last 24 h, login successes vs. failures, top submitters, latest 50 auth events (the audit log: sign-ins and the actions of administrators and Test Managers alike, each with its address and browser, section 13.10). Refreshes on tab-switch.
 
 ### 13.3 Server Config (v1.7)
 
@@ -1078,6 +1078,25 @@ docker inspect oscar oscar-runner --format '{{.Name}} read-only={{.HostConfig.Re
 ```
 
 Both lines end `read-only=true`. Then run a scenario, and `docker logs oscar 2>&1 | grep -c EROFS` (and `oscar-runner`) answer `0`.
+
+### 13.10 The audit log: where each line comes from (server 1.11.658, #1656)
+
+The audit log is the table *Recent Login Events* of **Admin → Server Activity** (`/admin.html?tab=activity`): the latest 50 lines, or a day of your choice. It holds the sign-ins, and every action an administrator, a Test Manager or a tester makes that OSCAR records (an invitation, a role, a deleted account, a server setting, a company's endpoint, a data file uploaded, an API key made). Only administrators read it.
+
+Each line has two columns that say where it comes from:
+
+| Column | What it holds |
+|---|---|
+| **IP** | The address the request came from. Behind a proxy it is **the address the proxy hands over**: the entry nginx (or the cluster's router) adds itself to `X-Forwarded-For`. The server counts one proxy in front unless `TRUST_PROXY_HOPS` says another number. It is never an address the caller wrote in a header. |
+| **User-Agent** | The name the caller's browser or tool gave, kept up to 512 characters. A dash when it gave none. |
+
+- **Since server 1.11.658 every line has both.** Before, only the sign-in lines did: an action made once signed in (an invitation, a setting, an upload) was recorded with its account and its time, without its address. The lines written before keep what they hold: a dash in the two columns.
+- **A line with no request behind it says so.** It has no address, and in place of the browser it reads `(no request: …)` with the reason:
+  - `(no request: a command on the server)`: the two-factor reset made on the server itself (section 13.5);
+  - `(no request: found in a run)`: an endpoint suspended because of what a run met (`intrusion_detected:…`).
+  A request line always has an address, so a caller that names its browser `(no request: …)` is not taken for one.
+- **If every line shows the same private address** (`172.x.x.x`, `10.x.x.x`, `127.0.0.1`), the proxy does not hand the caller's address over: its `location` for OSCAR lacks `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` (the example file `OSCAR_Deploy/nginx/oscar.conf.example` has it), or `TRUST_PROXY_HOPS` does not match the number of proxies in front.
+- **Two lines to read together**: a sign-in from an address, then actions from another address under the same account within the same session, are worth a question to the account's owner.
 
 ## 14. Operational Monitoring & Alerting (v1.8)
 

@@ -4,6 +4,18 @@
   "current_release": "2026.699",
   "releases": [
     {
+      "release": "2026.706",
+      "date": "2026-12-22",
+      "server": "1.11.658",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1656. Listed without moving current_release; released by a release PR. Server 1.11.656 and release 2026.704 are those of #1654, 1.11.657 and 2026.705 those of #1658, 1.11.653 and 2026.701 those of #1644, all open when this was written.",
+        "Server 1.11.658: every line of the audit trail keeps the address and the browser of the request it comes from, as the sign-in lines did. The address is the one the trusted proxy hands over, never a header the caller writes; the browser's name is kept to 512 characters. A line with no request behind it (a two-factor reset by command on the server, an endpoint suspended by a run) has no address and says why in place of the browser. The administrator's Server Activity page already showed the two columns. What is audited, the text of each event and the lines written before are unchanged. No collection change."
+      ]
+    },
+    {
       "release": "2026.703",
       "date": "2026-12-21",
       "server": "1.11.655",

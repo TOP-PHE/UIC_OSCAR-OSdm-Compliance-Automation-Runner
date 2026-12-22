@@ -209,7 +209,7 @@ router.post('/', async (req, res) => {
       run('INSERT OR IGNORE INTO provider_access (company_id, user_id, granted_by) VALUES (?, ?, ?)', [p, id, req.user.email]);
     }
   });
-  auditLog(req.user.id, distributor.id, req.user.email, `api_account_created:${id}`);
+  auditLog(req.user.id, distributor.id, req.user.email, `api_account_created:${id}`, req);
   return res.status(201).json(accountView(accountRow(id, distributor.id), distributor, req));
 });
 
@@ -253,7 +253,7 @@ router.patch('/:id', (req, res) => {
   // A provider taken away stops at once: no run pod is kept for it there.
   for (const p of removed) keptPods.revokeUser(row.id, p);
   auditLog(req.user.id, distributor.id, req.user.email,
-    `api_account_updated:${row.id}${name === null ? '' : ':name'}${providers ? ':providers' : ''}`);
+    `api_account_updated:${row.id}${name === null ? '' : ':name'}${providers ? ':providers' : ''}`, req);
   return res.json(accountView(accountRow(row.id, distributor.id), distributor, req));
 });
 
@@ -267,7 +267,7 @@ router.post('/:id/suspend', (req, res) => {
       run("UPDATE api_account SET suspended_at = datetime('now'), suspended_by = ? WHERE user_id = ?", [req.user.id, row.id]);
     });
     for (const place of placesOf(row.id, distributor.id)) keptPods.revokeUser(row.id, place);
-    auditLog(req.user.id, distributor.id, req.user.email, `api_account_suspended:${row.id}`);
+    auditLog(req.user.id, distributor.id, req.user.email, `api_account_suspended:${row.id}`, req);
   }
   return res.json(accountView(accountRow(row.id, distributor.id), distributor, req));
 });
@@ -281,7 +281,7 @@ router.post('/:id/resume', (req, res) => {
       run("UPDATE users SET status = 'active' WHERE id = ?", [row.id]);
       run('UPDATE api_account SET suspended_at = NULL, suspended_by = NULL WHERE user_id = ?', [row.id]);
     });
-    auditLog(req.user.id, distributor.id, req.user.email, `api_account_resumed:${row.id}`);
+    auditLog(req.user.id, distributor.id, req.user.email, `api_account_resumed:${row.id}`, req);
   }
   return res.json(accountView(accountRow(row.id, distributor.id), distributor, req));
 });
@@ -293,7 +293,7 @@ router.delete('/:id', (req, res) => {
   for (const place of placesOf(row.id, distributor.id)) keptPods.revokeUser(row.id, place);
   // Its runs go with it, as a person's (utils/userDeletion.js).
   deleteUserAccount(row.id);
-  auditLog(req.user.id, distributor.id, req.user.email, `api_account_deleted:${row.id}`);
+  auditLog(req.user.id, distributor.id, req.user.email, `api_account_deleted:${row.id}`, req);
   return res.json({ deleted: true, id: row.id });
 });
 
@@ -324,7 +324,7 @@ router.patch('/:id/credentials', (req, res) => {
   const input = credentialFieldsOf(req.body, credentialsFor(place.row.id, place.companyId));
   if (input.error) return bad(res, input.error);
   const shown = saveCredentialFields(place.row.id, place.companyId, input.fields);
-  auditLog(req.user.id, place.companyId, req.user.email, `api_account_credentials_update:${place.row.id}:${input.changed.join(',')}`);
+  auditLog(req.user.id, place.companyId, req.user.email, `api_account_credentials_update:${place.row.id}:${input.changed.join(',')}`, req);
   return res.json(shown);
 });
 
@@ -332,7 +332,7 @@ router.post('/:id/credentials/test', testLimiter, async (req, res) => {
   const place = credentialsPlace(req, res);
   if (!place) return;
   const result = await testCredentials(place.row.id, place.companyId);
-  auditLog(req.user.id, place.companyId, req.user.email, `api_account_credentials_tested:${place.row.id}:${result.outcome}`);
+  auditLog(req.user.id, place.companyId, req.user.email, `api_account_credentials_tested:${place.row.id}:${result.outcome}`, req);
   return res.json(result);
 });
 
@@ -385,7 +385,7 @@ router.post('/:id/keys', (req, res) => {
   const id = crypto.randomUUID();
   run(`INSERT INTO api_account_key (id, user_id, company_id, alg, public_key, fingerprint, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?)`, [id, row.id, distributor.id, key.alg, key.pem, key.fingerprint, req.user.id]);
-  auditLog(req.user.id, distributor.id, req.user.email, `api_account_key_added:${row.id}:${key.fingerprint}`);
+  auditLog(req.user.id, distributor.id, req.user.email, `api_account_key_added:${row.id}:${key.fingerprint}`, req);
   return res.status(201).json(keysOf(row.id).find(k => k.id === id));
 });
 
@@ -397,7 +397,7 @@ router.delete('/:id/keys/:keyId', (req, res) => {
   if (!key) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'No such key for this account.' });
   if (!key.revoked_at) {
     run("UPDATE api_account_key SET revoked_at = datetime('now'), revoked_by = ? WHERE id = ? AND revoked_at IS NULL", [req.user.id, key.id]);
-    auditLog(req.user.id, distributor.id, req.user.email, `api_account_key_revoked:${row.id}:${key.fingerprint}`);
+    auditLog(req.user.id, distributor.id, req.user.email, `api_account_key_revoked:${row.id}:${key.fingerprint}`, req);
   }
   return res.json(keysOf(row.id).find(k => k.id === key.id));
 });

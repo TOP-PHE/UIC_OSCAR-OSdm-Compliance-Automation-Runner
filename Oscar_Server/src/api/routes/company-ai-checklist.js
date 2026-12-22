@@ -108,14 +108,14 @@ router.post('/ai-analysis/checklist', limiter, guard, parse, (req, res) => {
        ON CONFLICT(company_id) DO UPDATE SET answers_enc = excluded.answers_enc, answer_count = excluded.answer_count,
          file_name = excluded.file_name, imported_by = excluded.imported_by, imported_at = excluded.imported_at`,
   [req.companyId, colEncrypt(JSON.stringify(read.answers)), count, fileName, req.user.id]);
-  auditLog(req.user.id, req.companyId, req.user.email, `provider_checklist_imported:${count}`);
+  auditLog(req.user.id, req.companyId, req.user.email, `provider_checklist_imported:${count}`, req);
   res.json(view(checklistOf(req.companyId)));
 });
 
 router.delete('/ai-analysis/checklist', limiter, guard, (req, res) => {
   const done = run('DELETE FROM provider_checklist WHERE company_id = ?', [req.companyId]);
   if (!done.changes) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'No checklist is imported here.' });
-  auditLog(req.user.id, req.companyId, req.user.email, 'provider_checklist_removed');
+  auditLog(req.user.id, req.companyId, req.user.email, 'provider_checklist_removed', req);
   res.status(204).end();
 });
 

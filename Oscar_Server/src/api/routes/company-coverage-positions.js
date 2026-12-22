@@ -114,7 +114,7 @@ router.post('/coverage/positions', positionLimiter, async (req, res) => {
     if (refusal) return res.status(409).json({ status: 409, title: 'Conflict', detail: refusal });
     let findingId = null;
     transaction(() => { findingId = take(companyId, point, asked, req.user); });
-    auditLog(req.user.id, companyId, req.user.email, `coverage_position:${asked.position}:${findingId}`);
+    auditLog(req.user.id, companyId, req.user.email, `coverage_position:${asked.position}:${findingId}`, req);
     const finding = toApiFinding(get('SELECT * FROM finding WHERE id = ?', [findingId]));
     return res.json({ finding, position: PP.positionView(finding) });
   } catch (err) {

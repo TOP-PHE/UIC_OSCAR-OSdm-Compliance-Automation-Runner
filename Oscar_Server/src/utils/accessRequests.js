@@ -117,11 +117,11 @@ function requestOfToken(token) {
 }
 
 /** Step 2: the e-mail is confirmed; the request waits for an administrator. */
-function verifyRequest(token) {
+function verifyRequest(token, from = null) {
   const found = requestOfToken(token);
   if (!found.row) return found;
   // The address is its owner's from here: an invitation they never took up goes.
-  dropLapsedInvitation(found.row.email);
+  dropLapsedInvitation(found.row.email, null, from);
   run(`UPDATE access_request SET state = 'verified', verified_at = datetime('now'), token = NULL, token_expires_at = NULL
        WHERE id = ?`, [found.row.id]);
   return { row: get('SELECT * FROM access_request WHERE id = ?', [found.row.id]) };
@@ -211,16 +211,17 @@ function keepInvitationUntil(userId, until) {
  * An invitation never taken up does not hold its address: the account, which
  * nobody ever signed in to, goes when the address is invited again, placed
  * in a company, or confirmed by its owner. `by` is who asks ({ id, email }),
- * for the audit line; none when the owner confirms. Returns true when an
- * account went.
+ * for the audit line; none when the owner confirms. `from` is the request
+ * it is asked in, for that line's address and browser (#1656). Returns true
+ * when an account went.
  */
-function dropLapsedInvitation(email, by = null) {
+function dropLapsedInvitation(email, by = null, from = null) {
   const lapsed = lapsedInvitation(email);
   if (!lapsed) return false;
   const lowerEmail = String(email).toLowerCase().trim();
   require('./userDeletion').deleteUserAccount(lapsed.id);
   // Required here: helpers/shared.js loads this module's callers.
-  require('../api/helpers/shared').auditLog(by?.id || null, lapsed.company_id, by?.email || lowerEmail, `invitation_lapsed:${lowerEmail}`);
+  require('../api/helpers/shared').auditLog(by?.id || null, lapsed.company_id, by?.email || lowerEmail, `invitation_lapsed:${lowerEmail}`, from);
   return true;
 }
 
@@ -340,7 +341,7 @@ function placeInCompany(email, company) {
  * one here, and only when the administrator says so (firstTestManager).
  * Returns { assigned } | { activated } | { status, detail }.
  */
-async function assignRequest(id, companyId, { firstTestManager = false, by = null } = {}) {
+async function assignRequest(id, companyId, { firstTestManager = false, by = null, from = null } = {}) {
   const request = get(`SELECT * FROM access_request WHERE id = ? AND state IN ('verified', 'assigned')`, [id]);
   if (!request) return { status: 404, detail: 'Request not found.' };
   const company = get('SELECT id, name, slug, parent_id FROM companies WHERE id = ?', [companyId]);
@@ -348,7 +349,7 @@ async function assignRequest(id, companyId, { firstTestManager = false, by = nul
   if (!company || company.parent_id || company.slug === PLATFORM_SLUG) {
     return { status: 400, detail: 'Choose a company (not a provider, not the platform).' };
   }
-  dropLapsedInvitation(request.email, by);
+  dropLapsedInvitation(request.email, by, from);
   if (get('SELECT id FROM users WHERE email = ?', [request.email])) {
     run('DELETE FROM access_request WHERE id = ?', [id]);
     return { status: 409, detail: 'This e-mail already has an account.' };
@@ -370,11 +371,11 @@ async function assignRequest(id, companyId, { firstTestManager = false, by = nul
 }
 
 /** Step 4, a Test Manager of the request's company. */
-async function confirmRequest(id, companyId, role, by = null) {
+async function confirmRequest(id, companyId, role, by = null, from = null) {
   if (!ROLES.has(role)) return { status: 400, detail: 'role must be company_user or test_manager.' };
   const request = get(`SELECT * FROM access_request WHERE id = ? AND state = 'assigned' AND company_id = ?`, [id, companyId]);
   if (!request) return { status: 404, detail: 'Request not found.' };
-  dropLapsedInvitation(request.email, by);
+  dropLapsedInvitation(request.email, by, from);
   if (get('SELECT id FROM users WHERE email = ?', [request.email])) {
     run('DELETE FROM access_request WHERE id = ?', [id]);
     return { status: 409, detail: 'This e-mail already has an account.' };
