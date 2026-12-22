@@ -1187,7 +1187,6 @@ Neither removes a container or a volume: no data goes. Do not use `docker system
 
 Then `df -h /` and `sudo docker system df` again. From there on the deploy script keeps the server's images to two.
 
-
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.
