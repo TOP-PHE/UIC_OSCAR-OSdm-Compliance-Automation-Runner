@@ -312,6 +312,11 @@ For a real failover you would instead point the production DNS at the new host.
   (per-tester OSDM credentials decrypt).
 - User/company counts match `manifest.json`.
 
+- **Admin Dashboard**, card *Audit trail*, says the trail holds (*Server Admin
+  Guide*, 13.14). The trail is the backup's: where Prometheus saw the longer
+  one of the server before, `OscarAuditTrailShorter` fires once. On a new
+  machine it does not.
+
 ## 8. Caveats
 
 - A restore brings up the **release** recorded in the backup; the collection is

@@ -1210,6 +1210,53 @@ OSCAR knows the browsers that have signed in to an account, by a cookie, for 90 
 3. For an administrator's or a certifier's account, read 13.11 as well: the sensitive actions made from it were mailed to the other administrators.
 4. If the account has a second factor and the code was given, the phone or the secret is in other hands too: reset the factor (13.5) once the password is changed.
 
+### 13.14 The audit trail is tied and checked (#1669)
+
+Every line of the audit log (13.10) written from the first start of server 1.11.662 is tied to the line before it. OSCAR reads the whole trail at each start, once a day and when an administrator asks, and says whether a line was removed, changed or added outside OSCAR.
+
+**How a line is tied.** With each line the server keeps a value made from the line, from the value of the line before it and from a key derived from the server's `ENCRYPTION_KEY`. That key is not in the database. Whoever can write the database, and nothing else, cannot make the value of a line they add or change, and cannot take the last lines away without the record of the trail's end saying so.
+
+| What | Where |
+|---|---|
+| The state of the trail | **Admin Dashboard**, card *Audit trail*: whether it holds, the last check, since when it covers the lines, and where it does not hold. **Check now** reads the trail again. |
+| The e-mails | To every administrator whose account is in use: when the trail starts, when a check finds that it does not hold, when a command started it again. |
+| The alerts | `OscarAuditTrailBroken`, `OscarAuditTrailShorter`, `OscarAuditTrailNotChecked` (14.2), on a server with the monitoring. |
+| The lines of the audit log | `audit_trail_started`, `audit_trail_broken:<what>`, `audit_trail_checked:<state>` (a check an administrator asked for), `audit_trail_restarted:<reason>`. |
+| The copy outside the database | Each line written is also a line of the server's log, `audit line`, with its place in the trail. Loki keeps it. |
+
+- **What a check names:** a line changed (its e-mail, event, address, browser or time, or its account or company pointed at another), a line removed, a line added, the last lines removed, and the record of the trail removed or changed. It gives the place in the trail, the line's number and its time, never what the line says.
+- **What OSCAR does itself breaks nothing:** deleting an account or a company cuts the link of their lines, which stay. A check accepts a link that was cut and refuses one that names another account or company.
+- **What is not covered:** the lines written before the trail started. They stay in the audit log as they are, and the card counts them.
+- **The first start of this version** starts the trail and sends *OSCAR — the audit trail of this server starts* to the administrators, once. The same e-mail at any later time, when no administrator started the trail again, says that the record of the trail was taken out of the database.
+- **Nothing is mended.** A trail that does not hold stays reported so, at each check and by the alert, until it is started again by a command on the server. Lines go on being written and tied meanwhile.
+- **After the database was restored from a backup** the trail is the backup's, shorter than the one the server had: `OscarAuditTrailShorter` fires once where Prometheus saw the longer one, and the next check holds. No command is needed.
+- **A changed `ENCRYPTION_KEY`** makes the record of the trail unreadable for the server, as it does the encrypted data: the check reports the record as changed, and the trail is started again by the command.
+
+**When the trail does not hold.**
+
+1. Read the card: the kind of break, the place, the line's number and time. **Check now** gives the present state.
+2. Read what was there. The server's log holds a copy of each line written since the trail started: in Grafana, *OSCAR · Logs*, search `audit line` around the time given. Each copy names its place (`seq`) and the line's number (`line`). A backup made before the break holds the lines themselves (*OSCAR - Disaster Recovery*).
+3. Find who could write the database: an account on the server, a copy of a backup, a tool run in the container. No page and no route of OSCAR removes or changes a line.
+4. Once it is understood, start the trail again, giving the reason in a few words. From then on the lines written before are no longer covered; the reason is kept in the trail, and every administrator is told at the server's next check.
+
+On a Docker host:
+
+```bash
+cd /opt/OSCAR/OSCAR_Deploy && docker compose exec oscar node src/cli/audit-trail.js check
+cd /opt/OSCAR/OSCAR_Deploy && docker compose exec oscar node src/cli/audit-trail.js restart "why, in a few words"
+```
+
+On Kubernetes:
+
+```bash
+kubectl -n oscar exec deploy/oscar -c oscar -- node src/cli/audit-trail.js check
+kubectl -n oscar exec deploy/oscar -c oscar -- node src/cli/audit-trail.js restart "why, in a few words"
+```
+
+`check` changes nothing and can be run at any time. `restart` is refused on a trail that holds, and asks a reason of ten characters at least. It is a command and no page on purpose: it takes access to the server, where the key of the trail is, and a session does not give that.
+
+**What it does not protect against.** Someone who holds the server's `ENCRYPTION_KEY` can make a trail that holds: the key is what the trail rests on. And a database put back whole as it was at an earlier time holds by itself: what says that lines went is the server's memory of the place it had reached while it runs, the alert `OscarAuditTrailShorter` across a restart, and the copy in the log.
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.
@@ -1245,6 +1292,9 @@ OSCAR ships a self-healing + paging stack so production incidents get caught and
 | `OscarAlertmanagerDown` | critical | Alertmanager unscrapeable for 5 min | No alert is mailed. `docker logs oscar-alertmanager --tail 50` (14.8). |
 | `OscarLokiDown` | warning | Loki unscrapeable for 5 min | No new log line is stored. `docker logs oscar-loki --tail 50` (14.8). |
 | `OscarPromtailDown` | warning | Promtail unscrapeable for 5 min | No new log line is sent to Loki. `docker logs oscar-promtail --tail 50` (14.8). |
+| `OscarAuditTrailBroken` | critical | The last check of the audit trail found a place where it does not hold | A line of the audit log was removed, changed or added outside OSCAR. Admin Dashboard, card *Audit trail*, says where (13.14). |
+| `OscarAuditTrailShorter` | critical | The server started again with a trail that ends before the place it had reached in the last 30 min | Expected once after a restore from a backup. At any other time the last lines are gone: ask for a check (13.14). |
+| `OscarAuditTrailNotChecked` | warning | No check of the audit trail ended in two days, for 30 min | The check fails or does not end: the server's log says why (*the audit trail could not be checked*). Ask for a check on the Admin Dashboard (13.14). |
 
 Rule definitions live in `OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml`. Edit, then `docker exec oscar-prometheus kill -HUP 1` to reload without restart.
 

@@ -88,13 +88,38 @@ async function restart(db, key, reason, log) {
   return 0;
 }
 
-async function main(args, { log = console.log, env = process.env, file = env.OSCAR_DB_PATH || path.resolve(__dirname, '../../data/oscar.db') } = {}) {
+// What was asked: { command, reason }, or { tooShort } for a restart whose
+// reason is too short, or nothing the command knows.
+function askedOf(args) {
   const [command, ...rest] = args;
+  if (command === 'check' && rest.length === 0) return { command };
+  if (command !== 'restart' || rest.length !== 1) return {};
   const reason = reasonOf(rest[0]);
-  const known = (command === 'check' && rest.length === 0) || (command === 'restart' && rest.length === 1 && reason.length >= MIN_REASON);
-  if (!known) {
+  return reason.length >= MIN_REASON ? { command, reason } : { tooShort: true };
+}
+
+async function onDatabase(file, asked, key, log) {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(file, asked.command === 'check' ? { readOnly: true, timeout: 30000 } : { timeout: 30000 });
+  try {
+    if (!hasTrail(db)) {
+      log('This database has no audit trail yet: the server makes it at its first start with this version.');
+      return 1;
+    }
+    if (asked.command === 'restart') return await restart(db, key, asked.reason, log);
+    const report = await Store.check(storeOf(db), key);
+    for (const line of wordsOf(report)) log(line);
+    return report.state === 'broken' ? 1 : 0;
+  } finally {
+    db.close();
+  }
+}
+
+async function main(args, { log = console.log, env = process.env, file = env.OSCAR_DB_PATH || path.resolve(__dirname, '../../data/oscar.db') } = {}) {
+  const asked = askedOf(args);
+  if (!asked.command) {
     log(USAGE);
-    if (command === 'restart' && rest.length === 1) log(`The reason is kept in the audit trail: at least ${MIN_REASON} characters.`);
+    if (asked.tooShort) log(`The reason is kept in the audit trail: at least ${MIN_REASON} characters.`);
     return 2;
   }
   if (!fs.existsSync(file)) {
@@ -106,20 +131,7 @@ async function main(args, { log = console.log, env = process.env, file = env.OSC
     log("The server's ENCRYPTION_KEY is not in this command's environment: run it in the server's container.");
     return 2;
   }
-  const { DatabaseSync } = require('node:sqlite');
-  const db = new DatabaseSync(file, command === 'check' ? { readOnly: true, timeout: 30000 } : { timeout: 30000 });
-  try {
-    if (!hasTrail(db)) {
-      log('This database has no audit trail yet: the server makes it at its first start with this version.');
-      return 1;
-    }
-    if (command === 'restart') return await restart(db, key, reason, log);
-    const report = await Store.check(storeOf(db), key);
-    for (const line of wordsOf(report)) log(line);
-    return report.state === 'broken' ? 1 : 0;
-  } finally {
-    db.close();
-  }
+  return onDatabase(file, asked, key, log);
 }
 
 if (require.main === module) {

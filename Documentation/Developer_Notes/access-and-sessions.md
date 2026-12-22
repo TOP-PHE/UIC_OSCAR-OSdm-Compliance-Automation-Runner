@@ -323,6 +323,52 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   counts the account notices and signs in through the route mocks
   `tellOwnerOfNewBrowser`** (three do), or its counts hold one notice more
   per new browser; `new-browser-notice.test.js` is the notice's own.
+- **A line of the audit log is written through `AuditTrail.write()`, which
+  ties it to the line before; nothing else writes, changes or removes one**
+  (#1669, 1.11.662, migration 74). `utils/auditChain.js` (pure) makes the
+  values: per line an entry of `audit_chain` (its `seq`, the line's id, a
+  value for what the line says, one each for its account and its company,
+  one tying it to the entry before), and the one row of `audit_chain_head`
+  (where the trail starts and ends). All are HMACs with a key derived from
+  `ENCRYPTION_KEY`, which is not in the database.
+  `utils/auditTrailStore.js` is the only file that holds `INTO auth_events`,
+  with a command's fallback (`utils/auditTrailCommand.js`);
+  `utils/auditTrail.js` is the server's side (the log copy, the metrics, the
+  check, the e-mails of `api/helpers/auditTrailNotices.js`).
+  - **A new place that writes a line calls `auditLog()`, or
+    `AuditTrail.write()` / `writeOrThrow()`**; a command that opens the
+    database alone calls `writeLineAlone()`. `request-origin.test.js` lists
+    the files that hand a line, `audit-trail.test.js` the files that name
+    the table.
+  - **A line and its entry are one savepoint**: a transaction of its own, or
+    a part of the caller's. Inside a caller's transaction the place is not
+    remembered until the next line or check (`db.db.isTransaction`): a line
+    that is undone must not read as a line removed.
+  - **The server only ever cuts a line's link to an account or a company**
+    (`userDeletion.js`, `companyPurge.js`): the check accepts a link that is
+    NULL and refuses one that names another. A new column of `auth_events`
+    the server may change later is held apart in the same way, never put in
+    `lineHash()`. Changing what `lineHash()` covers makes every line written
+    before fail its check.
+  - **Writing never mends**: `placeOf()` ties a line after the last entry
+    there is, and moves the record only while the trail is whole at its end.
+    Only `startTrail()` makes a record: at a server's start when there is
+    neither record nor entry (`begin()`: the line `audit_trail_started` and
+    an e-mail to the administrators), or by the command
+    `src/cli/audit-trail.js restart "<why>"` on a trail that does not hold.
+    No route starts a trail.
+  - **`check()` reads in parts and gives the turn back after a full part
+    only**: one that comes short reached the end, and the record is read in
+    that same turn. Pausing after every part never ended when a line was
+    written at each pause.
+  - **What the database alone cannot say** (its end put back as it was, the
+    lines since removed) is said by `memory.seen` while the server runs, and
+    by `oscar_audit_trail_seq` across a restart: `OscarAuditTrailShorter`
+    takes `max()` over the series, since each pod is one on Kubernetes.
+  - **A test that inserts into `auth_events` directly leaves lines that are
+    not tied**: harmless unless the file runs a check. `audit-trail.test.js`
+    starts each test from an empty table (`fresh()`), and `_forget()` there
+    is a restart of the server's memory.
 - **Wrong passwords and codes typed a few at a time make a series: its
   owner is told at the 20th, and a wrong one 3 hours later pauses the
   count** (#221 review, 1.11.634, migration 71; maintainer 2026-12-10: an

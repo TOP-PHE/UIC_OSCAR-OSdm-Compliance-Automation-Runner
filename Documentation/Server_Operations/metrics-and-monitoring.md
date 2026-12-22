@@ -714,6 +714,37 @@ which CI runs with the images the compose file pins
 (`OSCAR_Deploy/kubernetes/ci/alert-rules.sh`), together with Alertmanager's
 own check of the configuration OSCAR writes (`amtool check-config`).
 
+### The audit trail (#1669)
+
+The lines of the audit log are tied to one another, and the server reads the
+whole trail at each start, once a day and when an administrator asks
+(*Server Admin Guide*, 13.14). It sets four metrics
+(`Oscar_Server/src/utils/auditTrail.js`):
+
+| Metric | What it holds |
+|---|---|
+| `oscar_audit_trail_state{state}` | The trail at its last check: 1 for the state it is in, 0 for the others. `whole`, `broken`, `not_started`, `not_checked` (no check since the server started, or the last one could not be made) |
+| `oscar_audit_trail_breaks` | The places where the trail did not hold at its last check |
+| `oscar_audit_trail_seq` | The place of the trail's last line, as this server wrote or read it. It only goes up while the server runs |
+| `oscar_audit_trail_last_check_timestamp_seconds` | When the trail was last checked, as Unix time (0: not since the server started) |
+
+The rules are the group `oscar.audit-trail` of
+`prometheus/alerts/oscar-alerts.yml`, on a Docker host and on a cluster:
+
+| Alert | Reads | Fires when |
+|---|---|---|
+| `OscarAuditTrailBroken` (critical) | `oscar_audit_trail_state{state="broken"}` | the last check found a place where the trail does not hold |
+| `OscarAuditTrailShorter` (critical) | `oscar_audit_trail_seq` | its present value is under the highest of the last 30 minutes: the server started again with a shorter trail |
+| `OscarAuditTrailNotChecked` (warning) | `oscar_audit_trail_last_check_timestamp_seconds` | no check ended in two days, for 30 minutes |
+
+Each expression takes `max()` over the server's series, so an alert carries
+no label of a series: on Kubernetes every pod is a series of its own, and a
+pod that comes back with a shorter trail is set against the one before it.
+The server mails its administrators itself when a check finds the trail
+broken; the alerts say it by the path every alert takes, and
+`OscarAuditTrailShorter` says what the database alone cannot. Their unit
+tests for `promtool` are `prometheus/tests/audit-trail.test.yml`.
+
 ### On Kubernetes (#1147)
 
 This page's stack is the VPS's (`docker-compose.metrics.yml`). On a cluster:

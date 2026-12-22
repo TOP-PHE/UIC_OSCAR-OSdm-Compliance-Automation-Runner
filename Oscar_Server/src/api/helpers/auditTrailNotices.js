@@ -25,7 +25,7 @@ const { IN_USE_SQL } = require('../../utils/accessRequests');
 const { whenText, ACTIVITY_PAGE } = require('./adminNotices');
 const log = require('../../utils/logger').child({ module: 'audit-trail-notices' });
 
-const GUIDE = 'What to do is in the Server Admin Guide, section "The audit trail is checked".';
+const GUIDE = 'What to do is in the Server Admin Guide, section "The audit trail is tied and checked".';
 
 /** One e-mail to every administrator whose account is in use. Answers how many. */
 function tellEveryAdministrator({ subject, heading, lines }) {

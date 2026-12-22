@@ -36,6 +36,12 @@ const FROM_A_COMMAND = withoutRequest('a command on the server');
 
 const USAGE = 'usage: node src/cli/reset-mfa.js <e-mail of the account>';
 
+// What is said of a line that could not be tied on a database that has a trail.
+function untiedNotes(line) {
+  if (!line.trail || line.tied) return [];
+  return ["Its line of the audit log is not tied to the audit trail: the server's ENCRYPTION_KEY is not in this command's environment. The next check of the trail names that line."];
+}
+
 function main(args, { log = console.log, env = process.env, file = process.env.OSCAR_DB_PATH || path.resolve(__dirname, '../../data/oscar.db') } = {}) {
   const email = String(args[0] || '').trim().toLowerCase();
   if (args.length !== 1 || !email.includes('@')) {
@@ -70,9 +76,7 @@ function main(args, { log = console.log, env = process.env, file = process.env.O
       ? 'a new one is set up at the next sign-in'
       : 'the next sign-in asks for the password only';
     log(`${user.email} (${user.role}): second factor ${had}; every session of the account ended; ${next}.`);
-    if (line.trail && !line.tied) {
-      log("Its line of the audit log is not tied to the audit trail: the server's ENCRYPTION_KEY is not in this command's environment. The next check of the trail names that line.");
-    }
+    untiedNotes(line).forEach((note) => log(note));
     return 0;
   } finally {
     db.close();

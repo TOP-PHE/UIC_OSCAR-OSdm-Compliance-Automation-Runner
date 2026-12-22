@@ -20,7 +20,7 @@
 
 const jwt = require('jsonwebtoken');
 const { randomUUID } = require('node:crypto');
-const { get, run } = require('../../db/db');
+const { get } = require('../../db/db');
 const { normalizeRole } = require('../middleware/auth');
 const { loginAttempts } = require('../../utils/metrics');
 const SessionCookie = require('../../utils/sessionCookie');

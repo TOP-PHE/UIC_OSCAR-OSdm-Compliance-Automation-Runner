@@ -65,7 +65,7 @@ function atRender(body, trail) {
     list.appendChild(drText('li', '', String(kind.text) + ': ' + String(kind.count)));
   });
   if (trail.first) list.appendChild(drText('li', '', 'First: ' + String(trail.first.text) + atWhere(trail.first) + '.'));
-  list.appendChild(drText('li', '', 'It stays reported so until the trail is started again by a command on the server: see "The audit trail is checked" in the Server Admin Guide.'));
+  list.appendChild(drText('li', '', 'It stays reported so until the trail is started again by a command on the server: see "The audit trail is tied and checked" in the Server Admin Guide.'));
   body.appendChild(list);
 }
 (function () {

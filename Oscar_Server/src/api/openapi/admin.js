@@ -8,8 +8,9 @@
 'use strict';
 
 /**
- * The administrator's routes (routes/admin.js under /v1/admin, and
- * routes/admin-simulator.js under /v1/admin/simulator) not described in
+ * The administrator's routes (routes/admin.js under /v1/admin,
+ * routes/admin-simulator.js under /v1/admin/simulator and
+ * routes/admin-audit-trail.js under /v1/admin/audit-trail) not described in
  * openapi.js itself.
  */
 
@@ -30,6 +31,11 @@ const r403 = { description: 'Administrators only' };
 const r404User = { description: 'No such user' };
 const r404Company = { description: 'No such company' };
 const r429 = { description: 'Too many requests' };
+
+// routes/admin-audit-trail.js: the lines of the audit log are tied to one
+// another (utils/auditChain.js), and a check reads them all.
+const TRAIL = 'Administrators only, 30 requests a minute per address. Answers carry Cache-Control: no-store.';
+const TRAIL_REPORT = '{ state (whole | broken | not_started | not_checked), checked_at, duration_ms, since, start_seq, end_seq, lines: { tied, before, not_tied }, breaks, kinds: [{ kind, count, text }], first: { kind, text, seq, line, at } | null, checking }';
 
 // routes/admin-simulator.js: OSCAR is the only caller of the simulator's
 // administration API, with the key saved for that address only.
@@ -154,6 +160,16 @@ module.exports = {
     delete: { tags, summary: 'Forget the simulator\'s address and key (#930)', security: bearer,
       description: `${SIM} Answer: { url: null, keySet: false }.`,
       responses: { 200: { description: 'Removed' }, 401: r401, 403: r403, 429: r429 } },
+  },
+  '/v1/admin/audit-trail': {
+    get: { tags, summary: 'What the last check of the audit trail found (#1669)', security: bearer,
+      description: `${TRAIL} { trail: ${TRAIL_REPORT} }. state is not_checked until the server's first check of the trail ends; checking is true while one is being made.`,
+      responses: { 200: { description: 'The last check' }, 401: r401, 403: r403, 429: r429 } },
+  },
+  '/v1/admin/audit-trail/check': {
+    post: { tags, summary: 'Check the audit trail now (#1669)', security: bearer,
+      description: `${TRAIL} Reads the whole trail, a part at a time, and answers once it is read: { trail: ${TRAIL_REPORT} }. At most 6 a minute per address. A check asked while one is being made gets that one's report. Writes the audit line audit_trail_checked:<state>. It changes nothing of the trail: one that does not hold is started again by a command on the server only.`,
+      responses: { 200: { description: 'The check' }, 401: r401, 403: r403, 429: r429 } },
   },
   '/v1/admin/simulator/version': {
     get: { tags, summary: 'The simulator\'s version and what OSCAR needs of it (#1010)', security: bearer,

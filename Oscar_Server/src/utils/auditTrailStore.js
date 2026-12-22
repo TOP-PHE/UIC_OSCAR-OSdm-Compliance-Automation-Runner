@@ -204,12 +204,16 @@ async function check(store, key, { seen = 0, pause = noPause, entriesASlice = EN
 
   const state = C.begin(head.start_seq);
   let after = Number(head.start_seq) - 1;
+  // The turn is given back after a full reading only. One that comes short
+  // reached the end: the next, made at once, finds nothing, and the record
+  // is read in that same turn. Pausing after every reading would never end
+  // on a server that writes a line at each pause.
   for (;;) {
     const rows = store.all(ENTRIES, [after, entriesASlice]);
     if (rows.length === 0) break;
     C.walk(key, state, rows);
     after = Number(rows.at(-1).seq);
-    await pause();
+    if (rows.length >= entriesASlice) await pause();
   }
   const end = headOf(store);
   if (!C.headHolds(key, end)) return reportOf({ state: C.withoutRecord(end), startedMs });

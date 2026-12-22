@@ -209,16 +209,13 @@ describe('every audit call of the source says where its line comes from', () => 
 });
 
 describe('every writer of the audit table writes the two columns', () => {
-  const writers = sourceFiles()
-    .map((file) => [nameOf(file), fs.readFileSync(file, 'utf8')])
-    .filter(([, text]) => text.includes('INTO auth_events'));
+  const texts = Object.fromEntries(sourceFiles().map((file) => [nameOf(file), fs.readFileSync(file, 'utf8')]));
+  const writers = Object.entries(texts).filter(([, text]) => text.includes('INTO auth_events'));
 
-  test('the writers are the four known ones: a new one decides where its lines come from', () => {
+  test('the table is written in one place since #1669, and by a command\'s fallback on a database without a trail', () => {
     expect(writers.map(([name]) => name).sort()).toEqual([
-      'api/helpers/sessions.js',   // the sign-in lines: logAuthEvent(), from the request
-      'api/helpers/shared.js',     // auditLog()
-      'cli/reset-mfa.js',          // a command on the server
-      'utils/intrusion.js',        // a run's finding
+      'utils/auditTrailCommand.js',   // a command on a database that has no trail, or without the trail's key
+      'utils/auditTrailStore.js',     // every other line: written and tied
     ]);
   });
 
@@ -230,12 +227,40 @@ describe('every writer of the audit table writes the two columns', () => {
     }
   });
 
-  test('the two that have no request say why', () => {
-    const text = Object.fromEntries(writers);
-    expect(text['cli/reset-mfa.js']).toContain("withoutRequest('a command on the server')");
-    expect(text['cli/reset-mfa.js']).toContain('FROM_A_COMMAND.ip, FROM_A_COMMAND.userAgent');
-    expect(text['utils/intrusion.js']).toContain("withoutRequest('found in a run')");
-    expect(text['utils/intrusion.js']).toContain('FROM_A_RUN.ip, FROM_A_RUN.userAgent');
+  // The lines handed to that place: every call that gives a line written out
+  // as an object (it names its eventType).
+  const keysOf = (object) => object.properties.map((p) => (p.type === 'SpreadElement' ? '...' : p.key.name));
+  const handed = sourceFiles()
+    .flatMap((file) => ['write', 'writeOrThrow', 'writeLine', 'writeLineAlone'].flatMap((name) => nodesOf(file, calls(name))))
+    .map((call) => ({ ...call, line: call.node.arguments.find((given) => given.type === 'ObjectExpression' && keysOf(given).includes('eventType')) }))
+    .filter((call) => call.line);
+
+  test('the files that hand it a line are the known ones: a new one decides where its lines come from', () => {
+    expect([...new Set(handed.map((call) => call.at.slice(0, call.at.lastIndexOf(':'))))].sort()).toEqual([
+      'api/helpers/sessions.js',   // the sign-in lines: logAuthEvent(), from the request
+      'api/helpers/shared.js',     // auditLog()
+      'cli/audit-trail.js',        // the trail started again by a command on the server
+      'cli/reset-mfa.js',          // a command on the server
+      'utils/auditTrail.js',       // the trail's own lines: it starts, a check found it broken
+      'utils/intrusion.js',        // a run's finding
+    ]);
+  });
+
+  test('each line handed names its ip and its userAgent', () => {
+    expect(handed.length).toBeGreaterThanOrEqual(7);
+    const without = handed.filter(({ line }) => !(keysOf(line).includes('ip') && keysOf(line).includes('userAgent')));
+    expect(without.map((call) => call.at)).toEqual([]);
+  });
+
+  test('those that have no request say why', () => {
+    expect(texts['cli/reset-mfa.js']).toContain("withoutRequest('a command on the server')");
+    expect(texts['cli/reset-mfa.js']).toContain('ip: FROM_A_COMMAND.ip, userAgent: FROM_A_COMMAND.userAgent');
+    expect(texts['cli/audit-trail.js']).toContain("withoutRequest('a command on the server')");
+    expect(texts['cli/audit-trail.js']).toContain('ip: FROM_A_COMMAND.ip, userAgent: FROM_A_COMMAND.userAgent');
+    expect(texts['utils/intrusion.js']).toContain("withoutRequest('found in a run')");
+    expect(texts['utils/intrusion.js']).toContain('ip: FROM_A_RUN.ip, userAgent: FROM_A_RUN.userAgent');
+    expect(texts['utils/auditTrail.js']).toContain('withoutRequest("the server\'s start")');
+    expect(texts['utils/auditTrail.js']).toContain("withoutRequest('a check of the audit trail')");
   });
 
   test('each sign-in line is given its address and browser', () => {

@@ -1,0 +1,138 @@
+# Copyright [2026] [International Union of Railways (UIC)]
+# Licensed under the Apache License, Version 2.0
+#
+# Unit tests of the audit trail's alert rules (#1669), for Prometheus's own
+# tool:
+#   promtool test rules OSCAR_Deploy/prometheus/tests/audit-trail.test.yml
+# OSCAR_Deploy/kubernetes/ci/alert-rules.sh runs it in CI with the others of
+# this folder, with the Prometheus image docker-compose.metrics.yml pins. The
+# rules are those of ../alerts/oscar-alerts.yml, group oscar.audit-trail: each
+# alert has a case in which it fires and one in which it does not.
+#
+# promtool compares an alert's labels and annotations whole: the annotations
+# here are the rules' own, word for word
+# (Oscar_Server/tests/unit/audit-trail-alerts.test.js fails when they differ,
+# and when an alert of the group has no case here). The expressions take the
+# highest value over the server's series, so an alert carries no label of a
+# series.
+
+rule_files:
+  - ../alerts/oscar-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: "a trail that holds, goes on and is checked: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_audit_trail_state{job="oscar-server", instance="oscar:3001", state="whole"}'
+        values: '1x60'
+      - series: 'oscar_audit_trail_state{job="oscar-server", instance="oscar:3001", state="broken"}'
+        values: '0x60'
+      - series: 'oscar_audit_trail_seq{job="oscar-server", instance="oscar:3001"}'
+        values: '100+1x60'
+      - series: 'oscar_audit_trail_last_check_timestamp_seconds{job="oscar-server", instance="oscar:3001"}'
+        values: '60x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OscarAuditTrailBroken
+      - eval_time: 30m
+        alertname: OscarAuditTrailShorter
+      - eval_time: 30m
+        alertname: OscarAuditTrailNotChecked
+
+  - name: "a check finds the trail broken"
+    interval: 1m
+    input_series:
+      - series: 'oscar_audit_trail_state{job="oscar-server", instance="oscar:3001", state="whole"}'
+        values: '1x10 0x20'
+      - series: 'oscar_audit_trail_state{job="oscar-server", instance="oscar:3001", state="broken"}'
+        values: '0x10 1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OscarAuditTrailBroken
+      - eval_time: 15m
+        alertname: OscarAuditTrailBroken
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              summary: "The audit trail does not hold"
+              description: "The last check of the audit trail found a place where it does not hold: a line of the audit log was removed, changed or added outside OSCAR, or a copy of the database from an earlier time was put back. Admin Dashboard, card Audit trail, says where. OSCAR mends nothing: the alert stays until the trail is started again by a command on the server."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1314-the-audit-trail-is-tied-and-checked-1669"
+
+  # One series, as on a Docker host: the server comes back at minute 11.
+  - name: "the server starts again with a shorter trail"
+    interval: 1m
+    input_series:
+      - series: 'oscar_audit_trail_seq{job="oscar-server", instance="oscar:3001"}'
+        values: '500x10 3x45'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OscarAuditTrailShorter
+      - eval_time: 15m
+        alertname: OscarAuditTrailShorter
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              summary: "The audit trail is shorter than it was"
+              description: "The server started again with an audit trail that ends before the place it had reached in the last 30 minutes: its last lines are gone, or the record of the trail was taken out of the database. Expected once after the database was restored from a backup, and at no other time. Ask for a check of the trail on the Admin Dashboard."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1314-the-audit-trail-is-tied-and-checked-1669"
+      # Half an hour on, the place it had reached is out of the window.
+      - eval_time: 50m
+        alertname: OscarAuditTrailShorter
+
+  # On Kubernetes each pod is a series of its own: the one that ended and the
+  # one that came back are set against each other.
+  - name: "a pod comes back with a shorter trail"
+    interval: 1m
+    input_series:
+      - series: 'oscar_audit_trail_seq{job="oscar-server", instance="10.42.0.5:3001", pod="oscar-5d8f-a"}'
+        values: '500x10 stale'
+      - series: 'oscar_audit_trail_seq{job="oscar-server", instance="10.42.0.9:3001", pod="oscar-5d8f-b"}'
+        values: '_x11 3x45'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OscarAuditTrailShorter
+      - eval_time: 15m
+        alertname: OscarAuditTrailShorter
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              summary: "The audit trail is shorter than it was"
+              description: "The server started again with an audit trail that ends before the place it had reached in the last 30 minutes: its last lines are gone, or the record of the trail was taken out of the database. Expected once after the database was restored from a backup, and at no other time. Ask for a check of the trail on the Admin Dashboard."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1314-the-audit-trail-is-tied-and-checked-1669"
+
+  # A pod that comes back with the trail where it was, or further.
+  - name: "a pod comes back with the same trail: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_audit_trail_seq{job="oscar-server", instance="10.42.0.5:3001", pod="oscar-5d8f-a"}'
+        values: '500x10 stale'
+      - series: 'oscar_audit_trail_seq{job="oscar-server", instance="10.42.0.9:3001", pod="oscar-5d8f-b"}'
+        values: '_x11 501x45'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: OscarAuditTrailShorter
+
+  # The last check ended one minute after the start of the test's time; the
+  # alert waits two days, then half an hour.
+  - name: "no check of the trail for two days"
+    interval: 1m
+    input_series:
+      - series: 'oscar_audit_trail_last_check_timestamp_seconds{job="oscar-server", instance="oscar:3001"}'
+        values: '60x3000'
+    alert_rule_test:
+      - eval_time: 47h
+        alertname: OscarAuditTrailNotChecked
+      - eval_time: 49h
+        alertname: OscarAuditTrailNotChecked
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              summary: "The audit trail was not checked for two days"
+              description: "The server checks its audit trail at each start and once a day. No check ended in the last two days, or none since the server started 30 minutes ago: the check fails or does not end. The reason is in the server's log (the audit trail could not be checked). Ask for a check on the Admin Dashboard."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1314-the-audit-trail-is-tied-and-checked-1669"
