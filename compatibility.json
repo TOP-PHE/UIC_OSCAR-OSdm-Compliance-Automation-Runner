@@ -4,6 +4,19 @@
   "current_release": "2026.699",
   "releases": [
     {
+      "release": "2026.707",
+      "date": "2026-12-22",
+      "server": "1.11.659",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Issue #1657. Listed without moving current_release; released by a release PR. Server 1.11.653 and release 2026.701 are those of #1644, open when this was written.",
+        "Server 1.11.659: the administrators are told by e-mail of the sensitive administration actions, by the two e-mails they already received when an administrator or a certifier was invited, deleted or made the other (the other administrators whose account is in use; the one who acts, at its own address). New: a second factor reset, whatever the account; the pending account of an administrator or a certifier approved; the session secret replaced; a setting of Server Config changed; a company deleted; the OSDM simulator's address or key saved or removed, one of its accounts added or deleted, a secret replaced, a subscription key given or removed. An invited administrator or certifier that chooses its password: every administrator but that account.",
+        "Each of these e-mails says when and from which address the request came (the address of the action's audit line, #1656), and holds no secret and no setting's value: Server Config is told by the names of the settings whose stored value changed, and a save that changes nothing sends nothing. When the list of alert recipients changes, the addresses it held and those it holds are told, each of its own address only. An e-mail that cannot be sent blocks no action (logged, counted by oscar_smtp_send_total). Server Admin Guide, section 13.11."
+      ]
+    },
+    {
       "release": "2026.706",
       "date": "2026-12-22",
       "server": "1.11.658",

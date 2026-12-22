@@ -2,6 +2,28 @@
 
 How an account is made, signs in and keeps its session; two-factor authentication and the pauses of the sign-in; what an administrator may and may not do; the bootstrap route and the mail settings; and `canUserSeeRun()`, the one rule for reading a run. Code: `Oscar_Server/src/api/routes/auth.js` and `admin.js`, `Oscar_Server/src/api/middleware/auth.js`, `Oscar_Server/src/api/helpers/run-access.js`.
 
+- **The administrators are told by e-mail of a sensitive administration
+  action** (#1657, 1.11.659; the first of these notices are #1612 and #1614).
+  `api/helpers/adminNotices.js`: `tellOfAction(req, { subject, done,
+  concernedId, page })` tells the other administrators in use
+  (`tellAdministrators()`: active, password chosen, but the one who acts and
+  the account concerned) and the one who acts at its own address
+  (`tellActing()`); each notice ends with `whenAndFrom(req)`, the address
+  being `originOf(req)`'s, the audit line's own. Called for: a second factor
+  reset (any account), a platform account approved, the session secret
+  replaced, a Server Config save (`configChangeNotices()`: the names of the
+  settings whose stored value changed, `storeSetting()` now answers that; a
+  save that changes nothing tells nobody), a company deleted, and the seven
+  writes of `admin-simulator.js`. `tellInvitationTakenUp(req, user)` (the
+  password-choice route of `auth.js`, when `invited_until` was set):
+  every administrator but that account. `tellAlertRecipients(req, before,
+  after)`: the addresses the list held and holds, each its own status, no
+  administrator named, no other address. **Never awaited, never thrown**
+  (`mail()`); **no secret and no setting's value in a notice**: pass names.
+  **A new sensitive administration action calls `tellOfAction()` beside its
+  `auditLog()`**, and gets its row in `admin-action-notices.test.js` and in
+  the Server Admin Guide, 13.11. The command-line factor reset sends nothing
+  (it opens the database alone).
 - **An audit line says where it comes from** (#1656, 1.11.658).
   `utils/requestOrigin.js` (no module of the server loaded: the command-line
   tools use it): `originOf(req)` is the address the trusted proxy saw

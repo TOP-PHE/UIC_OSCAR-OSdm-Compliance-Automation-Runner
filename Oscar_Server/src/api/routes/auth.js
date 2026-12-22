@@ -39,6 +39,7 @@ const LoginLock = require('../helpers/loginLock');
 const { isPlainAddress, NOT_PLAIN } = require('../../utils/emailAddress');
 const KnownBrowsers = require('../helpers/knownBrowsers');
 const { authClientMeta, logAuthEvent, logUserEvent, issueSession, clearSessionCookie } = require('../helpers/sessions');
+const { tellInvitationTakenUp } = require('../helpers/adminNotices');
 const log = require('../../utils/logger').child({ module: 'auth' });
 
 const rateLimit = require('express-rate-limit');
@@ -381,7 +382,7 @@ router.post('/password-reset/confirm',
       return res.status(410).json({ status: 410, title: 'Link Expired', detail: 'This reset link has expired (24h limit). Request a new one.' });
     }
 
-    const user = get('SELECT id, email FROM users WHERE id = ?', [row.user_id]);
+    const user = get('SELECT id, email, role, invited_until FROM users WHERE id = ?', [row.user_id]);
     if (!user) {
       run('DELETE FROM password_reset_tokens WHERE id = ?', [row.id]);
       return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User no longer exists.' });
@@ -411,6 +412,9 @@ router.post('/password-reset/confirm',
     KnownBrowsers.forget(address, { except: carriedBy });
     KnownBrowsers.remember(req, res, address);
     logAuthEvent({ userId: user.id, companyId: null, email: user.email, eventType: 'password_reset_confirmed', ...authClientMeta(req) });
+    // #1657: an invited administrator or certifier whose account comes into
+    // use: the administrators are told.
+    if (user.invited_until) tellInvitationTakenUp(req, user);
     log.info({ email: user.email }, 'Password reset confirmed — user can now sign in with new password');
 
     return res.json({ message: 'Password reset successful. You can now sign in with your new password.' });

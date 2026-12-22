@@ -805,6 +805,8 @@ There is also a **Send test email** button — exercises the current SMTP config
 
 A **Rotate JWT Secret** button is available too — generates a fresh secret, invalidates every active session immediately. Use after a suspected token leak.
 
+A change made here is sent by e-mail to the administrators, by the names of the settings and never their values (section 13.11).
+
 ### 13.4 Admin Dashboard (Grafana / Prometheus / Logs)
 
 `/admin-dashboard.html`. Three tiles:
@@ -1097,6 +1099,38 @@ Each line has two columns that say where it comes from:
   A request line always has an address, so a caller that names its browser `(no request: …)` is not taken for one.
 - **If every line shows the same private address** (`172.x.x.x`, `10.x.x.x`, `127.0.0.1`), the proxy does not hand the caller's address over: its `location` for OSCAR lacks `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` (the example file `OSCAR_Deploy/nginx/oscar.conf.example` has it), or `TRUST_PROXY_HOPS` does not match the number of proxies in front.
 - **Two lines to read together**: a sign-in from an address, then actions from another address under the same account within the same session, are worth a question to the account's owner.
+
+### 13.11 What the administrators are told by e-mail (server 1.11.659, #1657)
+
+OSCAR writes every administration action in the audit log (section 13.10). The sensitive ones it also sends by e-mail, so that an action nobody expected is seen without anyone opening a page.
+
+**Who receives it**
+
+- **The other administrators**: every administrator whose account is in use (active, its password chosen), but the one who acts. The e-mail names the account that acted.
+- **The administrator who acts**, at its own address: *A change was made from your administrator account*. Its owner reads there what was done under its name, and what to do if it was not them.
+- **The account the action is about** is not among "the others" when it has an e-mail of its own (an invitation, a role changed, a second factor reset, an account deleted).
+
+**What it says**: what was done, from which account, when (UTC), and from which address. The address is the one the audit line of the same action keeps (section 13.10). **It holds no secret and no setting's value**: a setting is named, a simulator account is named, nothing more.
+
+| Action | Told, besides the administrator who acts |
+|---|---|
+| An administrator or a certifier is invited | the other administrators |
+| An invited administrator or certifier chooses its password: the account is in use | every administrator but that account (nobody is signed in: the address is the one the link was used from) |
+| The pending account of an administrator or a certifier is approved | the other administrators |
+| An administrator is made a certifier, or a certifier an administrator | the other administrators, and the account |
+| The account of an administrator or a certifier is deleted | the other administrators, and the address deleted |
+| An account is deleted in a company that has nobody to tell | the other administrators, and the address deleted (here the administrator who acts gets no e-mail of its own) |
+| A second factor is reset, whatever the account | the other administrators, and the account |
+| The session secret is replaced | the other administrators |
+| A setting of Server Config is changed | the other administrators: the names of the settings changed. A save that changes nothing sends nothing |
+| The list of alert recipients is changed | also the addresses it held and those it holds: each reads what became of its own address (added, taken off, kept), without the name of the administrator and without the other addresses |
+| A company is deleted | the other administrators |
+| The OSDM simulator: its address or key saved or removed; an account added or deleted; an account's secret replaced; a subscription key given or removed | the other administrators |
+
+- **When you receive one you did not expect.** *A change was made from your administrator account* that you did not make: reset your password from the sign-in page (it ends every session of your account), then tell the other administrators. An e-mail naming another administrator: ask that administrator. In both cases read the audit log at the time the e-mail gives: the lines of that account and of that address say what else was done.
+- **An e-mail that cannot be sent blocks nothing.** The action is made and written in the audit log. The failure is logged and counted (`oscar_smtp_send_total{result="failure"}`, alert `OscarSmtpDegraded`, section 14). On a server with no mail server configured nothing is sent.
+- **Not sent:** the two-factor reset made by the command on the server (section 13.5) sends nothing, since that command opens the database alone; its audit line reads `(no request: a command on the server)`. The first administrator made with the bootstrap token has nobody to tell.
+- **With a single administrator**, the only e-mail is the one to that administrator's own address. Two administrators or more is what makes these e-mails a second pair of eyes.
 
 ## 14. Operational Monitoring & Alerting (v1.8)
 
