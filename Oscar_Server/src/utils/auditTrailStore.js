@@ -171,10 +171,10 @@ function reportOf({ state, head = null, untied = 0, linesBefore = null, startedM
 }
 
 // The lines the trail covers that have no entry, read by ranges of ids.
-async function untiedLines(store, head, lastId, pause) {
+async function untiedLines(store, head, lastId, pause, idsASlice) {
   const untied = { count: 0, firstId: null, firstAt: null };
-  for (let from = Number(head.base_event_id); from < lastId; from += IDS_A_SLICE) {
-    const found = store.get(UNTIED, [from, from + IDS_A_SLICE, head.start_seq]);
+  for (let from = Number(head.base_event_id); from < lastId; from += idsASlice) {
+    const found = store.get(UNTIED, [from, from + idsASlice, head.start_seq]);
     if (Number(found.n) > 0) {
       untied.count += Number(found.n);
       untied.firstId ??= Number(found.first);
@@ -185,6 +185,23 @@ async function untiedLines(store, head, lastId, pause) {
   return untied;
 }
 
+// Reads every entry after the last one `state` read, a part at a time, and
+// answers the record of the trail as it stands once the last is read.
+// The turn is given back after a full part only. One that comes short reached
+// the end: the next reading, made at once, finds nothing, and the record is
+// read right after it, with no turn given in between. Pausing after every
+// part would never end on a server that writes a line at each pause.
+async function walkToTheEnd(store, key, state, { entriesASlice, pause }) {
+  let after = state.lastSeq;
+  for (;;) {
+    const rows = store.all(ENTRIES, [after, entriesASlice]);
+    if (rows.length === 0) return headOf(store);
+    C.walk(key, state, rows);
+    after = Number(rows.at(-1).seq);
+    if (rows.length >= entriesASlice) await pause();
+  }
+}
+
 /**
  * Reads the whole trail and says whether it holds.
  *   seen   the highest seq the caller remembers (0 when it remembers none)
@@ -192,7 +209,7 @@ async function untiedLines(store, head, lastId, pause) {
  * Lines may be written while it reads: the record of the end is read last,
  * in the same turn as the reading that found no entry left.
  */
-async function check(store, key, { seen = 0, pause = noPause, entriesASlice = ENTRIES_A_SLICE, again = true } = {}) {
+async function check(store, key, { seen = 0, pause = noPause, entriesASlice = ENTRIES_A_SLICE, idsASlice = IDS_A_SLICE, again = true } = {}) {
   const startedMs = Date.now();
   const head = headOf(store);
   if (!head && !lastEntryOf(store)) return reportOf({ state: null, startedMs });
@@ -200,26 +217,14 @@ async function check(store, key, { seen = 0, pause = noPause, entriesASlice = EN
 
   const lastId = Number(store.get(LINES_NOW).last);
   const linesBefore = Number(store.get(LINES_BEFORE, [head.base_event_id]).n);
-  const untied = await untiedLines(store, head, lastId, pause);
+  const untied = await untiedLines(store, head, lastId, pause, idsASlice);
 
   const state = C.begin(head.start_seq);
-  let after = Number(head.start_seq) - 1;
-  // The turn is given back after a full reading only. One that comes short
-  // reached the end: the next, made at once, finds nothing, and the record
-  // is read in that same turn. Pausing after every reading would never end
-  // on a server that writes a line at each pause.
-  for (;;) {
-    const rows = store.all(ENTRIES, [after, entriesASlice]);
-    if (rows.length === 0) break;
-    C.walk(key, state, rows);
-    after = Number(rows.at(-1).seq);
-    if (rows.length >= entriesASlice) await pause();
-  }
-  const end = headOf(store);
+  const end = await walkToTheEnd(store, key, state, { entriesASlice, pause });
   if (!C.headHolds(key, end)) return reportOf({ state: C.withoutRecord(end), startedMs });
   if (Number(end.start_seq) !== Number(head.start_seq)) {
     // Started again while it was read: what was read is of the trail before.
-    if (again) return check(store, key, { seen, pause, entriesASlice, again: false });
+    if (again) return check(store, key, { seen, pause, entriesASlice, idsASlice, again: false });
     return reportOf({ state: C.withoutRecord(end), startedMs });
   }
   C.end(key, state, { head: end, untied, seen });

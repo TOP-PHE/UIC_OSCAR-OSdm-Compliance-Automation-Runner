@@ -31,6 +31,15 @@ const auditTrailLimiter = rateLimit({
   legacyHeaders: false,
   message: { status: 429, title: 'Too Many Requests', detail: 'Too many audit trail requests in a minute. Wait a moment.' },
 });
+// The reading of the last report names its limit in its own chain, as the
+// check does (the rule of #1377).
+const readLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 429, title: 'Too Many Requests', detail: 'Too many readings of the audit trail in a minute. Wait a moment.' },
+});
 // A check reads the whole trail: a few a minute are enough.
 const checkLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -44,7 +53,7 @@ router.use(auditTrailLimiter);
 router.use(requireAuth, requireRole('administrator'));
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-router.get('/', (req, res) => {
+router.get('/', readLimiter, (req, res) => {
   res.json({ trail: AuditTrail.status() });
 });
 

@@ -270,6 +270,113 @@ describe('lines and entries that are removed, added or moved', () => {
   });
 });
 
+describe('an entry is tied to the one before it', () => {
+  // Two histories of one trail: the same first three lines, then lines that
+  // differ. Each entry of either was made by the server.
+  function histories() {
+    const first = trailOf(6);
+    const second = { head: null, entries: first.entries.slice(0, 3), lines: first.lines.slice(0, 3) };
+    let head = { ...first.head, seq: 3, chain_hash: first.entries[2].chain_hash };
+    head = { ...head, mac: C.headMac(KEY, head) };
+    for (let i = 4; i <= 6; i += 1) {
+      const line = lineOf(i, { email: `other${i}@example.org`, event_type: `other:${i}` });
+      const entry = C.entryFor(KEY, C.placeOf(KEY, head, second.entries.at(-1)), line);
+      head = C.headAfter(KEY, head, entry);
+      second.entries.push(entry);
+      second.lines.push(line);
+    }
+    second.head = head;
+    return { first, second };
+  }
+
+  test('each history holds by itself', () => {
+    const { first, second } = histories();
+    expect(checked(first).breaks).toBe(0);
+    expect(checked(second).breaks).toBe(0);
+    expect(second.entries[3].chain_hash).not.toBe(first.entries[3].chain_hash);
+  });
+
+  test('a line and its entry taken from the other history, at the same place, break the tie of the entry after', () => {
+    const { first, second } = histories();
+    second.entries[3] = first.entries[3];
+    second.lines[3] = first.lines[3];
+    const state = checked(second);
+    expect(state.kinds).toEqual({ entry_changed: 1 });
+    expect(state.first).toMatchObject({ kind: 'entry_changed', seq: 5 });
+  });
+
+  test('what a line of the other history says, put under the tie of this one, does not fit it', () => {
+    const { first, second } = histories();
+    const kept = second.entries[3].chain_hash;
+    second.entries[3] = { ...first.entries[3], chain_hash: kept };
+    second.lines[3] = first.lines[3];
+    const state = checked(second);
+    expect(state.kinds).toEqual({ entry_changed: 1 });
+    expect(state.first).toMatchObject({ kind: 'entry_changed', seq: 4 });
+  });
+
+  test('the last one taken from the other history does not fit the record of the end', () => {
+    const { first, second } = histories();
+    second.entries[5] = first.entries[5];
+    second.lines[5] = first.lines[5];
+    const state = checked(second);
+    expect(state.kinds).toEqual({ entry_changed: 1, end_differs: 1 });
+  });
+
+  test('the tie of an entry depends on every entry before it', () => {
+    const plain = trailOf(6);
+    const other = trailOf(6);
+    other.lines[0].email = 'changed@example.org';
+    const rebuilt = [];
+    let head = C.headAtStart(KEY, { baseEventId: 0, lastSeq: 0, startedAt: '2026-12-23 10:00:00' });
+    for (const line of other.lines) {
+      const entry = C.entryFor(KEY, C.placeOf(KEY, head, rebuilt.at(-1) || null), line);
+      head = C.headAfter(KEY, head, entry);
+      rebuilt.push(entry);
+    }
+    for (let i = 0; i < 6; i += 1) expect([i, rebuilt[i].chain_hash === plain.entries[i].chain_hash]).toEqual([i, false]);
+    expect(rebuilt[5].line_hash).toBe(plain.entries[5].line_hash);
+  });
+});
+
+describe('what each value is made of', () => {
+  const line = lineOf(7);
+
+  test('what a line says includes its number', () => {
+    expect(C.lineHash(KEY, line, 'u', 'c')).not.toBe(C.lineHash(KEY, { ...line, id: 8 }, 'u', 'c'));
+  });
+
+  test('what a line says includes each of its columns and its two links', () => {
+    const base = C.lineHash(KEY, line, 'u', 'c');
+    for (const column of ['email', 'event_type', 'ip', 'user_agent', 'created_at']) {
+      expect([column, C.lineHash(KEY, { ...line, [column]: 'other' }, 'u', 'c') === base]).toEqual([column, false]);
+    }
+    expect(C.lineHash(KEY, line, 'x', 'c')).not.toBe(base);
+    expect(C.lineHash(KEY, line, 'u', 'x')).not.toBe(base);
+  });
+
+  test('the tie of an entry includes the one before, its place, its line and what the line says', () => {
+    const base = C.chainHash(KEY, 'before', 4, 9, 'says');
+    expect(C.chainHash(KEY, 'other', 4, 9, 'says')).not.toBe(base);
+    expect(C.chainHash(KEY, 'before', 5, 9, 'says')).not.toBe(base);
+    expect(C.chainHash(KEY, 'before', 4, 10, 'says')).not.toBe(base);
+    expect(C.chainHash(KEY, 'before', 4, 9, 'other')).not.toBe(base);
+  });
+
+  test('a link includes the line, which of the two it is, and what it names', () => {
+    const base = C.linkHash(KEY, 4, 'user', 'someone');
+    expect(C.linkHash(KEY, 5, 'user', 'someone')).not.toBe(base);
+    expect(C.linkHash(KEY, 4, 'company', 'someone')).not.toBe(base);
+    expect(C.linkHash(KEY, 4, 'user', 'another')).not.toBe(base);
+    expect(C.linkHash(KEY, 4, 'user', null)).not.toBe(C.linkHash(KEY, 4, 'user', 'null'));
+  });
+
+  test('a value of one kind is never a value of another', () => {
+    expect(C.linkHash(KEY, 1, 'user', 'x')).not.toBe(C.chainHash(KEY, 'x', 1, 1, 'x'));
+    expect(C.headMac(KEY, { base_event_id: 1, start_seq: 1, started_at: 'x', seq: 1, chain_hash: 'x' })).not.toBe(C.chainHash(KEY, 'x', 1, 1, 'x'));
+  });
+});
+
 describe('the end of the trail', () => {
   test('the last lines removed with their entries, the record left', () => {
     const trail = trailOf(8);
@@ -296,6 +403,20 @@ describe('the end of the trail', () => {
     const state = checked(trail);
     expect(state.kinds).toEqual({ end_differs: 1 });
     expect(state.first.seq).toBe(6);
+  });
+
+  test('a last line replaced by another the server once wrote at that place is said by the record alone', () => {
+    const base = trailOf(5);
+    const lastOf = (email) => {
+      const line = lineOf(6, { email });
+      return { line, entry: C.entryFor(KEY, C.placeOf(KEY, base.head, base.entries[4]), line) };
+    };
+    const kept = lastOf('kept@example.org');
+    const put = lastOf('put-in-its-place@example.org');
+    const trail = { head: C.headAfter(KEY, base.head, kept.entry), entries: [...base.entries, put.entry], lines: [...base.lines, put.line] };
+    const state = checked(trail);
+    expect(state.kinds).toEqual({ end_differs: 1 });
+    expect(state.first).toMatchObject({ kind: 'end_differs', seq: 7 });
   });
 
   test('the record changed in any of its values does not hold', () => {
@@ -345,6 +466,19 @@ describe('where the next line goes', () => {
     const { head, entries } = trailOf(6);
     expect(C.placeOf(KEY, head, entries[2])).toEqual({ seq: 7, previous: entries[2].chain_hash, moves: false });
     expect(C.placeOf(KEY, head, null)).toEqual({ seq: 7, previous: C.START, moves: false });
+  });
+
+  test('with a last entry that is not the one the record names, after it: the record is left', () => {
+    const { head, entries } = trailOf(4);
+    const other = { seq: 4, chain_hash: 'not-the-one-the-record-names' };
+    expect(C.placeOf(KEY, head, other)).toEqual({ seq: 5, previous: other.chain_hash, moves: false });
+    expect(C.placeOf(KEY, head, entries[3]).moves).toBe(true);
+  });
+
+  test('with a record put back to the start of the trail, after the last entry: no place is taken twice', () => {
+    const { entries } = trailOf(5);
+    const atStart = C.headAtStart(KEY, { baseEventId: 0, lastSeq: 0, startedAt: '2026-12-23 10:00:00' });
+    expect(C.placeOf(KEY, atStart, entries[4])).toEqual({ seq: 6, previous: entries[4].chain_hash, moves: false });
   });
 
   test('a line written on a trail that is broken never mends it', () => {

@@ -1255,7 +1255,7 @@ kubectl -n oscar exec deploy/oscar -c oscar -- node src/cli/audit-trail.js resta
 
 `check` changes nothing and can be run at any time. `restart` is refused on a trail that holds, and asks a reason of ten characters at least. It is a command and no page on purpose: it takes access to the server, where the key of the trail is, and a session does not give that.
 
-**What it does not protect against.** Someone who holds the server's `ENCRYPTION_KEY` can make a trail that holds: the key is what the trail rests on. And a database put back whole as it was at an earlier time holds by itself: what says that lines went is the server's memory of the place it had reached while it runs, the alert `OscarAuditTrailShorter` across a restart, and the copy in the log.
+**What the check rests on.** The key of the trail is derived from the server's `ENCRYPTION_KEY`: keep that key as the guide says for the encrypted data (7.2), since whoever holds it can make a trail that holds. A trail that ends earlier than it did is said in three ways: by the server, which remembers the place it had reached while it runs; by the alert `OscarAuditTrailShorter` across a restart; and by the copy of each line in the log.
 
 ## 14. Operational Monitoring & Alerting (v1.8)
 

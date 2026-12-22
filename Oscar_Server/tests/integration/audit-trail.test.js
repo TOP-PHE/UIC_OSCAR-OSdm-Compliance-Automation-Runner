@@ -253,7 +253,7 @@ describe('what a check finds when the database was changed outside the server', 
     expect(report.first.seq).toBe(6);
   });
 
-  test('the same on a server that has restarted since: the database alone cannot say, and the metric is lower', async () => {
+  test('the same on a server that has restarted since: the place of the last line in the metrics is lower, which is what the alert reads', async () => {
     started(4);
     const earlier = head();
     writeMany(2, 'later');
@@ -422,6 +422,21 @@ describe('writing never mends, and never half writes', () => {
     expect(kindsOf(await AuditTrail.check())).toEqual({ record_missing: 1 });
   });
 
+  test('with its record put back to the start of the trail a line is still written, and the check says the trail goes on after it', async () => {
+    fresh();
+    AuditTrail.begin();
+    const atStart = get('SELECT * FROM audit_chain_head WHERE id = 1');
+    writeMany(4);
+    run('UPDATE audit_chain_head SET seq = ?, chain_hash = ?, mac = ? WHERE id = 1', [atStart.seq, atStart.chain_hash, atStart.mac]);
+    const made = write('after_the_record_was_put_back');
+    expect(made).toMatchObject({ seq: 6, whole: false });
+    expect(lineOf('after_the_record_was_put_back')).toBeDefined();
+    expect(head()).toMatchObject({ seq: atStart.seq, mac: atStart.mac });
+    const report = await AuditTrail.check();
+    expect(report.state).toBe('broken');
+    expect(kindsOf(report)).toMatchObject({ end_differs: 1 });
+  });
+
   test('a line that finds the trail not whole asks for a check', async () => {
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
     try {
@@ -463,6 +478,20 @@ describe('reading a long trail, and one that goes on meanwhile', () => {
     expect((await AuditTrail.check()).state).toBe('whole');
   });
 
+  test('lines without a tie are looked for over every range of ids, and the first is named', async () => {
+    bulk(5);
+    for (let i = 1; i <= 10; i += 1) run("INSERT INTO auth_events (email, event_type) VALUES ('ghost@example.org', ?)", [`made_up:${i}`]);
+    write('a_line_of_the_server_among_them');
+    for (let i = 11; i <= 14; i += 1) run("INSERT INTO auth_events (email, event_type) VALUES ('ghost@example.org', ?)", [`made_up:${i}`]);
+    let pauses = 0;
+    const report = await Store.check(store, KEY, { idsASlice: 3, pause: () => { pauses += 1; } });
+    expect(kindsOf(report)).toEqual({ line_not_tied: 14 });
+    expect(report.lines.not_tied).toBe(14);
+    expect(report.first.line).toBe(lineOf('made_up:1').id);
+    expect(pauses).toBeGreaterThanOrEqual(7);
+    expect(kindsOf(await Store.check(store, KEY))).toEqual({ line_not_tied: 14 });
+  });
+
   test('a break in any part of a long trail is found', async () => {
     bulk(1200);
     for (const n of [1, 499, 500, 501, 1000, 1200]) {
@@ -481,6 +510,57 @@ describe('reading a long trail, and one that goes on meanwhile', () => {
     let once = true;
     const report = await Store.check(store, KEY, { pause: () => { if (once) { once = false; Store.startTrail(store, KEY); } } });
     expect(report).toMatchObject({ state: 'whole', start_seq: 1202, lines: { tied: 0 } });
+  });
+
+  test('a trail started again twice while it is read: the check does not go on for ever, and says it could not read', async () => {
+    bulk(1200);
+    const report = await Store.check(store, KEY, { pause: () => { Store.startTrail(store, KEY); write('to_move_the_end'); } });
+    expect(report.state).toBe('broken');
+    expect(kindsOf(report)).toEqual({ record_changed: 1 });
+  });
+
+  test('the record removed while the trail is read', async () => {
+    bulk(1200);
+    let once = true;
+    const report = await Store.check(store, KEY, { pause: () => { if (once) { once = false; run('DELETE FROM audit_chain_head'); } } });
+    expect(kindsOf(report)).toEqual({ record_missing: 1 });
+  });
+
+  test('the check is made when the server starts, then at each period, until it is stopped', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    const spy = jest.spyOn(Store, 'check');
+    try {
+      bulk(3);
+      const stop = AuditTrail.schedule({ firstAfterMs: 5, everyMs: 1000 });
+      const made = async () => { for (let i = 0; i < 10; i += 1) await settle(); return spy.mock.calls.length; };
+      expect(await made()).toBe(0);
+      jest.advanceTimersByTime(6);
+      expect(await made()).toBe(1);
+      jest.advanceTimersByTime(1000);
+      expect(await made()).toBe(2);
+      jest.advanceTimersByTime(1000);
+      expect(await made()).toBe(3);
+      stop();
+      jest.advanceTimersByTime(5000);
+      expect(await made()).toBe(3);
+      expect(AuditTrail.status().state).toBe('whole');
+    } finally {
+      spy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  test('the server checks once a day unless told otherwise', () => {
+    jest.useFakeTimers();
+    const interval = jest.spyOn(global, 'setInterval');
+    try {
+      const stop = AuditTrail.schedule();
+      expect(interval.mock.calls.at(-1)[1]).toBe(24 * 60 * 60 * 1000);
+      stop();
+    } finally {
+      interval.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   test('two checks asked at once are one reading', async () => {
@@ -593,6 +673,23 @@ describe('what the administrators are told', () => {
     run("UPDATE auth_events SET ip = '198.51.100.1' WHERE id = ?", [first.id]);
     await AuditTrail.check();
     expect(sendAccountNotice).toHaveBeenCalledTimes(6);
+  });
+
+  test('a trail put right, then broken the same way again, is told again', async () => {
+    started(6);
+    const line = lineOf('event:2');
+    const breakIt = () => run("UPDATE auth_events SET ip = '198.51.100.1' WHERE id = ?", [line.id]);
+    breakIt();
+    await AuditTrail.check();
+    await AuditTrail.check();
+    expect(sendAccountNotice).toHaveBeenCalledTimes(2);
+    run('UPDATE auth_events SET ip = ? WHERE id = ?', [line.ip, line.id]);
+    expect((await AuditTrail.check()).state).toBe('whole');
+    breakIt();
+    const again = await AuditTrail.check();
+    expect(again.first).toMatchObject({ kind: 'line_changed', line: line.id });
+    expect(sendAccountNotice).toHaveBeenCalledTimes(4);
+    expect(all("SELECT id FROM auth_events WHERE event_type = 'audit_trail_broken:line_changed'")).toHaveLength(2);
   });
 
   test('an e-mail that cannot be sent stops neither the start nor the check', async () => {
