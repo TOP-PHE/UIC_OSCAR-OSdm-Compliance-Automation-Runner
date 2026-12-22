@@ -231,7 +231,7 @@ router.post('/scenario-copy', copyLimiter, async (req, res) => {
       log.error({ err, companyId: ctx.targetId }, 'scenario copy: write failed');
       return res.status(500).json({ status: 500, title: 'Internal Server Error', detail: 'Failed to save data file to disk.' });
     }
-    auditLog(req.user.id, ctx.targetId, req.user.email, `scenarios_copied:${ctx.sourceId}:${result.copied.length}`);
+    auditLog(req.user.id, ctx.targetId, req.user.email, `scenarios_copied:${ctx.sourceId}:${result.copied.length}`, req);
     // #681: what a copied reference scenario still needs before it can run,
     // and the report of the copy (under the codes it now has here).
     const copied = result.copied.map(c => (ctx.notes[c.from] ? { ...c, toComplete: ctx.notes[c.from].toComplete } : c));

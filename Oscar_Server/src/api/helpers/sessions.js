@@ -25,6 +25,7 @@ const { normalizeRole } = require('../middleware/auth');
 const { loginAttempts } = require('../../utils/metrics');
 const SessionCookie = require('../../utils/sessionCookie');
 const KnownBrowsers = require('./knownBrowsers');
+const { originOf } = require('../../utils/requestOrigin');
 
 const JWT_EXPIRY     = '8h';
 const JWT_EXPIRY_SEC = 8 * 60 * 60;   // same as JWT_EXPIRY in seconds
@@ -59,13 +60,9 @@ function clearSessionCookie(res) {
   clearEarlierCookies(res);
 }
 
+/** The address and the browser of a request (utils/requestOrigin.js, #1656). */
 function authClientMeta(req) {
-  return {
-    // req.ip: the address the trusted proxy saw (trust proxy), never the
-    // leftmost X-Forwarded-For entry, which the client writes.
-    ip: req.ip || req.socket?.remoteAddress || null,
-    userAgent: (req.headers['user-agent'] || '').toString() || null
-  };
+  return originOf(req);
 }
 
 function logAuthEvent({ userId = null, companyId = null, email = null, eventType, ip = null, userAgent = null }) {

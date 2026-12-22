@@ -74,6 +74,24 @@ const KUBERNETES_COMMANDS = [
   'shred -u ~/alertmanager.yaml'
 ].join('\n');
 
+// The weekly test e-mail (#1655). An alert that always fires is mailed to the
+// alert recipients once a week, by the path every alert takes: the rule
+// OscarAlertingHeartbeat of OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml
+// on a Docker host, the kube-prometheus-stack chart's own Watchdog on
+// Kubernetes. Its route is active inside the window only (Alertmanager reads
+// a time interval in UTC unless it names a place), and its repeat interval is
+// longer than the window, so one e-mail goes out per window. By the next
+// window it is due again: seven days on, and Alertmanager forgets what it
+// sent after --data.retention (five days unless set).
+const WEEKLY_TEST = Object.freeze({
+  interval: 'oscar-weekly-test',
+  alerts:   Object.freeze(['OscarAlertingHeartbeat', 'Watchdog']),
+  weekday:  'monday',
+  start:    '08:00',
+  end:      '09:00',
+  repeat:   '2h',
+});
+
 const KUBERNETES_TEXT = 'On Kubernetes, Alertmanager\'s configuration is a Secret, and OSCAR has no right on the cluster (on purpose): nothing was written. '
   + 'Make the Secret from these values on the machine, as root, with the commands below (guide "OSCAR - k3s on one VPS", section 8a, step 1). '
   + 'Alertmanager reads it again within a minute.';
@@ -166,11 +184,20 @@ route:
   group_interval:  5m
   repeat_interval: ${yq(repeatWarn)}
   routes:
-    # On Kubernetes the kube-prometheus-stack chart adds a Watchdog that
-    # always fires and "info" alerts: never mailed. The VPS has none of them.
+    # On Kubernetes the kube-prometheus-stack chart adds an InfoInhibitor and
+    # "info" alerts: never mailed. The VPS has none of them.
     - matchers:
-        - alertname =~ "Watchdog|InfoInhibitor"
+        - alertname = "InfoInhibitor"
       receiver: 'null'
+    # The weekly test e-mail: the alert that always fires
+    # (OscarAlertingHeartbeat on a Docker host, the chart's Watchdog on
+    # Kubernetes) is mailed inside the weekly window below only, and once:
+    # the repeat interval is longer than the window.
+    - matchers:
+        - alertname =~ "${WEEKLY_TEST.alerts.join('|')}"
+      receiver: oscar-admins
+      active_time_intervals: ['${WEEKLY_TEST.interval}']
+      repeat_interval: ${WEEKLY_TEST.repeat}
     - matchers:
         - severity = "info"
       receiver: 'null'
@@ -194,6 +221,15 @@ inhibit_rules:
     target_matchers:
       - severity = "warning"
     equal: ['service']
+
+# When the weekly test e-mail goes out, in UTC.
+time_intervals:
+  - name: ${WEEKLY_TEST.interval}
+    time_intervals:
+      - weekdays: ['${WEEKLY_TEST.weekday}']
+        times:
+          - start_time: '${WEEKLY_TEST.start}'
+            end_time: '${WEEKLY_TEST.end}'
 `;
 
   return yaml;
@@ -449,6 +485,7 @@ function alertingFile(env = process.env) {
 
 module.exports = {
   renderConfig,
+  parseRecipients,
   silentConfig,
   writeConfig,
   reload,
@@ -465,6 +502,7 @@ module.exports = {
   SEED_RELOAD_DELAYS_MS,
   KUBERNETES_COMMANDS,
   KUBERNETES_TEXT,
+  WEEKLY_TEST,
   // Tests only: what the last write or reload gave is forgotten.
   _forgetOutcome() { lastOutcome = null; },
 };

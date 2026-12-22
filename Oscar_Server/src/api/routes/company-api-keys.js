@@ -101,7 +101,7 @@ router.post('/api-keys', (req, res) => {
   run(`INSERT INTO api_key (id, company_id, created_by, name, prefix, secret_hash, scopes, expires_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   [id, companyId, req.user.id, name.name, made.prefix, made.secretHash, K.SCOPES.join(' '), K.expiryAfter(life.days)]);
-  auditLog(req.user.id, companyId, req.user.email, 'api_key_created');
+  auditLog(req.user.id, companyId, req.user.email, 'api_key_created', req);
   res.status(201).json({ ...toApiKey(keyRow(id, companyId)), key: made.key });
 });
 
@@ -112,7 +112,7 @@ router.delete('/api-keys/:id', (req, res) => {
   if (!row) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'No such API key here.' });
   if (!row.revoked_at) {
     run("UPDATE api_key SET revoked_at = datetime('now'), revoked_by = ? WHERE id = ? AND revoked_at IS NULL", [req.user.id, row.id]);
-    auditLog(req.user.id, companyId, req.user.email, 'api_key_revoked');
+    auditLog(req.user.id, companyId, req.user.email, 'api_key_revoked', req);
   }
   res.json(toApiKey(keyRow(row.id, companyId)));
 });

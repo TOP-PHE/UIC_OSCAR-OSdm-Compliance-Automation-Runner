@@ -117,6 +117,34 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     `lineCoverage()`: on Windows `fileURLToPath()` refuses the made-up
     addresses of `replay-lib.test.js`. No test of `replay.test.js` is
     skipped on Windows.
+  - **`parse5` ^8.1.1 and `css-what` ^8.1.0 there are ES modules only, and
+    a script cannot require them** (#1651, 1.11.656). Their fixes are in
+    those majors alone, and no `cheerio` asks for them yet (1.2.0, the
+    latest, asks parse5 `^7.3.0`; `cheerio-select` and `css-select` 5 ask
+    css-what `^6.1.0`), so they are floors over it. **Bruno's developer
+    sandbox compiles what a script requires as CommonJS**
+    (`sandbox/node-vm/cjs-loader.js` of `@usebruno/js` reads the file and
+    wraps it in a function), whatever Node can do itself: a `require` that
+    reaches an ES module fails the step with "Error loading module …". Lost
+    to a script: `parse5` and its two companions, `css-what`, `css-select`,
+    `cheerio-select`. **`cheerio` was already lost before the floors**: its
+    `undici` reads the global `File`, which the sandbox does not give
+    ("File is not defined"). Loaded by Node's own `require`, `cheerio`
+    parses and selects the same with either tree. The collection requires
+    `ajv` and modules of Node: `dependency-overrides.test.js` reads every
+    script of the collection and fails on a `require` of a package that
+    loads one of the two; it holds the two floors too. Remove them when
+    `cheerio` follows. **What the runs load is read from V8's coverage**:
+    `replay.js` sets `NODE_V8_COVERAGE` for every run, and each
+    `replay/coverage/*.json` lists the files V8 compiled (`result[].url`: a
+    `file:` address for a file Node loaded, the path for one the sandbox
+    compiled). `record` empties that folder at each call, so read it after
+    each chunk. In the 224 `_38` runs V8 compiled 1,238 files
+    of the tree, in 190 packages: none of `parse5`, of the `entities` under
+    it or of `css-what`, and none of the five packages that require them
+    (`cheerio`, `cheerio-select`, `css-select`, the two parse5 companions).
+    The replay gave the same recordings with the two trees (65,450 checks,
+    73 failed as the scenarios expect) and the same exit codes.
   - **`--ignore-scripts`**: the one install script in the tree today is
     protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
     `hasInstallScript` to the lockfile, read that script before deciding;
@@ -128,7 +156,16 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     `deploy/docker-compose.yml` names the same digest** (pinned by
     `OSDM_Simulator/tests/deploy.test.js`), and Dependabot's docker bump
     changes the Dockerfile only: add the compose line in the same PR
-    (#969, 1.11.403).
+    (#969, 1.11.403). `OSCAR_Deploy/kubernetes/Dockerfile.run` names it
+    too (`kubernetes-manifests.test.js`). **The scan of the raw image is
+    red for as long as the npm it ships has a CRITICAL finding, whatever
+    the digest**: `cross-spawn` 7.0.6 in npm 10.9.9 since 2026-12-07, and
+    Node 22.24.0 ships the same npm (`nodejs.org/dist/index.json` gives
+    the npm of each release). OSCAR's images remove npm; the simulator's
+    container runs the image as it is and never starts npm. A digest is
+    moved for what Node and Debian fixed (#1651, 1.11.656: 22.23.4 to
+    22.24.0), and the simulator's host then needs `docker compose up -d`:
+    its automatic update only restarts the container.
   - A new Bruno version is a server release (bump + `compatibility.json`),
     even though no server code changes: it is the engine of every run.
     **Prove it with the replay first**: record the `_38` scenarios with the

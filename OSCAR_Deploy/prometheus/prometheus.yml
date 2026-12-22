@@ -20,7 +20,8 @@ alerting:
         - targets: ['alertmanager:9093']
 
 # Alert rules — see alerts/oscar-alerts.yml for the full ruleset
-# (oscar down, restart loop, queue stuck, high failure rate, host resources).
+# (oscar down, restart loop, queue stuck, high failure rate, host resources,
+# the alert chain itself and its weekly test e-mail).
 rule_files:
   - /etc/prometheus/alerts/*.yml
 
@@ -54,3 +55,27 @@ scrape_configs:
       - targets: ['localhost:9090']
         labels:
           service: prometheus
+
+  # The alert chain and the logs (#1655): Alertmanager, which mails the
+  # alerts, Loki, which keeps the logs, and Promtail, which sends them there.
+  # Each is a service of docker-compose.metrics.yml, read at the port its own
+  # command or configuration file names, on a network Prometheus shares with
+  # it. The rules of alerts/oscar-alerts.yml, group oscar.alert-chain, read
+  # these three jobs and the one above.
+  - job_name: alertmanager
+    static_configs:
+      - targets: ['alertmanager:9093']
+        labels:
+          service: alertmanager
+
+  - job_name: loki
+    static_configs:
+      - targets: ['loki:3100']
+        labels:
+          service: loki
+
+  - job_name: promtail
+    static_configs:
+      - targets: ['promtail:9080']
+        labels:
+          service: promtail

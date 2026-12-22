@@ -393,7 +393,17 @@ They give, from [`monitoring/oscar`](../../OSCAR_Deploy/kubernetes/monitoring/os
 - the VPS's alerts as PrometheusRules (`prometheus-rules.yaml`, generated from
   `OSCAR_Deploy/prometheus/alerts/` by `monitoring/generate-rules.js`), and two
   for the run pods of pod mode (`cluster-rules.yaml`): one near its
-  `RUN_MEMORY_LIMIT`, one stopped for memory;
+  `RUN_MEMORY_LIMIT`, one stopped for memory. One group of the VPS's is left
+  out, `oscar.alert-chain` (#1655): it watches a Docker host's own
+  Prometheus, Alertmanager, Loki and Promtail by their job names there. On a
+  cluster the monitoring you run watches its own: the chart
+  kube-prometheus-stack has rules for Alertmanager and Prometheus, and a
+  `Watchdog` alert that always fires, which the Alertmanager configuration
+  OSCAR renders mails once a week as the test of the alert chain (the k3s
+  guide, section 8a);
+- a ServiceMonitor for Loki's own figures (`loki-service-monitor.yaml`,
+  namespace `monitoring`, job `loki`): the Loki of `monitoring/stack`. It
+  selects nothing on a cluster without it;
 - the dashboards as ConfigMaps labelled `grafana_dashboard: "1"` in namespace
   `monitoring`, which a Grafana with the dashboard sidecar loads (otherwise
   import the JSON files): the VPS's

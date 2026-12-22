@@ -103,13 +103,13 @@ router.get('/access-requests', (req, res) => {
 router.post('/access-requests/:id/confirm', async (req, res) => {
   const role = req.body?.role;
   const companyId = req.user.companyId;
-  const done = await AccessRequests.confirmRequest(req.params.id, companyId, role, req.user);
+  const done = await AccessRequests.confirmRequest(req.params.id, companyId, role, req.user, req);
   if (done.status) {
     const title = { 404: 'Not Found', 409: 'Conflict' }[done.status] || 'Bad Request';
     return res.status(done.status).json({ status: done.status, title, detail: done.detail });
   }
   const company = get('SELECT name FROM companies WHERE id = ?', [companyId]);
-  auditLog(req.user.id, companyId, req.user.email, `access_request_confirmed:${done.user.email}:${role}`);
+  auditLog(req.user.id, companyId, req.user.email, `access_request_confirmed:${done.user.email}:${role}`, req);
   AccessRequests.noticeActivated(done.user, company?.name || 'your company', done.activationUrl);
   return res.json({ confirmed: true, user: done.user });
 });
@@ -118,7 +118,7 @@ router.post('/access-requests/:id/refuse', (req, res) => {
   const companyId = req.user.companyId;
   const done = AccessRequests.refuseRequest(req.params.id, companyId);
   if (done.status) return res.status(done.status).json({ status: done.status, title: 'Not Found', detail: done.detail });
-  auditLog(req.user.id, companyId, req.user.email, `access_request_refused:${done.request.email}`);
+  auditLog(req.user.id, companyId, req.user.email, `access_request_refused:${done.request.email}`, req);
   AccessRequests.noticeRefused(done.request);
   return res.json({ refused: true });
 });
@@ -186,19 +186,19 @@ router.post('/',
 
     const lowerEmail = email.toLowerCase();
     // An invitation never taken up does not hold its address.
-    AccessRequests.dropLapsedInvitation(lowerEmail, req.user);
+    AccessRequests.dropLapsedInvitation(lowerEmail, req.user, req);
     const existing = get('SELECT id FROM users WHERE email = ?', [lowerEmail]);
     if (existing) {
       // An address has one account, in one company: the refusal is kept, so
       // that addresses tried one after the other are seen.
-      auditLog(req.user.id, companyId, req.user.email, `company_user_invite_refused:${lowerEmail}`);
+      auditLog(req.user.id, companyId, req.user.email, `company_user_invite_refused:${lowerEmail}`, req);
       return res.status(409).json({ status: 409, title: 'Conflict', detail: 'Email already registered.' });
     }
 
     // Decision 3: an invitation. The person chooses their own password from
     // the link they receive; the Test Manager never knows it.
     const done = await AccessRequests.invite({ email: lowerEmail, companyId, role: resolvedRole });
-    auditLog(req.user.id, companyId, req.user.email, `company_user_invited:${lowerEmail}:${resolvedRole}`);
+    auditLog(req.user.id, companyId, req.user.email, `company_user_invited:${lowerEmail}:${resolvedRole}`, req);
     const created = get(
       `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at,
               c.name AS company_name
@@ -291,7 +291,7 @@ router.patch('/:id',
     const before = normalizeRole(target.role);
     const after = normalizeRole(role);
     auditLog(req.user.id, companyId, req.user.email,
-      after === before ? `company_user_updated:${userId}` : `company_user_role_changed:${target.email}:${before}:${after}`);
+      after === before ? `company_user_updated:${userId}` : `company_user_role_changed:${target.email}:${before}:${after}`, req);
 
     const updated = get(
       `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at,
@@ -319,7 +319,7 @@ router.post('/:id/approve', (req, res) => {
   }
 
   run('UPDATE users SET status = ? WHERE id = ?', ['active', userId]);
-  auditLog(req.user.id, companyId, req.user.email, `company_user_approved:${target.email}`);
+  auditLog(req.user.id, companyId, req.user.email, `company_user_approved:${target.email}`, req);
 
   const updated = get(
     `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at,
@@ -341,7 +341,7 @@ router.post('/:id/send-reset', (req, res) => {
     return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found in this company.' });
   }
   AccessRequests.sendPasswordReset(target);
-  auditLog(req.user.id, companyId, req.user.email, `company_password_reset_sent:${target.email}`);
+  auditLog(req.user.id, companyId, req.user.email, `company_password_reset_sent:${target.email}`, req);
   return res.json({ sent: true, email: target.email });
 });
 
@@ -369,7 +369,7 @@ router.delete('/:id', (req, res) => {
 
   deleteUserAccount(userId);
 
-  auditLog(req.user.id, companyId, req.user.email, `company_user_deleted:${target.email}`);
+  auditLog(req.user.id, companyId, req.user.email, `company_user_deleted:${target.email}`, req);
   return res.json({ deleted: true, id: userId, email: target.email });
 });
 

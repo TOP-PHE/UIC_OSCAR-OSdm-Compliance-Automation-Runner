@@ -1,5 +1,29 @@
 [
   {
+    "id": "2026-12-22-administrators-told-by-email",
+    "date": "December 22, 2026",
+    "tag": "New Feature",
+    "title": "Administrators get an e-mail when a sensitive administration action is made",
+    "summary": "For administrators: OSCAR now e-mails the administrators when a second factor is reset, the session secret is replaced, a server setting is changed, a company is deleted or the simulator's administration is changed.",
+    "content": "For administrators. Nothing changes for Test Managers, testers and certifiers.\n\nOSCAR already told the administrators when an administrator or a certifier was invited, deleted or given the other role. From this version it also does so when:\n\n- a second factor is reset, whatever the account;\n- an invited administrator or certifier chooses its password, or a pending one is approved;\n- the session secret is replaced;\n- a setting of Server Config is changed;\n- a company is deleted;\n- the OSDM simulator's address or key is changed, or one of its accounts, secrets or subscription keys.\n\nTwo e-mails are sent. The other administrators read which account did what. The administrator who acts receives *A change was made from your administrator account* at its own address: if you receive it for something you did not do, reset your password from the sign-in page and tell the other administrators.\n\nEach e-mail says when the action was made and from which address. It never holds a secret or the value of a setting: a setting is named, nothing more. A save of Server Config that changes nothing sends nothing.\n\nWhen the list of alert recipients changes, the addresses that were on it and those that are on it now are told as well, each about its own address only.\n\nThe details are in the Server Admin Guide, section 13.11."
+  },
+  {
+    "id": "2026-12-22-audit-log-address-browser",
+    "date": "December 22, 2026",
+    "tag": "Improvement",
+    "title": "The audit log shows where every action came from",
+    "summary": "For administrators: every line of the audit log now shows the address and the browser of the request it comes from. Until now only the sign-in lines did.",
+    "content": "For administrators. Nothing changes for Test Managers, testers and certifiers.\n\nThe audit log is the table *Recent Login Events* of Admin → Server Activity. It lists the sign-ins and every action OSCAR records: an invitation, a role changed, an account deleted, a server setting, a company's endpoint, a data file uploaded, an API key made.\n\nUntil now only the sign-in lines showed an address and a browser. From this version every line does: the address the request came from, as your proxy hands it over, and the name the browser or tool gave.\n\nA line with no request behind it has no address and says why in place of the browser, for example `(no request: a command on the server)` for a two-factor reset made on the server itself.\n\nThe lines written before this version keep what they hold: a dash in the two columns.\n\nIf every line shows the same private address, your proxy does not hand the caller's address over. The Server Admin Guide, section 13.10, says what to check."
+  },
+  {
+    "id": "2026-12-22-alert-chain-weekly-test",
+    "date": "December 22, 2026",
+    "tag": "New Feature",
+    "title": "Alerting: a weekly test e-mail, and alerts when the alert chain itself breaks",
+    "summary": "For administrators of an OSCAR with the monitoring stack: every Monday between 08:00 and 09:00 UTC the alert recipients get one test e-mail, sent by the path every alert takes. New alerts say when an alert e-mail was not delivered, or when a part of the monitoring stops answering.",
+    "content": "For the administrators of an OSCAR installed with the monitoring stack. Testers and Test Managers see no change.\n\nAn alert reaches your mailbox by a chain: Prometheus evaluates the rules and hands a firing alert to Alertmanager, which mails it through the mail server. OSCAR now watches that chain. On a server installed with Docker, new alerts say when Alertmanager could not deliver an alert e-mail, when it did not load its configuration, when Prometheus cannot hand its alerts to Alertmanager or cannot evaluate a rule, and when Alertmanager, Loki or Promtail stops answering. The alerts you already receive, their recipients and their repeat intervals do not change.\n\nEvery Monday between 08:00 and 09:00 UTC the alert recipients of Server Config also receive one test e-mail: [OSCAR FIRING] OscarAlertingHeartbeat on a server installed with Docker, [OSCAR FIRING] Watchdog on Kubernetes. It says that it is the weekly test of OSCAR's alerting, not an incident, and there is nothing to do. It is sent by the path every alert takes, so a Monday without it means that alerts may not reach you. The Server Admin Guide, section 14.8, says what each new alert means and where to look when the weekly e-mail does not come.\n\nWhat to do, once: on a server installed with Docker before this release, restart Prometheus so that it reads the new rules (Server Admin Guide, section 14.8: one command block on the machine, then three lines to check). On Kubernetes, make Alertmanager's Secret again from Server Config's values (guide OSCAR - k3s on one VPS, section 8a, step 1). A new installation needs neither."
+  },
+  {
     "id": "2026-12-21-alerting-file-state",
     "date": "December 21, 2026",
     "tag": "Improvement",

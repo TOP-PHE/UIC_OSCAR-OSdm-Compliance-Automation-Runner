@@ -7,6 +7,7 @@
 # Severity convention:
 #   critical — page now, requires human action (server unreachable, runs failing en masse)
 #   warning  — investigate within the day (resource pressure, mailer degraded)
+#   heartbeat — the weekly test e-mail (OscarAlertingHeartbeat, group oscar.alert-chain)
 #
 # Tuning notes:
 #   - `for:` adds dwell time so transient blips don't page. Tune up if noisy.
@@ -213,3 +214,119 @@ groups:
           summary: "A kept run pod made a call its own program never makes"
           description: "A pod kept for the runs of a batch (RUN_KEPT_PODS=on) called the server's internal port as its program never does: a second call while one was held, a call during a run, the end of another run, or a call from another address. The server stopped that pod and every pod of its company at once. Something in that pod read the pod's secret: a run there may have been compromised by the provider under test. The server's log names the company and the call: `[run-pods] a kept pod made a call its program never makes`. Look at that company's last runs before switching kept pods on again."
           runbook: "Documentation/Server_Operations/OSCAR - k3s on one VPS.md#kept-run-pods"
+
+  # The alert chain itself, on a Docker host (#1655). Prometheus evaluates the
+  # rules and hands the alerts to Alertmanager, which mails them; Loki keeps
+  # the logs an alert is read with, and Promtail sends them there. The jobs
+  # are prometheus.yml's: prometheus, alertmanager, loki, promtail.
+  #
+  # An alert of this group travels by the chain it watches. While the chain
+  # is cut it shows on Prometheus's Alerts page only, and is mailed once the
+  # chain works again if it still fires then. What tells a cut chain from a
+  # quiet week is the weekly e-mail: OscarAlertingHeartbeat, below.
+  #
+  # The annotations hold no template: OSCAR_Deploy/prometheus/tests gives
+  # each alert's annotations word for word to `promtool test rules`.
+  #
+  # Not on Kubernetes: there the kube-prometheus-stack chart brings its own
+  # rules for Alertmanager and Prometheus, under its own job names, and its
+  # own always-firing Watchdog. kubernetes/monitoring/generate-rules.js
+  # leaves this group out of the cluster's rules.
+  - name: oscar.alert-chain
+    interval: 30s
+    rules:
+
+      - alert: OscarAlertingHeartbeat
+        # Always fires. Alertmanager mails it once a week, on Monday between
+        # 08:00 and 09:00 UTC (the route and the time interval that
+        # Oscar_Server/src/utils/alertmanagerConfig.js writes), by the path
+        # every alert takes. Its severity is its own: neither a warning nor
+        # an "info" alert, which Alertmanager is told never to mail.
+        expr: vector(1)
+        labels:
+          severity: heartbeat
+        annotations:
+          summary: "Weekly test: OSCAR's alerting works"
+          description: "This is the weekly test of OSCAR's alerting, not an incident. Prometheus evaluated its rules and handed this alert to Alertmanager, and Alertmanager mailed it to the alert recipients: the path every alert takes. It is sent once a week, on Monday between 08:00 and 09:00 UTC. Nothing to do. A Monday without this e-mail means that alerts may not reach you: see the Server Admin Guide, section 14.8."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
+
+      - alert: OscarAlertNotificationFailed
+        # Alertmanager counts a notification it gave up on, by integration
+        # and by reason: summed over both, one alert whatever the reason.
+        expr: sum without (integration, reason) (increase(alertmanager_notifications_failed_total{job="alertmanager"}[15m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alertmanager could not deliver an alert e-mail"
+          description: "In the last 15 minutes Alertmanager gave up on at least one notification: the mail server refused it or did not answer. Alerts may not have reached the recipients. Read the reason in `docker logs oscar-alertmanager --tail 50`, check the mail server on the Server Config tab with Send test email, then Apply alerting config. This alert is mailed by the same path: it arrives once the mail server takes e-mails again."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
+
+      - alert: OscarAlertmanagerConfigNotLoaded
+        expr: alertmanager_config_last_reload_successful{job="alertmanager"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alertmanager did not load its configuration file"
+          description: "Alertmanager refused the last configuration file it was asked to read, and goes on with the one it had: a change of the mail server, of the recipients or of the repeat intervals is not in use. The Alerting section of the Server Config tab shows the reason Alertmanager gave. Correct the value it names (a repeat interval is written like 1h or 30m), save, then Apply alerting config."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
+
+      - alert: OscarAlertsNotReachingAlertmanager
+        # Prometheus counts, for each Alertmanager it sends to, the alerts
+        # whose sending failed and those it dropped: each is summed over that
+        # label before the three conditions are put together.
+        expr: |
+          sum without (alertmanager) (rate(prometheus_notifications_errors_total{job="prometheus"}[5m])) > 0
+          or
+          sum without (alertmanager) (rate(prometheus_notifications_dropped_total{job="prometheus"}[5m])) > 0
+          or
+          prometheus_notifications_alertmanagers_discovered{job="prometheus"} < 1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus cannot hand its alerts to Alertmanager"
+          description: "For 10 minutes Prometheus has failed to send alerts to Alertmanager, has dropped some, or knows no Alertmanager to send them to. No alert is mailed meanwhile. Check that Alertmanager runs (`docker ps`, `docker logs oscar-alertmanager --tail 50`) and that prometheus.yml names it under `alerting`. This alert is mailed once Alertmanager takes alerts again."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
+
+      - alert: OscarAlertRuleFailing
+        # One series per rule group (`rule_group`: the rule file and the
+        # group's name), kept as it is: the alert's label names the group.
+        expr: increase(prometheus_rule_evaluation_failures_total{job="prometheus"}[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus cannot evaluate an alert rule"
+          description: "For 10 minutes a rule of the group this alert names (label rule_group: the rule file and the group) has failed at each evaluation: the alerts of that rule cannot fire. Prometheus's Rules page (/prometheus/rules) shows the rule and its error."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
+
+      - alert: OscarAlertmanagerDown
+        expr: up{job="alertmanager"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alertmanager does not answer"
+          description: "Prometheus has had no answer from Alertmanager for 5 minutes. No alert is mailed while it is down, this one included: it shows on Prometheus's Alerts page (/prometheus/alerts). See `docker ps` and `docker logs oscar-alertmanager --tail 50`. Alertmanager does not start without a configuration file it accepts: the Alerting section of the Server Config tab says which file it has."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
+
+      - alert: OscarLokiDown
+        expr: up{job="loki"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Loki does not answer"
+          description: "Prometheus has had no answer from Loki for 5 minutes. The containers' logs are not stored meanwhile, and the OSCAR · Logs dashboard shows nothing new. See `docker ps` and `docker logs oscar-loki --tail 50`."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
+
+      - alert: OscarPromtailDown
+        expr: up{job="promtail"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Promtail does not answer"
+          description: "Prometheus has had no answer from Promtail for 5 minutes. The containers' logs are not sent to Loki meanwhile; Promtail sends what it missed once it runs again, from the log files Docker keeps. See `docker ps` and `docker logs oscar-promtail --tail 50`."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"

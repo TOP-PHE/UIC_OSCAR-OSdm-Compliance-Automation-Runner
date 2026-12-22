@@ -103,6 +103,67 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     `OSCAR_CONTAINER` is set (the kind job's compose step), reads the mounts
     from `docker compose config` and tries both orders on a new volume, then
     a volume holding Alertmanager's own file and the guide's step.
+- **The alert chain is watched by rules of its own, and one alert that always
+  fires is mailed once a week** (#1655, 1.11.657; VPS with the monitoring
+  overlay). Prometheus reads Alertmanager, Loki and Promtail too
+  (`prometheus/prometheus.yml`: each job names a service of
+  `docker-compose.metrics.yml` at the port its command or configuration
+  file gives, on a network Prometheus is on), and the group
+  `oscar.alert-chain` of `oscar-alerts.yml` reads those jobs and
+  Prometheus's own.
+  - **A metric name of a rule is read in the source of the pinned version**,
+    not remembered: Prometheus v3.16.0 (`notifier/`, `rules/group.go`) and
+    Alertmanager v0.35.1 (`notify/metrics.go`, `config/coordinator.go`).
+    In 3.16 `prometheus_notifications_errors_total` and `…_dropped_total`
+    carry an `alertmanager` label. A new pin is a new reading:
+    `ci/alert-rules.sh` looks for each figure, with its labels, in what the
+    pinned images really answer.
+  - **A labelled counter is summed before it meets another condition**
+    (`sum without (alertmanager)`, `sum without (integration, reason)`): one
+    alert whatever the reason or the Alertmanager. The conditions of
+    `OscarAlertsNotReachingAlertmanager` are joined by `or`, which compares
+    label sets without the metric's name: one alert, not one per condition
+    (two alerts with the same labels would fail the rule's evaluation).
+  - **The alert that always fires has a severity of its own**
+    (`OscarAlertingHeartbeat`, `vector(1)`, `severity: heartbeat`): an
+    `info` alert is never mailed. `WEEKLY_TEST` in `alertmanagerConfig.js`
+    is its route in `renderConfig()`: `alertname =~
+    "OscarAlertingHeartbeat|Watchdog"` to the administrators,
+    `active_time_intervals` naming a `time_intervals` entry (Monday 08:00 to
+    09:00; no `location` is UTC) and `repeat_interval: 2h`. **The repeat
+    interval is longer than the window**, so one e-mail per window (read in
+    Alertmanager's `TimeActiveStage` and `DedupStage`; nothing here runs an
+    Alertmanager for a week). The route stands before `severity = "info"`;
+    `InfoInhibitor` alone goes to `null` before it. The two example files
+    hold the same route and interval.
+  - **The annotations of these rules hold no `{{ }}`**: `promtool test
+    rules` compares an alert's annotations whole, and the unit tests
+    (`prometheus/tests/alert-chain.test.yml`) give them word for word.
+    `alert-chain.test.js` fails when they differ, when an alert has no case
+    that fires or none that does not, and when the guide's tables miss one.
+  - **On a cluster the group is left out** (`DOCKER_HOST_GROUPS` in
+    `monitoring/generate-rules.js`): its rules select a Docker host's job
+    names, the chart kube-prometheus-stack has its own rules for
+    Alertmanager and Prometheus, and its own `Watchdog`, which the same
+    route mails. `monitoring/oscar/loki-service-monitor.yaml` and Loki's
+    network policy give Prometheus Loki's figures (the chart's `TargetDown`
+    then covers it); Alloy shows its figures to its own pod only. The
+    Secret is the administrator's: made again once (k3s guide 8a, step 1).
+  - **An installed VPS restarts Prometheus once** (Server Admin Guide,
+    14.8): `prometheus.yml` is read at start. The server writes
+    Alertmanager's file at its own start; a file from before 1.11.657 mails
+    the heartbeat by the default route, every `ALERT_REPEAT_WARNING`.
+  - No Prometheus, Alertmanager or Docker runs on the maintainer's PC:
+    `kubernetes/ci/alert-rules.sh`, started by `smoke.sh` like
+    `alerting-volume.sh`, runs `promtool check config`, `check rules` and
+    `test rules`, renders the configuration in the server image and gives it
+    to `amtool check-config` and `amtool config routes test --tree` (the
+    tree names the route taken: the receiver alone does not tell the weekly
+    route from the default one), then starts the four services as the
+    compose file does. **`ci-kubernetes.yml` starts on
+    `OSCAR_Deploy/prometheus/alerts/**`, not on `prometheus/prometheus.yml`
+    nor `prometheus/tests/**`**: a change of those two alone does not start
+    the job.
 - **Both images say `NODE_ENV=production`** (#221, 1.11.635), as the
   compose file and the manifests already did for the containers they start.
   What a developer's server alone does, and why a container started by hand
@@ -400,8 +461,11 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     cluster the administrator makes the Secret from Server Config with
     `kubectl exec … node -e "console.log = console.error; …renderConfig()"`
     (k3s guide 8a step 1; `db.js` prints to stdout on load, hence the
-    redirect). Since 1.11.494 `renderConfig()` routes the chart's Watchdog
-    and `info` alerts to a `null` receiver, as the example file does.
+    redirect). `renderConfig()` routes the chart's `InfoInhibitor` and
+    `info` alerts to a `null` receiver, as the example file does (since
+    1.11.494), and mails its Watchdog once a week (since 1.11.657, the entry
+    on the alert chain above; from 1.11.494 to 1.11.656 the Watchdog went to
+    `null` too). A Secret keeps what the server that rendered it wrote.
   - **OSCAR on k3s from a backup** (1.11.494, k3s guide section 6a): the
     recovery and the move from the VPS. The k3s overlay in the repository
     names an older release than production: a restore sets `newTag` and

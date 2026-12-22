@@ -216,3 +216,12 @@ if [ -n "${OSCAR_CONTAINER:-}" ]; then
   OSCAR_SERVER_IMAGE=$(docker inspect "$OSCAR_CONTAINER" --format '{{.Config.Image}}') \
     bash "$(dirname "$0")/alerting-volume.sh"
 fi
+
+# #1655, on a Docker host only: the alert chain's rules on Prometheus's own
+# tool, the configuration this server renders on Alertmanager's, and the
+# services themselves, with the images the compose file pins.
+if [ -n "${OSCAR_CONTAINER:-}" ]; then
+  step "the alert chain's rules and the weekly test e-mail (alert-rules.sh)"
+  OSCAR_SERVER_IMAGE=$(docker inspect "$OSCAR_CONTAINER" --format '{{.Config.Image}}') \
+    bash "$(dirname "$0")/alert-rules.sh"
+fi

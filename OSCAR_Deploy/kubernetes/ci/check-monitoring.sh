@@ -114,13 +114,15 @@ echo "may read the Secrets of the namespace oscar:${may:- none}"
 [ "$may" = " kube-prometheus-stack-operator" ] \
   || fail "only the operator may read OSCAR's Secrets, not:$may"
 
-step "Prometheus reads OSCAR, the simulator relay, the machine, the kubelet and kube-state-metrics"
+step "Prometheus reads OSCAR, the simulator relay, the machine, the kubelet, kube-state-metrics, Alertmanager and Loki"
 up=""
 targets_up() {
   up=$(curl -fsS 'http://127.0.0.1:9090/api/v1/targets?state=active' \
     | jq -r '[.data.activeTargets[] | select(.health == "up") | .labels.job] | unique | join(" ")')
   local job
-  for job in oscar-server osdm-simulator node-exporter kubelet kube-state-metrics; do
+  # #1655: Alertmanager's figures are the chart's own reading, Loki's come
+  # from monitoring/oscar/loki-service-monitor.yaml.
+  for job in oscar-server osdm-simulator node-exporter kubelet kube-state-metrics kube-prometheus-stack-alertmanager loki; do
     [[ " $up " == *" $job "* ]] || return 1
   done
 }
@@ -156,6 +158,29 @@ if ! within 120 rules_ok; then
   jq '[.data.groups[] | select(.name | test("^(oscar|osdm)")) | .rules[] | {name, health, lastError}]' <<< "$rules"
   fail "OSCAR's rules"
 fi
+
+# #1655: on a cluster the alert chain is watched by the chart's own rules,
+# on figures Prometheus reads here too, and the chart's Watchdog is the alert
+# that always fires. The VPS's group for it (oscar.alert-chain) stays off
+# the cluster: generate-rules.js leaves it out.
+step "the alert chain: its figures are read, the chart's rules watch it, the Watchdog reaches Alertmanager"
+for metric in alertmanager_notifications_failed_total alertmanager_config_last_reload_successful \
+  prometheus_notifications_errors_total prometheus_notifications_alertmanagers_discovered \
+  prometheus_rule_evaluation_failures_total; do
+  within 60 found "$metric" || fail "Prometheus holds no $metric"
+done
+for rule in Watchdog TargetDown AlertmanagerFailedToSendAlerts AlertmanagerFailedReload \
+  PrometheusErrorSendingAlertsToAnyAlertmanager PrometheusNotConnectedToAlertmanagers PrometheusRuleFailures \
+  KubePodNotReady KubePodCrashLooping KubeStatefulSetReplicasMismatch; do
+  jq -e --arg r "$rule" '[.data.groups[].rules[].name] | index($r) != null' <<< "$rules" > /dev/null \
+    || fail "the chart's rule $rule is not loaded"
+done
+jq -e '.data.groups | all(.name != "oscar.alert-chain")' <<< "$rules" > /dev/null \
+  || fail "the Docker host's group oscar.alert-chain is loaded on the cluster"
+watchdog() {
+  curl -fsS http://127.0.0.1:9093/api/v2/alerts | jq -e 'any(.[]; .labels.alertname == "Watchdog")' > /dev/null
+}
+within 120 watchdog || fail "the chart's Watchdog did not reach Alertmanager"
 
 step "a run pod's memory and limit, OSCAR's own figures"
 within 120 found 'container_memory_working_set_bytes{namespace="oscar-runs", container="run", pod="memory-probe"}' \

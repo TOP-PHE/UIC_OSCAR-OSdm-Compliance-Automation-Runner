@@ -34,6 +34,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { auditLog } = require('../helpers/shared');
+const { tellOfAction } = require('../helpers/adminNotices');
 const S = require('../../services/simulatorAdmin');
 const { all } = require('../../db/db');
 const { summarise } = require('../../utils/simulatorRuns');
@@ -125,13 +126,20 @@ function checkClient(clientId) {
 
 const actorOf = (req) => req.user.email;
 
+// #1657: the administrators are told of what is changed here. The words name
+// a provider and an account, never the address, the key or a secret.
+const SETTINGS_CHANGED = "the settings of the OSDM simulator's administration were changed";
+const ACCOUNT_CHANGED = 'an account of the OSDM simulator was changed';
+const tell = (req, subject, done) => tellOfAction(req, { subject, done, page: '/admin-simulator.html' });
+
 router.get('/config', (req, res) => res.json(S.configView()));
 
 router.put('/config', async (req, res) => {
   const { url, key } = req.body || {};
   try {
     const view = await S.saveConfig({ url, key }, actorOf(req));
-    auditLog(req.user.id, null, req.user.email, `simulator_config_saved:${key ? 'new_key' : 'same_key'}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_config_saved:${key ? 'new_key' : 'same_key'}`, req);
+    tell(req, SETTINGS_CHANGED, `the address of the OSDM simulator's administration was saved, ${key ? 'with a new key' : 'its key kept'}`);
     return res.json(view);
   } catch (err) {
     return failed(res, err);
@@ -140,7 +148,8 @@ router.put('/config', async (req, res) => {
 
 router.delete('/config', (req, res) => {
   S.removeConfig();
-  auditLog(req.user.id, null, req.user.email, 'simulator_config_removed');
+  auditLog(req.user.id, null, req.user.email, 'simulator_config_removed', req);
+  tell(req, SETTINGS_CHANGED, "the address and the key of the OSDM simulator's administration were removed");
   return res.json(S.configView());
 });
 
@@ -198,7 +207,8 @@ router.post('/accounts/:provider', async (req, res) => {
     }
     const answer = await S.call({ method: 'POST', path: `accounts/${encodeURIComponent(provider)}`, body, actor: actorOf(req) });
     const view = secretView(answer.body);
-    auditLog(req.user.id, null, req.user.email, `simulator_account_added:${provider}/${view.clientId}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_account_added:${provider}/${view.clientId}`, req);
+    tell(req, ACCOUNT_CHANGED, `the simulator account ${provider}/${view.clientId} was added`);
     return res.status(201).json(view);
   } catch (err) {
     return failed(res, err);
@@ -211,7 +221,8 @@ router.delete('/accounts/:provider/:clientId', async (req, res) => {
     checkProvider(provider);
     checkClient(clientId);
     await S.call({ method: 'DELETE', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}`, actor: actorOf(req) });
-    auditLog(req.user.id, null, req.user.email, `simulator_account_deleted:${provider}/${clientId}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_account_deleted:${provider}/${clientId}`, req);
+    tell(req, ACCOUNT_CHANGED, `the simulator account ${provider}/${clientId} was deleted`);
     return res.json({ provider, clientId, deleted: true });
   } catch (err) {
     return failed(res, err);
@@ -225,7 +236,8 @@ router.post('/accounts/:provider/:clientId/reset-secret', async (req, res) => {
     checkClient(clientId);
     const answer = await S.call({ method: 'POST', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}/reset-secret`, actor: actorOf(req) });
     const view = secretView(answer.body);
-    auditLog(req.user.id, null, req.user.email, `simulator_secret_reset:${provider}/${clientId}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_secret_reset:${provider}/${clientId}`, req);
+    tell(req, ACCOUNT_CHANGED, `the secret of the simulator account ${provider}/${clientId} was replaced`);
     return res.json(view);
   } catch (err) {
     return failed(res, err);
@@ -243,7 +255,8 @@ router.post('/accounts/:provider/:clientId/subscription-key', async (req, res) =
     if (typeof alone !== 'boolean') throw new S.SimulatorError(400, '"alone" is true or false.');
     const answer = await S.call({ method: 'POST', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}/subscription-key`, body: { alone }, actor: actorOf(req) });
     const view = keyView(answer.body);
-    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_set:${provider}/${clientId}:${view.alone ? 'alone' : 'with_token'}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_set:${provider}/${clientId}:${view.alone ? 'alone' : 'with_token'}`, req);
+    tell(req, ACCOUNT_CHANGED, `the simulator account ${provider}/${clientId} was given a subscription key`);
     return res.json(view);
   } catch (err) {
     return failed(res, err);
@@ -256,7 +269,8 @@ router.delete('/accounts/:provider/:clientId/subscription-key', async (req, res)
     checkProvider(provider);
     checkClient(clientId);
     await S.call({ method: 'DELETE', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}/subscription-key`, actor: actorOf(req) });
-    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_removed:${provider}/${clientId}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_removed:${provider}/${clientId}`, req);
+    tell(req, ACCOUNT_CHANGED, `the subscription key of the simulator account ${provider}/${clientId} was removed`);
     return res.json({ provider, clientId, subscriptionKey: 'none' });
   } catch (err) {
     return failed(res, err);

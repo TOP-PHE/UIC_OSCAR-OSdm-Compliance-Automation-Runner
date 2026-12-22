@@ -32,6 +32,7 @@ const { ALLOWED_ROLES, PLATFORM_SLUG, resolveRole, ensurePlatformCompany, auditL
 const { membershipChanged } = require('../helpers/provider-access');
 const { validate, v } = require('../middleware/validate');
 const { sendTestEmail, sendAiAccessNotice, sendAccountNotice, isSmtpConfigured } = require('../../utils/mailer');
+const { tellAdministrators, tellActing, tellOfAction, tellAlertRecipients, ROLE_WORDS, asHeading, USERS_PAGE } = require('../helpers/adminNotices');
 const { isDeveloperMode } = require('../../utils/serverMode');
 const Mfa = require('../helpers/mfa');
 const AiAccess = require('../../utils/aiAccess');
@@ -161,7 +162,7 @@ router.post('/users',
   }
   const lowerEmail = email.toLowerCase();
   // An invitation never taken up does not hold its address.
-  AccessRequests.dropLapsedInvitation(lowerEmail, req.user);
+  AccessRequests.dropLapsedInvitation(lowerEmail, req.user, req);
   if (get('SELECT id FROM users WHERE email = ?', [lowerEmail])) {
     return res.status(409).json({ status: 409, title: 'Conflict', detail: 'Email already registered.' });
   }
@@ -169,7 +170,7 @@ router.post('/users',
   if (!needsCompany) {
     const platform = ensurePlatformCompany();
     const done = await AccessRequests.invite({ email: lowerEmail, companyId: platform.id, role: resolvedRole });
-    auditLog(req.user.id, platform.id, req.user.email, `user_invited:${lowerEmail}:${resolvedRole}`);
+    auditLog(req.user.id, platform.id, req.user.email, `user_invited:${lowerEmail}:${resolvedRole}`, req);
     AccessRequests.noticeActivated(done.user, 'the UIC', done.activationUrl);
     platformInvitedNotice(req, done.user);
     return res.status(201).json({ invited: true, user: sanitizeUserRow(userRowOf(done.user.id)) });
@@ -184,7 +185,7 @@ router.post('/users',
   const managers = AccessRequests.activeTestManagers(company.id);
   if (managers.length > 0) {
     const placed = AccessRequests.placeInCompany(lowerEmail, company);
-    auditLog(req.user.id, company.id, req.user.email, `access_request_assigned:${lowerEmail}`);
+    auditLog(req.user.id, company.id, req.user.email, `access_request_assigned:${lowerEmail}`, req);
     AccessRequests.noticeAssigned(placed, company, managers);
     return res.status(202).json({ placed: true, detail: `${company.name}'s Test Managers confirm who joins it: they have been told.` });
   }
@@ -196,7 +197,7 @@ router.post('/users',
       detail: `${company.name} has no active Test Manager. Only a new company (no user, no test data, no endpoint, no link with another company) gets its first Test Manager from you; otherwise name one of its users Test Manager.` });
   }
   const done = await AccessRequests.invite({ email: lowerEmail, companyId: company.id, role: 'test_manager' });
-  auditLog(req.user.id, company.id, req.user.email, `access_first_test_manager:${lowerEmail}`);
+  auditLog(req.user.id, company.id, req.user.email, `access_first_test_manager:${lowerEmail}`, req);
   AccessRequests.noticeActivated(done.user, company.name, done.activationUrl);
   return res.status(201).json({ invited: true, user: sanitizeUserRow(userRowOf(done.user.id)) });
 });
@@ -312,7 +313,6 @@ function onlyTestManagerDeletedNotice(req, user) {
 
 // The owner of a platform account is told when its role changes (#1460), in
 // case they did not ask for it. Never awaited: the change is made.
-const ROLE_WORDS = { administrator: 'an administrator', certification_user: 'a certifier' };
 function roleChangeNotice(req, user, nextRole) {
   const before = normalizeRole(user.role);
   if (!nextRole || nextRole === before || !ROLE_WORDS[nextRole] || !ROLE_WORDS[before]) return;
@@ -327,38 +327,10 @@ function roleChangeNotice(req, user, nextRole) {
 }
 
 // The other administrators are told what one of them does among the accounts
-// of the platform: an administrator or a certifier invited, deleted, one
-// made the other. Every administrator whose account is in use (active, its
-// password chosen) but the one who acts, and but the account concerned,
-// which has an e-mail of its own (its invitation, roleChangeNotice(), the
-// notice of its deletion). Never awaited. The notice names who acted: its
-// readers are administrators, who read the same in the audit log.
-function tellAdministrators(req, concernedId, notice) {
-  const others = all(`SELECT id, email FROM users WHERE role = 'administrator' AND ${AccessRequests.IN_USE_SQL}`)
-    .filter(other => other.id !== req.user.id && other.id !== concernedId);
-  for (const other of others) {
-    sendAccountNotice({ to: other.email, ...notice, url: linkTo(req, '/admin.html?tab=users') })
-      .catch(err => log.warn({ err: err.message }, 'Administrators notice not sent'));
-  }
-}
-
+// of the platform (an administrator or a certifier invited, deleted, one
+// made the other), and the administrator who acts is told at its own
+// address: tellAdministrators() and tellActing(), helpers/adminNotices.js.
 const TOLD_AS_ADMINISTRATOR = 'Every OSCAR administrator is told when an administrator or a certifier is invited, deleted, or made the other. If you did not expect this, ask the administrator named above.';
-const asHeading = (words) => `${words[0].toUpperCase()}${words.slice(1)}`;
-
-// The administrator who acts on an administrator's or a certifier's account
-// is told as well, at its own address: the owner of the account reads there
-// what was done from it. Never awaited.
-const NOT_YOU = 'If it was not you, reset your password from the sign-in page, which ends every session of your account, and tell the other OSCAR administrators at once.';
-function tellActing(req, done) {
-  sendAccountNotice({
-    to: req.user.email,
-    subject: 'OSCAR — a change made from your administrator account',
-    heading: 'A change was made from your administrator account',
-    lines: [`From your account, ${req.user.email}: ${done}.`, NOT_YOU],
-    url: linkTo(req, '/admin.html?tab=users'),
-  }).catch(err => log.warn({ err: err.message }, 'Notice to the administrator who acts not sent'));
-}
-
 function platformInvitedNotice(req, invited) {
   const invitedAs = ROLE_WORDS[invited.role];
   tellAdministrators(req, invited.id, {
@@ -582,7 +554,7 @@ router.patch('/users/:id',
   });
   // The line says what changed: the account by its address, and both roles.
   auditLog(req.user.id, null, req.user.email,
-    after === before ? `user_updated:${userId}` : `user_role_changed:${user.email}:${before}:${after}`);
+    after === before ? `user_updated:${userId}` : `user_role_changed:${user.email}:${before}:${after}`, req);
   tellOfRoleChange(req, user, before, after);
 
   const updated = get(
@@ -615,8 +587,17 @@ router.post('/users/:id/approve', (req, res) => {
   // The line says the role approved; a company that gets its Test Manager
   // this way is told, as when one of its users is named.
   const approvedRole = normalizeRole(target.role);
-  auditLog(req.user.id, null, req.user.email, `user_approved:${target.email}:${approvedRole}`);
+  auditLog(req.user.id, null, req.user.email, `user_approved:${target.email}:${approvedRole}`, req);
   if (approvedRole === 'test_manager') namedTestManagerNotice(req, target);
+  // #1657: an administrator's or a certifier's account that comes into use this way.
+  if (ROLE_WORDS[approvedRole]) {
+    tellOfAction(req, {
+      subject: `the account of ${ROLE_WORDS[approvedRole]} was approved`,
+      done: `the account of ${target.email}, ${ROLE_WORDS[approvedRole]}, was approved`,
+      concernedId: target.id,
+      page: USERS_PAGE,
+    });
+  }
 
   const updated = get(
     `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at, u.mfa_enabled_at,
@@ -664,7 +645,7 @@ router.post('/users/:id/send-reset', (req, res) => {
   const user = get('SELECT id, email FROM users WHERE id = ?', [req.params.id]);
   if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
   AccessRequests.sendPasswordReset(user);
-  auditLog(req.user.id, null, req.user.email, `password_reset_sent:${user.email}`);
+  auditLog(req.user.id, null, req.user.email, `password_reset_sent:${user.email}`, req);
   return res.json({ sent: true, email: user.email });
 });
 
@@ -682,7 +663,7 @@ router.post('/users/:id/mfa/reset', (req, res) => {
     return res.status(409).json({ status: 409, title: 'Conflict', detail: 'This account has no second factor.' });
   }
   Mfa.removeFactor(user.id);
-  auditLog(req.user.id, null, req.user.email, `mfa_reset:${user.email}`);
+  auditLog(req.user.id, null, req.user.email, `mfa_reset:${user.email}`, req);
   const next = Mfa.isRequired(normalizeRole(user.role))
     ? 'At your next sign-in OSCAR will ask you to set up two-factor authentication again, with your authenticator app.'
     : 'You can sign in with your password, and turn two-factor authentication on again from your account page.';
@@ -695,8 +676,15 @@ router.post('/users/:id/mfa/reset', (req, res) => {
       'If you did not ask for this, tell the OSCAR administrators at once.'],
     url: linkTo(req, '/index.html'),
   }).catch(err => log.warn({ err: err.message }, 'Two-factor reset notice not sent'));
+  // #1657: every administrator is told, whatever the account; the account
+  // itself has the e-mail above.
   const platformRole = ROLE_WORDS[normalizeRole(user.role)];
-  if (platformRole) tellActing(req, `the second factor of ${user.email}, ${platformRole}, was reset`);
+  tellOfAction(req, {
+    subject: 'a second factor was reset',
+    done: `the second factor of ${platformRole ? `${user.email}, ${platformRole},` : user.email} was reset`,
+    concernedId: user.id,
+    page: USERS_PAGE,
+  });
   return res.json({ id: user.id, email: user.email, mfa_reset: true });
 });
 
@@ -734,7 +722,7 @@ router.post('/users/:id/generate-reset-link', (req, res) => {
   const appUrl   = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   const resetUrl = `${appUrl}/reset-password.html?token=${token}`;
 
-  auditLog(req.user.id, null, req.user.email, `admin_generated_reset_link:${user.email}`);
+  auditLog(req.user.id, null, req.user.email, `admin_generated_reset_link:${user.email}`, req);
   return res.json({
     id: userId,
     email: user.email,
@@ -759,7 +747,7 @@ router.delete('/users/:id', (req, res) => {
 
   // The line says the role the account had; who is told is tellOfDeletion().
   auditLog(req.user.id, user.company_id, req.user.email,
-    `user_deleted:${user.email}:${normalizeRole(user.role)}${onlyTestManager ? ':only_test_manager' : ''}`);
+    `user_deleted:${user.email}:${normalizeRole(user.role)}${onlyTestManager ? ':only_test_manager' : ''}`, req);
   tellOfDeletion(req, user, onlyTestManager);
   return res.json({ deleted: true, id: userId, email: user.email });
 });
@@ -896,17 +884,17 @@ router.post('/access-requests/:id/assign', async (req, res) => {
   if (typeof companyId !== 'string' || !companyId) {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'company_id is required.' });
   }
-  const done = await AccessRequests.assignRequest(req.params.id, companyId, { firstTestManager: first === true, by: req.user });
+  const done = await AccessRequests.assignRequest(req.params.id, companyId, { firstTestManager: first === true, by: req.user, from: req });
   if (done.status) {
     return res.status(done.status).json({ status: done.status, title: done.status === 409 ? 'Conflict' : 'Bad Request',
       detail: done.detail, needs_first_test_manager: done.needsFirstTestManager === true });
   }
   if (done.activated) {
-    auditLog(req.user.id, done.company.id, req.user.email, `access_first_test_manager:${done.user.email}`);
+    auditLog(req.user.id, done.company.id, req.user.email, `access_first_test_manager:${done.user.email}`, req);
     AccessRequests.noticeActivated(done.user, done.company.name, done.activationUrl);
     return res.json({ activated: true, user: done.user, company: { id: done.company.id, name: done.company.name } });
   }
-  auditLog(req.user.id, done.company.id, req.user.email, `access_request_assigned:${done.request.email}`);
+  auditLog(req.user.id, done.company.id, req.user.email, `access_request_assigned:${done.request.email}`, req);
   AccessRequests.noticeAssigned(done.request, done.company, done.managers);
   return res.json({ assigned: true, company: { id: done.company.id, name: done.company.name } });
 });
@@ -914,7 +902,7 @@ router.post('/access-requests/:id/assign', async (req, res) => {
 router.post('/access-requests/:id/refuse', (req, res) => {
   const done = AccessRequests.refuseRequest(req.params.id);
   if (done.status) return res.status(done.status).json({ status: done.status, title: 'Not Found', detail: done.detail });
-  auditLog(req.user.id, null, req.user.email, `access_request_refused:${done.request.email}`);
+  auditLog(req.user.id, null, req.user.email, `access_request_refused:${done.request.email}`, req);
   // An address nobody confirmed is not written to.
   if (done.request.state !== 'unverified') AccessRequests.noticeRefused(done.request);
   return res.json({ refused: true });
@@ -1062,7 +1050,12 @@ router.delete('/companies/:id', (req, res) => {
   // (utils/companyPurge.js). The audit trail stays.
   purgeCompany(company);
   // Recorded under no company: a line naming the deleted row would not be kept.
-  auditLog(req.user.id, null, req.user.email, `company_deleted:${companyId}:${company.name}`);
+  auditLog(req.user.id, null, req.user.email, `company_deleted:${companyId}:${company.name}`, req);
+  tellOfAction(req, {
+    subject: 'a company was deleted',
+    done: `the company ${company.name} was deleted, with everything it held`,
+    page: '/admin.html?tab=companies',
+  });
   return res.json({ deleted: true, id: companyId, name: company.name });
 });
 
@@ -1116,7 +1109,7 @@ router.post('/ai-access-requests/:id/:decision', (req, res) => {
   }
   run(`UPDATE ai_access_request SET state = ?, decided_by = ?, decided_at = datetime('now'), reason = ? WHERE id = ?`,
     [decision.to, req.user.id, decision.to === 'approved' ? null : reason, row.id]);
-  auditLog(req.user.id, row.company_id, req.user.email, `${decision.event}:${row.user_email}`);
+  auditLog(req.user.id, row.company_id, req.user.email, `${decision.event}:${row.user_email}`, req);
   const verdict = { approved: 'approved', refused: 'refused', revoked: 'withdrawn' }[decision.to];
   sendAiAccessNotice({
     to: row.user_email,
@@ -1313,7 +1306,16 @@ function checkedSetting(key, schema, rawValue) {
   return { value };
 }
 
+// The value a setting has before a save: the stored one, else what the
+// server reads without one (its environment variable, else its default).
+function settingBefore(key) {
+  const stored = get('SELECT value FROM server_config WHERE key = ?', [key]);
+  return stored ? String(stored.value) : String(getConfig(key, CONFIG_SCHEMA[key]?.default ?? ''));
+}
+
+/** Stores a setting. True when its value is another than before. */
 function storeSetting(key, value, by) {
+  const before = settingBefore(key);
   run(
     `INSERT INTO server_config (key, value, updated_at, updated_by)
      VALUES (?, ?, datetime('now'), ?)
@@ -1323,6 +1325,38 @@ function storeSetting(key, value, by) {
   // The log level is applied at once.
   if (key === 'LOG_LEVEL') {
     try { require('../../utils/logger').setLevel(String(value)); } catch (_) { /* ignore */ }
+  }
+  return before !== String(value);
+}
+
+/**
+ * Applies what a save asks of one setting. Answers what the save reports
+ * for it (nothing when there was nothing to remove), and adds its name to
+ * `changed` when its value is another than before.
+ */
+function applySetting(key, schema, asked, by, changed) {
+  if (asked.reset) {
+    // #1338: an empty number field is no value; its stored one goes.
+    if (!backToDefault(key)) return null;
+    changed.push(key);
+    return { key, value: 'default' };
+  }
+  if (storeSetting(key, asked.value, by)) changed.push(key);
+  return { key, value: schema.sensitive ? '****' : String(asked.value) };
+}
+
+// #1657: the administrators are told which settings a save changed, by
+// name and never by value: a page sends every field, so most saves name a
+// few. When the list of alert recipients is among them, the addresses it
+// held and those it holds are told as well.
+function configChangeNotices(req, changed, recipientsBefore) {
+  if (changed.length === 0) return;
+  tellOfAction(req, {
+    subject: 'Server Config was changed',
+    done: `these settings of Server Config were changed: ${changed.join(', ')}`,
+  });
+  if (changed.includes('ALERT_RECIPIENTS')) {
+    tellAlertRecipients(req, recipientsBefore, alertmanagerConfig.parseRecipients(getConfig('ALERT_RECIPIENTS', '')));
   }
 }
 
@@ -1342,6 +1376,8 @@ router.patch('/config', (req, res) => {
   const updated = [];
   const errors  = [];
   const mailRefused = [];
+  const changed = [];
+  const recipientsBefore = alertmanagerConfig.parseRecipients(getConfig('ALERT_RECIPIENTS', ''));
 
   for (const [key, rawValue] of Object.entries(body)) {
     // A setting is a name the schema holds itself, never one it inherits.
@@ -1359,18 +1395,13 @@ router.patch('/config', (req, res) => {
     const asked = checkedSetting(key, schema, rawValue);
     if (asked.error) { errors.push(asked.error); continue; }
     if (asked.skip) continue;
-    if (asked.reset) {
-      // #1338: an empty number field is no value; its stored one goes.
-      if (backToDefault(key)) updated.push({ key, value: 'default' });
-      continue;
-    }
-    storeSetting(key, asked.value, req.user.email);
-    updated.push({ key, value: schema.sensitive ? '****' : String(asked.value) });
+    const done = applySetting(key, schema, asked, req.user.email, changed);
+    if (done) updated.push(done);
   }
 
   if (mailRefused.length > 0) {
     errors.push(`${mailRefused.join(', ')}: ${MAIL_NOT_HERE}`);
-    auditLog(req.user.id, null, req.user.email, `config_mail_change_refused:${mailRefused.join(',')}`);
+    auditLog(req.user.id, null, req.user.email, `config_mail_change_refused:${mailRefused.join(',')}`, req);
   }
 
   if (errors.length > 0 && updated.length === 0) {
@@ -1378,7 +1409,8 @@ router.patch('/config', (req, res) => {
   }
 
   const changes = updated.map(u => `${u.key}=${u.value}`).join(',');
-  auditLog(req.user.id, null, req.user.email, `config_updated:${changes}`);
+  auditLog(req.user.id, null, req.user.email, `config_updated:${changes}`, req);
+  configChangeNotices(req, changed, recipientsBefore);
 
   // The configuration after the save, as a read gives it (sensitive values
   // masked). `warnings` stays in the answer for the page; the hints on the
@@ -1398,11 +1430,11 @@ router.patch('/config', (req, res) => {
 router.post('/alertmanager/apply', async (req, res) => {
   const result = await alertmanagerConfig.applyConfig();
   if (result.mode === 'kubernetes') {
-    auditLog(req.user.id, null, req.user.email, 'alertmanager_apply:kubernetes');
+    auditLog(req.user.id, null, req.user.email, 'alertmanager_apply:kubernetes', req);
     return res.status(409).json(result);
   }
   auditLog(req.user.id, null, req.user.email,
-    `alertmanager_apply:${result.ok ? 'ok' : 'failed'}:${result.error || ''}`);
+    `alertmanager_apply:${result.ok ? 'ok' : 'failed'}:${result.error || ''}`, req);
   // 200 even on partial failure (file written, reload failed) — the response
   // carries the diagnostic detail. The UI surfaces it inline regardless, and
   // draws the file's state again from alerting_file (#1649).
@@ -1415,7 +1447,11 @@ router.post('/alertmanager/apply', async (req, res) => {
 router.post('/rotate-jwt-secret', (req, res) => {
   // #1477: kept encrypted under ENCRYPTION_KEY (utils/sessionSecret.js).
   sessionSecret.replace(req.user.email);
-  auditLog(req.user.id, null, req.user.email, 'jwt_secret_rotated');
+  auditLog(req.user.id, null, req.user.email, 'jwt_secret_rotated', req);
+  tellOfAction(req, {
+    subject: 'the session secret was replaced',
+    done: 'the session secret was replaced, which ended every session of every account',
+  });
   return res.json({ rotated: true, message: 'JWT secret rotated. All existing sessions are now invalid.' });
 });
 
@@ -1452,7 +1488,7 @@ router.post('/test-email',
   const to = String(req.body.to).trim().toLowerCase();
 
   if (!isSmtpConfigured()) {
-    auditLog(req.user.id, null, req.user.email, `test_email:not_configured:${to}`);
+    auditLog(req.user.id, null, req.user.email, `test_email:not_configured:${to}`, req);
     return res.status(409).json({
       status: 409, title: 'SMTP Not Configured',
       detail: "SMTP_HOST, SMTP_USER and SMTP_PASS must all be set in the server's environment before sending a test email."
@@ -1461,7 +1497,7 @@ router.post('/test-email',
 
   try {
     const info = await sendTestEmail({ to, requestedBy: req.user.email });
-    auditLog(req.user.id, null, req.user.email, `test_email:sent:${to}`);
+    auditLog(req.user.id, null, req.user.email, `test_email:sent:${to}`, req);
     return res.json({
       ok: true,
       to,
@@ -1475,7 +1511,7 @@ router.post('/test-email',
     // the entire point. Return 200 with ok:false so the UI can surface the
     // specific SMTP error verbatim ("535 Authentication failed", etc.) to
     // the admin trying to debug their config.
-    auditLog(req.user.id, null, req.user.email, `test_email:failed:${to}:${err.code || 'UNKNOWN'}`);
+    auditLog(req.user.id, null, req.user.email, `test_email:failed:${to}:${err.code || 'UNKNOWN'}`, req);
     return res.json({
       ok: false,
       to,

@@ -119,7 +119,7 @@ router.post('/token', tokenLimiter, (req, res) => {
 
   const issued = Tokens.issue(account.id, scopes.scopes, now, checked.keyId);
   try { run("UPDATE api_account_key SET last_used_at = datetime('now') WHERE id = ?", [checked.keyId]); } catch { /* never block a token on the bookkeeping */ }
-  auditLog(account.id, account.company_id, account.email, `api_token_issued:${scopes.scopes.join(',')}`);
+  auditLog(account.id, account.company_id, account.email, `api_token_issued:${scopes.scopes.join(',')}`, req);
   res.set('Cache-Control', 'no-store');
   res.set('Pragma', 'no-cache');
   return res.json({ access_token: issued.token, token_type: 'Bearer', expires_in: issued.expiresIn, scope: scopes.scopes.join(' ') });

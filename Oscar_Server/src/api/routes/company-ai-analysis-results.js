@@ -306,7 +306,7 @@ router.post('/ai-analysis/run', runLimiter, async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   [id, target.id, req.user.id, compare ? 'compare' : 'one', plan.batches[0].batchId, compare ? plan.batches[1].batchId : null,
     languageOf(req.body), stored.connector, plan.model, plan.hash, plan.contentHash, plan.built.chars, plan.built.summarisedByStep ? 1 : 0]);
-  const audit = (event) => auditLog(req.user.id, target.id, req.user.email, event);
+  const audit = (event) => auditLog(req.user.id, target.id, req.user.email, event, req);
   audit(`ai_analysis_started:${id}:${compare ? 'compare' : 'one'}:${stored.connector}:${plan.model}`);
 
   const config = { connector: stored.connector, baseUrl: stored.base_url, model: plan.model, apiKey: storedKey(stored) };
@@ -437,7 +437,7 @@ router.get('/ai-analysis/history/:id/download', downloadLimiter, (req, res) => {
   const now = new Date().toISOString();
   const file = DL.buildMarkdown({ analysis, company: target?.name || '', rows, hosts, now,
     bodyOf: bodiesReader(req.companyId), checksOf: failedChecksOf });
-  auditLog(req.user.id, req.companyId, req.user.email, `ai_analysis_downloaded:${analysis.id}`);
+  auditLog(req.user.id, req.companyId, req.user.email, `ai_analysis_downloaded:${analysis.id}`, req);
   res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${DL.fileNameOf(now, target?.slug || target?.name)}"`);
   res.setHeader('Cache-Control', 'no-store');
@@ -464,7 +464,7 @@ router.post('/ai-analysis/history/:id/groups/:index/draft', readLimiter, (req, r
   run(`INSERT INTO finding_suggestion (id, company_id, group_key, draft, scenarios, runs, occurrences, last_batch_id)
        VALUES (?, ?, ?, ?, ?, '[]', 0, ?)`,
   [id, req.companyId, key, colEncrypt(JSON.stringify(draft)), JSON.stringify(scenarios), analysis.batches.at(-1) || null]);
-  auditLog(req.user.id, req.companyId, req.user.email, `ai_analysis_draft:${analysis.id}:${index}`);
+  auditLog(req.user.id, req.companyId, req.user.email, `ai_analysis_draft:${analysis.id}:${index}`, req);
   res.status(201).json({ suggestion: { id, state: 'draft', draft } });
 });
 

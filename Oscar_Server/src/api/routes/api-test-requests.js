@@ -333,7 +333,7 @@ async function launchHandler(req, res) {
   const batches = queueAll(planned.plans, account, request);
   run('UPDATE test_request SET batches = ? WHERE id = ?', [JSON.stringify(batches), id]);
   auditLog(account.id, account.companyId, req.user.email,
-    `test_request_launched:${id}:${batches.filter(b => b.batch_id).length} provider(s)`);
+    `test_request_launched:${id}:${batches.filter(b => b.batch_id).length} provider(s)`, req);
   return res.status(202).location(`/v1/api/test-requests/${id}`).json(await requestAnswer(requestRow(id, account.id), base, req.user));
 }
 

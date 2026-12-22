@@ -39,6 +39,7 @@ const LoginLock = require('../helpers/loginLock');
 const { isPlainAddress, NOT_PLAIN } = require('../../utils/emailAddress');
 const KnownBrowsers = require('../helpers/knownBrowsers');
 const { authClientMeta, logAuthEvent, logUserEvent, issueSession, clearSessionCookie } = require('../helpers/sessions');
+const { tellInvitationTakenUp } = require('../helpers/adminNotices');
 const log = require('../../utils/logger').child({ module: 'auth' });
 
 const rateLimit = require('express-rate-limit');
@@ -202,7 +203,7 @@ router.post('/register/confirm',
       .matches(/^[0-9a-fA-F-]{36}$/).withMessage('token must be a UUID'),
   ]),
   (req, res) => {
-    const done = AccessRequests.verifyRequest(req.body.token);
+    const done = AccessRequests.verifyRequest(req.body.token, req);
     if (!done.row) {
       return res.status(done.status).json({ status: done.status, title: done.status === 410 ? 'Link Expired' : 'Not Found', detail: done.detail });
     }
@@ -262,6 +263,8 @@ router.post('/password-reset/request',
   async (req, res) => {
     const lowerEmail = String(req.body.email || '').toLowerCase().trim();
     const requestedIp = req.ip || null;
+    // Read before the answer: the work below is done after it (#1656).
+    const origin = authClientMeta(req);
 
     // Generic-success response — never leak whether the email is registered.
     const genericResponse = {
@@ -273,7 +276,7 @@ router.post('/password-reset/request',
       const made = resetLinkFor(lowerEmail, requestedIp);
       if (!made) return res.json(genericResponse);
       await sendPasswordResetEmail({ to: made.user.email, resetUrl: made.resetUrl });
-      logAuthEvent({ userId: made.user.id, companyId: null, email: made.user.email, eventType: 'password_reset_requested' });
+      logAuthEvent({ userId: made.user.id, companyId: null, email: made.user.email, eventType: 'password_reset_requested', ...origin });
       log.info({ email: made.user.email }, 'Dev mode — returning password-reset URL directly (no email sent)');
       return res.json({ message: 'DEV MODE — SMTP not configured. Reset URL returned directly.', resetUrl: made.resetUrl });
     }
@@ -285,7 +288,7 @@ router.post('/password-reset/request',
       if (!made) return;
       try {
         await sendPasswordResetEmail({ to: made.user.email, resetUrl: made.resetUrl });
-        logAuthEvent({ userId: made.user.id, companyId: null, email: made.user.email, eventType: 'password_reset_requested' });
+        logAuthEvent({ userId: made.user.id, companyId: null, email: made.user.email, eventType: 'password_reset_requested', ...origin });
         log.info({ email: made.user.email }, 'Password-reset email sent');
       } catch (err) {
         // The link stays: once the mail server works again, the account's
@@ -379,7 +382,7 @@ router.post('/password-reset/confirm',
       return res.status(410).json({ status: 410, title: 'Link Expired', detail: 'This reset link has expired (24h limit). Request a new one.' });
     }
 
-    const user = get('SELECT id, email FROM users WHERE id = ?', [row.user_id]);
+    const user = get('SELECT id, email, role, invited_until FROM users WHERE id = ?', [row.user_id]);
     if (!user) {
       run('DELETE FROM password_reset_tokens WHERE id = ?', [row.id]);
       return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User no longer exists.' });
@@ -408,7 +411,10 @@ router.post('/password-reset/confirm',
     LoginLock.clearLock(address);
     KnownBrowsers.forget(address, { except: carriedBy });
     KnownBrowsers.remember(req, res, address);
-    logAuthEvent({ userId: user.id, companyId: null, email: user.email, eventType: 'password_reset_confirmed' });
+    logAuthEvent({ userId: user.id, companyId: null, email: user.email, eventType: 'password_reset_confirmed', ...authClientMeta(req) });
+    // #1657: an invited administrator or certifier whose account comes into
+    // use: the administrators are told.
+    if (user.invited_until) tellInvitationTakenUp(req, user);
     log.info({ email: user.email }, 'Password reset confirmed — user can now sign in with new password');
 
     return res.json({ message: 'Password reset successful. You can now sign in with your new password.' });
