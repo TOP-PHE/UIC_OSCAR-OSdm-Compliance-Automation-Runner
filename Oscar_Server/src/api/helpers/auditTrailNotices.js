@@ -27,12 +27,19 @@ const log = require('../../utils/logger').child({ module: 'audit-trail-notices' 
 
 const GUIDE = 'What to do is in the Server Admin Guide, section "The audit trail is tied and checked".';
 
+// One e-mail. Whatever the mailer throws or rejects with is a rejection here,
+// so that one e-mail that fails stops neither the others nor the caller.
+async function send(notice) {
+  await sendAccountNotice(notice);
+}
+
 /** One e-mail to every administrator whose account is in use. Answers how many. */
 function tellEveryAdministrator({ subject, heading, lines }) {
   const administrators = all(`SELECT email FROM users WHERE role = 'administrator' AND ${IN_USE_SQL}`);
   const url = linkTo(null, ACTIVITY_PAGE);
+  const told = [...lines, `When: ${whenText()}.`];
   for (const administrator of administrators) {
-    new Promise((resolve) => { resolve(sendAccountNotice({ to: administrator.email, subject, heading, lines: [...lines, `When: ${whenText()}.`], url })); })
+    send({ to: administrator.email, subject, heading, lines: told, url })
       .catch(err => log.warn({ err: err?.message }, 'Audit trail notice not sent'));
   }
   return administrators.length;
@@ -81,11 +88,12 @@ function trailBrokenNotice(report) {
 
 /** A command on the server started the trail again. */
 function trailStartedAgainNotice(report) {
+  const when = report.since ? `, on ${report.since} UTC` : '';
   return {
     subject: 'OSCAR — the audit trail was started again',
     heading: 'The audit trail was started again',
     lines: [
-      `A command on the server started the audit trail again${report.since ? `, on ${report.since} UTC` : ''}. The lines written before are no longer covered by the checks; the line "audit_trail_restarted" of the audit log gives the reason that was typed.`,
+      `A command on the server started the audit trail again${when}. The lines written before are no longer covered by the checks; the line "audit_trail_restarted" of the audit log gives the reason that was typed.`,
       'If no administrator did this, look into it at once: it takes access to the server itself.',
       GUIDE,
     ],

@@ -692,6 +692,19 @@ describe('what the administrators are told', () => {
     expect(all("SELECT id FROM auth_events WHERE event_type = 'audit_trail_broken:line_changed'")).toHaveLength(2);
   });
 
+  test('a mailer that throws for one administrator still tries the other, and stops nothing', async () => {
+    started(3);
+    sendAccountNotice.mockImplementation(() => { throw new Error('mailer broken'); });
+    try {
+      run("UPDATE auth_events SET ip = '198.51.100.1' WHERE event_type = 'event:2'");
+      expect((await AuditTrail.check()).state).toBe('broken');
+      await settle();
+      expect(sendAccountNotice.mock.calls.map((call) => call[0].to).sort()).toEqual(ADMINS);
+    } finally {
+      sendAccountNotice.mockImplementation(() => Promise.resolve());
+    }
+  });
+
   test('an e-mail that cannot be sent stops neither the start nor the check', async () => {
     sendAccountNotice.mockImplementation(() => Promise.reject(new Error('mail server down')));
     try {
