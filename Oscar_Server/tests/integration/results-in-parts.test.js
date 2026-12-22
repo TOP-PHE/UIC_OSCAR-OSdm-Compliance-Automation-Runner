@@ -397,17 +397,47 @@ describe('the results files in memory at one time', () => {
     const room = byteBudget(1);
     const first = seededRun(cliFile(entries()));
     const second = seededRun(cliFile(entries()));
+    // The order is made here (#1666). A run asks for its room after a stat of
+    // its file, and which of two stats started in the same turn ends first is
+    // not ours to say: started together, the second run was at times let in
+    // first, and this test failed. So the second run starts once the first
+    // holds its room, and the first reads its file once the second has asked
+    // for its own.
+    let firstHolds;
+    let secondAsks;
+    const firstHoldsItsRoom = new Promise((resolve) => { firstHolds = resolve; });
+    const secondAsked = new Promise((resolve) => { secondAsks = resolve; });
     let secondRead = false;
     let readWhileTheFirstStored = false;
+    let slicesWithTheSecondWaiting = 0;
     let firstSlices = 0;
     let storedWhenSecondRead = null;
     const one = extractStructuredResults(first, companyId, {
-      room,
+      room: {
+        take: async (bytes) => {
+          const giveBack = await room.take(bytes);
+          firstHolds();
+          await secondAsked;
+          return giveBack;
+        },
+      },
       sliceMs: 0,
-      timeSlice: (fn) => { firstSlices++; if (secondRead) readWhileTheFirstStored = true; return fn(); },
+      timeSlice: (fn) => {
+        firstSlices++;
+        if (secondRead) readWhileTheFirstStored = true;
+        if (room.waiting === 1) slicesWithTheSecondWaiting++;
+        return fn();
+      },
     });
+    await firstHoldsItsRoom;
     const two = extractStructuredResults(second, companyId, {
-      room,
+      room: {
+        take: (bytes) => {
+          const asked = room.take(bytes);
+          secondAsks();
+          return asked;
+        },
+      },
       sliceMs: 0,
       onFileRead: () => {
         secondRead = true;
@@ -415,9 +445,11 @@ describe('the results files in memory at one time', () => {
       },
     });
     await Promise.all([one, two]);
-    // The first run stored in several slices, with turns between them, and the
-    // second did not read its file in any of those turns.
+    // The first run stored in several slices, with turns between them. The
+    // second waited for its room during every one of them, and did not read
+    // its file in any of those turns.
     expect(firstSlices).toBeGreaterThan(6);
+    expect(slicesWithTheSecondWaiting).toBe(firstSlices);
     expect(readWhileTheFirstStored).toBe(false);
     const size = fs.statSync(path.join(ARTIFACTS_DIR, second, '.bru_results.json')).size;
     expect(storedWhenSecondRead).toEqual({ requests: 6, checks: 9, held: size });

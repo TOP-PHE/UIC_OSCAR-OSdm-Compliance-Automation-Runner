@@ -730,6 +730,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A test of the results files' room in memory no longer fails now and then** (#1666). Test only; no version.
+  - **Seen:** on 2026-12-22 the SonarCloud job of a pull request that changed dependencies only (#1665) failed on `results-in-parts.test.js`, *past the budget the next run waits*, while *Lint, audit, test* passed the same test on the same commit.
+  - **Why:** the test started two runs in the same turn and expected the first one started to be let into the room first. A run asks for its room after a `stat` of its results file, and either `stat` may end first. When the second run's did, it was let in first, and the test read that as the second reading its file while the first stored. Reproduced at will by slowing the first run's `stat`.
+  - **Now:** the test makes the order itself (the second run starts once the first holds its room; the first reads its file once the second has asked for its own), and also checks that the second waited during every slice of the first.
+  - **Not changed:** `structureResults.js` and `byteBudget.js`: the room goes to who asks first, and the later one waits.
+  - **How it was checked:** the test passes with each run's `stat` slowed in turn; it fails with a budget that lets everyone in, with the room given back before the results are stored, and with no room taken.
+
 - **The cluster images of a release are published when the registry refuses a layer once** (#1662). Workflow, its test and documentation; no version.
   - **Seen:** the cluster images of release 2026.708 (`ghcr.io/top-phe/oscar` and `oscar-run`) were not published. *Publish · cluster images to GHCR* failed three times on 2026-12-22 at its `Push` step with `unknown blob`, on another layer each time: the 8th of 19, then the 18th (a 3 KB layer of the base image), then the 2nd. Production was not concerned: the VPS runs the server image, which the promotion had published.
   - **Why:** `docker push` asks the registry for each layer right after it has sent it, and stops for good when the registry answers that it does not know it; that answer is not one Docker tries again. The registry knew the layer of the second run minutes later (read on the public package). The server image is pushed by buildx, which makes no such check.
