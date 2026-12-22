@@ -143,6 +143,8 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     of the tree, in 190 packages: none of `parse5`, of the `entities` under
     it or of `css-what`, and none of the five packages that require them
     (`cheerio`, `cheerio-select`, `css-select`, the two parse5 companions).
+    The replay gave the same recordings with the two trees (65,450 checks,
+    73 failed as the scenarios expect) and the same exit codes.
   - **`--ignore-scripts`**: the one install script in the tree today is
     protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
     `hasInstallScript` to the lockfile, read that script before deciding;
