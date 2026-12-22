@@ -6,8 +6,10 @@
 #        http://www.apache.org/licenses/LICENSE-2.0
 
 # Alertmanager's configuration on a cluster: e-mail to OSCAR's administrators,
-# as the VPS's (OSCAR_Deploy/alertmanager/alertmanager.yml.example), plus two
-# routes for the chart's own alerts. Copy it outside the repository, fill in
+# as the VPS's (OSCAR_Deploy/alertmanager/alertmanager.yml.example), plus the
+# routes for the chart's own alerts. It is the file OSCAR itself writes from
+# Server Config (Oscar_Server/src/utils/alertmanagerConfig.js): the same
+# routes, the same weekly test e-mail. Copy it outside the repository, fill in
 # the mail server and the address, then make it a Secret (it holds the mail
 # server's password):
 #   kubectl -n monitoring create secret generic oscar-alertmanager --from-file=alertmanager.yaml=<your file>
@@ -29,11 +31,20 @@ route:
   group_interval: 5m
   repeat_interval: 4h
   routes:
-    # The chart's Watchdog always fires (it shows the alert chain works) and
-    # InfoInhibitor only silences "info" alerts: neither is mailed.
+    # The chart's InfoInhibitor only silences "info" alerts: never mailed.
     - matchers:
-        - alertname =~ "Watchdog|InfoInhibitor"
+        - alertname = "InfoInhibitor"
       receiver: 'null'
+    # The weekly test e-mail (#1655): the chart's Watchdog always fires, and
+    # is mailed inside the weekly window below only (Monday 08:00 to 09:00
+    # UTC), once: the repeat interval is longer than the window. A Monday
+    # without it means alerts may not reach you. OscarAlertingHeartbeat is
+    # the same alert on a Docker host.
+    - matchers:
+        - alertname =~ "OscarAlertingHeartbeat|Watchdog"
+      receiver: oscar-admins
+      active_time_intervals: ['oscar-weekly-test']
+      repeat_interval: 2h
     # "info" alerts of the chart (a quota nearly full, CPU throttling) are seen
     # in Grafana, not mailed.
     - matchers:
@@ -59,3 +70,12 @@ inhibit_rules:
     target_matchers:
       - severity = "warning"
     equal: ['service']
+
+# When the weekly test e-mail goes out, in UTC.
+time_intervals:
+  - name: oscar-weekly-test
+    time_intervals:
+      - weekdays: ['monday']
+        times:
+          - start_time: '08:00'
+            end_time: '09:00'

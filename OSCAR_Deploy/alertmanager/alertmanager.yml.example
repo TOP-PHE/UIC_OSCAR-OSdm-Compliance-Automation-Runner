@@ -35,6 +35,15 @@ route:
   group_interval:  5m      # wait 5 min between updates for same group
   repeat_interval: 4h      # warnings re-page every 4 h
   routes:
+    # The weekly test e-mail (#1655): OscarAlertingHeartbeat always fires
+    # (prometheus/alerts/oscar-alerts.yml), and is mailed inside the weekly
+    # window at the end of this file only (Monday 08:00 to 09:00 UTC), once:
+    # the repeat interval is longer than the window.
+    - matchers:
+        - alertname =~ "OscarAlertingHeartbeat|Watchdog"
+      receiver: oscar-admins
+      active_time_intervals: ['oscar-weekly-test']
+      repeat_interval: 2h
     - matchers:
         - severity = "critical"
       receiver: oscar-admins
@@ -61,3 +70,13 @@ inhibit_rules:
     target_matchers:
       - severity = "warning"
     equal: ['service']
+
+# ── The weekly test e-mail ───────────────────────────────────────────────────
+# When the weekly test e-mail goes out, in UTC.
+time_intervals:
+  - name: oscar-weekly-test
+    time_intervals:
+      - weekdays: ['monday']
+        times:
+          - start_time: '08:00'
+            end_time: '09:00'

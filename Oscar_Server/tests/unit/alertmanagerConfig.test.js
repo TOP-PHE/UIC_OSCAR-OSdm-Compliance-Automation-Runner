@@ -129,21 +129,57 @@ describe('renderConfig — happy path', () => {
   });
 
   // #1150: on Kubernetes the same file is made into Alertmanager's Secret
-  // (k3s guide, section 8a). The chart's Watchdog always fires and its
-  // "info" alerts are not for e-mail: both go to a receiver that sends
-  // nothing, as the cluster's example file says.
-  test('reads as YAML, and never mails the chart\'s Watchdog or "info" alerts', () => {
+  // (k3s guide, section 8a). The chart's InfoInhibitor and its "info" alerts
+  // are not for e-mail: both go to a receiver that sends nothing, as the
+  // cluster's example file says. #1655: the alert that always fires (the
+  // chart's Watchdog there, OscarAlertingHeartbeat on a Docker host) is the
+  // weekly test e-mail, on a route of its own. alert-chain.test.js follows
+  // each alert through these routes.
+  test('reads as YAML; InfoInhibitor and "info" alerts are never mailed, the alert that always fires has its weekly route', () => {
     const jsYaml = require('js-yaml');
     const cfg = jsYaml.load(am.renderConfig());
     const routes = cfg.route.routes;
-    expect(routes[0]).toEqual({ matchers: ['alertname =~ "Watchdog|InfoInhibitor"'], receiver: 'null' });
-    expect(routes[1]).toEqual({ matchers: ['severity = "info"'], receiver: 'null' });
-    expect(routes[2]).toMatchObject({ matchers: ['severity = "critical"'], receiver: 'oscar-admins' });
+    expect(routes).toHaveLength(4);
+    expect(routes[0]).toEqual({ matchers: ['alertname = "InfoInhibitor"'], receiver: 'null' });
+    expect(routes[1]).toEqual({
+      matchers: ['alertname =~ "OscarAlertingHeartbeat|Watchdog"'],
+      receiver: 'oscar-admins',
+      active_time_intervals: ['oscar-weekly-test'],
+      repeat_interval: '2h',
+    });
+    expect(routes[2]).toEqual({ matchers: ['severity = "info"'], receiver: 'null' });
+    expect(routes[3]).toEqual({ matchers: ['severity = "critical"'], receiver: 'oscar-admins', repeat_interval: '1h' });
+    expect(cfg.time_intervals).toEqual([{
+      name: 'oscar-weekly-test',
+      time_intervals: [{ weekdays: ['monday'], times: [{ start_time: '08:00', end_time: '09:00' }] }],
+    }]);
     expect(cfg.receivers.find(r => r.name === 'null')).toEqual({ name: 'null' });
     expect(cfg.route.receiver).toBe('oscar-admins');
+    // The recipients and the repeat intervals of the alerts are as before.
+    expect(cfg.route.repeat_interval).toBe('4h');
+    expect(cfg.receivers.map(r => r.name)).toEqual(['null', 'oscar-admins']);
     const example = jsYaml.load(fs.readFileSync(path.join(__dirname, '../../../OSCAR_Deploy/kubernetes/monitoring/alertmanager.yaml.example'), 'utf8'));
-    expect(routes.slice(0, 2)).toEqual(example.route.routes.slice(0, 2));
+    expect(routes.slice(0, 3)).toEqual(example.route.routes.slice(0, 3));
+    expect(cfg.time_intervals).toEqual(example.time_intervals);
     expect(cfg.inhibit_rules).toEqual(example.inhibit_rules);
+  });
+
+  test('the weekly route follows WEEKLY_TEST, whatever the repeat intervals of Server Config', () => {
+    const jsYaml = require('js-yaml');
+    setConfig('ALERT_REPEAT_CRITICAL', '30m');
+    setConfig('ALERT_REPEAT_WARNING',  '12h');
+    const cfg = jsYaml.load(am.renderConfig());
+    const weekly = cfg.route.routes.find(r => r.active_time_intervals);
+    expect(weekly.matchers).toEqual([`alertname =~ "${am.WEEKLY_TEST.alerts.join('|')}"`]);
+    expect(weekly.active_time_intervals).toEqual([am.WEEKLY_TEST.interval]);
+    expect(weekly.repeat_interval).toBe(am.WEEKLY_TEST.repeat);
+    expect(cfg.route.repeat_interval).toBe('12h');
+    expect(cfg.route.routes[3].repeat_interval).toBe('30m');
+    expect(am.WEEKLY_TEST).toEqual({
+      interval: 'oscar-weekly-test', alerts: ['OscarAlertingHeartbeat', 'Watchdog'],
+      weekday: 'monday', start: '08:00', end: '09:00', repeat: '2h',
+    });
+    expect(Object.isFrozen(am.WEEKLY_TEST)).toBe(true);
   });
 });
 
