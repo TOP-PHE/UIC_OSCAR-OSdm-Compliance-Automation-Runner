@@ -2,6 +2,33 @@
 
 How an account is made, signs in and keeps its session; two-factor authentication and the pauses of the sign-in; what an administrator may and may not do; the bootstrap route and the mail settings; and `canUserSeeRun()`, the one rule for reading a run. Code: `Oscar_Server/src/api/routes/auth.js` and `admin.js`, `Oscar_Server/src/api/middleware/auth.js`, `Oscar_Server/src/api/helpers/run-access.js`.
 
+- **An audit line says where it comes from** (#1656, 1.11.658).
+  `utils/requestOrigin.js` (no module of the server loaded: the command-line
+  tools use it): `originOf(req)` is the address the trusted proxy saw
+  (`req.ip`, never a header the caller writes) and the browser, kept to 512
+  characters; `withoutRequest(why)` is the origin of a line no request is
+  behind: no address, and `(no request: <why>)` in place of the browser.
+  `auditLog(userId, companyId, email, eventType, from)` takes the request as
+  its fifth argument, or `withoutRequest('…')`; with neither the line is
+  written as `(no request: not said)`. **A new audit call passes `req`**, and
+  a helper that audits takes the request from its caller
+  (`dropLapsedInvitation(email, by, from)` in `utils/accessRequests.js`).
+  **A new writer of `auth_events` writes `ip` and `user_agent`**: the four
+  writers are `auditLog()`, `logAuthEvent()` (the sign-in lines, which read a
+  request through the same `originOf()`), `utils/intrusion.js` (`found in a
+  run`) and `cli/reset-mfa.js` (`a command on the server`). A line written
+  after the answer reads the request before it (`afterAnswer()` in
+  `routes/auth.js`). `request-origin.test.js` reads every call of `src/` from
+  its syntax tree (espree, which loads under Jest; ESLint's API does not) and
+  refuses a call with four arguments, a made-up origin or an empty reason;
+  `audit-origin.test.js` goes through audited routes of six route files
+  behind a proxy (a JSON body, a file sent as a form, no body). No
+  per-request context (`AsyncLocalStorage`) was used, on purpose. It was
+  tried on a scratch app, and its store does come through Express 5's
+  parsers; it was left out because on Node 22 it is built on async hooks,
+  which run at every asynchronous step of the one thread (not measured
+  here), and because it hides where a line gets its origin.
+
 - **Access is asked, checked twice, then given; no company list is public**
   (1.11.465, maintainer decision 2026-11-05; replaces #449's dropdown).
   `utils/accessRequests.js`, table `access_request` (migration 49, one open

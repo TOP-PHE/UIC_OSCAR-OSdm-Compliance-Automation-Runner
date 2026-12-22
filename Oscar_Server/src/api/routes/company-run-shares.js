@@ -88,7 +88,7 @@ function decide(status) {
     if (!link) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'No such link to your company.' });
     run(`UPDATE provider_operator SET status = ?, decided_by = ?, decided_at = datetime('now')
           WHERE provider_id = ? AND operator_id = ?`, [status, req.user.id, link.provider_id, companyId]);
-    auditLog(req.user.id, companyId, req.user.email, `run_share_link_${status}:${link.provider_id}`);
+    auditLog(req.user.id, companyId, req.user.email, `run_share_link_${status}:${link.provider_id}`, req);
     return res.json({ link: linkView(get(`${LINKS} AND po.provider_id = ?`, [companyId, link.provider_id])) });
   };
 }

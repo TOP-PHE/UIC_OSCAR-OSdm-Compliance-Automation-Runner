@@ -131,7 +131,7 @@ router.put('/config', async (req, res) => {
   const { url, key } = req.body || {};
   try {
     const view = await S.saveConfig({ url, key }, actorOf(req));
-    auditLog(req.user.id, null, req.user.email, `simulator_config_saved:${key ? 'new_key' : 'same_key'}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_config_saved:${key ? 'new_key' : 'same_key'}`, req);
     return res.json(view);
   } catch (err) {
     return failed(res, err);
@@ -140,7 +140,7 @@ router.put('/config', async (req, res) => {
 
 router.delete('/config', (req, res) => {
   S.removeConfig();
-  auditLog(req.user.id, null, req.user.email, 'simulator_config_removed');
+  auditLog(req.user.id, null, req.user.email, 'simulator_config_removed', req);
   return res.json(S.configView());
 });
 
@@ -198,7 +198,7 @@ router.post('/accounts/:provider', async (req, res) => {
     }
     const answer = await S.call({ method: 'POST', path: `accounts/${encodeURIComponent(provider)}`, body, actor: actorOf(req) });
     const view = secretView(answer.body);
-    auditLog(req.user.id, null, req.user.email, `simulator_account_added:${provider}/${view.clientId}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_account_added:${provider}/${view.clientId}`, req);
     return res.status(201).json(view);
   } catch (err) {
     return failed(res, err);
@@ -211,7 +211,7 @@ router.delete('/accounts/:provider/:clientId', async (req, res) => {
     checkProvider(provider);
     checkClient(clientId);
     await S.call({ method: 'DELETE', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}`, actor: actorOf(req) });
-    auditLog(req.user.id, null, req.user.email, `simulator_account_deleted:${provider}/${clientId}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_account_deleted:${provider}/${clientId}`, req);
     return res.json({ provider, clientId, deleted: true });
   } catch (err) {
     return failed(res, err);
@@ -225,7 +225,7 @@ router.post('/accounts/:provider/:clientId/reset-secret', async (req, res) => {
     checkClient(clientId);
     const answer = await S.call({ method: 'POST', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}/reset-secret`, actor: actorOf(req) });
     const view = secretView(answer.body);
-    auditLog(req.user.id, null, req.user.email, `simulator_secret_reset:${provider}/${clientId}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_secret_reset:${provider}/${clientId}`, req);
     return res.json(view);
   } catch (err) {
     return failed(res, err);
@@ -243,7 +243,7 @@ router.post('/accounts/:provider/:clientId/subscription-key', async (req, res) =
     if (typeof alone !== 'boolean') throw new S.SimulatorError(400, '"alone" is true or false.');
     const answer = await S.call({ method: 'POST', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}/subscription-key`, body: { alone }, actor: actorOf(req) });
     const view = keyView(answer.body);
-    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_set:${provider}/${clientId}:${view.alone ? 'alone' : 'with_token'}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_set:${provider}/${clientId}:${view.alone ? 'alone' : 'with_token'}`, req);
     return res.json(view);
   } catch (err) {
     return failed(res, err);
@@ -256,7 +256,7 @@ router.delete('/accounts/:provider/:clientId/subscription-key', async (req, res)
     checkProvider(provider);
     checkClient(clientId);
     await S.call({ method: 'DELETE', path: `accounts/${encodeURIComponent(provider)}/${encodeURIComponent(clientId)}/subscription-key`, actor: actorOf(req) });
-    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_removed:${provider}/${clientId}`);
+    auditLog(req.user.id, null, req.user.email, `simulator_subscription_key_removed:${provider}/${clientId}`, req);
     return res.json({ provider, clientId, subscriptionKey: 'none' });
   } catch (err) {
     return failed(res, err);

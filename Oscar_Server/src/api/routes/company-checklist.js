@@ -201,7 +201,7 @@ function copyReferenceScenarios(req, companyId) {
     await writeDatafile(company, result.datafile);
     const toComplete = new Map(plan.copy.map(c => [c.code, c.toComplete]));
     const copied = result.copied.map(c => ({ ...c, toComplete: toComplete.get(c.from) || [] }));
-    auditLog(req.user.id, companyId, req.user.email, `checklist_scenarios_copied:${copied.length}`);
+    auditLog(req.user.id, companyId, req.user.email, `checklist_scenarios_copied:${copied.length}`, req);
     return { copied, report: copyReport(copied.map(c => ({ code: c.to, toComplete: c.toComplete })), copied.map(c => c.to)) };
   });
 }
@@ -236,7 +236,7 @@ router.post('/checklists', limiter, guard, parse, async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [id, companyId, colEncrypt(JSON.stringify(read.answers)), Object.keys(read.answers).length, fileName, sha256, req.user.id]);
   });
-  auditLog(req.user.id, companyId, req.user.email, `checklist_imported:${id}`);
+  auditLog(req.user.id, companyId, req.user.email, `checklist_imported:${id}`, req);
   const row = importOf(companyId, id);
   res.status(201).json(shownPreview(row, await previewFor(companyId, row, 'add', 'copy')));
 });
@@ -313,7 +313,7 @@ router.post('/checklists/:id/apply', limiter, guard, async (req, res) => {
     log.error({ err, companyId }, 'checklist apply failed');
     return problem(res, 500, 'Internal Server Error', 'The checklist could not be applied. Nothing was changed.');
   }
-  auditLog(req.user.id, companyId, req.user.email, `checklist_applied:${row.id}`);
+  auditLog(req.user.id, companyId, req.user.email, `checklist_applied:${row.id}`, req);
   const scenarioOutcome = await scenarioOutcomeOf(req, companyId, choice, computed.preview.scenarios);
   res.json({
     applied: true, import: view(importOf(companyId, row.id)),
@@ -327,7 +327,7 @@ router.post('/checklists/:id/discard', limiter, guard, (req, res) => {
   if (!row) return problem(res, 404, 'Not Found', 'No such checklist here.');
   if (row.status !== 'waiting') return problem(res, 409, 'Conflict', `This checklist is already ${row.status}.`);
   run(`UPDATE checklist_import SET status = 'discarded', decided_by = ?, decided_at = datetime('now') WHERE id = ?`, [req.user.id, row.id]);
-  auditLog(req.user.id, companyId, req.user.email, `checklist_discarded:${row.id}`);
+  auditLog(req.user.id, companyId, req.user.email, `checklist_discarded:${row.id}`, req);
   res.json({ import: view(importOf(companyId, row.id)) });
 });
 

@@ -345,7 +345,7 @@ router.post('/endpoint/resume', (req, res) => {
     return res.status(409).json({ status: 409, title: 'Conflict', detail: 'The endpoint is not suspended.' });
   }
   resumeEndpoint(targetCompanyId, req.user.email);
-  auditLog(req.user.id, targetCompanyId, req.user.email, 'endpoint_resumed');
+  auditLog(req.user.id, targetCompanyId, req.user.email, 'endpoint_resumed', req);
   return res.json({ resumed: true });
 });
 
@@ -464,13 +464,13 @@ router.patch('/', (req, res) => {
   // Another endpoint saved ends a suspension after an intrusion attempt.
   if (endpoint.write !== null && endpoint.write !== company.api_base && company.endpoint_suspended_at) {
     resumeEndpoint(targetCompanyId, req.user.email);
-    auditLog(req.user.id, targetCompanyId, req.user.email, 'endpoint_resumed:new_endpoint');
+    auditLog(req.user.id, targetCompanyId, req.user.email, 'endpoint_resumed:new_endpoint', req);
   }
 
   // Audit: log company configuration changes
   const changedFields = updates.filter(u => !u.startsWith('updated_at')).map(u => u.split(' = ')[0]);
-  auditLog(req.user.id, targetCompanyId, req.user.email, `company_update:${changedFields.join(',')}`);
-  if (duplicateOf) auditLog(req.user.id, targetCompanyId, req.user.email, 'company_update:api_base:duplicate_endpoint_confirmed');
+  auditLog(req.user.id, targetCompanyId, req.user.email, `company_update:${changedFields.join(',')}`, req);
+  if (duplicateOf) auditLog(req.user.id, targetCompanyId, req.user.email, 'company_update:api_base:duplicate_endpoint_confirmed', req);
 
   const updated = get('SELECT * FROM companies WHERE id = ?', [targetCompanyId]);
   // The owning Test Manager sees the values back (they just set them); an
@@ -642,7 +642,7 @@ router.post('/datafile', datafileMutationLimiter, authorizeDatafileWrite(uploadP
     return refuse(outcome.refusal);
   }
 
-  auditLog(req.user.id, company.id, req.user.email, 'datafile_uploaded');
+  auditLog(req.user.id, company.id, req.user.email, 'datafile_uploaded', req);
 
   return res.json({
     filename:        path.basename(livePath),
@@ -847,7 +847,7 @@ router.post('/configuration/import', datafileMutationLimiter, authorizeDatafileW
   }
   if (result.refusal) return refuse(`The configuration's data file: ${result.refusal}`);
 
-  auditLog(req.user.id, company.id, req.user.email, 'configuration_imported');
+  auditLog(req.user.id, company.id, req.user.email, 'configuration_imported', req);
   return res.json({ imported: true, choices, ...result.outcome });
 });
 
@@ -893,7 +893,7 @@ router.put('/reference', datafileMutationLimiter, (req, res) => {
   if ((current.reference_name || null) !== name) {
     // Another reference, or none: what was applied no longer says anything.
     run(`UPDATE companies SET reference_name = ?, reference_version = NULL, reference_applied_at = NULL, updated_at = datetime('now') WHERE id = ?`, [name, companyId]);
-    auditLog(req.user.id, companyId, req.user.email, name ? 'reference_linked' : 'reference_unlinked');
+    auditLog(req.user.id, companyId, req.user.email, name ? 'reference_linked' : 'reference_unlinked', req);
   }
   return res.json(referenceState(companyId));
 });
@@ -931,7 +931,7 @@ router.post('/reference/apply', datafileMutationLimiter, authorizeDatafileWrite(
   }
   if (result.refusal) return res.status(400).json({ status: 400, title: 'Bad Request', detail: `The reference's data file: ${result.refusal}` });
 
-  auditLog(req.user.id, company.id, req.user.email, 'reference_applied');
+  auditLog(req.user.id, company.id, req.user.email, 'reference_applied', req);
   return res.json({ applied: true, reference: row.reference_name, ...result.outcome, state: referenceState(company.id) });
 });
 
@@ -1006,7 +1006,7 @@ router.post('/datafile/previous/restore', datafileMutationLimiter, authorizeData
     const title = { 400: 'Bad Request', 404: 'Not Found', 409: 'Conflict' }[outcome.status];
     return res.status(outcome.status).json({ status: outcome.status, title, detail: outcome.detail });
   }
-  auditLog(req.user.id, companyId, req.user.email, 'datafile_restored');
+  auditLog(req.user.id, companyId, req.user.email, 'datafile_restored', req);
   return res.json({ restored: true, hash: outcome.hash, scenarios_count: outcome.scenarios_count, previous_kept: outcome.previous_kept });
 });
 
@@ -1173,7 +1173,7 @@ router.delete('/datafile', datafileMutationLimiter, authorizeDatafileWrite(uploa
     );
   });
 
-  auditLog(req.user.id, targetCompanyId, req.user.email, 'datafile_deleted');
+  auditLog(req.user.id, targetCompanyId, req.user.email, 'datafile_deleted', req);
   return res.json({ deleted: true, message: 'Test configuration data file deleted.' });
 });
 
