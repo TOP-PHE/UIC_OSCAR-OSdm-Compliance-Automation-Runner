@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.699",
+  "current_release": "2026.708",
   "releases": [
     {
       "release": "2026.708",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Issue #1642. Listed without moving current_release; released by a release PR. The collection does not change. Server 1.11.653 and release 2026.701 were kept for this change while it was open, and the entries written meanwhile name them so; they stay unused.",
+        "Release 2026.708 (current_release): everything merged since 2026.699. Servers 1.11.652 and 1.11.654 to 1.11.660 (the entries 2026.700 and 2026.702 to 2026.708, PRs #1641, #1648, #1650, #1654, #1658, #1659, #1660 and #1644); the collection stays OTST_V2.0.295 and the simulator 0.89.0. Issue #1640: the Company Queue panels no longer hide the list of runs. Issue #1647: OAuth2 credentials are entered for one token address. Issues #1649 and #1655: on a Docker host the server writes Alertmanager's file, the alert chain is watched and a weekly test e-mail says it works. Issue #1651: parse5 8.1.1 and css-what 8.1.0 in the Bruno CLI's tree, node:22-slim at its digest of 2026-12-19. Issue #1656: every line of the audit trail keeps the address and the browser of its request. Issue #1657: the administrators are told by e-mail of the sensitive administration actions. Issue #1642 (this entry's own server, 1.11.660): a run's results file is masked before it is kept; testers should change their subscription key. Issue #1652 (no version): the VPS's deploy script removes the server images of earlier releases, once its installed copy is the new one. Server 1.11.653 and release 2026.701 were kept for #1642 while it was open, and the entries written meanwhile name them so; they stay unused. No migration, no setting to change. After the promotion, on a Docker host with the monitoring stack: restart Prometheus once (Server Admin Guide, section 14.8).",
         "Server 1.11.660: a run's raw results file (artifact json_results, the .json of a batch's archive) is masked before it is kept, in both run modes (a child process, and a pod that sends its results). Bruno CLI masks only the header names of its own list: the subscription key, Requestor and a company's dedicated headers were kept in clear. By name, in each headers object, the Report Builder's list and the company's dedicated headers (any case); by value, every credential of the run (access token, subscription key, extra token-request values, the run's secret, a renewed token), wherever it is written: in a URL, a body, a body kept as text, a header. A file whose credentials cannot be masked is not kept, and the run says so. The Report Builder's rows are unchanged. Results files kept before this version are not rewritten by it (the maintainer's choice, 2026-12-19): they keep the subscription key until their run is deleted, the encrypted backups too; testers should change their subscription key."
       ]
     },
