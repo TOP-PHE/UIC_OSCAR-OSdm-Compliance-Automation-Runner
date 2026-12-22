@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-22-administrators-told-by-email",
+    "date": "December 22, 2026",
+    "tag": "New Feature",
+    "title": "Administrators get an e-mail when a sensitive administration action is made",
+    "summary": "For administrators: OSCAR now e-mails the administrators when a second factor is reset, the session secret is replaced, a server setting is changed, a company is deleted or the simulator's administration is changed.",
+    "content": "For administrators. Nothing changes for Test Managers, testers and certifiers.\n\nOSCAR already told the administrators when an administrator or a certifier was invited, deleted or given the other role. From this version it also does so when:\n\n- a second factor is reset, whatever the account;\n- an invited administrator or certifier chooses its password, or a pending one is approved;\n- the session secret is replaced;\n- a setting of Server Config is changed;\n- a company is deleted;\n- the OSDM simulator's address or key is changed, or one of its accounts, secrets or subscription keys.\n\nTwo e-mails are sent. The other administrators read which account did what. The administrator who acts receives *A change was made from your administrator account* at its own address: if you receive it for something you did not do, reset your password from the sign-in page and tell the other administrators.\n\nEach e-mail says when the action was made and from which address. It never holds a secret or the value of a setting: a setting is named, nothing more. A save of Server Config that changes nothing sends nothing.\n\nWhen the list of alert recipients changes, the addresses that were on it and those that are on it now are told as well, each about its own address only.\n\nThe details are in the Server Admin Guide, section 13.11."
+  },
+  {
     "id": "2026-12-22-audit-log-address-browser",
     "date": "December 22, 2026",
     "tag": "Improvement",

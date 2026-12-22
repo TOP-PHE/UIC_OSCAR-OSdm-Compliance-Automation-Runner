@@ -485,6 +485,7 @@ function alertingFile(env = process.env) {
 
 module.exports = {
   renderConfig,
+  parseRecipients,
   silentConfig,
   writeConfig,
   reload,

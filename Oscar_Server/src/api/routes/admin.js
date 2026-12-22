@@ -32,6 +32,7 @@ const { ALLOWED_ROLES, PLATFORM_SLUG, resolveRole, ensurePlatformCompany, auditL
 const { membershipChanged } = require('../helpers/provider-access');
 const { validate, v } = require('../middleware/validate');
 const { sendTestEmail, sendAiAccessNotice, sendAccountNotice, isSmtpConfigured } = require('../../utils/mailer');
+const { tellAdministrators, tellActing, tellOfAction, tellAlertRecipients, ROLE_WORDS, asHeading, USERS_PAGE } = require('../helpers/adminNotices');
 const { isDeveloperMode } = require('../../utils/serverMode');
 const Mfa = require('../helpers/mfa');
 const AiAccess = require('../../utils/aiAccess');
@@ -312,7 +313,6 @@ function onlyTestManagerDeletedNotice(req, user) {
 
 // The owner of a platform account is told when its role changes (#1460), in
 // case they did not ask for it. Never awaited: the change is made.
-const ROLE_WORDS = { administrator: 'an administrator', certification_user: 'a certifier' };
 function roleChangeNotice(req, user, nextRole) {
   const before = normalizeRole(user.role);
   if (!nextRole || nextRole === before || !ROLE_WORDS[nextRole] || !ROLE_WORDS[before]) return;
@@ -327,38 +327,10 @@ function roleChangeNotice(req, user, nextRole) {
 }
 
 // The other administrators are told what one of them does among the accounts
-// of the platform: an administrator or a certifier invited, deleted, one
-// made the other. Every administrator whose account is in use (active, its
-// password chosen) but the one who acts, and but the account concerned,
-// which has an e-mail of its own (its invitation, roleChangeNotice(), the
-// notice of its deletion). Never awaited. The notice names who acted: its
-// readers are administrators, who read the same in the audit log.
-function tellAdministrators(req, concernedId, notice) {
-  const others = all(`SELECT id, email FROM users WHERE role = 'administrator' AND ${AccessRequests.IN_USE_SQL}`)
-    .filter(other => other.id !== req.user.id && other.id !== concernedId);
-  for (const other of others) {
-    sendAccountNotice({ to: other.email, ...notice, url: linkTo(req, '/admin.html?tab=users') })
-      .catch(err => log.warn({ err: err.message }, 'Administrators notice not sent'));
-  }
-}
-
+// of the platform (an administrator or a certifier invited, deleted, one
+// made the other), and the administrator who acts is told at its own
+// address: tellAdministrators() and tellActing(), helpers/adminNotices.js.
 const TOLD_AS_ADMINISTRATOR = 'Every OSCAR administrator is told when an administrator or a certifier is invited, deleted, or made the other. If you did not expect this, ask the administrator named above.';
-const asHeading = (words) => `${words[0].toUpperCase()}${words.slice(1)}`;
-
-// The administrator who acts on an administrator's or a certifier's account
-// is told as well, at its own address: the owner of the account reads there
-// what was done from it. Never awaited.
-const NOT_YOU = 'If it was not you, reset your password from the sign-in page, which ends every session of your account, and tell the other OSCAR administrators at once.';
-function tellActing(req, done) {
-  sendAccountNotice({
-    to: req.user.email,
-    subject: 'OSCAR — a change made from your administrator account',
-    heading: 'A change was made from your administrator account',
-    lines: [`From your account, ${req.user.email}: ${done}.`, NOT_YOU],
-    url: linkTo(req, '/admin.html?tab=users'),
-  }).catch(err => log.warn({ err: err.message }, 'Notice to the administrator who acts not sent'));
-}
-
 function platformInvitedNotice(req, invited) {
   const invitedAs = ROLE_WORDS[invited.role];
   tellAdministrators(req, invited.id, {
@@ -617,6 +589,15 @@ router.post('/users/:id/approve', (req, res) => {
   const approvedRole = normalizeRole(target.role);
   auditLog(req.user.id, null, req.user.email, `user_approved:${target.email}:${approvedRole}`, req);
   if (approvedRole === 'test_manager') namedTestManagerNotice(req, target);
+  // #1657: an administrator's or a certifier's account that comes into use this way.
+  if (ROLE_WORDS[approvedRole]) {
+    tellOfAction(req, {
+      subject: `the account of ${ROLE_WORDS[approvedRole]} was approved`,
+      done: `the account of ${target.email}, ${ROLE_WORDS[approvedRole]}, was approved`,
+      concernedId: target.id,
+      page: USERS_PAGE,
+    });
+  }
 
   const updated = get(
     `SELECT u.id, u.email, u.role, u.status, u.company_id, u.created_at, u.mfa_enabled_at,
@@ -695,8 +676,15 @@ router.post('/users/:id/mfa/reset', (req, res) => {
       'If you did not ask for this, tell the OSCAR administrators at once.'],
     url: linkTo(req, '/index.html'),
   }).catch(err => log.warn({ err: err.message }, 'Two-factor reset notice not sent'));
+  // #1657: every administrator is told, whatever the account; the account
+  // itself has the e-mail above.
   const platformRole = ROLE_WORDS[normalizeRole(user.role)];
-  if (platformRole) tellActing(req, `the second factor of ${user.email}, ${platformRole}, was reset`);
+  tellOfAction(req, {
+    subject: 'a second factor was reset',
+    done: `the second factor of ${platformRole ? `${user.email}, ${platformRole},` : user.email} was reset`,
+    concernedId: user.id,
+    page: USERS_PAGE,
+  });
   return res.json({ id: user.id, email: user.email, mfa_reset: true });
 });
 
@@ -1063,6 +1051,11 @@ router.delete('/companies/:id', (req, res) => {
   purgeCompany(company);
   // Recorded under no company: a line naming the deleted row would not be kept.
   auditLog(req.user.id, null, req.user.email, `company_deleted:${companyId}:${company.name}`, req);
+  tellOfAction(req, {
+    subject: 'a company was deleted',
+    done: `the company ${company.name} was deleted, with everything it held`,
+    page: '/admin.html?tab=companies',
+  });
   return res.json({ deleted: true, id: companyId, name: company.name });
 });
 
@@ -1313,7 +1306,16 @@ function checkedSetting(key, schema, rawValue) {
   return { value };
 }
 
+// The value a setting has before a save: the stored one, else what the
+// server reads without one (its environment variable, else its default).
+function settingBefore(key) {
+  const stored = get('SELECT value FROM server_config WHERE key = ?', [key]);
+  return stored ? String(stored.value) : String(getConfig(key, CONFIG_SCHEMA[key]?.default ?? ''));
+}
+
+/** Stores a setting. True when its value is another than before. */
 function storeSetting(key, value, by) {
+  const before = settingBefore(key);
   run(
     `INSERT INTO server_config (key, value, updated_at, updated_by)
      VALUES (?, ?, datetime('now'), ?)
@@ -1323,6 +1325,38 @@ function storeSetting(key, value, by) {
   // The log level is applied at once.
   if (key === 'LOG_LEVEL') {
     try { require('../../utils/logger').setLevel(String(value)); } catch (_) { /* ignore */ }
+  }
+  return before !== String(value);
+}
+
+/**
+ * Applies what a save asks of one setting. Answers what the save reports
+ * for it (nothing when there was nothing to remove), and adds its name to
+ * `changed` when its value is another than before.
+ */
+function applySetting(key, schema, asked, by, changed) {
+  if (asked.reset) {
+    // #1338: an empty number field is no value; its stored one goes.
+    if (!backToDefault(key)) return null;
+    changed.push(key);
+    return { key, value: 'default' };
+  }
+  if (storeSetting(key, asked.value, by)) changed.push(key);
+  return { key, value: schema.sensitive ? '****' : String(asked.value) };
+}
+
+// #1657: the administrators are told which settings a save changed, by
+// name and never by value: a page sends every field, so most saves name a
+// few. When the list of alert recipients is among them, the addresses it
+// held and those it holds are told as well.
+function configChangeNotices(req, changed, recipientsBefore) {
+  if (changed.length === 0) return;
+  tellOfAction(req, {
+    subject: 'Server Config was changed',
+    done: `these settings of Server Config were changed: ${changed.join(', ')}`,
+  });
+  if (changed.includes('ALERT_RECIPIENTS')) {
+    tellAlertRecipients(req, recipientsBefore, alertmanagerConfig.parseRecipients(getConfig('ALERT_RECIPIENTS', '')));
   }
 }
 
@@ -1342,6 +1376,8 @@ router.patch('/config', (req, res) => {
   const updated = [];
   const errors  = [];
   const mailRefused = [];
+  const changed = [];
+  const recipientsBefore = alertmanagerConfig.parseRecipients(getConfig('ALERT_RECIPIENTS', ''));
 
   for (const [key, rawValue] of Object.entries(body)) {
     // A setting is a name the schema holds itself, never one it inherits.
@@ -1359,13 +1395,8 @@ router.patch('/config', (req, res) => {
     const asked = checkedSetting(key, schema, rawValue);
     if (asked.error) { errors.push(asked.error); continue; }
     if (asked.skip) continue;
-    if (asked.reset) {
-      // #1338: an empty number field is no value; its stored one goes.
-      if (backToDefault(key)) updated.push({ key, value: 'default' });
-      continue;
-    }
-    storeSetting(key, asked.value, req.user.email);
-    updated.push({ key, value: schema.sensitive ? '****' : String(asked.value) });
+    const done = applySetting(key, schema, asked, req.user.email, changed);
+    if (done) updated.push(done);
   }
 
   if (mailRefused.length > 0) {
@@ -1379,6 +1410,7 @@ router.patch('/config', (req, res) => {
 
   const changes = updated.map(u => `${u.key}=${u.value}`).join(',');
   auditLog(req.user.id, null, req.user.email, `config_updated:${changes}`, req);
+  configChangeNotices(req, changed, recipientsBefore);
 
   // The configuration after the save, as a read gives it (sensitive values
   // masked). `warnings` stays in the answer for the page; the hints on the
@@ -1416,6 +1448,10 @@ router.post('/rotate-jwt-secret', (req, res) => {
   // #1477: kept encrypted under ENCRYPTION_KEY (utils/sessionSecret.js).
   sessionSecret.replace(req.user.email);
   auditLog(req.user.id, null, req.user.email, 'jwt_secret_rotated', req);
+  tellOfAction(req, {
+    subject: 'the session secret was replaced',
+    done: 'the session secret was replaced, which ended every session of every account',
+  });
   return res.json({ rotated: true, message: 'JWT secret rotated. All existing sessions are now invalid.' });
 });
 
