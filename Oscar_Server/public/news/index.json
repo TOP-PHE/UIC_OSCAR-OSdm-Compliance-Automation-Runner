@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-23-collection-compared-at-each-run",
+    "date": "December 23, 2026",
+    "tag": "Security",
+    "title": "Each run checks that its test collection is the published one",
+    "summary": "At each run the server now compares the test collection it starts with the one its release published. A difference is written in the run's log and raises an alert for the administrators; the run still goes on.",
+    "content": "A run executes OSCAR's test collection: the requests and the scripts that check a provider's answers. On a server that collection is a folder of the machine. From this update the server holds, in its own image, a list of the files its release published, and compares the folder with that list each time a run starts, and again every few seconds. When every file is as published, nothing is said. When a file was changed, added or removed, the run's log says so in one line that names the files, the administrators are alerted, and each run keeps a note of what it found, so that the runs concerned can be listed afterwards. The run is not refused: the check tells, it does not stop a test. If you read such a line in the log of one of your runs, tell an administrator of your server. On Kubernetes with a pod per run, the collection is part of the run's own image and this comparison is not made. Nothing else changes for testers, Test Managers and certifiers."
+  },
+  {
     "id": "2026-12-23-daily-check-of-the-host",
     "date": "December 23, 2026",
     "tag": "Security",

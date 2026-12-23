@@ -4,6 +4,17 @@
   "current_release": "2026.708",
   "releases": [
     {
+      "release": "2026.713",
+      "date": "2026-12-23",
+      "server": "1.11.665",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.665 (listed, current_release not moved): at each run the server compares the collection it starts with the one its release published (#1671). The server's image holds a manifest of the release's collection (its version and the SHA-256 of each file a run copies); the folder is compared with it at each run's start and at each reading of the metrics. States: same, differs, other_version, unreadable, not_compared (a pod per run). A difference is a line of the run's log and a value of its row (migration 75: runs.collection_check, runs.collection_fingerprint); no run is refused. Metrics oscar_collection_check_state, oscar_collection_check_files, oscar_run_collection_checks_total; alerts OscarCollectionDiffers (critical) and OscarCollectionOtherVersion (warning), group oscar.collection. A release whose collection is a new version writes the manifest again (node scripts/generate-collection-manifest.js): a test refuses it otherwise. No collection change."
+      ]
+    },
+    {
       "release": "2026.712",
       "date": "2026-12-23",
       "server": "1.11.664",

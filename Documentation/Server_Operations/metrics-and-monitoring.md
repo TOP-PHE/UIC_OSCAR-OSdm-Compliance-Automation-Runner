@@ -774,6 +774,32 @@ right, run the check by hand (`sudo /usr/local/sbin/oscar-host-check`) and
 the alert goes at the next scrape. Their unit tests for `promtool` are
 `prometheus/tests/host-check.test.yml`.
 
+### The collection a run starts (#1671)
+
+The server's image holds the manifest its release published of the
+collection (its version, and the SHA-256 of each file a run copies). The
+server compares the collection's folder with it at each run's start and at
+each scrape (`Oscar_Server/src/worker/collectionCheck.js`; *Server Admin
+Guide*, 13.16). A file is read again only when its size, dates or inode
+changed, so a scrape lists the folder and reads no content.
+
+| Metric | What it holds |
+|---|---|
+| `oscar_collection_check_state{state}` | 1 for the state the collection is in, 0 for the others: `same`, `differs`, `other_version`, `unreadable`, `not_compared` |
+| `oscar_collection_check_files{kind}` | The files that are not as published, by kind: `changed`, `added`, `missing`. All 0 unless the state is `differs` |
+| `oscar_run_collection_checks_total{state}` | Runs started, by the state found at their start |
+
+The rules are the group `oscar.collection` of
+`prometheus/alerts/oscar-alerts.yml`, on a Docker host and on a cluster. With
+a pod per run the state stays `not_compared` and neither alert fires.
+
+| Alert | Reads | Fires when |
+|---|---|---|
+| `OscarCollectionDiffers` (critical) | `oscar_collection_check_state{state=~"differs\|unreadable"}`, `oscar_run_collection_checks_total` | files are not as published or the folder cannot be read, for 2 minutes; or a run started so in the last 30 minutes |
+| `OscarCollectionOtherVersion` (warning) | `oscar_collection_check_state{state="other_version"}` | the folder holds another version than the published one, for 15 minutes |
+
+Their unit tests for `promtool` are `prometheus/tests/collection-check.test.yml`.
+
 ### On Kubernetes (#1147)
 
 This page's stack is the VPS's (`docker-compose.metrics.yml`). On a cluster:

@@ -1583,6 +1583,16 @@ const MIGRATIONS = [
         mac           TEXT NOT NULL
       )`);
   }},
+  { version: 75, name: 'run-collection-check', up: () => {
+      // What a run's start found of the collection it copies (#1671,
+      // worker/collectionCheck.js): the state of the comparison with the
+      // manifest the release published (same, differs, other_version,
+      // unreadable) and the fingerprint of the files found. Both stay empty
+      // for the runs of before and where nothing is compared (pod mode).
+      // Adding a column rewrites no row.
+      _safeAlter('ALTER TABLE runs ADD COLUMN collection_check TEXT');
+      _safeAlter('ALTER TABLE runs ADD COLUMN collection_fingerprint TEXT');
+  }},
 ];
 
 // An index a migration makes on a table whose statistics the database holds

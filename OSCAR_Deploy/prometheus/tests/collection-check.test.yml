@@ -1,0 +1,320 @@
+# Copyright [2026] [International Union of Railways (UIC)]
+# Licensed under the Apache License, Version 2.0
+#
+# Unit tests of the alert rules of the collection a run starts (#1671), for
+# Prometheus's own tool:
+#   promtool test rules OSCAR_Deploy/prometheus/tests/collection-check.test.yml
+# OSCAR_Deploy/kubernetes/ci/alert-rules.sh runs it in CI with the others of
+# this folder, with the Prometheus image docker-compose.metrics.yml pins. The
+# rules are those of ../alerts/oscar-alerts.yml, group oscar.collection: each
+# alert has a case in which it fires and one in which it does not.
+#
+# promtool compares an alert's labels and annotations whole: the annotations
+# here are the rules' own, word for word
+# (Oscar_Server/tests/unit/collection-check-alerts.test.js fails when they
+# differ, and when an alert of the group has no case here). The expressions
+# take the highest value or add up over the server's series, so an alert
+# carries no label of a series.
+#
+# The state is one series a state, 1 for the state the collection is in. The
+# counter is one a run's start, by the state found then.
+
+rule_files:
+  - ../alerts/oscar-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: "the collection as published, runs starting: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '1x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0+2x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OscarCollectionDiffers
+      - eval_time: 30m
+        alertname: OscarCollectionOtherVersion
+      - eval_time: 60m
+        alertname: OscarCollectionDiffers
+      - eval_time: 60m
+        alertname: OscarCollectionOtherVersion
+
+  - name: "files of the folder differ: the alert comes two minutes later, and goes once the folder is as published again"
+    interval: 1m
+    input_series:
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '1x10 0x40 1x30'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x10 1x40 0x30'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x82'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x82'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x82'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0x82'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x82'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x82'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x82'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x82'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OscarCollectionDiffers
+      - eval_time: 20m
+        alertname: OscarCollectionDiffers
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              summary: "The collection the runs start is not the one the release published"
+              description: "The server compares the files of the collection it holds with the manifest its release published. Files are changed, added or missing, or the folder could not be read, while the version is the published one: no release does that. Every run starts that collection with its tester's access. A run's log names the files; see the guide for what to check and how to put the published collection back."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1316-the-collection-a-run-starts-1671"
+      - eval_time: 20m
+        alertname: OscarCollectionOtherVersion
+      - eval_time: 70m
+        alertname: OscarCollectionDiffers
+
+  - name: "the folder cannot be read: it counts as a collection that differs"
+    interval: 1m
+    input_series:
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0x40'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x40'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x40'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '1x40'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x40'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0x40'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x40'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x40'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x40'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OscarCollectionDiffers
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              summary: "The collection the runs start is not the one the release published"
+              description: "The server compares the files of the collection it holds with the manifest its release published. Files are changed, added or missing, or the folder could not be read, while the version is the published one: no release does that. Every run starts that collection with its tester's access. A run's log names the files; see the guide for what to check and how to put the published collection back."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1316-the-collection-a-run-starts-1671"
+      - eval_time: 10m
+        alertname: OscarCollectionOtherVersion
+
+  - name: "a run started with files that differ, the folder as published at every reading since: the alert comes, and goes half an hour after the run"
+    interval: 1m
+    input_series:
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '1x80'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x80'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x80'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x80'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x80'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0+1x80'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x10 1x70'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x80'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x80'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x80'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OscarCollectionDiffers
+      - eval_time: 20m
+        alertname: OscarCollectionDiffers
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              summary: "The collection the runs start is not the one the release published"
+              description: "The server compares the files of the collection it holds with the manifest its release published. Files are changed, added or missing, or the folder could not be read, while the version is the published one: no release does that. Every run starts that collection with its tester's access. A run's log names the files; see the guide for what to check and how to put the published collection back."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1316-the-collection-a-run-starts-1671"
+      - eval_time: 60m
+        alertname: OscarCollectionDiffers
+      - eval_time: 60m
+        alertname: OscarCollectionOtherVersion
+
+  - name: "a run started while the folder could not be read: the same"
+    interval: 1m
+    input_series:
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '1x80'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x80'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x80'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x80'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x80'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0+1x80'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x80'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x80'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x10 2x70'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x80'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OscarCollectionDiffers
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              summary: "The collection the runs start is not the one the release published"
+              description: "The server compares the files of the collection it holds with the manifest its release published. Files are changed, added or missing, or the folder could not be read, while the version is the published one: no release does that. Every run starts that collection with its tester's access. A run's log names the files; see the guide for what to check and how to put the published collection back."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1316-the-collection-a-run-starts-1671"
+      - eval_time: 60m
+        alertname: OscarCollectionDiffers
+
+  - name: "another version for the moment of a promotion: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0x5 1x40'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x46'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '1x5 0x40'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x46'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x46'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0x46'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x46'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x3 2x43'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x46'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x46'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: OscarCollectionOtherVersion
+      - eval_time: 10m
+        alertname: OscarCollectionOtherVersion
+      - eval_time: 30m
+        alertname: OscarCollectionOtherVersion
+      - eval_time: 30m
+        alertname: OscarCollectionDiffers
+
+  - name: "another version that stays: a warning after a quarter of an hour, and the first alert stays quiet"
+    interval: 1m
+    input_series:
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '1x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0+1x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OscarCollectionOtherVersion
+      - eval_time: 20m
+        alertname: OscarCollectionOtherVersion
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              summary: "The collection is another version than the one this server's release published"
+              description: "The collection's folder holds another version than the one the server's release published, so its files are not compared. It is expected for a moment during a promotion, and after a collection moved by hand to another release. If neither happened, treat it as a collection that differs."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1316-the-collection-a-run-starts-1671"
+      - eval_time: 20m
+        alertname: OscarCollectionDiffers
+      - eval_time: 50m
+        alertname: OscarCollectionOtherVersion
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              summary: "The collection is another version than the one this server's release published"
+              description: "The collection's folder holds another version than the one the server's release published, so its files are not compared. It is expected for a moment during a promotion, and after a collection moved by hand to another release. If neither happened, treat it as a collection that differs."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1316-the-collection-a-run-starts-1671"
+
+  - name: "pod mode, where nothing is compared: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x60'
+      - series: 'oscar_collection_check_state{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '1x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="same"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="differs"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="other_version"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="unreadable"}'
+        values: '0x60'
+      - series: 'oscar_run_collection_checks_total{job="oscar-server", instance="oscar:3001", state="not_compared"}'
+        values: '0+3x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OscarCollectionDiffers
+      - eval_time: 30m
+        alertname: OscarCollectionOtherVersion
