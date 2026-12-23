@@ -191,11 +191,27 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     `--no-optional-locks` (root reads a checkout that is another user's, and
     must not write its index). `host-check-script.test.js` reads the script
     for anything else.
-  - **A new line of the check** is its `check_<line>()` in the script, its
-    id in `LINES` and its words in `CODES` of `utils/hostCheck.js`, its
-    label and sentences in the card, its row in the Admin Guide (13.15):
-    `host-check-script.test.js`, `host-check-card.test.js` and
-    `host-check-alerts.test.js` hold them together.
+  - **A new line of the check** is its `check_<line>()` in the script and
+    its id in the script's `CHECK_LINES`, its id in `LINES` and its words in
+    `CODES` of `utils/hostCheck.js`, its label and sentences in the card,
+    its row in the Admin Guide (13.15): `host-check-script.test.js`,
+    `host-check-card.test.js` and `host-check-alerts.test.js` hold them
+    together.
+  - **A shell script names none of its variables like one bash writes by
+    itself** (#1680). bash writes the window's height in `LINES` and its
+    width in `COLUMNS` after each command it starts, when its error output
+    is a terminal (`checkwinsize`, on by default in a script too since bash
+    5.0); `SECONDS` counts, `RANDOM` is drawn at each read. The check kept
+    its lines in `LINES`: started by systemd, and by every test, it worked;
+    started by hand from a terminal it ended on `unbound variable` and wrote
+    no result (production, 2026-12-23). `shell-own-variables.test.js`
+    refuses such a name in every `*.sh` and in the workflows' scripts.
+    `host-check-script.test.js` runs a pass in a terminal made by
+    util-linux's `script` (Linux only, so in CI; a terminal made without a
+    window has no size, hence its `stty rows … cols …`), after a control
+    that shows bash does replace `LINES` there. **A script a person starts
+    by hand is tested from a terminal too**: without one, a test runs it as
+    a timer does, not as a person does.
   - **What cannot be read is `unknown`, never `ok`**, and is alerted like a
     difference (`OscarHostCheckDiffers`). No result of the last two days is
     `OscarHostCheckNotRun`, which also fires where the check was never

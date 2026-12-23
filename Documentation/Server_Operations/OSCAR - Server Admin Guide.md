@@ -1283,6 +1283,13 @@ sudo /usr/local/sbin/oscar-host-check show
 
 The first makes a pass and prints its eight lines; the second prints the last result. The timer's passes are in the journal: `journalctl -t oscar-host-check`.
 
+**A check installed from release 2026.713** (before #1680): typed in a terminal, the first of those two lines ends with `unbound variable` and writes no result; the passes of the timer are right. Until the check is installed again from a later release, start a pass the way the timer does:
+
+```bash
+sudo systemctl start oscar-host-check.service
+sudo journalctl -t oscar-host-check -n 8 --no-pager -o cat
+```
+
 **What a line says.** Each line is **ok** (as published), **differs**, **unknown** (the check could not read it: a command that did not answer, a file it could not open) or **skipped** (left out by the host's own setting, below). A line that is unknown is reported like one that differs: what could be read yesterday and cannot be read today is worth a look.
 
 | Line | As published when | When it differs |
