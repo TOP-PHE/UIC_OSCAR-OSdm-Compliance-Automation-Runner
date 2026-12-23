@@ -1373,6 +1373,36 @@ The alert goes at the next reading once the folder is as published. When a run s
 
 **At a release.** The manifest is a file of the server, `Oscar_Server/src/utils/collection-manifest.sha256`. The pull request of a release whose collection is a new version writes it again (`node scripts/generate-collection-manifest.js`, from `Oscar_Server/`); a test refuses a release whose manifest is not its collection's.
 
+### 13.17 Exports are noted in the audit log (server 1.11.666, #1682)
+
+An export is a file OSCAR serves to be kept, or the results of a test request read through the API. From server 1.11.666 each export writes one line in the audit log (13.10): who took it, when, from which address, and what it was. The line never holds the content, nor the name of a file.
+
+| Line (`event_type`) | Written when |
+|---|---|
+| `datafile_downloaded:stored_file` | A Test Manager downloads the data file (Test Config, *Download JSON*). |
+| `datafile_downloaded:personal_view` | A tester downloads their own view of the data file. |
+| `datafile_downloaded:stored_file_by_name` | A Test Manager reads the stored file at `/data/<name>`. No page does. A run's own read of its data file writes nothing. |
+| `configuration_downloaded` | A full configuration (data file, Test Framework, Test Data) is downloaded. |
+| `run_report_downloaded:<run>:html` or `:json` | A run's report, or its results file, is opened or downloaded from the run's page. |
+| `batch_reports_downloaded:<batch>` | The archive of a batch's reports is downloaded. The line is written when the first report is sent. |
+| `coverage_downloaded` | A coverage workbook is downloaded, by a member or by a certifier (for the runs shared with certifiers). |
+| `coverage_report_downloaded:<report>` | A published coverage report is downloaded as a workbook. |
+| `ai_analysis_downloaded:<analysis>` | An AI analysis is downloaded with its failing requests (noted since #867). |
+| `test_request_results_read:<request>:json` or `:junit` | A Company API account reads the results of a test request. |
+
+- **The company of the line is the one whose data it is**, whoever took it: a certifier's download of a provider's report is a line of that provider, under the certifier's account.
+- **The same export, by the same account, from the same address, is one line for ten minutes.** Results read page after page, or a report opened twice, are one export. From another address it is another line.
+- **An export that is refused writes no line.**
+- **Not noted:** what a page reads to draw itself (a run's page, Test Config's own read of the data file, the Report Builder), the status of a test request, and the lists of the read-only API. The proxy's access log keeps the address and the path of every request, without the account.
+
+**Reading them.** *Admin → Server Activity* shows them with the other lines. To count the exports of the last seven days by day, account and kind, with the number of addresses they came from (read only):
+
+```bash
+sudo docker exec oscar node --no-warnings -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/app/data/oscar.db', { readOnly: true }); const kinds = ['datafile_downloaded', 'configuration_downloaded', 'run_report_downloaded', 'batch_reports_downloaded', 'coverage_downloaded', 'coverage_report_downloaded', 'ai_analysis_downloaded', 'test_request_results_read']; const rows = db.prepare('SELECT substr(created_at, 1, 10) AS day, email, event_type, ip FROM auth_events WHERE created_at >= datetime(?, ?) ORDER BY id').all('now', '-7 days'); const seen = new Map(); for (const r of rows) { const kind = r.event_type.split(':')[0]; if (kinds.includes(kind) === false) continue; const key = [r.day, r.email, kind].join(' | '); const at = seen.get(key) || { lines: 0, from: new Set() }; at.lines += 1; at.from.add(r.ip); seen.set(key, at); } for (const [key, at] of seen) console.log(key, '|', at.lines, 'export(s) from', at.from.size, 'address(es)');"
+```
+
+**What is worth a question to the account's owner:** many `run_report_downloaded` lines of one account within minutes; an export from an address the account does not usually sign in from (the sign-in lines of 13.10 and the e-mail of 13.13 say which); a `configuration_downloaded` or `batch_reports_downloaded` nobody remembers asking for.
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.

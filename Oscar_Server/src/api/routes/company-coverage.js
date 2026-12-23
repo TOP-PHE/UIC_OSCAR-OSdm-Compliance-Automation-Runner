@@ -31,6 +31,7 @@ const { all, get } = require('../../db/db');
 const { requireAuth } = require('../middleware/auth');
 const { enforceTenant } = require('../middleware/tenant');
 const { resolveCompanyScope } = require('../helpers/shared');
+const { asDownload } = require('../helpers/exports');
 const { readDatafile, catalogueEntries: keptCatalogueEntries, Refusal } = require('../helpers/catalogueSource');
 const { frameworkConfigOf } = require('../helpers/configurationStore');
 const { viewForTester } = require('../../utils/datafileOwnership');
@@ -235,7 +236,7 @@ router.get('/coverage/download', coverageLimiter, async (req, res) => {
     const file = coverageWorkbook(built.report, { title: company?.name || '', generatedAt: now.replace('T', ' ').slice(0, 19) + ' UTC' });
     res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     const name = fileNameFor(company?.name, `oscar-coverage-${now.slice(0, 10)}.xlsx`);
-    res.set('Content-Disposition', `attachment; filename="${name}"`);
+    asDownload(req, res, 'coverage', { companyId: built.companyId, filename: name });
     return res.send(file);
   } catch (err) {
     return failed(res, err, req.companyId);

@@ -32,6 +32,7 @@ const { all, get, run, transaction, colEncrypt, colDecrypt } = require('../../db
 const { requireAuth } = require('../middleware/auth');
 const { enforceTenant } = require('../middleware/tenant');
 const { auditLog } = require('../helpers/shared');
+const { asDownload } = require('../helpers/exports');
 const { buildCoverage, daysOf, MAX_DAYS } = require('./company-coverage');
 const { runIdsOf, summaryOf, comparisonOf, isRunId, forPublication } = require('../../utils/coverageReports');
 const { coverageWorkbook } = require('../../utils/coverageWorkbook');
@@ -145,20 +146,20 @@ router.get('/coverage/reports/:id/download', readLimiter, (req, res) => {
   const row = reportRow(companyId, req.params.id);
   if (!row) return res.status(404).json(NOT_FOUND);
   const company = get('SELECT name FROM companies WHERE id = ?', [companyId]);
-  return sendWorkbook(res, row, company?.name || '');
+  return sendWorkbook(req, res, row, company?.name || '');
 });
 
 /**
  * The workbook of a published report: its own date and number, its comparison.
  * Its file name starts with the company or provider it is about (#1002).
  */
-function sendWorkbook(res, row, companyName, owner = companyName) {
+function sendWorkbook(req, res, row, companyName, owner = companyName) {
   const file = coverageWorkbook(parse(row.content) || {}, {
     title: `${companyName} — published report ${row.number}`, generatedAt: `${row.created_at} UTC`, comparison: parse(row.comparison),
   });
   res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   const name = fileNameFor(owner, `oscar-coverage-report-${row.number}.xlsx`);
-  res.set('Content-Disposition', `attachment; filename="${name}"`);
+  asDownload(req, res, 'coverageReport', { companyId: row.company_id, what: row.id, filename: name });
   return res.send(file);
 }
 

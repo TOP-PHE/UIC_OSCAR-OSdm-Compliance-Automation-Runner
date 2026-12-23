@@ -344,6 +344,7 @@ app.use(helmet({
 // permit a cross-origin UI host.
 const { corsOptions } = require('./utils/corsPolicy');
 const { asRunDocument, withInlineIcon, readRunFile } = require('./utils/runDocument');
+const { asDownload, noteExport } = require('./api/helpers/exports');
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').filter(Boolean);
 if (ALLOWED_ORIGINS.length === 0 && process.env.NODE_ENV === 'production') {
   log.warn('ALLOWED_ORIGINS is not set — CORS is fail-closed (same-origin only). Set ALLOWED_ORIGINS to permit a cross-origin UI host.');
@@ -415,6 +416,15 @@ const runTimeline = require('./worker/runTimeline');
 // company that owns the slug. Returns null when allowed, else the HTTP status
 // to answer with. Kept out of the handler so the handler stays simple.
 const DENIAL_TEXT = { 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not found' };
+// Who is signed in, for a route outside the routers (no req.user there); null for nobody.
+function signedInUser(req) {
+  try {
+    return require('./api/middleware/auth').userFromRequest(req);
+  } catch {
+    return null;
+  }
+}
+
 function datafileSessionDenial(req, company) {
   let user;
   try {
@@ -665,6 +675,8 @@ const runDatafileHandler = ({ runCaller, allowSession }) => (req, res) => {
     } catch (err) {
       return res.status(500).send('Decryption failed: ' + err.message);
     }
+    // A person's read of the stored file, not a run's: an export (#1682).
+    noteExport(req, 'datafile', { by: signedInUser(req), companyId: company.id, what: 'stored_file_by_name' });
   } else {
     const answer = runCopyAnswer(company, filePath, decryptFromFile);
     if (answer.status) return res.status(answer.status).send(answer.text);
@@ -963,6 +975,9 @@ internalApp.use((err, req, res, _next) => {
 const ARTIFACTS_DIR = path.resolve(__dirname, '../data/artifacts');
 const SAFE_RUNID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// The form of a run's file, as its export's line names it (#1682): never the file's name.
+const formOfRunFile = (filename) => (filename.toLowerCase().endsWith('.html') ? 'html' : 'json');
+
 app.get('/artifacts/:runId/:filename', fileDownloadLimiter, async (req, res) => {
   const { runId, filename } = req.params;
   if (!SAFE_RUNID_RE.test(runId || '')) return res.status(400).send('Bad request');
@@ -1021,7 +1036,7 @@ app.get('/artifacts/:runId/:filename', fileDownloadLimiter, async (req, res) => 
   if (isHtml) plaintext = withInlineIcon(plaintext);
   res.setHeader('Content-Type', isHtml ? 'text/html; charset=utf-8' : 'application/json');
   asRunDocument(res);
-  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  asDownload(req, res, 'runReport', { by: user, companyId: run.company_id, what: `${runId}:${formOfRunFile(filename)}`, filename, inline: true });
   res.setHeader('Content-Length', String(plaintext.length));
   return res.end(plaintext);
 });

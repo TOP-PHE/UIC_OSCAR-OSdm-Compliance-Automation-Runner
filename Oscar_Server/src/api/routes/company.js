@@ -41,6 +41,7 @@ const { requireAuth } = require('../middleware/auth');
 const { enforceTenant } = require('../middleware/tenant');
 const { endpointSuspension, resumeEndpoint } = require('../../utils/intrusion');
 const keptPods = require('../../worker/keptPods');
+const { asDownload } = require('../helpers/exports');
 const { auditLog, resolveCompanyScope, requireTestManager, denyAdminAndCertifier, companyEndpointChange, familyEndpointClash } = require('../helpers/shared');
 const { viewForTester, mergeTesterSave } = require('../../utils/datafileOwnership');
 const { frameworkTemplateProblem } = require('../../utils/datafileTemplates');
@@ -674,6 +675,7 @@ router.get('/datafile/download', datafileReadLimiter, authorizeDatafileWrite(sav
     return res.status(500).json({ status: 500, title: 'Internal Server Error', detail: 'Datafile decryption failed.' });
   }
   let filename = `${slug}-datafile-${utcDate()}.json`;
+  let what = 'stored_file';
   if (req.user.role === 'company_user') {
     let parsed = null;
     try { parsed = JSON.parse(bytes.toString('utf8')); } catch { parsed = null; }
@@ -694,8 +696,9 @@ router.get('/datafile/download', datafileReadLimiter, authorizeDatafileWrite(sav
     };
     bytes = Buffer.from(JSON.stringify(marked, null, 4), 'utf8');
     filename = `${slug}-datafile-personal-view-${utcDate()}.json`;
+    what = 'personal_view';
   }
-  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  asDownload(req, res, 'datafile', { companyId, what, filename });
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Length', String(bytes.length));
@@ -733,7 +736,7 @@ router.get('/configuration/download', datafileReadLimiter, authorizeDatafileWrit
     datafile, framework, resources, company: slug, exportedBy: req.user.email,
   });
   const bytes = Buffer.from(JSON.stringify(bundle, null, 4), 'utf8');
-  res.setHeader('Content-Disposition', `attachment; filename="${slug}-configuration-${utcDate()}.json"`);
+  asDownload(req, res, 'configuration', { companyId, filename: `${slug}-configuration-${utcDate()}.json` });
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Length', String(bytes.length));

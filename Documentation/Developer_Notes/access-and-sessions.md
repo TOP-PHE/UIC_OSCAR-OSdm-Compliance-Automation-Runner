@@ -51,6 +51,43 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   which run at every asynchronous step of the one thread (not measured
   here), and because it hides where a line gets its origin.
 
+- **An export writes its audit line through `api/helpers/exports.js`**
+  (#1682, 1.11.666). An export is a file OSCAR serves to be kept, or the
+  results of a test request read through the API; what a page reads to draw
+  itself is not one. `asDownload(req, res, kind, { companyId, what, filename,
+  inline, by })` writes the line, then names the file in the answer;
+  `noteExport(req, kind, about)` writes the line alone (the API's results,
+  the stored data file read at `/data/<name>` by a person). `EXPORTS` gives
+  each kind its event. **A new download goes through `asDownload()`**:
+  `export-audit.test.js` refuses a quoted `Content-Disposition` in `src/` but
+  in the places of its `BY_HAND` (the helper itself; `GET /v1/company/datafile`,
+  Test Config's own read), pins where each kind is noted (`NOTED`: a call
+  added or removed fails), and asks each call for a kind written in so many
+  words. Rules of a line:
+  - `companyId` is the company or provider whose data it is, whoever takes it
+    (a certifier, the operator of a shared run);
+  - `what` is an identifier or a word (`plainWhat()`), **never a file's name**:
+    a report's name holds its scenario's code;
+  - `by` when the route keeps its account elsewhere than in `req.user` (the
+    routes of `server.js`);
+  - the same export by the same account from the same address is one line
+    for `SAME_EXPORT_MS` (ten minutes, counted from the line written; kept in
+    memory, 5,000 at most; a clock that went back writes);
+  - it never throws: an export is not refused for its line.
+  `sendBatchReports()` takes `begin(fileName)`, the route's `asDownload`,
+  called when the first report is about to be sent: an archive refused or
+  empty writes no line. In a handler at the complexity limit, a choice the
+  line needs is made outside it (`formOfRunFile()` in `server.js`).
+  **Each route's own test file reads the line its export wrote**
+  (`tests/helpers/export-lines.js`: `linesAddedBy(kind, companyId, act)`
+  forgets what was remembered, then answers the lines added). **A route under
+  a rate limit is not asked once more for it**: `coverage-routes.test.js` and
+  `api-test-results.test.js` read, at the end of the file, what their own
+  downloads left (three more requests answered 429). **A test file that
+  deletes its users deletes their `auth_events` lines first**: the line names
+  its user, and the deletion ended "FOREIGN KEY constraint failed" as a
+  suite that failed to run.
+
 - **Access is asked, checked twice, then given; no company list is public**
   (1.11.465, maintainer decision 2026-11-05; replaces #449's dropdown).
   `utils/accessRequests.js`, table `access_request` (migration 49, one open

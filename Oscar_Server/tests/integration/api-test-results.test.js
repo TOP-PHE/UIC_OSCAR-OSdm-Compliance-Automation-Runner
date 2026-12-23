@@ -23,6 +23,7 @@ const fs = require('node:fs');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
+const { exportLines } = require('../helpers/export-lines');
 const { run, get, encrypt, colEncrypt } = require('../../src/db/db');
 const { writeDatafile } = require('../../src/utils/datafileWrite');
 const { setCredentials } = require('../../src/utils/testerCredentials');
@@ -209,5 +210,22 @@ describe('the results by pages', () => {
     expect(status).toBe(429);
     // The status read is another matter.
     expect((await get$(`/v1/api/test-requests/${requestId}`)).status).toBe(200);
+  });
+});
+
+// #1682: read through the API, the results are an export. The route takes 20
+// reads a minute from an account, which this file uses: what is read here is
+// what the reads above left, with no request more.
+describe('the results read are an export, noted in the audit trail', () => {
+  test('one line for each form read, whatever its pages; a refused read and the status of the request left none', () => {
+    const lines = exportLines('testRequestResults', D);
+    expect(lines.map(l => l.event_type)).toEqual([`test_request_results_read:${requestId}:json`, `test_request_results_read:${requestId}:junit`]);
+    expect(new Set(lines.map(l => l.user_id)).size).toBe(1);
+    for (const line of lines) {
+      expect(line.email).toMatch(/@api-account\.invalid$/);
+      expect(line.user_id).toBeTruthy();
+      expect(line.ip).toBeTruthy();
+    }
+    expect(exportLines('testRequestResults', P1)).toEqual([]);
   });
 });

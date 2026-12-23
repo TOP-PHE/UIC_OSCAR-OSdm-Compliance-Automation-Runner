@@ -244,7 +244,7 @@ function refuse(res, status, title, detail) {
 }
 
 /** One more report in the archive: false when the file cannot go on (answered or cut here). */
-async function addEntry(res, zip, name, data, { fileName, about, idleMs }) {
+async function addEntry(res, zip, name, data, { fileName, about, idleMs, begin }) {
   let parts;
   try {
     parts = zip.entry(name, data);
@@ -260,7 +260,7 @@ async function addEntry(res, zip, name, data, { fileName, about, idleMs }) {
   if (!res.headersSent) {
     res.status(200);
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    begin(fileName);
     if (about > 0) res.setHeader(SIZE_HEADER, String(about));
   }
   return send(res, parts, idleMs);
@@ -281,7 +281,7 @@ function stillRead(res, run, mayRead) {
   return false;
 }
 
-async function archiveTo(res, runs, batchId, { mayRead, idleMs }) {
+async function archiveTo(res, runs, batchId, { mayRead, idleMs, begin }) {
   await turnCame(res, idleMs);
   if (gone(res)) return undefined;
   const zip = zipFile.zipWriter();
@@ -289,7 +289,7 @@ async function archiveTo(res, runs, batchId, { mayRead, idleMs }) {
   // The reports are listed first: the answer says about how large it will be.
   const listed = runs.flatMap((run) => all('SELECT id, type, filename, path FROM run_artifacts WHERE run_id = ?', [run.id])
     .map((artifact) => ({ run, artifact })));
-  const head = { fileName: archiveName(runs, batchId), about: await storedBytes(listed), idleMs };
+  const head = { fileName: archiveName(runs, batchId), about: await storedBytes(listed), idleMs, begin };
   for (const { run, artifact } of listed) {
     // The client went away: read nothing more for it.
     if (gone(res)) return undefined;
@@ -305,9 +305,15 @@ async function archiveTo(res, runs, batchId, { mayRead, idleMs }) {
   return res.end(zip.end());
 }
 
-async function sendBatchReports(res, runs, batchId, { mayRead = () => true, idleMs = IDLE_MS } = {}) {
+/**
+ * `begin(fileName)` is the caller's: it names the file in the answer and notes
+ * the export (asDownload, helpers/exports.js, #1682). It is called once, when
+ * the first report is about to be sent.
+ */
+async function sendBatchReports(res, runs, batchId, { mayRead = () => true, idleMs = IDLE_MS, begin } = {}) {
+  if (typeof begin !== 'function') throw new TypeError('sendBatchReports: begin(fileName) is required');
   try {
-    return await archiveTo(res, runs, batchId, { mayRead, idleMs });
+    return await archiveTo(res, runs, batchId, { mayRead, idleMs, begin });
   } finally {
     // Whatever ended it, an error too: a file that started and was not closed
     // as a whole archive is cut, and nothing of it waits for a reader.

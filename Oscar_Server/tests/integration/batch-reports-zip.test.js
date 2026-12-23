@@ -22,6 +22,8 @@ const path = require('path');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const request = require('supertest');
 const { buildAppWithRoute } = require('../helpers/test-app');
+const { linesAddedBy } = require('../helpers/export-lines');
+const { get } = require('../../src/db/db');
 const { run } = require('../../src/db/db');
 const { encryptToFile } = require('../../src/utils/at-rest');
 
@@ -122,6 +124,7 @@ describe('GET /v1/runs/batch/:batchId/reports.zip', () => {
 
 afterAll(() => {
   const safe = (sql, p) => { try { run(sql, p); } catch (_) { /* ignore */ } };
+  safe('DELETE FROM auth_events WHERE company_id IN (?, ?)', [companyId, otherCompanyId]);   // the exports' lines name their user (#1682)
   safe('DELETE FROM run_artifacts WHERE run_id IN (?, ?)', [runA, runB]);
   safe('DELETE FROM runs WHERE batch_id = ?', [batchId]);
   safe('DELETE FROM users WHERE company_id = ?', [companyId]);
@@ -129,4 +132,80 @@ afterAll(() => {
   safe('DELETE FROM users WHERE company_id = ?', [otherCompanyId]);
   safe('DELETE FROM companies WHERE id = ?', [otherCompanyId]);
   dirsToClean.forEach(d => { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* ignore */ } });
+});
+
+describe('reports taken out are exports, noted in the audit trail (#1682)', () => {
+  const tm = () => `Bearer ${token('test_manager', tmId)}`;
+  const zip = (batch, auth) => asBuffer(request(app).get(`/v1/runs/batch/${batch}/reports.zip`).set('Authorization', auth));
+  const report = (runId, type) => get('SELECT id FROM run_artifacts WHERE run_id = ? AND type = ?', [runId, type]).id;
+  const file = (runId, aid, auth) => asBuffer(request(app).get(`/v1/runs/${runId}/artifacts/${aid}`).set('Authorization', auth));
+
+  test('the archive of a batch writes one line naming the batch', async () => {
+    const lines = await linesAddedBy('batchReports', companyId, async () => {
+      expect((await zip(batchId, tm())).status).toBe(200);
+    });
+    expect(lines.map(l => [l.event_type, l.user_id, l.email])).toEqual([[`batch_reports_downloaded:${batchId}`, tmId, 'tm@bz.com']]);   // the stored account's address
+    expect(lines[0].ip).toBeTruthy();
+  });
+
+  test('an archive that is refused writes no line: an unknown batch, another company\'s', async () => {
+    const lines = await linesAddedBy('batchReports', companyId, async () => {
+      expect((await zip(uuidv4(), tm())).status).toBe(404);
+      expect((await zip(batchId, `Bearer ${token('test_manager', otherTmId, otherCompanyId)}`)).status).toBe(404);
+    });
+    expect(lines).toEqual([]);
+    expect(await linesAddedBy('batchReports', otherCompanyId, () => zip(batchId, `Bearer ${token('test_manager', otherTmId, otherCompanyId)}`))).toEqual([]);
+  });
+
+  test('an archive with no report to send is refused once it is looked at, and writes no line', async () => {
+    const emptyBatch = uuidv4();
+    const emptyRun = uuidv4();
+    run(`INSERT INTO runs (id, company_id, user_id, status, env_name_used, batch_id, scenario_code, started_at)
+         VALUES (?, ?, ?, 'COMPLETED', 'OTST_bz-sandbox_Env', ?, 'SALE_NO_REPORT', '2026-05-24 09:02:00')`, [emptyRun, companyId, tmId, emptyBatch]);
+    const lines = await linesAddedBy('batchReports', companyId, async () => {
+      expect((await request(app).get(`/v1/runs/batch/${emptyBatch}/reports.zip`).set('Authorization', tm())).status).toBe(404);
+    });
+    expect(lines).toEqual([]);
+    run('DELETE FROM runs WHERE id = ?', [emptyRun]);
+  });
+
+  test('each file of a run that is opened writes its line: the run and the form, never the file\'s name', async () => {
+    const lines = await linesAddedBy('runReport', companyId, async () => {
+      expect((await file(runA, report(runA, 'html_report'), tm())).status).toBe(200);
+      expect((await file(runA, report(runA, 'json_results'), tm())).status).toBe(200);
+      expect((await file(runB, report(runB, 'json_results'), tm())).status).toBe(200);
+    });
+    expect(lines.map(l => l.event_type)).toEqual([
+      `run_report_downloaded:${runA}:html`, `run_report_downloaded:${runA}:json`, `run_report_downloaded:${runB}:json`,
+    ]);
+    expect(lines.every(l => l.user_id === tmId && l.ip)).toBe(true);
+    expect(lines.some(l => l.event_type.includes('SALE_SEARCH'))).toBe(false);
+  });
+
+  test('a file read by an account of another company is a line of the run\'s company, under that account', async () => {
+    // A certifier, kept under the other company here, reads a run shared with certifiers.
+    const certId = uuidv4();
+    run(`INSERT INTO users (id, company_id, email, password_hash, role) VALUES (?, ?, 'cert@bz-other.com', 'x', 'certification_user')`, [certId, otherCompanyId]);
+    run(`UPDATE runs SET shared_with_certifier_at = datetime('now') WHERE id = ?`, [runB]);
+    const cert = `Bearer ${token('certification_user', certId, otherCompanyId)}`;
+    const elsewhere = await linesAddedBy('runReport', otherCompanyId, async () => {
+      const lines = await linesAddedBy('runReport', companyId, async () => {
+        expect((await file(runB, report(runB, 'json_results'), cert)).status).toBe(200);
+      });
+      expect(lines.map(l => [l.event_type, l.user_id, l.email])).toEqual([[`run_report_downloaded:${runB}:json`, certId, 'cert@bz-other.com']]);
+    });
+    expect(elsewhere).toEqual([]);
+    run('UPDATE runs SET shared_with_certifier_at = NULL WHERE id = ?', [runB]);
+  });
+
+  test('the same file opened again within minutes is the same export; refused, it writes nothing', async () => {
+    const lines = await linesAddedBy('runReport', companyId, async () => {
+      const aid = report(runA, 'html_report');
+      await file(runA, aid, tm());
+      await file(runA, aid, tm());
+      expect((await file(runA, uuidv4(), tm())).status).toBe(404);
+      expect((await file(runA, aid, `Bearer ${token('test_manager', otherTmId, otherCompanyId)}`)).status).toBe(404);
+    });
+    expect(lines.map(l => l.event_type)).toEqual([`run_report_downloaded:${runA}:html`]);
+  });
 });

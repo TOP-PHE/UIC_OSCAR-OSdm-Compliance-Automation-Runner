@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-23-exports-in-the-audit-log",
+    "date": "December 23, 2026",
+    "tag": "Security",
+    "title": "Downloads and exports are noted in the audit log",
+    "summary": "From this update the server notes each export in its audit log: a data file or a configuration downloaded, a run's report opened, the archive of a batch, a coverage workbook, or the results of a test request read through the API. The line says who, when and from where, never the content.",
+    "content": "OSCAR keeps an audit log that its administrators read: the sign-ins, and what each account changes. Until now it said nothing of what was taken out. From this update each export writes one line: the data file or a full configuration downloaded from Test Config, a run's report or results file opened from the run's page, the archive of a batch's reports, a coverage workbook (a live one or a published report), an AI analysis's download, and the results of a test request read by a Company API account. The line holds the account, the time, the address the request came from, and what was taken (the run, the batch, the report or the request), never its content. The same export by the same account from the same address is noted once for ten minutes, so results read page after page are one line. What a page reads to draw itself is not noted. Nothing changes in what you can download, nor in the files themselves. If an administrator asks you about a download you do not remember, tell them: it is the purpose of these lines."
+  },
+  {
     "id": "2026-12-23-collection-compared-at-each-run",
     "date": "December 23, 2026",
     "tag": "Security",

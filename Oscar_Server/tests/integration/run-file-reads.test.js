@@ -81,6 +81,7 @@ beforeAll(() => {
 
 afterAll(() => {
   const safe = (sql, p) => { try { run(sql, p); } catch { /* ignore */ } };
+  safe('DELETE FROM auth_events WHERE company_id = ?', [companyId]);   // a file read is an export, and its line names the user (#1682)
   safe('DELETE FROM run_artifacts WHERE run_id = ?', [runId]);
   safe('DELETE FROM runs WHERE id = ?', [runId]);
   safe('DELETE FROM users WHERE company_id = ?', [companyId]);
