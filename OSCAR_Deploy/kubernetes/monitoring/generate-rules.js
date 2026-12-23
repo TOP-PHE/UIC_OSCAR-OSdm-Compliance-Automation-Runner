@@ -32,7 +32,10 @@ const yaml = require(require.resolve('js-yaml', { paths: [path.join(DEPLOY, '../
 // brings its own rules for Alertmanager and Prometheus and its own
 // always-firing Watchdog: there the group's rules would select nothing, and
 // its heartbeat would be a second weekly e-mail.
-const DOCKER_HOST_GROUPS = Object.freeze(['oscar.alert-chain']);
+// oscar.host-check (#1670) reads the result of a check that only a Docker
+// host runs (OSCAR_Deploy/scripts/oscar-host-check.sh): on a cluster there is
+// never a result, and "the check has not run" would fire for ever.
+const DOCKER_HOST_GROUPS = Object.freeze(['oscar.alert-chain', 'oscar.host-check']);
 
 const HEADER = `# Copyright [2026] [International Union of Railways (UIC)]
 #
@@ -46,7 +49,7 @@ const HEADER = `# Copyright [2026] [International Union of Railways (UIC)]
 # alert rules, one PrometheusRule per file, their groups as they are, but for
 # the groups that are a Docker host's only: ${DOCKER_HOST_GROUPS.join(', ')}.
 # On a cluster the kube-prometheus-stack chart has its own rules for the alert
-# chain, and its own Watchdog.
+# chain, and its own Watchdog; and a cluster has no daily check of a host.
 `;
 
 // The groups of a rule file that a cluster takes.

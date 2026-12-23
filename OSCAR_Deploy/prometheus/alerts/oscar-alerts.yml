@@ -380,3 +380,34 @@ groups:
           summary: "The audit trail was not checked for two days"
           description: "The server checks its audit trail at each start and once a day. No check ended in the last two days, or none since the server started 30 minutes ago: the check fails or does not end. The reason is in the server's log (the audit trail could not be checked). Ask for a check on the Admin Dashboard."
           runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1314-the-audit-trail-is-tied-and-checked-1669"
+
+  # ── The daily check of the host (#1670) ─────────────────────────────────────
+  # On a Docker host, a script run by root once a day compares what runs with
+  # what the release published and writes its result where the server reads
+  # it (OSCAR_Deploy/scripts/oscar-host-check.sh). A Docker host's only: a
+  # cluster has no such check (generate-rules.js leaves the group out).
+  - name: oscar.host-check
+    interval: 60s
+    rules:
+
+      - alert: OscarHostCheckDiffers
+        expr: sum(oscar_host_check_lines{job="oscar-server", state=~"differs|unknown"}) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The daily check of the host found lines that differ or could not be read"
+          description: "What runs on the host is not what the release published, or the check could not read it: the server's image, the checkout, an installed script, a container of the monitoring, the proxy's forwarded address, SSH, the firewall or the alerting file. The Admin Dashboard's card 'This host' names the lines. The alert stays until the next daily check finds them as published; after putting things right, run the check by hand."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1315-the-daily-check-of-the-host-1670"
+
+      - alert: OscarHostCheckNotRun
+        # 0 while no result can be read (the check is not installed, or its
+        # result was removed), so that case fires too.
+        expr: time() - max(oscar_host_check_last_run_timestamp_seconds{job="oscar-server"}) > 2 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The daily check of the host has not run for two days"
+          description: "The host's own check runs once a day and leaves its result where the server reads it. No result of the last two days can be read: the check is not installed on this host, its timer is stopped, or its result was removed. On the host: oscar-host-check-schedule.sh status."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1315-the-daily-check-of-the-host-1670"

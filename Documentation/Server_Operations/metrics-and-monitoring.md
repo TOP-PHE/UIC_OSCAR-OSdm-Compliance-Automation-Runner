@@ -745,6 +745,35 @@ broken; the alerts say it by the path every alert takes, and
 `OscarAuditTrailShorter` says what the database alone cannot. Their unit
 tests for `promtool` are `prometheus/tests/audit-trail.test.yml`.
 
+### The daily check of the host (#1670)
+
+On a Docker host a script of root's compares once a day what runs with what
+the release published, and writes its result where the server reads it
+(*Server Admin Guide*, 13.15). The server sets nothing: it reads
+`data/host-check.json` at each scrape (`Oscar_Server/src/utils/hostCheck.js`)
+and says what it holds:
+
+| Metric | What it holds |
+|---|---|
+| `oscar_host_check_reported` | 1 when the check left a result the server can read, else 0 |
+| `oscar_host_check_last_run_timestamp_seconds` | When the check last ran, as Unix time. 0 while there is no result, or one dated after now |
+| `oscar_host_check_lines{state}` | The lines of the last result by state: `ok`, `differs`, `unknown` (could not be read), `skipped` (left out by the host's own setting) |
+
+The rules are the group `oscar.host-check` of
+`prometheus/alerts/oscar-alerts.yml`, on a Docker host only: a cluster has no
+such check, and `kubernetes/monitoring/generate-rules.js` leaves the group
+out of its rules.
+
+| Alert | Reads | Fires when |
+|---|---|---|
+| `OscarHostCheckDiffers` (warning) | `oscar_host_check_lines{state=~"differs\|unknown"}` | a line differs or could not be read, for 10 minutes |
+| `OscarHostCheckNotRun` (warning) | `oscar_host_check_last_run_timestamp_seconds` | the last result is older than two days, for an hour: the timer is stopped, the result was removed, or the check was never installed |
+
+A daily result stays as it is until the next pass: after putting a line
+right, run the check by hand (`sudo /usr/local/sbin/oscar-host-check`) and
+the alert goes at the next scrape. Their unit tests for `promtool` are
+`prometheus/tests/host-check.test.yml`.
+
 ### On Kubernetes (#1147)
 
 This page's stack is the VPS's (`docker-compose.metrics.yml`). On a cluster:

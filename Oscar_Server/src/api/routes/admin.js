@@ -20,6 +20,7 @@
  * GET    /v1/admin/ai-access-requests    — Test Managers' requests for the AI analysis (#801)
  * POST   /v1/admin/ai-access-requests/:id/approve|refuse|revoke
  * GET    /v1/admin/backup-status         — disaster-recovery status, read only (#572)
+ * GET    /v1/admin/host-check            — the last daily check of a Docker host, read only (#1670)
  * GET    /v1/admin/deployment            — where the server runs: kubernetes or docker (#1187)
  */
 
@@ -37,6 +38,7 @@ const { isDeveloperMode } = require('../../utils/serverMode');
 const Mfa = require('../helpers/mfa');
 const AiAccess = require('../../utils/aiAccess');
 const { readBackupStatus } = require('../../utils/backupStatus');
+const { readHostCheck } = require('../../utils/hostCheck');
 const { purgeCompany } = require('../../utils/companyPurge');
 const { deleteUserAccount } = require('../../utils/userDeletion');
 const { planMove, applyMoves } = require('../../utils/datafileRename');
@@ -852,6 +854,23 @@ const backupStatusLimiter = rateLimit({
   message: { status: 429, title: 'Too Many Requests', detail: 'Too many status reads. Wait a minute.' }
 });
 router.get('/backup-status', backupStatusLimiter, (req, res) => res.json(readBackupStatus()));
+
+// ── The daily check of a Docker host (#1670) ────────────────────────────────
+// Read only: what the host's own script last wrote in data/host-check.json.
+// No route here starts that check or changes what it looks at: the check is
+// the machine's, so that a session of OSCAR can neither run it nor quiet it.
+// It reads a file, so it has a limit of its own (30 a minute per address).
+const hostCheckLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 429, title: 'Too Many Requests', detail: 'Too many reads of the host check. Wait a minute.' }
+});
+router.get('/host-check', hostCheckLimiter, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(readHostCheck());
+});
 
 // ── GET /v1/admin/deployment (#1187) ─────────────────────────────────────────
 // Where this server runs, so the Admin Dashboard points at what is published

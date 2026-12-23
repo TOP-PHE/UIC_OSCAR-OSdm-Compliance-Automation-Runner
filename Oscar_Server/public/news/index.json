@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-23-daily-check-of-the-host",
+    "date": "December 23, 2026",
+    "tag": "Security",
+    "title": "A daily check that the server runs what was published",
+    "summary": "On a Docker host, the machine now compares every day what runs on it with what the release published, and the Admin Dashboard shows what differs.",
+    "content": "An OSCAR server on a Docker host is made of several parts: the server's image, the collection and the compose files of a release, a few scripts installed on the machine, the monitoring, the proxy in front, and the machine's own settings. From this update the machine compares them every day with what the release published and what the guides ask: the image in service, the files of the release, the installed scripts, the images of the monitoring, the caller's address handed over by the proxy, SSH by key only, the firewall, and the file the alerts are sent from. Administrators see the result on the Admin Dashboard, in the new card \"This host\", line by line, and an alert says when a line differs or when the check has stopped. The check is the machine's own: nothing in OSCAR starts it or changes it, and it changes nothing on the machine. It is installed once on each Docker host, as the Server Admin Guide describes; a server on Kubernetes has no such check. Nothing changes for testers, Test Managers and certifiers."
+  },
+  {
     "id": "2026-12-22-audit-log-tied-and-checked",
     "date": "December 22, 2026",
     "tag": "Security",

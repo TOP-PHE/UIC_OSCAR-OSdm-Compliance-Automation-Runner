@@ -1257,6 +1257,57 @@ kubectl -n oscar exec deploy/oscar -c oscar -- node src/cli/audit-trail.js resta
 
 **What the check rests on.** The key of the trail is derived from the server's `ENCRYPTION_KEY`: keep that key as the guide says for the encrypted data (7.2), since whoever holds it can make a trail that holds. A trail that ends earlier than it did is said in three ways: by the server, which remembers the place it had reached while it runs; by the alert `OscarAuditTrailShorter` across a restart; and by the copy of each line in the log.
 
+### 13.15 The daily check of the host (#1670)
+
+On a Docker host, the machine itself compares once a day what runs on it with what the release published, and the Admin Dashboard shows what it found. It is the machine's check, not OSCAR's: a script of root's, run by a systemd timer, which reads and changes nothing but its own result. No page and no route starts it or changes what it looks at, so a session of OSCAR can neither run it nor quiet it. A cluster has no such check: its manifests are scanned in CI (*OSCAR - Kubernetes and OpenShift Deployment Guide*).
+
+**Installing it**, once per host, and again after a release that changes the check (until then the check reports its own installed copy as differing):
+
+```bash
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
+```
+
+It copies the check to `/usr/local/sbin/oscar-host-check` (root's, outside the checkout, like the deploy script and the restarts of 13.8), installs the timer `oscar-host-check.timer` (every day at 05:10 UTC, and ten minutes after the machine starts) and makes a first pass at once. The timer and its last passes, and the removal:
+
+```bash
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh status
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh remove
+```
+
+By hand at any time, for instance after putting a difference right, so that the card and the alert follow at once:
+
+```bash
+sudo /usr/local/sbin/oscar-host-check
+sudo /usr/local/sbin/oscar-host-check show
+```
+
+The first makes a pass and prints its eight lines; the second prints the last result. The timer's passes are in the journal: `journalctl -t oscar-host-check`.
+
+**What a line says.** Each line is **ok** (as published), **differs**, **unknown** (the check could not read it: a command that did not answer, a file it could not open) or **skipped** (left out by the host's own setting, below). A line that is unknown is reported like one that differs: what could be read yesterday and cannot be read today is worth a look.
+
+| Line | As published when | When it differs |
+|---|---|---|
+| `image` | The server and its runner run the image whose digest `OSCAR_Deploy/.env` names, and it is the last image the deployment noted in the journal (`journalctl -t oscar-deploy`). | Another image was started by hand, or `.env` was changed. Promote the release again (*Promote · release tag*), or put `.env` back and make the server again from its compose files. |
+| `checkout` | `/opt/OSCAR` is at the tag of the release `compatibility.json` names, with no file changed, added or removed. What git is told to leave out (`.env`, `data/`) does not count. | `git -C /opt/OSCAR status` names the files. The collection and the compose files are read from this checkout: a file changed there is in service. Put it back, remove what was added, or run *Refresh collection* for the release. |
+| `scripts` | Each script installed outside the checkout (`oscar-refresh-collection`, `oscar-autoheal` and `oscar-host-check` in `/usr/local/sbin`, and those of `/usr/local/lib/oscar-backup`) is the checkout's. | Expected after a release that changes one: read the new script, then install it again (the deploy script: *auto-deploy-setup.md*, *Updating the installed script*; the others: their own `…-schedule.sh install`). At any other time, a script root runs was changed. |
+| `containers` | Every container of the compose project runs the image the compose files name. | Expected after a release that moves an image of the monitoring: 13.8 says how to bring it to the pinned versions. |
+| `proxy` | Every block of nginx that hands requests to OSCAR's port sets `X-Forwarded-For` to the caller's address. | Without it OSCAR takes every caller for the proxy: the limits per address and the addresses of the audit log are wrong. Put the header lines of `OSCAR_Deploy/nginx/oscar.conf.example` back, `sudo nginx -t`, then reload nginx. |
+| `ssh` | `sshd -T` says no password, no keyboard-interactive sign-in, and root by key at most. | *OSCAR - Server Hardening*, 3.3. Make sure a key lets you in before you close the session. |
+| `firewall` | `ufw` is active and refuses what comes in by default. | *OSCAR - Server Hardening*, 3.4. |
+| `alerting` | The file Alertmanager reads starts as the one OSCAR writes, and OSCAR's user can write it. | 14.7. Until then the alerts go where the other file says, or nowhere. |
+
+**A line this host does not have.** A host behind another proxy, or behind a firewall of its provider, names the lines to leave out in `/etc/default/oscar-host-check`, which root writes and no script of OSCAR's touches:
+
+```
+OSCAR_HOST_CHECK_SKIP="proxy firewall"
+```
+
+Those lines are then reported as skipped, on the card too: leaving a line out is seen. The same file takes `OSCAR_APP_PORT` when nginx reaches OSCAR on another port than 3001.
+
+**Where it is shown.** Admin Dashboard, card *This host*: the last check, the release the checkout is at, and a row per line with what differs, by name (a container, a script) or by number (files, blocks of nginx). Never a path, an address or what a file holds. The alerts `OscarHostCheckDiffers` and `OscarHostCheckNotRun` (14.2) say the same in the administrators' mailbox, on a host with the monitoring: the first while a line differs or cannot be read, the second when no result came in two days, which is also the case of a host where the check was never installed.
+
+**What it is for.** It finds what drifted: a setting changed by hand and forgotten, a step of a release left undone, a file edited in place. The check and its result are files of the machine they describe, in root's hands like the rest of it; the alert that fires when the result stops coming is what tells a check that was stopped from a host that is as published.
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.
@@ -1295,6 +1346,8 @@ OSCAR ships a self-healing + paging stack so production incidents get caught and
 | `OscarAuditTrailBroken` | critical | The last check of the audit trail found a place where it does not hold | A line of the audit log was removed, changed or added outside OSCAR. Admin Dashboard, card *Audit trail*, says where (13.14). |
 | `OscarAuditTrailShorter` | critical | The server started again with a trail that ends before the place it had reached in the last 30 min | Expected once after a restore from a backup. At any other time the last lines are gone: ask for a check (13.14). |
 | `OscarAuditTrailNotChecked` | warning | No check of the audit trail ended in two days, for 30 min | The check fails or does not end: the server's log says why (*the audit trail could not be checked*). Ask for a check on the Admin Dashboard (13.14). |
+| `OscarHostCheckDiffers` | warning | The host's daily check found a line that differs or could not be read, for 10 min | The Admin Dashboard's card *This host* names the lines. Put them right, then run the check by hand so that the alert goes (13.15). |
+| `OscarHostCheckNotRun` | warning | No result of the host's daily check in two days, for 1 h | The check is not installed on this host, its timer is stopped, or its result was removed: `oscar-host-check-schedule.sh status`, then `install` (13.15). |
 
 Rule definitions live in `OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml`. Edit, then `docker exec oscar-prometheus kill -HUP 1` to reload without restart.
 

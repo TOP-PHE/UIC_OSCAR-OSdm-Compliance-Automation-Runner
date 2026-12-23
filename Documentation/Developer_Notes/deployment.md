@@ -167,6 +167,50 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     `OSCAR_Deploy/prometheus/alerts/**`, not on `prometheus/prometheus.yml`
     nor `prometheus/tests/**`**: a change of those two alone does not start
     the job.
+- **On a Docker host, the machine itself checks once a day that what runs is
+  what the release published; the server only reads the result** (#1670,
+  1.11.664). `OSCAR_Deploy/scripts/oscar-host-check.sh`, installed as
+  `/usr/local/sbin/oscar-host-check` by `oscar-host-check-schedule.sh` (a
+  copy of root's outside the checkout and a daily systemd timer, like the
+  restarts of #1434), writes `data/host-check.json`: eight lines (`image`,
+  `checkout`, `scripts`, `containers`, `proxy`, `ssh`, `firewall`,
+  `alerting`), each `ok`, `differs`, `unknown` (it could not be read) or
+  `skipped` (the host's `OSCAR_HOST_CHECK_SKIP`), with words of fixed lists,
+  names of containers and scripts, and a count. `utils/hostCheck.js` reads
+  it: `viewOf()` answers only what it knows, each member checked, and
+  `measuresOf()` feeds the gauges `oscar_host_check_*`, read at each scrape.
+  `GET /v1/admin/host-check` answers it, and the Admin Dashboard's card *This
+  host* (`public/js/host-check-card.js`) draws it as text.
+  - **Never add a route that starts the check or changes what it looks
+    at**: it is the machine's, so that a session of OSCAR can neither run it
+    nor quiet it. `admin-host-check.test.js` fails on any other path or
+    method, and on a file of `src/` that names the result besides the four
+    that read or describe it.
+  - **The script changes nothing but its own result.** It asks docker for
+    `inspect`, `ps` and `compose … config --images` only, and git through
+    `--no-optional-locks` (root reads a checkout that is another user's, and
+    must not write its index). `host-check-script.test.js` reads the script
+    for anything else.
+  - **A new line of the check** is its `check_<line>()` in the script, its
+    id in `LINES` and its words in `CODES` of `utils/hostCheck.js`, its
+    label and sentences in the card, its row in the Admin Guide (13.15):
+    `host-check-script.test.js`, `host-check-card.test.js` and
+    `host-check-alerts.test.js` hold them together.
+  - **What cannot be read is `unknown`, never `ok`**, and is alerted like a
+    difference (`OscarHostCheckDiffers`). No result of the last two days is
+    `OscarHostCheckNotRun`, which also fires where the check was never
+    installed. Both are the group `oscar.host-check`, a Docker host's only
+    (`DOCKER_HOST_GROUPS` of `generate-rules.js`): a cluster has no such
+    check, and the card stays hidden there (`GET /v1/admin/deployment`).
+  - **nginx is read from `nginx -T`, which prints each file under a line
+    that names it** (an included file is not put in the place of its
+    `include`): the awk of `proxy_blocks()` starts again at each file and
+    follows nginx's own rule, that a block which sets any `proxy_set_header`
+    takes none from the levels above. An image is compared without its tag
+    when it names a digest (`plain_image()`).
+  - **The shell tests take 12 minutes under Git Bash on Windows**
+    (`OSCAR_TEST_BASH=1`) and seconds on Linux: run them alone, in the
+    background.
 - **Both images say `NODE_ENV=production`** (#221, 1.11.635), as the
   compose file and the manifests already did for the containers they start.
   What a developer's server alone does, and why a container started by hand

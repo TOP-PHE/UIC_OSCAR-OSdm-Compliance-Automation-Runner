@@ -1,0 +1,151 @@
+// Copyright [2026] [International Union of Railways (UIC)]
+//
+//    Licensed under the Apache License, Version 2.0 (the "License");
+//    you may not use this file except in compliance with the License.
+//    You may obtain a copy of the License at
+//        http://www.apache.org/licenses/LICENSE-2.0
+//
+// The Admin Dashboard's "This host" card (#1670): what the host's own daily
+// check last found (GET /v1/admin/host-check). Read only: the page has no
+// control, because the check is the machine's. Built with textContent:
+// nothing the server answers is ever written as markup. Loaded after
+// admin-dashboard.js, whose drText() and drWhen() it uses. The words below
+// are pinned to the server's lists (utils/hostCheck.js) by
+// host-check-card.test.js.
+
+/* global drText, drWhen */
+
+var HC_LINES = {
+  image: 'Server image',
+  checkout: 'Checkout',
+  scripts: 'Installed scripts',
+  containers: 'Containers',
+  proxy: 'Proxy (nginx)',
+  ssh: 'SSH',
+  firewall: 'Firewall',
+  alerting: 'Alerting file'
+};
+var HC_STATES = {
+  ok: ['As published', 'ok'],
+  differs: ['Differs', 'bad'],
+  unknown: ['Could not be read', 'bad'],
+  skipped: ['Left out', '']
+};
+var HC_CODES = {
+  no_server_container: 'The server\'s container was not found',
+  env_not_read: 'The .env file could not be read',
+  env_names_no_digest: 'The .env file names no image digest',
+  server_runs_another_image: 'The server runs another image than the one .env names',
+  runner_runs_another_image: 'The runner runs another image than the server',
+  not_the_image_last_deployed: 'The image in service is not the last one the deployment noted',
+  not_a_checkout: 'The folder is not a git checkout',
+  no_release_tag_at_head: 'The checkout is not at a release tag',
+  release_named_is_not_the_tag: 'compatibility.json names another release than the tag the checkout is at',
+  files_changed: 'Files of the checkout were changed or added',
+  changes_not_read: 'git could not say whether files were changed',
+  installed_script_differs: 'An installed script is not the checkout\'s',
+  no_script_installed: 'No installed script was found',
+  no_compose_project: 'The server\'s compose project was not found',
+  compose_files_not_read: 'docker compose could not read the compose files',
+  containers_not_read: 'The containers could not be listed',
+  container_image_differs: 'A container runs another image than the compose files name',
+  proxy_not_read: 'nginx did not give its configuration',
+  no_proxy_block_found: 'No block of nginx hands requests to OSCAR\'s port',
+  no_forwarded_address: 'A block of nginx does not hand the caller\'s address to OSCAR (X-Forwarded-For)',
+  ssh_not_read: 'sshd did not give its settings',
+  passwords_accepted: 'SSH accepts passwords',
+  keyboard_interactive_accepted: 'SSH accepts keyboard-interactive sign-in',
+  root_password_login: 'root may sign in with a password',
+  firewall_not_read: 'ufw did not give its state',
+  firewall_inactive: 'The firewall is off',
+  incoming_not_denied: 'The firewall does not refuse incoming connections by default',
+  not_installed: 'No Alertmanager on this host',
+  alerting_file_not_read: 'The file Alertmanager reads could not be read',
+  not_written_by_oscar: 'The file Alertmanager reads is not the one OSCAR writes',
+  not_writable_by_oscar: 'OSCAR cannot write the file Alertmanager reads',
+  by_setting: 'Left out by the host\'s own setting (OSCAR_HOST_CHECK_SKIP)',
+  not_reported: 'The result does not hold this line'
+};
+var HC_GUIDE = 'See "The daily check of the host" in the Server Admin Guide.';
+
+// What one line says, in words: its codes, then the names and the count.
+function hcDetail(line) {
+  var said = (line.codes || []).map(function (code) { return HC_CODES[code] || String(code); });
+  var text = said.join('; ');
+  if (line.names?.length) text += (text ? ': ' : '') + line.names.join(', ');
+  if (typeof line.count === 'number') text += (text ? ' ' : '') + '(' + line.count + ')';
+  return text ? text + '.' : '';
+}
+function hcItems(view) {
+  var counts = view.counts || {};
+  var when = drWhen(view.checked_at);
+  return [
+    ['Last check', view.stale ? when + ' — not a check of the last two days' : when, view.stale ? 'bad' : ''],
+    ['Release at the checkout', view.release || '—', ''],
+    ['As published', String(counts.ok || 0), ''],
+    ['Differ', String(counts.differs || 0), counts.differs ? 'bad' : ''],
+    ['Could not be read', String(counts.unknown || 0), counts.unknown ? 'bad' : ''],
+    ['Left out', String(counts.skipped || 0), '']
+  ];
+}
+function hcRender(body, view) {
+  body.replaceChildren();
+  if (!view || view.state === 'none') {
+    body.appendChild(drText('p', 'dr-note', 'No result yet. On a Docker host, install the check on the host: oscar-host-check-schedule.sh install. ' + HC_GUIDE));
+    return;
+  }
+  if (view.state !== 'reported') {
+    body.appendChild(drText('p', 'dr-note', 'The result on the host cannot be read. On the host: oscar-host-check show. ' + HC_GUIDE));
+    return;
+  }
+  var grid = document.createElement('div');
+  grid.className = 'dr-grid';
+  hcItems(view).forEach(function (item) {
+    var box = document.createElement('div');
+    box.className = 'dr-item';
+    box.appendChild(drText('div', 'dr-label', item[0]));
+    box.appendChild(drText('div', 'dr-value' + (item[2] ? ' ' + item[2] : ''), item[1]));
+    grid.appendChild(box);
+  });
+  body.appendChild(grid);
+  var table = document.createElement('table');
+  table.className = 'hc-lines';
+  (view.lines || []).forEach(function (line) {
+    var state = HC_STATES[line.state] || ['—', ''];
+    var tr = document.createElement('tr');
+    tr.appendChild(drText('th', '', HC_LINES[line.id] || String(line.id)));
+    tr.appendChild(drText('td', 'hc-state' + (state[1] ? ' ' + state[1] : ''), state[0]));
+    tr.appendChild(drText('td', '', hcDetail(line)));
+    table.appendChild(tr);
+  });
+  body.appendChild(table);
+  if (view.stale || (view.counts && (view.counts.differs || view.counts.unknown))) {
+    body.appendChild(drText('p', 'dr-note', 'The result changes at the next daily check, or when the check is run by hand on the host. ' + HC_GUIDE));
+  }
+}
+(function () {
+  var user = {};
+  try { user = JSON.parse(localStorage.getItem('oscar_user') || '{}') || {}; } catch (_e) { user = {}; }
+  if (user.role !== 'administrator') return;
+  var panel = document.getElementById('hc-panel');
+  var body = document.getElementById('hc-body');
+  function answerOf(res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+  // A cluster has no such check: the card is a Docker host's, and the result
+  // is asked for only there.
+  fetch('/v1/admin/deployment')
+    .then(answerOf)
+    .catch(function () { return {}; })
+    .then(function (deployment) {
+      if (deployment.kind === 'kubernetes') return null;
+      panel.hidden = false;
+      return fetch('/v1/admin/host-check');
+    })
+    .then(function (res) { return res ? answerOf(res) : null; })
+    .then(function (view) { if (view) hcRender(body, view); })
+    .catch(function (e) {
+      body.replaceChildren(drText('p', 'dr-note', 'The result of the host check could not be loaded (' + e.message + ').'));
+    });
+})();

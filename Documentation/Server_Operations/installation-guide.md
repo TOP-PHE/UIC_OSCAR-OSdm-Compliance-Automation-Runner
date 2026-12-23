@@ -176,6 +176,15 @@ The restarts of an unhealthy container are the host's, not a container's
 sudo bash /opt/OSCAR/OSCAR_Deploy/scripts/oscar-autoheal-schedule.sh install
 ```
 
+Once the installation is complete (the proxy, the firewall, SSH by key), the
+host also gets its daily check, which compares what runs with what the
+release published and shows what differs on the Admin Dashboard (*Server
+Admin Guide*, 13.15):
+
+```bash
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
+```
+
 Watch the boot logs:
 
 ```bash

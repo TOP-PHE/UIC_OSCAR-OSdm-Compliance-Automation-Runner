@@ -290,6 +290,10 @@ systemctl list-timers oscar-autoheal.timer --no-pager
 # Check the app responds
 curl -s https://oscar.example.org/health | python3 -m json.tool
 # Should show {"status":"ok", ...}
+
+# Once the firewall and SSH by key are set too: the host's daily check of what
+# runs against what the release published (Server Admin Guide, 13.15)
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
 ```
 
 ---
