@@ -1426,6 +1426,113 @@ afterAll(() => {
   run("DELETE FROM users WHERE email LIKE '%server-test.com%'");
 });
 
+// ── A file read by its name is an export (#1682) ─────────────────────────────
+describe('a file read by its name is an export, noted in the audit trail (#1682)', () => {
+  const { linesAddedBy } = require('../helpers/export-lines');
+  const session = (role, userId, companyId) => `oscar_session=${makeToken(role, userId, companyId)}`;
+
+  // The lines name their user: they go before the users do (the file's own afterAll).
+  afterAll(() => {
+    run("DELETE FROM auth_events WHERE company_id IN (SELECT id FROM companies WHERE slug LIKE 'servertest-%')");
+  });
+
+  test('a Test Manager\'s read of the data file writes one line; the run\'s own read writes none', async () => {
+    const { companyId, userId, slug } = seedCompanyUser('test_manager');
+    fs.mkdirSync(DATAFILES_DIR, { recursive: true });
+    const filePath = path.join(DATAFILES_DIR, `${slug}-datafile.json`);
+    encryptToFile(Buffer.from(JSON.stringify({ scenarios: [] })), filePath);
+    const runId = uuidv4();
+    const secret = runSecrets.issue(runId, companyId);
+    try {
+      const byRun = await linesAddedBy('datafile', companyId, async () => {
+        const res = await request(app).get(`/data/${slug}-datafile.json`).set('X-OSCAR-Run-Id', runId).set('X-OSCAR-Run-Secret', secret);
+        expect(res.status).toBe(200);
+      });
+      expect(byRun).toEqual([]);
+      const byPerson = await linesAddedBy('datafile', companyId, async () => {
+        const res = await request(app).get(`/data/${slug}-datafile.json`).set('Cookie', session('test_manager', userId, companyId));
+        expect(res.status).toBe(200);
+      });
+      expect(byPerson.map((l) => [l.event_type, l.user_id])).toEqual([['datafile_downloaded:stored_file_by_name', userId]]);
+      expect(byPerson[0].email).toBeTruthy();
+      expect(byPerson[0].ip).toBeTruthy();
+    } finally {
+      runSecrets.revoke(runId);
+      fs.rmSync(filePath, { force: true });
+    }
+  });
+
+  test('a read of the data file that is refused writes no line', async () => {
+    const { companyId, userId, slug } = seedCompanyUser();
+    fs.mkdirSync(DATAFILES_DIR, { recursive: true });
+    const filePath = path.join(DATAFILES_DIR, `${slug}-datafile.json`);
+    encryptToFile(Buffer.from(JSON.stringify({ scenarios: [] })), filePath);
+    try {
+      const lines = await linesAddedBy('datafile', companyId, async () => {
+        expect((await request(app).get(`/data/${slug}-datafile.json`).set('Cookie', session('company_user', userId, companyId))).status).toBe(404);
+        expect((await request(app).get(`/data/${slug}-datafile.json`).set('X-Forwarded-For', '1.2.3.4')).status).toBe(404);
+      });
+      expect(lines).toEqual([]);
+    } finally {
+      fs.rmSync(filePath, { force: true });
+    }
+  });
+
+  test('a run\'s file opened by its name writes one line, the run and the form; again it is the same export; refused, none', async () => {
+    const { companyId, userId } = seedCompanyUser();
+    const other = seedCompanyUser();
+    const runId = uuidv4();
+    run(`INSERT INTO runs (id, company_id, user_id, status) VALUES (?, ?, ?, 'COMPLETED')`, [runId, companyId, userId]);
+    const mine = session('company_user', userId, companyId);
+    const runDir = path.join(ARTIFACTS_DIR, runId);
+    fs.mkdirSync(runDir, { recursive: true });
+    encryptToFile(Buffer.from('<html><body>ok</body></html>'), path.join(runDir, 'report_SALE_A.html'));
+    encryptToFile(Buffer.from('{"results":[]}'), path.join(runDir, 'results.json'));
+    const open = (name, cookie) => {
+      const r = request(app).get(`/artifacts/${runId}/${name}`);
+      return cookie ? r.set('Cookie', cookie) : r;
+    };
+    try {
+      const lines = await linesAddedBy('runReport', companyId, async () => {
+        expect((await open('report_SALE_A.html', mine)).status).toBe(200);
+        expect((await open('report_SALE_A.html', mine)).status).toBe(200);
+        expect((await open('results.json', mine)).status).toBe(200);
+        expect((await open('missing.html', mine)).status).toBe(404);
+        expect((await open('report_SALE_A.html', session('company_user', other.userId, other.companyId))).status).toBe(404);
+        expect((await open('report_SALE_A.html')).status).toBe(401);
+      });
+      expect(lines.map((l) => [l.event_type, l.user_id])).toEqual([
+        [`run_report_downloaded:${runId}:html`, userId], [`run_report_downloaded:${runId}:json`, userId],
+      ]);
+      expect(lines.every((l) => l.ip)).toBe(true);
+    } finally {
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
+  test('a run\'s file opened by an account of another company is a line of the run\'s company, under that account', async () => {
+    const { companyId, userId } = seedCompanyUser();
+    const certifier = seedCompanyUser('certification_user');
+    const runId = uuidv4();
+    run(`INSERT INTO runs (id, company_id, user_id, status, shared_with_certifier_at) VALUES (?, ?, ?, 'COMPLETED', datetime('now'))`, [runId, companyId, userId]);
+    const runDir = path.join(ARTIFACTS_DIR, runId);
+    fs.mkdirSync(runDir, { recursive: true });
+    encryptToFile(Buffer.from('<html><body>ok</body></html>'), path.join(runDir, 'report.html'));
+    try {
+      const elsewhere = await linesAddedBy('runReport', certifier.companyId, async () => {
+        const lines = await linesAddedBy('runReport', companyId, async () => {
+          const res = await request(app).get(`/artifacts/${runId}/report.html`).set('Cookie', session('certification_user', certifier.userId, certifier.companyId));
+          expect(res.status).toBe(200);
+        });
+        expect(lines.map((l) => [l.event_type, l.user_id])).toEqual([[`run_report_downloaded:${runId}:html`, certifier.userId]]);
+      });
+      expect(elsewhere).toEqual([]);
+    } finally {
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+});
+
 // What the three loads of the server started is ended here, after everything
 // else: nothing of this file listens or runs once its results are given.
 afterAll(closeLoadedServers);

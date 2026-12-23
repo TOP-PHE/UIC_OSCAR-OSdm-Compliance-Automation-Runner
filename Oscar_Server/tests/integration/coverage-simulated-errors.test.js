@@ -87,6 +87,7 @@ beforeAll(async () => {
 afterAll(() => {
   const row = get('SELECT datafile_path FROM companies WHERE id = ?', [ids.C]);
   if (row?.datafile_path) fs.rmSync(row.datafile_path, { force: true });
+  run('DELETE FROM auth_events WHERE company_id = ?', [ids.C]);   // the workbook's export line names its user (#1682)
   run('DELETE FROM companies WHERE id = ?', [ids.C]);
   run('DELETE FROM users WHERE id = ?', [ids.TM]);
 });

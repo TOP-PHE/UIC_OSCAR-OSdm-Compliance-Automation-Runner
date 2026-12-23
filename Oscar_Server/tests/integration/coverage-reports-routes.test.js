@@ -19,6 +19,7 @@ const fs      = require('fs');
 const express = require('express');
 const jwt     = require('jsonwebtoken');
 const request = require('supertest');
+const { linesAddedBy } = require('../helpers/export-lines');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { run, get, all } = require('../../src/db/db');
 const { writeDatafile } = require('../../src/utils/datafileWrite');
@@ -270,5 +271,48 @@ describe('a certifier\'s live coverage of a company that shared a report (#1043)
     expect(xlsx.status).toBe(200);
     expect(xlsx.headers['content-disposition']).toMatch(/^attachment; filename="Prov-P1-oscar-coverage-\d{4}-\d{2}-\d{2}\.xlsx"$/);
     expect(readZipEntry(xlsx.body, 'xl/worksheets/sheet1.xml').toString()).toContain('Dist &lt;D&gt; — Prov P1');
+  });
+});
+
+describe('a published report downloaded is an export, noted in the audit trail (#1682)', () => {
+  const shared = () => get('SELECT id FROM coverage_report WHERE company_id = ? AND shared_at IS NOT NULL AND withdrawn_at IS NULL ORDER BY number DESC', [ids.P1]);
+  const own = () => get('SELECT id FROM coverage_report WHERE company_id = ? ORDER BY number DESC', [ids.D]);
+
+  test('a Test Manager\'s download writes one line naming the report', async () => {
+    const { id } = own();
+    const lines = await linesAddedBy('coverageReport', ids.D, async () => {
+      expect((await binary(request(app).get(`/v1/company/coverage/reports/${id}/download`).set(as('TM')))).status).toBe(200);
+    });
+    expect(lines.map((l) => [l.event_type, l.user_id])).toEqual([[`coverage_report_downloaded:${id}`, ids.TM]]);
+  });
+
+  test('a certifier\'s download is noted under the provider the report is about, by the certifier', async () => {
+    const { id } = shared();
+    const lines = await linesAddedBy('coverageReport', ids.P1, async () => {
+      expect((await binary(request(app).get(`/v1/certifier/coverage-reports/${id}/download`).set(as('CERT')))).status).toBe(200);
+    });
+    expect(lines.map((l) => [l.event_type, l.user_id])).toEqual([[`coverage_report_downloaded:${id}`, ids.CERT]]);
+  });
+
+  test('a certifier\'s workbook of the runs shared is noted the same way', async () => {
+    const lines = await linesAddedBy('coverage', ids.P1, async () => {
+      expect((await binary(request(app).get(`/v1/certifier/coverage/${ids.P1}/download?days=3650`).set(as('CERT')))).status).toBe(200);
+    });
+    expect(lines.map((l) => [l.event_type, l.user_id])).toEqual([['coverage_downloaded', ids.CERT]]);
+  });
+
+  test('a download that is refused writes no line', async () => {
+    const { id } = shared();
+    for (const kind of ['coverageReport', 'coverage']) {
+      const lines = await linesAddedBy(kind, ids.P1, async () => {
+        expect((await request(app).get(`/v1/certifier/coverage-reports/${id}/download`).set(as('TM'))).status).toBe(403);
+        expect((await request(app).get(`/v1/company/coverage/reports/${id}/download`).set(as('OTM'))).status).toBe(404);
+        expect((await request(app).get(`/v1/certifier/coverage/${ids.P1}/download`).set(as('TM'))).status).toBe(403);
+      });
+      expect(lines).toEqual([]);
+    }
+    expect(await linesAddedBy('coverage', ids.D, async () => {
+      expect((await request(app).get(`/v1/certifier/coverage/${ids.D}/download`).set(as('CERT'))).status).toBe(404);
+    })).toEqual([]);
   });
 });

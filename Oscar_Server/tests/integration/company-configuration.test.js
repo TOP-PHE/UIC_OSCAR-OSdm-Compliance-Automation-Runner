@@ -34,6 +34,7 @@ const crypto  = require('node:crypto');
 const jwt     = require('jsonwebtoken');
 const request = require('supertest');
 const { buildAppWithRoute } = require('../helpers/test-app');
+const { linesAddedBy } = require('../helpers/export-lines');
 const { asValidDatafile } = require('../helpers/valid-datafile');
 const db = require('../../src/db/db');
 const { run, get, all, colEncrypt, colDecrypt } = db;
@@ -309,5 +310,22 @@ describe('an import into a provider', () => {
     expect(res.body.testData).toMatchObject({ mode: 'replace', removed: 1, trains_added: 2, journeys_added: 1 });
     const labels = resourcesOf(providerId).map(r => r.label).sort((a, b) => a.localeCompare(b));
     expect(labels).toEqual(['J1', 'T1', 'T2']);
+  });
+});
+
+describe('the download is an export, noted in the audit trail (#1682)', () => {
+  test('a configuration downloaded writes one line, by the Test Manager who took it', async () => {
+    const lines = await linesAddedBy('configuration', companyId, async () => {
+      expect((await download(TM)).status).toBe(200);
+    });
+    expect(lines.map(l => [l.event_type, l.user_id, l.email])).toEqual([['configuration_downloaded', TM.id, TM.email]]);
+    expect(lines[0].ip).toBeTruthy();
+  });
+
+  test('a tester is refused, and no line is written', async () => {
+    const lines = await linesAddedBy('configuration', companyId, async () => {
+      expect((await download(ANA)).status).toBe(403);
+    });
+    expect(lines).toEqual([]);
   });
 });

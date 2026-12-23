@@ -49,6 +49,7 @@ const { get, all, run, colDecrypt, colEncrypt } = require('../../db/db');
 const { requireAuth }   = require('../middleware/auth');
 const { enforceTenant } = require('../middleware/tenant');
 const { auditLog } = require('../helpers/shared');
+const { asDownload } = require('../helpers/exports');
 const { toApiFinding } = require('../helpers/findings');
 const { failuresOfBatch, warningsOfBatch, batchesOf, runsOfBatch, MAX_FAILURES, FINISHED } = require('../helpers/batchFailures');
 const { decryptFromFileAsync } = require('../../utils/at-rest');
@@ -437,9 +438,8 @@ router.get('/ai-analysis/history/:id/download', downloadLimiter, (req, res) => {
   const now = new Date().toISOString();
   const file = DL.buildMarkdown({ analysis, company: target?.name || '', rows, hosts, now,
     bodyOf: bodiesReader(req.companyId), checksOf: failedChecksOf });
-  auditLog(req.user.id, req.companyId, req.user.email, `ai_analysis_downloaded:${analysis.id}`, req);
   res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${DL.fileNameOf(now, target?.slug || target?.name)}"`);
+  asDownload(req, res, 'aiAnalysis', { companyId: req.companyId, what: analysis.id, filename: DL.fileNameOf(now, target?.slug || target?.name) });
   res.setHeader('Cache-Control', 'no-store');
   res.send(file.text);
 });

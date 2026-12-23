@@ -340,6 +340,9 @@ and says where the next page starts:
 - The verdict and the counts, of the request and of each provider, are those
   of the **whole** request on every page: one page is enough to decide.
 - An account reads results 20 times a minute at most (429 beyond).
+- A read of results is noted in the server's audit log (since server 1.11.666): the account, the request, the form
+  (`json` or `junit`) and the address it came from, once for ten minutes whatever the number of pages.
+  The status of a request (section 6) is not.
 - The example client (`OSCAR_API_TestTool` 0.2.0) reads every page and gives
   the whole results, as before.
 

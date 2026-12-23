@@ -19,6 +19,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const request = require('supertest');
+const { linesAddedBy } = require('../helpers/export-lines');
 const { run, get, colEncrypt } = require('../../src/db/db');
 const DL = require('../../src/utils/aiAnalysisDownload');
 
@@ -111,6 +112,17 @@ test('a Test Manager gets one Markdown file named by date and company, the group
   expect(t).toContain('  - status is 201');
   expect(t).toContain('No failing request of the batch matches');   // group 2: no request at 01
   expect(get('SELECT COUNT(*) AS n FROM auth_events WHERE event_type = ?', [`ai_analysis_downloaded:${doneId}`]).n).toBe(1);
+});
+
+// #1682: the line is an export's, as every download's; taken again within minutes it is the same export.
+test('the download writes its line under the company, by the Test Manager, once for the same download', async () => {
+  const lines = await linesAddedBy('aiAnalysis', companyId, async () => {
+    expect((await download(doneId)).status).toBe(200);
+    expect((await download(doneId)).status).toBe(200);
+  });
+  expect(lines.map(l => l.event_type)).toEqual([`ai_analysis_downloaded:${doneId}`]);
+  expect(lines[0].user_id).toBeTruthy();
+  expect(lines[0].ip).toBeTruthy();
 });
 
 test('never a header, the endpoint\'s host or a credential in the file', async () => {

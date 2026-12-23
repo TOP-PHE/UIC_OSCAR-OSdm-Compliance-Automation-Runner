@@ -42,6 +42,7 @@ const { get, all, run: dbRun, transaction, colDecrypt } = require('../../db/db')
 const { requireAuth, isPlatformRole, userFromRequest } = require('../middleware/auth');
 const { enforceTenant, scopedCompanyId } = require('../middleware/tenant');
 const { auditLog } = require('../helpers/shared');
+const { asDownload } = require('../helpers/exports');
 const queue = require('../../worker/queue');
 const { resolveRunList, visibleCodes } = require('../../utils/datafileOwnership');
 const { getRunSelection } = require('../../utils/runSelections');
@@ -995,7 +996,9 @@ router.get('/batch/:batchId/reports.zip', bulkDownloadLimiter, async (req, res) 
     return Boolean(user && canUserSeeRun(run.id, user));
   };
   try {
-    return await sendBatchReports(res, runs, req.params.batchId, { mayRead });
+    // The archive is an export from its first report on (#1682).
+    const begin = (fileName) => asDownload(req, res, 'batchReports', { companyId, what: req.params.batchId, filename: fileName });
+    return await sendBatchReports(res, runs, req.params.batchId, { mayRead, begin });
   } finally {
     done();
   }
@@ -1319,11 +1322,12 @@ router.get('/:id/artifacts/:aid', artifactReadLimiter, async (req, res) => {
   }
 
   const mime = artifact.type === 'html_report' ? 'text/html' : 'application/json';
-  plaintext = await sharedFileOf(runRow, mime === 'text/html' ? 'html' : 'json', plaintext);
+  const form = mime === 'text/html' ? 'html' : 'json';
+  plaintext = await sharedFileOf(runRow, form, plaintext);
   if (mime === 'text/html') plaintext = withInlineIcon(plaintext);
   res.setHeader('Content-Type', mime);
   asRunDocument(res);
-  res.setHeader('Content-Disposition', `inline; filename="${artifact.filename}"`);
+  asDownload(req, res, 'runReport', { companyId: runRow.company_id, what: `${runRow.id}:${form}`, filename: artifact.filename, inline: true });
   res.setHeader('Content-Length', String(plaintext.length));
   return res.end(plaintext);
 });

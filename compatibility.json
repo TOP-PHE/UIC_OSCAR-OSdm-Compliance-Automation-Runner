@@ -4,6 +4,17 @@
   "current_release": "2026.713",
   "releases": [
     {
+      "release": "2026.714",
+      "date": "2026-12-23",
+      "server": "1.11.666",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.666: each export writes a line in the audit log (#1682): a data file or a configuration downloaded, a run's report or results file opened, the archive of a batch's reports, a coverage workbook, an AI analysis's download, the results of a test request read through the API. The line holds the account, the time, the address and what was taken (a run, a batch, a report, a request), never the content nor a file's name; the same export by the same account from the same address is one line for ten minutes. No route, no migration, nothing to do after the release. Listed without moving current_release (2026.713)."
+      ]
+    },
+    {
       "release": "2026.713",
       "date": "2026-12-23",
       "server": "1.11.665",

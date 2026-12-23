@@ -18,6 +18,7 @@ const fs      = require('fs');
 const express = require('express');
 const jwt     = require('jsonwebtoken');
 const request = require('supertest');
+const { exportLines } = require('../helpers/export-lines');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { run, get, colEncrypt } = require('../../src/db/db');
 const { writeDatafile } = require('../../src/utils/datafileWrite');
@@ -93,6 +94,7 @@ beforeAll(async () => {
 afterAll(() => {
   const row = get('SELECT datafile_path FROM companies WHERE id = ?', [ids.D]);
   if (row?.datafile_path) fs.rmSync(row.datafile_path, { force: true });
+  run('DELETE FROM auth_events WHERE company_id IN (?, ?, ?)', [ids.P1, ids.D, ids.O]);   // the export's line names its user (#1682)
   run('DELETE FROM companies WHERE id IN (?, ?, ?)', [ids.P1, ids.D, ids.O]);
   run('DELETE FROM users WHERE email LIKE ?', [`%-${tag}@cov.example`]);
 });
@@ -336,5 +338,17 @@ describe('GET /v1/company/coverage', () => {
     expect(daysOf('3650')).toBe(3650);
     expect(daysOf('3651')).toBeNull();
     expect(daysOf(['1'])).toBeNull();
+  });
+});
+
+// #1682. The route takes so many requests a minute, which this file uses: what
+// is read here is what the downloads above left, with no request more.
+describe('the workbook is an export, noted in the audit trail (#1682)', () => {
+  test('the one workbook downloaded above left one line, under its company; the refused ones left none', () => {
+    const lines = exportLines('coverage', ids.D);
+    expect(lines.map((l) => [l.event_type, l.user_id])).toEqual([['coverage_downloaded', ids.TM]]);
+    expect(lines[0].ip).toBeTruthy();
+    expect(exportLines('coverage', ids.P1)).toEqual([]);
+    expect(exportLines('coverage', ids.O)).toEqual([]);
   });
 });

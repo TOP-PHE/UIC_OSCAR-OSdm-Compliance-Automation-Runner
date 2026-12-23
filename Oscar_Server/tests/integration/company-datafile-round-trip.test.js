@@ -37,6 +37,7 @@ const crypto  = require('node:crypto');
 const jwt     = require('jsonwebtoken');
 const request = require('supertest');
 const { buildAppWithRoute } = require('../helpers/test-app');
+const { linesAddedBy } = require('../helpers/export-lines');
 const { asValidDatafile } = require('../helpers/valid-datafile');
 const { run, get } = require('../../src/db/db');
 const { encryptToFile, decryptFromFile } = require('../../src/utils/at-rest');
@@ -256,5 +257,38 @@ describe('a provider (#540)', () => {
     const dl = await download(TM, { 'X-Provider-Id': providerId });
     expect(dl.body.toString('utf8')).toBe(next);
     expect(dl.headers['content-disposition']).toContain(`${provSlug}-datafile-`);
+  });
+});
+
+describe('the download is an export, noted in the audit trail (#1682)', () => {
+  test('a Test Manager\'s download writes one line: who, which file, from where', async () => {
+    const lines = await linesAddedBy('datafile', companyId, () => download(TM));
+    expect(lines.map(l => [l.event_type, l.user_id, l.email])).toEqual([['datafile_downloaded:stored_file', TM.id, TM.email]]);
+    expect(lines[0].ip).toBeTruthy();
+  });
+
+  test('a tester\'s download is noted as their view, and the same download again within minutes is the same export', async () => {
+    const lines = await linesAddedBy('datafile', companyId, async () => {
+      await download(ANA);
+      await download(ANA);
+    });
+    expect(lines.map(l => [l.event_type, l.email])).toEqual([['datafile_downloaded:personal_view', ANA.email]]);
+  });
+
+  test('a provider\'s file is noted under the provider, not under the company', async () => {
+    seed(provSlug, STORED_TEXT, providerId);
+    const own = await linesAddedBy('datafile', companyId, async () => {
+      const there = await linesAddedBy('datafile', providerId, () => download(TM, { 'X-Provider-Id': providerId }));
+      expect(there.map(l => l.event_type)).toEqual(['datafile_downloaded:stored_file']);
+    });
+    expect(own).toEqual([]);
+  });
+
+  test('a download that is refused writes no line', async () => {
+    run('UPDATE companies SET datafile_path = NULL WHERE id = ?', [companyId]);
+    const lines = await linesAddedBy('datafile', companyId, async () => {
+      expect((await download(TM)).status).toBe(404);
+    });
+    expect(lines).toEqual([]);
   });
 });

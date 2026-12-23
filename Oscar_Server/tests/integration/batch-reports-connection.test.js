@@ -37,7 +37,11 @@ const { buildAppWithRoute } = require('../helpers/test-app');
 const { run } = require('../../src/db/db');
 const atRest = require('../../src/utils/at-rest');
 const logger = require('../../src/utils/logger');
-const { sendBatchReports, archivePlace, ARCHIVES_AT_ONCE } = require('../../src/api/helpers/batchReports');
+const { sendBatchReports: sendArchive, archivePlace, ARCHIVES_AT_ONCE } = require('../../src/api/helpers/batchReports');
+// The route names the file and notes the export (begin, #1682); these tests
+// call the helper themselves, and name the file as the answer carried it.
+const named = (res) => (fileName) => res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+const sendBatchReports = (res, runs, batch, options = {}) => sendArchive(res, runs, batch, { begin: named(res), ...options });
 
 const app = buildAppWithRoute('/v1/runs', '../../src/api/routes/runs');
 

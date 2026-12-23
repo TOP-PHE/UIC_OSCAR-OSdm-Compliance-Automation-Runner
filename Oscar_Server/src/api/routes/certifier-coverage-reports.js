@@ -35,6 +35,7 @@ const { all, get } = require('../../db/db');
 const { requireAuth } = require('../middleware/auth');
 const { isRunId, forPublication } = require('../../utils/coverageReports');
 const { sendWorkbook, parseStored } = require('./company-coverage-reports');
+const { asDownload } = require('../helpers/exports');
 const { buildCoverage, daysOf, MAX_DAYS } = require('./company-coverage');
 const { coverageWorkbook } = require('../../utils/coverageWorkbook');
 const { fileNameFor } = require('../../utils/fileNames');
@@ -102,7 +103,7 @@ router.get('/coverage-reports/:id/download', (req, res) => {
   const row = sharedRow(req.params.id);
   if (!row) return res.status(404).json(NOT_FOUND);
   const name = row.distributor_name ? `${row.distributor_name} — ${row.company_name}` : row.company_name;
-  return sendWorkbook(res, row, name || '', row.company_name || '');
+  return sendWorkbook(req, res, row, name || '', row.company_name || '');
 });
 
 // The companies or providers that shared a report with the certifier and did
@@ -162,7 +163,7 @@ router.get('/coverage/:companyId/download', coverageLimiter, async (req, res) =>
     const file = coverageWorkbook(built.report, { title: title || '', generatedAt: now.replace('T', ' ').slice(0, 19) + ' UTC' });
     res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     const name = fileNameFor(company.name, `oscar-coverage-${now.slice(0, 10)}.xlsx`);
-    res.set('Content-Disposition', `attachment; filename="${name}"`);
+    asDownload(req, res, 'coverage', { companyId: company.id, filename: name });
     return res.send(file);
   } catch (err) {
     return failedCoverage(res, err, req.params.companyId);

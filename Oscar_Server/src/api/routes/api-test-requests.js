@@ -36,6 +36,7 @@ const rateLimit = require('express-rate-limit');
 const { randomUUID } = require('node:crypto');
 const { get, all, run } = require('../../db/db');
 const { auditLog } = require('../helpers/shared');
+const { noteExport } = require('../helpers/exports');
 const { canUseCompany } = require('../helpers/provider-access');
 const { launchReadiness, enqueueBatch, waitingRoomRefusal } = require('../helpers/runLaunch');
 const { facetsFor } = require('../helpers/runCandidates');
@@ -411,11 +412,17 @@ async function resultsHandler(req, res) {
   const row = requestRow(String(req.params.id), req.apiAccount.id);
   if (!row?.batches) return res.status(404).json(NOT_FOUND);
   const base = Tokens.oscarBase(req);
+  // Read through the API, the results are an export (#1682): its line is
+  // written once the answer is made, whatever its form or its page.
+  const about = { companyId: req.apiAccount.companyId, what: `${row.id}:${format}` };
   if (format === 'junit') {
     const answer = await requestAnswer(row, base, req.user, { offset: 0, limit: TR.MAX_JUNIT_DETAIL, everyRun: true });
+    noteExport(req, 'testRequestResults', about);
     return res.type('application/xml').send(junitOf(answer));
   }
-  return res.json(await requestAnswer(row, base, req.user, page));
+  const answer = await requestAnswer(row, base, req.user, page);
+  noteExport(req, 'testRequestResults', about);
+  return res.json(answer);
 }
 
 module.exports = { launchLimiter, resultsLimiter, launchHandler, readHandler, resultsHandler, inTurns, SLICE_MS };
