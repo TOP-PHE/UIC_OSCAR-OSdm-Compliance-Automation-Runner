@@ -276,7 +276,7 @@ describe('oscar-host-check.sh, run', () => {
     sbin = path.join(root, 'sbin');
     backupLib = path.join(root, 'backup-lib');
     fs.mkdirSync(dataDir, { recursive: true });
-    put(path.join(repo, 'OSCAR_Deploy', '.env'), `ENCRYPTION_KEY=never-printed-0123456789\nOSCAR_IMAGE_DIGEST=${D_RUN}\nOSCAR_TZ=Europe/Paris\n`);
+    put(path.join(repo, 'OSCAR_Deploy', '.env'), `OSCAR_NOTE=kept-out-of-the-result\nOSCAR_IMAGE_DIGEST=${D_RUN}\nOSCAR_TZ=Europe/Paris\n`);
     const installed = { 'oscar-refresh-collection': 'refresh-collection.sh', 'oscar-autoheal': 'oscar-autoheal.sh', 'oscar-host-check': 'oscar-host-check.sh' };
     for (const [name, source] of Object.entries(installed)) put(path.join(sbin, name), fs.readFileSync(path.join(SCRIPTS, source)));
     for (const name of ['oscar-backup.sh', 'oscar-backup-status.sh']) put(path.join(backupLib, name), fs.readFileSync(path.join(SCRIPTS, name)));
@@ -367,10 +367,10 @@ describe('oscar-host-check.sh, run', () => {
     if (process.platform !== 'win32') expect(fs.statSync(resultFile()).mode & 0o777).toBe(0o644);
   });
 
-  bashTest('nothing it prints or writes holds a path, the checkout\'s secrets or the digest', () => {
+  bashTest('nothing it prints or writes holds a path, a value of .env or the digest', () => {
     const r = check();
     const written = fs.readFileSync(resultFile(), 'utf8');
-    for (const word of ['never-printed', sh(root), 'ENCRYPTION_KEY', D_RUN, 'sha256', '/etc/', 'oscar_deploy']) {
+    for (const word of ['kept-out-of-the-result', sh(root), 'OSCAR_NOTE', D_RUN, 'sha256', '/etc/', 'oscar_deploy']) {
       expect([word, written.includes(word), r.out.includes(word)]).toEqual([word, false, false]);
     }
   });
