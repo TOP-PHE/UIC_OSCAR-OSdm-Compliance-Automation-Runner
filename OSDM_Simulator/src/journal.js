@@ -38,7 +38,7 @@ const HEAD_FORMAT = 1;
 // A journal past this size is not read whole for a check.
 const MAX_CHECK_BYTES = 32 * 1024 * 1024;
 const MAX_BREAKS_LISTED = 20;
-const TIED = /^(.*),"tie":"([0-9a-f]{64})"[}]$/;
+const TIED = /^(.*),"tie":"([0-9a-f]{64})"\}$/;
 // What a break is, in one word.
 const KINDS = Object.freeze(['changed', 'missing', 'moved', 'untied', 'unreadable', 'start_missing', 'end_removed', 'end_added', 'end_unknown']);
 // The line a start writes when the journal's end is not the one last written.
@@ -71,6 +71,21 @@ function readLine(line) {
 }
 
 /**
+ * What breaks the tie at a tied line, in one word, or null: the line is read
+ * against the tied line before it (`last`, null for the first tied line).
+ */
+function tieBreakOf(last, read) {
+  const { seq } = read.entry;
+  if (last === null) {
+    if (seq !== 1) return 'start_missing';
+    return read.tie === tieOf(TIE_START, read.body) ? null : 'changed';
+  }
+  if (seq > last.seq + 1) return 'missing';
+  if (seq < last.seq + 1) return 'moved';
+  return read.tie === tieOf(last.tie, read.body) ? null : 'changed';
+}
+
+/**
  * Walks the journal's text. Answers its tied entries in order (`entries`), the
  * breaks met (`breaks`: { line, kind }, the line counted from 1), how many
  * lines came before the tie started (`before`) and where the tied part ends
@@ -98,19 +113,10 @@ function scan(text) {
       else breaks.push({ line: at, kind: 'untied' });
       return;
     }
-    const { seq } = read.entry;
-    if (last === null) {
-      if (seq !== 1) breaks.push({ line: at, kind: 'start_missing' });
-      else if (read.tie !== tieOf(TIE_START, read.body)) breaks.push({ line: at, kind: 'changed' });
-    } else if (seq > last.seq + 1) {
-      breaks.push({ line: at, kind: 'missing' });
-    } else if (seq < last.seq + 1) {
-      breaks.push({ line: at, kind: 'moved' });
-    } else if (read.tie !== tieOf(last.tie, read.body)) {
-      breaks.push({ line: at, kind: 'changed' });
-    }
+    const kind = tieBreakOf(last, read);
+    if (kind !== null) breaks.push({ line: at, kind });
     // The walk goes on from what the line says of itself: one break is one line of the report.
-    last = { seq, tie: read.tie };
+    last = { seq: read.entry.seq, tie: read.tie };
     entries.push(read.entry);
     if (read.entry.action === BREAK_FOUND) breaks.push({ line: at, kind: KINDS.includes(read.entry.kind) ? read.entry.kind : 'changed' });
   });

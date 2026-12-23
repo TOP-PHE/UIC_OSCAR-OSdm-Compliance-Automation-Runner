@@ -468,6 +468,10 @@ test('the states the journal leaves: a line for all replaces what was known, a l
   assert.deepEqual(differencesOf({ 'alpha/a': 's1', 'alpha/n': 'x', 'beta/c': 'other' }, new Map([['alpha/a', 's1'], ['beta/c', 's3'], ['beta/gone', 's9']])), [
     { provider: 'alpha', clientId: 'n', kind: 'no_line' }, { provider: 'beta', clientId: 'c', kind: 'changed' }, { provider: 'beta', clientId: 'gone', kind: 'missing' },
   ]);
+  // They are named by provider and name, whatever the order they were found in: a missing account is found last.
+  assert.deepEqual(differencesOf({ 'beta/z': 'new', 'beta/c': 'other' }, new Map([['beta/c', 's3'], ['alpha/gone', 's9']])), [
+    { provider: 'alpha', clientId: 'gone', kind: 'missing' }, { provider: 'beta', clientId: 'c', kind: 'changed' }, { provider: 'beta', clientId: 'z', kind: 'no_line' },
+  ]);
 });
 
 test('the state of an account tells apart its secret, its key, how the key is sent and when it was made', () => {

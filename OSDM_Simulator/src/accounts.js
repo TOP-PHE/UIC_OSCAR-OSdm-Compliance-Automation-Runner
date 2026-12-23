@@ -153,7 +153,8 @@ function differencesOf(states, known) {
     else if (known.get(key) !== state) found.push({ key, kind: 'changed' });
   }
   for (const key of known.keys()) if (!Object.hasOwn(states, key)) found.push({ key, kind: 'missing' });
-  return found.sort((a, b) => a.key.localeCompare(b.key)).map(({ key, kind }) => {
+  found.sort((a, b) => a.key.localeCompare(b.key));
+  return found.map(({ key, kind }) => {
     const cut = key.indexOf('/');
     return { provider: key.slice(0, cut), clientId: key.slice(cut + 1), kind };
   });
