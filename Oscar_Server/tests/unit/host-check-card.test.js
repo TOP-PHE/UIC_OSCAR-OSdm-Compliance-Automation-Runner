@@ -250,7 +250,9 @@ describe('the card on the page', () => {
   });
 
   test('the page loads the card after the dashboard\'s own script, from a file', () => {
-    const tags = html.match(/<script src="[^"]+"><\/script>/g).map((tag) => tag.slice(13, -11));
+    // The addresses of the page's scripts, in the order the page names them.
+    const tags = html.split('<script src="').slice(1).map((rest) => rest.slice(0, rest.indexOf('"')));
+    expect(tags).toContain('/js/admin-dashboard.js');
     expect(tags.indexOf('/js/host-check-card.js')).toBeGreaterThan(tags.indexOf('/js/admin-dashboard.js'));
     expect(script).toMatch(/\/\* global drText, drWhen \*\//);
   });
