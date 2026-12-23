@@ -1308,6 +1308,58 @@ Those lines are then reported as skipped, on the card too: leaving a line out is
 
 **What it is for.** It finds what drifted: a setting changed by hand and forgotten, a step of a release left undone, a file edited in place. The check and its result are files of the machine they describe, in root's hands like the rest of it; the alert that fires when the result stops coming is what tells a check that was stopped from a host that is as published.
 
+### 13.16 The collection a run starts (#1671)
+
+Every run copies the collection (the requests and the scripts of the tests) from a folder of the machine, and executes it with its tester's access to the provider. The server's image holds what its release published of that collection, the **manifest**: the collection's version and the SHA-256 of each file a run copies. The server compares the folder with the manifest at each run's start, and again at each reading of its metrics, so a change shows within seconds whether a run starts or not.
+
+**What it finds.** One state at a time:
+
+| State | Means | On the run | Alert |
+|---|---|---|---|
+| **same** | Every file is as published. | Nothing. | None. |
+| **differs** | The version is the published one, and files are changed, added or missing. No release does that. | An error line in the run's log, naming up to five files of each kind. The run goes on. | `OscarCollectionDiffers` after 2 minutes. |
+| **unreadable** | The folder could not be read. | An error line in the run's log, with the error's code. | The same alert. |
+| **other_version** | The folder holds another version than the published one. Its files are not compared. | A line of information in the run's log. | `OscarCollectionOtherVersion` after 15 minutes. |
+| **not_compared** | Nothing to compare: on Kubernetes with a pod per run, the collection a run starts is the run pod's image's, which the server does not hold. | Nothing. | None. |
+
+The server refuses no run for it: it tells. Each run keeps the state found at its start and the fingerprint of the files found (`runs.collection_check`, `runs.collection_fingerprint`), so the runs that started with another collection than the published one can be listed afterwards.
+
+**When `OscarCollectionDiffers` fires.** Treat it as a change made on the machine until you know who made it.
+
+1. See what differs. The log of a run started since names the files. On the host:
+
+   ```bash
+   git -C /opt/OSCAR status --short -- Bruno_Collection
+   git -C /opt/OSCAR diff -- Bruno_Collection
+   ```
+
+2. If nobody of the team made the change, keep what was found before putting anything back:
+
+   ```bash
+   sudo tar -C /opt/OSCAR -czf /root/collection-found-$(date +%F).tar.gz Bruno_Collection
+   ```
+
+3. Put the published collection back. The first line restores the files of the release, the second lists the files that were added; remove those once you have read them.
+
+   ```bash
+   git -C /opt/OSCAR checkout -- Bruno_Collection
+   git -C /opt/OSCAR clean -n -- Bruno_Collection
+   ```
+
+4. List the runs that started meanwhile. Each of them sent its tester's access through a collection that was not the published one: when the change was not the team's, have those testers change their OSDM credentials.
+
+   ```bash
+   sudo docker exec oscar node -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/app/data/oscar.db', { readOnly: true }); console.log(db.prepare(\"SELECT collection_check AS state, COUNT(*) AS runs, MIN(queued_at) AS first, MAX(queued_at) AS last FROM runs WHERE collection_check IN ('differs', 'unreadable', 'other_version') GROUP BY collection_check\").all())"
+   ```
+
+The alert goes at the next reading once the folder is as published. When a run started with the collection that differed, it stays half an hour after the last such run.
+
+**When `OscarCollectionOtherVersion` fires.** It is expected for a moment during a promotion, which moves the collection just before the server, and for as long as a collection moved by hand to another release stays without that release's server: promote the release. If neither happened, compare `cat /opt/OSCAR/Bruno_Collection/VERSION` with the `collection_version` of `/health`, and go on as for a collection that differs.
+
+**What it does not tell.** A line end is not compared (a checkout writes it by the machine's git settings). The folder is read, not the copy a run made of it a moment later. With a pod per run nothing is compared. The daily check of the host (13.15) compares the whole checkout with the release's tag once a day and from outside OSCAR; this one looks from inside, at each run.
+
+**At a release.** The manifest is a file of the server, `Oscar_Server/src/utils/collection-manifest.json`. The pull request of a release whose collection is a new version writes it again (`node scripts/generate-collection-manifest.js`, from `Oscar_Server/`); a test refuses a release whose manifest is not its collection's.
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.
@@ -1348,6 +1400,8 @@ OSCAR ships a self-healing + paging stack so production incidents get caught and
 | `OscarAuditTrailNotChecked` | warning | No check of the audit trail ended in two days, for 30 min | The check fails or does not end: the server's log says why (*the audit trail could not be checked*). Ask for a check on the Admin Dashboard (13.14). |
 | `OscarHostCheckDiffers` | warning | The host's daily check found a line that differs or could not be read, for 10 min | The Admin Dashboard's card *This host* names the lines. Put them right, then run the check by hand so that the alert goes (13.15). |
 | `OscarHostCheckNotRun` | warning | No result of the host's daily check in two days, for 1 h | The check is not installed on this host, its timer is stopped, or its result was removed: `oscar-host-check-schedule.sh status`, then `install` (13.15). |
+| `OscarCollectionDiffers` | critical | The collection the runs start has files that are not the release's, or cannot be read, for 2 min; or a run started so in the last 30 min | A run's log names the files. Keep what was found, put the published collection back, list the runs concerned (13.16). |
+| `OscarCollectionOtherVersion` | warning | The collection is another version than the one the server's release published, for 15 min | Expected after a collection moved by hand to another release: promote that release. Otherwise as for a collection that differs (13.16). |
 
 Rule definitions live in `OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml`. Edit, then `docker exec oscar-prometheus kill -HUP 1` to reload without restart.
 

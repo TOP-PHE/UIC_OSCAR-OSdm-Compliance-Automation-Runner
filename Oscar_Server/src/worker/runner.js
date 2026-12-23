@@ -40,6 +40,8 @@ const {
 } = require('../run-pod/runLayout');
 const { listRunResults, readRunResult, removeRunResults } = require('../utils/runResults');
 const metrics = require('../utils/metrics');
+const collectionCheck = require('./collectionCheck');
+const { runLineOf: collectionLineOf } = require('../utils/collectionFingerprint');
 const { queueRunLogLine, flushRunLogs } = require('./runLog');
 const { lineFeeder } = require('./outputLines');
 const log = require('../utils/logger').child({ module: 'runner' });
@@ -773,6 +775,25 @@ async function recordRunVersions(runId, datafilePath, scenarioCode) {
   }
 }
 
+// #1671: the collection this run starts, compared with the one the release
+// published. A collection as published leaves nothing on the run; a
+// difference is a line of its log and a value of its row, and the run goes
+// on: this tells, it refuses nothing. Never throws.
+async function noteCollectionCheck(runId) {
+  try {
+    const check = await collectionCheck.checkCollection();
+    metrics.runCollectionChecks.inc({ state: check.state });
+    if (check.state !== 'not_compared') {
+      dbRun('UPDATE runs SET collection_check = ?, collection_fingerprint = ? WHERE id = ?',
+        [check.state, check.fingerprint, runId]);
+    }
+    const line = collectionLineOf(check);
+    if (line) logEvent(runId, line.level, `[runner] ${line.text}`);
+  } catch (err) {
+    log.warn({ err, runId }, 'collection not compared');
+  }
+}
+
 // S5: a run sends every OSDM request to the company api_base. Refuse to start
 // one aimed at a non-public target (loopback, the private network, a Docker
 // service name) before a token is resolved — with DNS, so a name that resolves
@@ -1258,6 +1279,7 @@ async function runSteps(job) {
   const refusal = await refusalBeforeStart(run);
   if (refusal) return failRun(run.runId, refusal);
   await recordRunVersions(run.runId, run.companyRow.datafile_path, run.scenarioOverride);
+  await noteCollectionCheck(run.runId);
 
   const failed = await prepareRun(run);
   if (failed) return failed;

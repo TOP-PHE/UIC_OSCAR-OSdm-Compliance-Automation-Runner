@@ -2646,6 +2646,146 @@ describe('executeRun — records its versions and the scenario it ran (#956)', (
   });
 });
 
+// ── #1671: the collection a run starts, compared with the release's ───────────
+// The comparison itself is collection-check.test.js; here, what a run keeps
+// of it: a value on its row, a line of its log, a count, and the run goes on.
+describe('executeRun — the collection it starts, against the one the release published (#1671)', () => {
+  const collectionCheck = require('../../src/worker/collectionCheck');
+  const F = require('../../src/utils/collectionFingerprint');
+  const metricsOfRuns = require('../../src/utils/metrics');
+  const HASH = 'a'.repeat(64);
+  const published = { collection: 'OTST_V2.0.1', files: { 'library-bruno/a.js': HASH, 'opencollection.yml': HASH } };
+  const checks = {
+    same: F.checkOf({ manifest: published, version: 'OTST_V2.0.1', files: { ...published.files } }),
+    differs: F.checkOf({ manifest: published, version: 'OTST_V2.0.1', files: { 'library-bruno/a.js': 'b'.repeat(64), 'library-bruno/more.js': HASH } }),
+    other_version: F.checkOf({ manifest: published, version: 'OTST_V2.0.7', files: { ...published.files } }),
+    unreadable: F.unreadable('EACCES'),
+  };
+
+  async function counts() {
+    const text = await metricsOfRuns.register.getSingleMetricAsString('oscar_run_collection_checks_total');
+    const found = {};
+    for (const match of text.matchAll(/^oscar_run_collection_checks_total\{state="([a-z_]+)"\} (\d+)$/gm)) found[match[1]] = Number(match[2]);
+    return found;
+  }
+
+  async function runWith(check) {
+    const spy = jest.spyOn(collectionCheck, 'checkCollection');
+    if (check instanceof Error) spy.mockRejectedValueOnce(check); else spy.mockResolvedValueOnce(check);
+    const { companyId, userId } = seedCompanyUser();
+    const runId = seedRun(companyId, userId);
+    resolveAccessToken.mockResolvedValueOnce('tok-collection');
+    const fakeProc = makeFakeProc();
+    spawn.mockReturnValueOnce(fakeProc);
+    const before = await counts();
+    const runPromise = executeRun({ runId, companyId, userId, scenarioOverride: 'SEED_SCENARIO' });
+    await waitForSpawnCalls(1);
+    fakeProc.emit('close', 0);
+    const result = await runPromise;
+    const after = await counts();
+    spy.mockRestore();
+    const moved = Object.keys(after).filter((state) => after[state] !== before[state]);
+    const lines = getDecryptedEvents(runId).filter((e) => e.message.includes('The collection this run starts'));
+    return { result, row: getRunRow(runId), lines, moved, by: moved.map((state) => after[state] - before[state]) };
+  }
+
+  test('every state has its count from the start, at 0 or more', async () => {
+    expect(Object.keys(await counts())).toEqual(F.STATES);
+  });
+
+  test('a collection as published: its state and fingerprint on the run, no line in its log', async () => {
+    const { result, row, lines, moved, by } = await runWith(checks.same);
+    expect(result.exitCode).toBe(0);
+    expect([row.collection_check, row.collection_fingerprint]).toEqual(['same', checks.same.fingerprint]);
+    expect(row.collection_fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(lines).toEqual([]);
+    expect([moved, by]).toEqual([['same'], [1]]);
+  });
+
+  test('files that differ: an error line names them, the run keeps the state, and it goes on to its end', async () => {
+    const { result, row, lines, moved, by } = await runWith(checks.differs);
+    expect(result.exitCode).toBe(0);
+    expect(row.status).toBe('COMPLETED');
+    expect([row.collection_check, row.collection_fingerprint]).toEqual(['differs', checks.differs.fingerprint]);
+    expect(lines).toEqual([{
+      level: 'error',
+      message: '[runner] The collection this run starts is not the one the release published as OTST_V2.0.1: '
+        + '1 changed (library-bruno/a.js); 1 added (library-bruno/more.js); 1 missing (opencollection.yml). '
+        + 'The run goes on; tell an administrator of this server.',
+    }]);
+    expect([moved, by]).toEqual([['differs'], [1]]);
+  });
+
+  test('another version: a line of information, and the state on the run', async () => {
+    const { result, row, lines, moved } = await runWith(checks.other_version);
+    expect(result.exitCode).toBe(0);
+    expect(row.collection_check).toBe('other_version');
+    expect(lines).toEqual([{
+      level: 'info',
+      message: '[runner] The collection this run starts is OTST_V2.0.7; this server\'s release published OTST_V2.0.1. Its files were not compared.',
+    }]);
+    expect(moved).toEqual(['other_version']);
+  });
+
+  test('a folder that could not be read: an error line, the state on the run, no fingerprint', async () => {
+    const { result, row, lines, moved } = await runWith(checks.unreadable);
+    expect(result.exitCode).toBe(0);
+    expect([row.collection_check, row.collection_fingerprint]).toEqual(['unreadable', null]);
+    expect(lines.map((line) => line.level)).toEqual(['error']);
+    expect(lines[0].message).toContain('could not be read (EACCES)');
+    expect(moved).toEqual(['unreadable']);
+  });
+
+  test('nothing compared by design (a pod per run): nothing on the run, and it is counted so', async () => {
+    const { result, row, lines, moved } = await runWith(F.notCompared('pod'));
+    expect(result.exitCode).toBe(0);
+    expect([row.collection_check, row.collection_fingerprint]).toEqual([null, null]);
+    expect(lines).toEqual([]);
+    expect(moved).toEqual(['not_compared']);
+  });
+
+  test('a server without a manifest says in the run\'s log that nothing was compared', async () => {
+    const { row, lines } = await runWith(F.notCompared('no-manifest'));
+    expect(row.collection_check).toBeNull();
+    expect(lines).toEqual([{ level: 'info', message: '[runner] The collection this run starts was not compared with a release\'s: this server holds no published manifest.' }]);
+  });
+
+  test('a comparison that fails stops no run and leaves nothing on it', async () => {
+    const { result, row, lines, moved } = await runWith(new Error('the check itself broke'));
+    expect(result.exitCode).toBe(0);
+    expect(row.status).toBe('COMPLETED');
+    expect([row.collection_check, lines, moved]).toEqual([null, [], []]);
+  });
+
+  test('the comparison is asked once a run, before its process starts', async () => {
+    const spy = jest.spyOn(collectionCheck, 'checkCollection').mockImplementation(async () => {
+      expect(spawn).not.toHaveBeenCalled();
+      return checks.same;
+    });
+    const { companyId, userId } = seedCompanyUser();
+    const runId = seedRun(companyId, userId);
+    resolveAccessToken.mockResolvedValueOnce('tok-collection-once');
+    const fakeProc = makeFakeProc();
+    spawn.mockReturnValueOnce(fakeProc);
+    const runPromise = executeRun({ runId, companyId, userId, scenarioOverride: 'SEED_SCENARIO' });
+    await waitForSpawnCalls(1);
+    fakeProc.emit('close', 0);
+    await runPromise;
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+
+  test('a run that is refused before it starts is not compared', async () => {
+    const spy = jest.spyOn(collectionCheck, 'checkCollection');
+    const { companyId, userId } = seedCompanyUser();
+    const runId = seedRun(companyId, userId);
+    await executeRun({ runId, companyId, userId, scenarioOverride: 'A {{b}} code' });
+    expect(getRunRow(runId).status).toBe('FAILED');
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
+
 // ── #1390: the stages of a run that no test above reaches ─────────────────────
 // Each was a line no test ran, found by coverage and by putting one fault at
 // a time in runSteps() before it was split by stage.

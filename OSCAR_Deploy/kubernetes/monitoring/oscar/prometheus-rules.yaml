@@ -193,6 +193,27 @@ spec:
             summary: The audit trail was not checked for two days
             description: 'The server checks its audit trail at each start and once a day. No check ended in the last two days, or none since the server started 30 minutes ago: the check fails or does not end. The reason is in the server''s log (the audit trail could not be checked). Ask for a check on the Admin Dashboard.'
             runbook: Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1314-the-audit-trail-is-tied-and-checked-1669
+    - name: oscar.collection
+      interval: 60s
+      rules:
+        - alert: OscarCollectionDiffers
+          expr: max(oscar_collection_check_state{job="oscar-server", state=~"differs|unreadable"}) == 1 or sum(increase(oscar_run_collection_checks_total{job="oscar-server", state=~"differs|unreadable"}[30m])) > 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: The collection the runs start is not the one the release published
+            description: 'The server compares the files of the collection it holds with the manifest its release published. Files are changed, added or missing, or the folder could not be read, while the version is the published one: no release does that. Every run starts that collection with its tester''s access. A run''s log names the files; see the guide for what to check and how to put the published collection back.'
+            runbook: Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1316-the-collection-a-run-starts-1671
+        - alert: OscarCollectionOtherVersion
+          expr: max(oscar_collection_check_state{job="oscar-server", state="other_version"}) == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: The collection is another version than the one this server's release published
+            description: The collection's folder holds another version than the one the server's release published, so its files are not compared. It is expected for a moment during a promotion, and after a collection moved by hand to another release. If neither happened, treat it as a collection that differs.
+            runbook: Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1316-the-collection-a-run-starts-1671
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule

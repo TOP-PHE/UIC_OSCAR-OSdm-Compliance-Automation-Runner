@@ -389,6 +389,14 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - What cannot be read is `unknown`, never `ok`
   - nginx is read from `nginx -T`, which prints each file under a line that names it
   - The shell tests take 12 minutes under Git Bash on Windows
+- At each run the server compares the collection it copies with the manifest its release published; it tells, it refuses nothing
+  - The manifest is written by the release's pull request, not by each change of the collection
+  - A line end is not hashed
+  - What cannot be read is `unreadable`, never `not_compared`
+  - The gauges make the comparison themselves at each scrape
+  - A new folder or file a run copies
+  - On a development set-up
+  - A file system dates a file to a few milliseconds
 - Both images say `NODE_ENV=production`
 - Deploy:
 - The deploy script removes the server images of earlier releases itself: by digest, after the `deployed` line, and nothing in it fails a deploy

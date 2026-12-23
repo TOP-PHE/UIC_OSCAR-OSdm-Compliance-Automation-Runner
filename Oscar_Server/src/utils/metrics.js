@@ -22,6 +22,7 @@
 
 const promClient = require('prom-client');
 const hostCheck = require('./hostCheck');
+const collectionFingerprint = require('./collectionFingerprint');
 
 const register = new promClient.Registry();
 
@@ -490,8 +491,60 @@ const hostCheckLines = new promClient.Gauge({
   }
 });
 
+// The collection a run copies, compared with the manifest the release
+// published (#1671, worker/collectionCheck.js). The two gauges are read at
+// each scrape from a comparison a few seconds old at most, so a change of the
+// folder shows with no run started; the counter is one per run's start. In
+// pod mode nothing is compared: the state stays not_compared.
+const COLLECTION_CHECK_STATES = collectionFingerprint.STATES;
+const COLLECTION_FILE_KINDS = collectionFingerprint.KINDS;
+async function collectionMeasures() {
+  try {
+    // Required here: the module reads folders, and nothing of it is needed
+    // until a scrape asks.
+    return collectionFingerprint.measuresOf(await require('../worker/collectionCheck').currentCheck());
+  } catch {
+    // A comparison that could not be made is not one that found nothing.
+    return collectionFingerprint.measuresOf(collectionFingerprint.unreadable());
+  }
+}
+const collectionCheckState = new promClient.Gauge({
+  name: 'oscar_collection_check_state',
+  help: 'The collection the server holds against the one its release published: 1 for the state it is in (same, differs, other_version, unreadable, not_compared), 0 for the others',
+  labelNames: ['state'],
+  registers: [register],
+  async collect() {
+    const { state } = await collectionMeasures();
+    for (const one of COLLECTION_CHECK_STATES) this.set({ state: one }, one === state ? 1 : 0);
+  }
+});
+const collectionCheckFiles = new promClient.Gauge({
+  name: 'oscar_collection_check_files',
+  help: 'Files of the collection that are not as the release published them, by kind: changed, added, missing',
+  labelNames: ['kind'],
+  registers: [register],
+  async collect() {
+    const { files } = await collectionMeasures();
+    for (const kind of COLLECTION_FILE_KINDS) this.set({ kind }, files[kind]);
+  }
+});
+const runCollectionChecks = new promClient.Counter({
+  name: 'oscar_run_collection_checks_total',
+  help: 'Runs started, by what the comparison of the collection they copy found',
+  labelNames: ['state'],
+  registers: [register]
+});
+// Every state is there from the start: a rule that reads an increase needs
+// the series before its first run.
+for (const state of COLLECTION_CHECK_STATES) runCollectionChecks.inc({ state }, 0);
+
 module.exports = {
   register,
+  COLLECTION_CHECK_STATES,
+  COLLECTION_FILE_KINDS,
+  collectionCheckState,
+  collectionCheckFiles,
+  runCollectionChecks,
   AUDIT_TRAIL_STATES,
   auditTrailState,
   auditTrailBreaks,
