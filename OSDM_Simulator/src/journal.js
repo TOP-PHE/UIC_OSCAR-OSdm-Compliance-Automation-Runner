@@ -127,13 +127,29 @@ function endBreak(last, head, total) {
   return null;
 }
 
+// The journal's text, read through one open file: its size is the size of what
+// is read, whatever is written to it meanwhile.
 function readText(file, maxBytes) {
+  let fd;
   try {
-    if (fs.statSync(file).size > maxBytes) return { tooLarge: true };
-    return { text: fs.readFileSync(file, 'utf8') };
+    fd = fs.openSync(file, 'r');
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return { error: 'ENOTFILE' };
+    const { size } = stat;
+    if (size > maxBytes) return { tooLarge: true };
+    const bytes = Buffer.alloc(size);
+    let read = 0;
+    while (read < size) {
+      const got = fs.readSync(fd, bytes, read, size - read, read);
+      if (got === 0) break;
+      read += got;
+    }
+    return { text: bytes.toString('utf8', 0, read) };
   } catch (error) {
     if (error.code === 'ENOENT') return { text: '' };
     return { error: error.code || 'unreadable' };
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 
