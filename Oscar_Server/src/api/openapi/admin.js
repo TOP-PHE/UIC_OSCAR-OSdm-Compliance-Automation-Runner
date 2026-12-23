@@ -171,6 +171,11 @@ module.exports = {
       description: `${TRAIL} Reads the whole trail, a part at a time, and answers once it is read: { trail: ${TRAIL_REPORT} }. At most 6 a minute per address. A check asked while one is being made gets that one's report. Writes the audit line audit_trail_checked:<state>. It changes nothing of the trail: one that does not hold is started again by a command on the server only.`,
       responses: { 200: { description: 'The check' }, 401: r401, 403: r403, 429: r429 } },
   },
+  '/v1/admin/host-check': {
+    get: { tags, summary: 'The last daily check of a Docker host (read only, #1670)', security: bearer,
+      description: 'Administrators only, 30 requests a minute per address. What the host\'s own script (oscar-host-check.sh, run by root once a day) last wrote in data/host-check.json: { state, checked_at, age_seconds, stale, release, lines: [{ id, state, codes, names, count }], counts }. state is none (no result: the check is not installed, or this is a cluster, which has none), unreadable, or reported. Each line (image, checkout, scripts, containers, proxy, ssh, firewall, alerting) is ok, differs, unknown (it could not be read) or skipped (by the host\'s setting); codes are words of fixed lists, names are containers or scripts, count a number of files or blocks. stale is true for a result older than two days. No route starts the check or changes what it looks at.',
+      responses: { 200: { description: 'The last result' }, 401: r401, 403: r403, 429: r429 } },
+  },
   '/v1/admin/simulator/version': {
     get: { tags, summary: 'The simulator\'s version and what OSCAR needs of it (#1010)', security: bearer,
       description: `${SIM} Read from the simulator's public health check at the saved address; no key is sent. { version (N.N.N or null), needs, supports }.`,

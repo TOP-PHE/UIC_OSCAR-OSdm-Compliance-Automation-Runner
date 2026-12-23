@@ -45,6 +45,12 @@ h1{color:#0090D4;font-size:24px;margin-bottom:8px}
 .at-actions{margin-top:14px}
 .at-button{background:#1a2e40;color:#fff;border:0;border-radius:6px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer}
 .at-button:disabled{opacity:.6;cursor:default}
+.hc-lines{border-collapse:collapse;width:100%;margin:14px 0;font-size:13px}
+.hc-lines th,.hc-lines td{text-align:left;vertical-align:top;padding:6px 10px;border-top:1px solid #eceff1}
+.hc-lines th{font-weight:700;color:#1a2e40;white-space:nowrap}
+.hc-state{font-weight:700;white-space:nowrap;color:#546e7a}
+.hc-state.ok{color:#2e7d32}
+.hc-state.bad{color:#c62828}
 .site-footer{text-align:center;padding:16px;color:#888;font-size:11px;border-top:1px solid #555;background:#2e2e2d;margin-top:auto}
 </style>
 </head>
@@ -118,6 +124,16 @@ h1{color:#0090D4;font-size:24px;margin-bottom:8px}
     <div id="at-body"><p class="dr-note">Loading…</p></div>
     <p class="at-actions"><button type="button" id="at-check" class="at-button">Check now</button> <span id="at-msg" class="dr-note"></span></p>
   </section>
+  <section class="dr" id="hc-panel" hidden>
+    <h2>🖥️ This host</h2>
+    <p class="dr-note">
+      Once a day the machine itself compares what runs on it with what the
+      release published, and says here what differs. Read only: the check is
+      the host's, and nothing on this page starts it or changes what it looks at
+      (see <em>The daily check of the host</em> in the Server Admin Guide).
+    </p>
+    <div id="hc-body"><p class="dr-note">Loading…</p></div>
+  </section>
   <section class="dr" id="dr-panel" hidden>
     <h2>🛟 Disaster recovery</h2>
     <p class="dr-note">
@@ -135,5 +151,6 @@ h1{color:#0090D4;font-size:24px;margin-bottom:8px}
 
 <script src="/js/admin-dashboard.js"></script>
 <script src="/js/audit-trail-card.js"></script>
+<script src="/js/host-check-card.js"></script>
 </body>
 </html>

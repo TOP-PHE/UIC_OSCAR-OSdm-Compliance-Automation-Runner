@@ -21,6 +21,7 @@
  */
 
 const promClient = require('prom-client');
+const hostCheck = require('./hostCheck');
 
 const register = new promClient.Registry();
 
@@ -456,6 +457,39 @@ const auditTrailChecked = new promClient.Gauge({
   registers: [register]
 });
 
+// The daily check of a Docker host (#1670): what its script last wrote in
+// data/host-check.json, read at each scrape. Whether a result is there, when
+// the check last ran, and how many of its lines are in each state. A cluster
+// has no such check: there oscar_host_check_reported stays 0, and the rules
+// that read these are a Docker host's only.
+const HOST_CHECK_STATES = hostCheck.STATES;
+function hostCheckMeasures() {
+  try { return hostCheck.measuresOf(hostCheck.readHostCheck()); }
+  catch { return { reported: 0, lastRun: 0, lines: {} }; }
+}
+const hostCheckReported = new promClient.Gauge({
+  name: 'oscar_host_check_reported',
+  help: 'Whether the daily check of the host left a result the server can read (1) or not (0)',
+  registers: [register],
+  collect() { this.set(hostCheckMeasures().reported); }
+});
+const hostCheckLastRun = new promClient.Gauge({
+  name: 'oscar_host_check_last_run_timestamp_seconds',
+  help: 'When the daily check of the host last ran, as Unix time (0: no result, or one dated after now)',
+  registers: [register],
+  collect() { this.set(hostCheckMeasures().lastRun); }
+});
+const hostCheckLines = new promClient.Gauge({
+  name: 'oscar_host_check_lines',
+  help: 'Lines of the last daily check of the host, by state: ok, differs, unknown (could not be read), skipped (by the host\'s setting)',
+  labelNames: ['state'],
+  registers: [register],
+  collect() {
+    const lines = hostCheckMeasures().lines;
+    for (const state of HOST_CHECK_STATES) this.set({ state }, lines[state] || 0);
+  }
+});
+
 module.exports = {
   register,
   AUDIT_TRAIL_STATES,
@@ -463,6 +497,10 @@ module.exports = {
   auditTrailBreaks,
   auditTrailSeq,
   auditTrailChecked,
+  HOST_CHECK_STATES,
+  hostCheckReported,
+  hostCheckLastRun,
+  hostCheckLines,
   httpDurationMiddleware,
   httpDurationMiddlewareFor,
   routeLabel,

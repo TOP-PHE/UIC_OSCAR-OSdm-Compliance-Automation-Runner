@@ -1,0 +1,140 @@
+// Copyright [2026] [International Union of Railways (UIC)]
+//
+//    Licensed under the Apache License, Version 2.0 (the "License");
+//    you may not use this file except in compliance with the License.
+//    You may obtain a copy of the License at
+//        http://www.apache.org/licenses/LICENSE-2.0
+
+'use strict';
+
+/**
+ * hostCheck.js — what the Admin Dashboard shows of the daily check of a
+ * Docker host (#1670). Read only.
+ *
+ * On a Docker host a script run by root once a day
+ * (`OSCAR_Deploy/scripts/oscar-host-check.sh`) compares what runs with what
+ * the release published and writes `data/host-check.json`: one line per
+ * thing looked at, each a state, words of fixed lists, names of containers
+ * and scripts, and a count. This module reads that file and answers only
+ * what it knows, each member checked, so nothing else the file might hold
+ * reaches the page or a metric. There is no write path: no route starts the
+ * check or changes what it looks at.
+ *
+ * The script's lines and words are pinned to the lists below by
+ * `host-check-script.test.js`: change both or neither.
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const MAX_BYTES = 16 * 1024;
+const MAX_NAMES = 12;
+// A check runs once a day: its result is old after two.
+const STALE_AFTER_S = 2 * 86400;
+// A result dated later than this after now is not a result of this machine's clock.
+const AHEAD_S = 3600;
+
+const LINES = Object.freeze(['image', 'checkout', 'scripts', 'containers', 'proxy', 'ssh', 'firewall', 'alerting']);
+const STATES = Object.freeze(['ok', 'differs', 'unknown', 'skipped']);
+// What a line can say, by line.
+const CODES = Object.freeze({
+  image: ['no_server_container', 'env_not_read', 'env_names_no_digest', 'server_runs_another_image', 'runner_runs_another_image', 'not_the_image_last_deployed'],
+  checkout: ['not_a_checkout', 'no_release_tag_at_head', 'release_named_is_not_the_tag', 'files_changed', 'changes_not_read'],
+  scripts: ['installed_script_differs', 'no_script_installed'],
+  containers: ['no_compose_project', 'compose_files_not_read', 'containers_not_read', 'container_image_differs'],
+  proxy: ['proxy_not_read', 'no_proxy_block_found', 'no_forwarded_address'],
+  ssh: ['ssh_not_read', 'passwords_accepted', 'keyboard_interactive_accepted', 'root_password_login'],
+  firewall: ['firewall_not_read', 'firewall_inactive', 'incoming_not_denied'],
+  alerting: ['not_installed', 'alerting_file_not_read', 'not_written_by_oscar', 'not_writable_by_oscar']
+});
+// What any line can say: left out by the host's own setting, or missing from the result.
+const ANY_LINE = Object.freeze(['by_setting', 'not_reported']);
+
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const RELEASE = /^release-\d{4}\.\d{1,6}$/;
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/;
+
+/** Where the script writes it: next to the database, in data/. */
+function statusPath(env = process.env) {
+  if (env.OSCAR_HOST_CHECK_PATH) return env.OSCAR_HOST_CHECK_PATH;
+  const db = env.OSCAR_DB_PATH || path.resolve(__dirname, '../../data/oscar.db');
+  return path.join(path.dirname(db), 'host-check.json');
+}
+
+const instant = (v) => (typeof v === 'string' && INSTANT.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
+const textsOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+const once = (list) => [...new Set(list)];
+
+/** One line of the result as the page gets it; a line the result lacks says so. */
+function lineOf(id, entry) {
+  if (!entry) return { id, state: 'unknown', codes: ['not_reported'], names: [], count: null };
+  const known = [...CODES[id], ...ANY_LINE];
+  return {
+    id,
+    state: STATES.includes(entry.state) ? entry.state : 'unknown',
+    codes: once(textsOf(entry.codes).filter((code) => known.includes(code))),
+    names: once(textsOf(entry.names).filter((name) => NAME.test(name))).slice(0, MAX_NAMES),
+    count: Number.isSafeInteger(entry.count) && entry.count >= 0 ? entry.count : null
+  };
+}
+
+/**
+ * The page's view of a parsed result, `now` a Date. Every line of LINES is
+ * answered, in that order; an unknown line or member is dropped.
+ */
+function viewOf(raw, now = new Date()) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { state: 'unreadable' };
+  const checkedAt = instant(raw.checked_at);
+  if (!checkedAt || !Array.isArray(raw.lines)) return { state: 'unreadable' };
+  const given = new Map();
+  for (const entry of raw.lines.slice(0, 4 * LINES.length)) {
+    if (entry && typeof entry === 'object' && LINES.includes(entry.id) && !given.has(entry.id)) given.set(entry.id, entry);
+  }
+  const lines = LINES.map((id) => lineOf(id, given.get(id)));
+  const counts = Object.fromEntries(STATES.map((state) => [state, lines.filter((line) => line.state === state).length]));
+  const seconds = Math.floor((now.getTime() - Date.parse(checkedAt)) / 1000);
+  return {
+    state: 'reported',
+    checked_at: checkedAt,
+    age_seconds: Math.max(0, seconds),
+    // Too old, or dated after now: either way it is not yesterday's check.
+    stale: seconds > STALE_AFTER_S || seconds < -AHEAD_S,
+    release: typeof raw.release === 'string' && RELEASE.test(raw.release) ? raw.release : null,
+    lines,
+    counts
+  };
+}
+
+/** Read the file: { state: 'none' } when there is none yet. */
+function readHostCheck({ file = statusPath(), now = new Date() } = {}) {
+  // One open file, checked and read through the same descriptor, so what is
+  // read is what was checked (the script replaces the file by a rename).
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch { return { state: 'none' }; }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_BYTES) return { state: 'unreadable' };
+    return viewOf(JSON.parse(fs.readFileSync(fd, 'utf8')), now);
+  } catch {
+    return { state: 'unreadable' };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * What the metrics say of a view: whether a result is there, when the check
+ * last ran (0 when none can be told: no result, or one dated after now), and
+ * how many lines are in each state.
+ */
+function measuresOf(view) {
+  const reported = view.state === 'reported';
+  const ahead = reported && view.stale && view.age_seconds === 0;
+  return {
+    reported: reported ? 1 : 0,
+    lastRun: reported && !ahead ? Math.floor(Date.parse(view.checked_at) / 1000) : 0,
+    lines: Object.fromEntries(STATES.map((state) => [state, reported ? view.counts[state] : 0]))
+  };
+}
+
+module.exports = { statusPath, viewOf, readHostCheck, measuresOf, LINES, STATES, CODES, ANY_LINE, MAX_BYTES, STALE_AFTER_S };

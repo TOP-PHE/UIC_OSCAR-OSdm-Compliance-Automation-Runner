@@ -1,0 +1,870 @@
+// Copyright [2026] [International Union of Railways (UIC)]
+//
+//    Licensed under the Apache License, Version 2.0 (the "License");
+//    you may not use this file except in compliance with the License.
+//    You may obtain a copy of the License at
+//        http://www.apache.org/licenses/LICENSE-2.0
+
+'use strict';
+
+/**
+ * host-check-script.test.js — #1670: the daily check of a Docker host
+ * (OSCAR_Deploy/scripts/oscar-host-check.sh) and its installation.
+ *  - As written: its lines and words are the server's lists, it asks docker
+ *    and git only to read, and the schedule script installs a copy of root's
+ *    outside the checkout, run once a day.
+ *  - Run (Linux; skipped on Windows like deploy-by-digest.test.js, unless
+ *    OSCAR_TEST_BASH=1 under Git Bash): on a real git checkout, with
+ *    stand-ins for docker, nginx, sshd, ufw and journalctl. A machine as
+ *    published reports nothing; each difference is reported under its line;
+ *    what cannot be read is "unknown", never "ok"; the machine is left as it
+ *    was; and the server reads the result as the script wrote it.
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { execFileSync, spawnSync } = require('node:child_process');
+const H = require('../../src/utils/hostCheck');
+
+const REPO_ROOT = path.join(__dirname, '..', '..', '..');
+const SCRIPTS = path.join(REPO_ROOT, 'OSCAR_Deploy', 'scripts');
+const SCRIPT = path.join(SCRIPTS, 'oscar-host-check.sh');
+const SCHEDULE = path.join(SCRIPTS, 'oscar-host-check-schedule.sh');
+const text = fs.readFileSync(SCRIPT, 'utf8');
+const schedule = fs.readFileSync(SCHEDULE, 'utf8');
+// The script without its comment lines.
+const code = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+
+const IMAGE = 'ghcr.io/top-phe/oscar-server';
+const D_RUN = 'sha256:' + '0123456789abcdef'.repeat(4);
+const D_OTHER = 'sha256:' + 'a'.repeat(64);
+const D_LOKI = 'sha256:' + 'b'.repeat(64);
+const D_LOKI_OLD = 'sha256:' + 'c'.repeat(64);
+const D_PROM = 'sha256:' + 'd'.repeat(64);
+const D_AM = 'sha256:' + 'e'.repeat(64);
+
+describe('oscar-host-check.sh, as written', () => {
+  // The body of check_<line>(), as the script has it.
+  const bodyOf = (line) => {
+    const start = code.indexOf(`\ncheck_${line}() {`);
+    expect([line, start > -1]).toEqual([line, true]);
+    return code.slice(start, code.indexOf('\n}\n', start));
+  };
+
+  test('its lines are the server\'s, in the same order', () => {
+    expect(text.match(/^LINES="([^"]+)"$/m)[1].split(' ')).toEqual([...H.LINES]);
+    for (const line of H.LINES) expect([line, code.includes(`\ncheck_${line}() {`)]).toEqual([line, true]);
+  });
+
+  test('every word a line can say is in the server\'s list for that line, and the list holds no other', () => {
+    for (const line of H.LINES) {
+      const body = bodyOf(line);
+      const said = [...body.matchAll(/\b(?:differs|unknown) ([a-z_]+)/g), ...body.matchAll(/R_CODES\[\$line\]=([a-z_]+)/g)].map((m) => m[1]);
+      expect([line, [...new Set(said)].sort()]).toEqual([line, [...H.CODES[line]].sort()]);
+    }
+    // The one word of the pass itself, for a line the host's setting leaves out.
+    expect(code).toContain('R_STATE[$line]=skipped; R_CODES[$line]=by_setting');
+    expect(H.ANY_LINE).toContain('by_setting');
+  });
+
+  test('its states are the server\'s', () => {
+    const states = new Set([...code.matchAll(/R_STATE\[\$line\]=("?\$state"?|[a-z]+)/g)].map((m) => m[1]).filter((s) => /^[a-z]+$/.test(s)));
+    for (const word of ['differs', 'unknown']) expect(code).toContain(`${word}() { note ${word} "$1"; }`);
+    expect([...states, 'differs', 'unknown'].sort()).toEqual([...H.STATES].sort());
+  });
+
+  test('it knows the alerting file by the first line OSCAR writes, and the server image by its name', () => {
+    const mark = fs.readFileSync(path.join(REPO_ROOT, 'Oscar_Server', 'src', 'utils', 'alertmanagerConfig.js'), 'utf8').match(/^const OSCAR_MARK\s*= '([^']+)';$/m)[1];
+    expect(text).toContain(`OSCAR_MARK='${mark}'`);
+    const deploy = fs.readFileSync(path.join(SCRIPTS, 'refresh-collection.sh'), 'utf8');
+    expect(deploy).toContain(`IMAGE=${IMAGE}`);
+    expect(text).toContain(`IMAGE=${IMAGE}`);
+    expect(deploy).toContain('log "deployed $IMAGE@$DIGEST: oscar is healthy');
+    expect(text).toContain("'s/^deployed \\(ghcr\\.io\\/top-phe\\/oscar-server@sha256:[0-9a-f]\\{64\\}\\): .*/\\1/p'");
+  });
+
+  test('docker is asked to read only: inspect, ps, and the compose files\' images', () => {
+    const asked = [...code.matchAll(/\bdocker ([a-z]+)\b/g)].map((m) => m[1]);
+    expect([...new Set(asked)].sort()).toEqual(['compose', 'inspect', 'ps']);
+    for (const call of code.match(/docker compose [^\n]*/g)) expect(call).toMatch(/ config --images /);
+  });
+
+  test('git is asked to read only, and told to write nothing in the checkout', () => {
+    expect(code).toContain('local g=(git -c "safe.directory=$REPO" --no-optional-locks -C "$REPO")');
+    expect(code.match(/\bgit\b/g)).toHaveLength(1);
+    const asked = [...code.matchAll(/"\$\{g\[@\]\}" ([a-z-]+)/g)].map((m) => m[1]);
+    expect([...new Set(asked)].sort()).toEqual(['rev-parse', 'status', 'tag']);
+  });
+
+  test('nothing in it changes the machine: its own result is the one file it writes', () => {
+    for (const word of [/\bsystemctl\b/, /\bsed -i\b/, /\bchown\b/, /\binstall\b/, /\btee\b/, /\bsudo\b/, /\bcurl\b/, /\bwget\b/, /\bapt(-get)?\b/, /\bnginx -s\b/,
+      /\bufw (enable|disable|allow|deny|delete|reload|reset)\b/, /\bdocker (restart|stop|start|rm|pull|exec|run|kill|cp)\b/, />>/]) {
+      expect([String(word), word.test(code)]).toEqual([String(word), false]);
+    }
+    expect(code.match(/\bchmod\b[^\n]*/g)).toEqual(['chmod 644 "$TMP"']);
+    expect(code.match(/\brm\b[^\n]*/g)).toEqual(['rm -f "$TMP"']);
+    expect(code.match(/\bmv\b[^\n;]*/g)).toEqual(['mv -f "$TMP" "$STATUS"']);
+    expect(code.match(/\bmktemp\b[^\n)]*/g)).toEqual(['mktemp "$DATA_DIR/.host-check.XXXXXX"']);
+    // The one program in another language, which compares numbers with ">":
+    // it reads its input and prints two numbers, nothing else.
+    const from = code.indexOf("awk -v port=\"$APP_PORT\" '");
+    const to = code.indexOf("\n    }'\n", from);
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const awk = code.slice(from, to);
+    expect(awk).not.toMatch(/\bsystem\s*\(|\bgetline\b|\bprintf?\b[^\n]*>|\|\s*"|\bclose\s*\(/);
+    expect(awk.match(/\bprint\b[^\n]*/g)).toEqual(['print blocks, without']);
+    // Every redirection to a file: the temporary result, or nowhere.
+    const shell = code.slice(0, from) + code.slice(to);
+    const targets = [...shell.matchAll(/(?<![0-9&<])>\s*("?[^\s;|)&]+)/g)].map((m) => m[1]);
+    expect([...new Set(targets)].sort()).toEqual(['"$TMP"', '/dev/null']);
+  });
+
+  test('the words of the commands it reads are asked for in one language', () => {
+    expect(code).toContain('export LC_ALL=C');
+  });
+});
+
+describe('oscar-host-check-schedule.sh, as written', () => {
+  test('installs a copy owned by root outside the checkout, and the unit runs that copy as it is', () => {
+    expect(schedule).toContain('TARGET=/usr/local/sbin/oscar-host-check');
+    expect(schedule).toContain('$SUDO install -m 0755 -o root -g root "$SOURCE" "$TARGET"');
+    expect(schedule).toContain('ExecStart=$TARGET run');
+    expect(schedule).toContain('SOURCE="$SCRIPT_DIR/oscar-host-check.sh"');
+    // The check compares its installed copy with the checkout's under this very name.
+    expect(text).toContain('oscar-host-check:oscar-host-check.sh');
+  });
+
+  test('once a day, a few minutes after a start, and a day missed is caught up', () => {
+    expect(schedule).toContain('OnCalendar=*-*-* 05:10:00 UTC');
+    expect(schedule).toContain('OnBootSec=10min');
+    expect(schedule).toContain('Persistent=true');
+    expect(schedule).toContain('$SUDO systemctl enable --now oscar-host-check.timer');
+    expect(schedule).toContain('SyslogIdentifier=oscar-host-check');
+  });
+
+  test('the host\'s own settings are read, never written, and stay when the check is removed', () => {
+    expect(schedule).toContain('SETTINGS=/etc/default/oscar-host-check');
+    expect(schedule).toContain('EnvironmentFile=-$SETTINGS');
+    expect(schedule.match(/\$SETTINGS|"\$SETTINGS"/g)).toHaveLength(1);
+    expect(schedule).toContain('$SUDO rm -f "$UNIT" "$TIMER" "$TARGET"');
+  });
+
+  test('the first pass is made at once, so the dashboard has a result', () => {
+    expect(schedule).toContain('$SUDO systemctl start oscar-host-check.service');
+    expect(schedule.indexOf('systemctl start oscar-host-check.service')).toBeGreaterThan(schedule.indexOf('systemctl enable --now oscar-host-check.timer'));
+  });
+
+  test('both scripts are plain shell with Unix line ends', () => {
+    for (const body of [text, schedule]) {
+      expect(body.startsWith('#!/usr/bin/env bash\n')).toBe(true);
+      expect(body.includes('\r')).toBe(false);
+    }
+  });
+});
+
+// ── Run ──────────────────────────────────────────────────────────────────────
+// OSCAR_TEST_BASH=1 runs them on Windows too, under Git Bash.
+const hasBash = (process.platform !== 'win32' || process.env.OSCAR_TEST_BASH === '1')
+  && spawnSync('bash', ['-c', 'command -v git && command -v awk && command -v cmp'], { encoding: 'utf8' }).status === 0;
+const bashTest = hasBash ? test : test.skip;
+
+const DOCKER_STUB = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$STUB_DIR/docker.log"
+case "$1" in
+  inspect)
+    shift; target=""; fmt=""
+    while [ $# -gt 0 ]; do case "$1" in --format) fmt="$2"; shift 2 ;; *) target="$1"; shift ;; esac; done
+    [ -f "$STUB_DIR/c/$target/image" ] || exit 1
+    case "$fmt" in
+      *config_files*) cat "$STUB_DIR/config_files" ;;
+      *working_dir*) cat "$STUB_DIR/working_dir" ;;
+      *compose.project*) cat "$STUB_DIR/project" ;;
+      '{{.Config.Image}}') cat "$STUB_DIR/c/$target/image" ;;
+      *'"/app/data"'*) cat "$STUB_DIR/c/$target/data" 2>/dev/null ;;
+      *'"/etc/alertmanager"'*) cat "$STUB_DIR/c/$target/am" 2>/dev/null ;;
+      *) exit 1 ;;
+    esac
+    exit 0 ;;
+  ps)
+    [ "\${PS_FAILS:-0}" = 1 ] && exit 1
+    case " $* " in *" --all "*) ;; *) exit 1 ;; esac
+    case " $* " in
+      *'com.docker.compose.service=alertmanager'*) [ -f "$STUB_DIR/c/oscar-alertmanager/image" ] && echo oscar-alertmanager ;;
+      *) ls "$STUB_DIR/c" ;;
+    esac
+    exit 0 ;;
+  compose)
+    case " $* " in *' config --images '*) ;; *) echo "docker stub: not a read: $*" >> "$STUB_DIR/not-a-read.log"; exit 1 ;; esac
+    [ "\${COMPOSE_FAILS:-0}" = 1 ] && exit 1
+    case " $* " in *" --profile "*) [ "\${NO_PROFILE_STAR:-0}" = 1 ] && exit 1 ;; esac
+    cat "$STUB_DIR/compose-images"
+    exit 0 ;;
+  *) echo "docker stub: not a read: $*" >> "$STUB_DIR/not-a-read.log"; exit 1 ;;
+esac
+`;
+// A command that prints a file of the stand-in machine, or fails when told to.
+const fileStub = (file, failsBy) => `#!/usr/bin/env bash
+printf '%s\\n' "$(basename "$0") $*" >> "$STUB_DIR/commands.log"
+[ "\${${failsBy}:-0}" = 1 ] && exit 1
+[ -f "$STUB_DIR/${file}" ] || exit 1
+cat "$STUB_DIR/${file}"
+`;
+
+const SSHD = ['port 22', 'permitrootlogin without-password', 'pubkeyauthentication yes', 'passwordauthentication no', 'kbdinteractiveauthentication no', 'usepam yes'];
+const UFW = ['Status: active', 'Logging: on (low)', 'Default: deny (incoming), allow (outgoing), deny (routed)', 'New profiles: skip', '', 'To                         Action      From', '22/tcp                     ALLOW IN    Anywhere'];
+const NGINX_MAIN = ['user www-data;', 'events { worker_connections 768; }', 'http {', '    sendfile on;', '    gzip on;', '    include /etc/nginx/conf.d/*.conf;', '    include /etc/nginx/sites-enabled/*;', '}'];
+const SITE = fs.readFileSync(path.join(REPO_ROOT, 'OSCAR_Deploy', 'nginx', 'oscar.conf.example'), 'utf8');
+// What "nginx -T" prints: each file under a line that names it.
+const nginxOf = (...files) => files.map(([name, body]) => `# configuration file /etc/nginx/${name}:\n${body}\n`).join('\n');
+const siteOf = (...lines) => ['server {', '    listen 443 ssl;', '    server_name oscar.example.org;', ...lines.map((l) => `    ${l}`), '}'].join('\n');
+const XFF = 'proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;';
+const PASS = 'proxy_pass http://127.0.0.1:3001;';
+
+describe('oscar-host-check.sh, run', () => {
+  jest.setTimeout(180000);
+  let template; let root; let repo; let stub; let dataDir; let amDir; let sbin; let backupLib;
+  const sh = (p) => p.split(path.sep).join('/');
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const put = (file, body) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); };
+  const stubFile = (name, body) => put(path.join(stub, name), Array.isArray(body) ? `${body.join('\n')}\n` : body);
+  const container = (name, image, extra = {}) => {
+    put(path.join(stub, 'c', name, 'image'), `${image}\n`);
+    for (const [key, value] of Object.entries(extra)) put(path.join(stub, 'c', name, key), `${value}\n`);
+  };
+  const noContainer = (name) => fs.rmSync(path.join(stub, 'c', name), { recursive: true, force: true });
+  const journal = (...lines) => stubFile('journal', lines);
+  const deployed = (digest) => `deployed ${IMAGE}@${digest}: oscar is healthy (after 5 s)`;
+
+  beforeAll(() => {
+    if (!hasBash) return;
+    template = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-hc-template-'));
+    const seed = path.join(template, 'repo');
+    put(path.join(seed, '.gitignore'), 'OSCAR_Deploy/data/\nOSCAR_Deploy/.env\n');
+    put(path.join(seed, 'compatibility.json'), '{\n  "current_release": "2026.700",\n  "releases": []\n}\n');
+    put(path.join(seed, 'Bruno_Collection', 'VERSION'), 'OTST_V2.0.1\n');
+    put(path.join(seed, 'OSCAR_Deploy', 'docker-compose.yml'), 'services: {}\n');
+    for (const name of ['refresh-collection.sh', 'oscar-autoheal.sh', 'oscar-host-check.sh', 'oscar-backup.sh', 'oscar-backup-status.sh']) {
+      put(path.join(seed, 'OSCAR_Deploy', 'scripts', name), fs.readFileSync(path.join(SCRIPTS, name)));
+    }
+    git(seed, 'init', '-q');
+    git(seed, 'add', '-A');
+    git(seed, 'commit', '-q', '-m', 'release 2026.700');
+    git(seed, 'tag', 'release-2026.700');
+    git(seed, 'tag', 'server-v1.11.600');
+    const bin = path.join(template, 'bin');
+    put(path.join(bin, 'docker'), DOCKER_STUB);
+    put(path.join(bin, 'nginx'), fileStub('nginx.conf', 'NGINX_FAILS'));
+    put(path.join(bin, 'sshd'), fileStub('sshd', 'SSHD_FAILS'));
+    put(path.join(bin, 'ufw'), fileStub('ufw', 'UFW_FAILS'));
+    put(path.join(bin, 'journalctl'), fileStub('journal', 'JOURNAL_FAILS'));
+    for (const name of fs.readdirSync(bin)) fs.chmodSync(path.join(bin, name), 0o755);
+  });
+  afterAll(() => { if (template) fs.rmSync(template, { recursive: true, force: true }); });
+
+  // A machine as the release published it.
+  beforeEach(() => {
+    if (!hasBash) return;
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-hc-'));
+    fs.cpSync(template, root, { recursive: true });
+    repo = path.join(root, 'repo');
+    stub = path.join(root, 'stub');
+    dataDir = path.join(repo, 'OSCAR_Deploy', 'data');
+    amDir = path.join(root, 'am');
+    sbin = path.join(root, 'sbin');
+    backupLib = path.join(root, 'backup-lib');
+    fs.mkdirSync(dataDir, { recursive: true });
+    put(path.join(repo, 'OSCAR_Deploy', '.env'), `ENCRYPTION_KEY=never-printed-0123456789\nOSCAR_IMAGE_DIGEST=${D_RUN}\nOSCAR_TZ=Europe/Paris\n`);
+    const installed = { 'oscar-refresh-collection': 'refresh-collection.sh', 'oscar-autoheal': 'oscar-autoheal.sh', 'oscar-host-check': 'oscar-host-check.sh' };
+    for (const [name, source] of Object.entries(installed)) put(path.join(sbin, name), fs.readFileSync(path.join(SCRIPTS, source)));
+    for (const name of ['oscar-backup.sh', 'oscar-backup-status.sh']) put(path.join(backupLib, name), fs.readFileSync(path.join(SCRIPTS, name)));
+    put(path.join(amDir, 'alertmanager.yml'), '# Auto-generated by OSCAR (do not edit by hand — changes will be overwritten).\nglobal:\n  resolve_timeout: 5m\n');
+    stubFile('project', 'oscar_deploy\n');
+    stubFile('config_files', `${sh(path.join(repo, 'OSCAR_Deploy', 'docker-compose.yml'))},${sh(path.join(repo, 'OSCAR_Deploy', 'docker-compose.metrics.yml'))}\n`);
+    stubFile('working_dir', `${sh(path.join(repo, 'OSCAR_Deploy'))}\n`);
+    stubFile('compose-images', [`${IMAGE}@${D_RUN}`, `prom/prometheus:v3.17.0@${D_PROM}`, `grafana/loki:3.7.11@${D_LOKI}`, `prom/alertmanager:v0.35.1@${D_AM}`]);
+    container('oscar', `${IMAGE}@${D_RUN}`, { data: sh(dataDir) });
+    container('oscar-runner', `${IMAGE}@${D_RUN}`);
+    container('oscar-prometheus', `prom/prometheus:v3.17.0@${D_PROM}`);
+    container('oscar-loki', `grafana/loki:3.7.11@${D_LOKI}`);
+    container('oscar-alertmanager', `prom/alertmanager:v0.35.1@${D_AM}`, { am: sh(amDir) });
+    stubFile('nginx.conf', nginxOf(['nginx.conf', NGINX_MAIN.join('\n')], ['sites-enabled/oscar', SITE]));
+    stubFile('sshd', SSHD);
+    stubFile('ufw', UFW);
+    journal('moved 1111 → 2222 (release-2026.699; changed: x)', deployed(D_OTHER), 'moved 2222 → 3333 (release-2026.700; changed: y)', deployed(D_RUN), `images of ${IMAGE}: 1 removed, 2 kept`);
+  });
+  afterEach(() => { if (root) fs.rmSync(root, { recursive: true, force: true }); });
+
+  const resultFile = () => path.join(dataDir, 'host-check.json');
+  function check(extraEnv = {}, args = []) {
+    const env = { ...process.env, PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`, STUB_DIR: sh(stub), OSCAR_HOST_CHECK_SBIN: sh(sbin), OSCAR_HOST_CHECK_BACKUP_LIB: sh(backupLib), ...extraEnv };
+    for (const name of ['OSCAR_REPO', 'OSCAR_DATA_DIR', 'OSCAR_CONTAINER', 'OSCAR_APP_PORT', 'OSCAR_HOST_CHECK_SKIP']) if (!(name in extraEnv)) delete env[name];
+    const r = spawnSync('bash', [sh(SCRIPT), ...args], { encoding: 'utf8', env });
+    let result = null;
+    try { result = JSON.parse(fs.readFileSync(resultFile(), 'utf8')); } catch { /* none written */ }
+    const lines = result ? Object.fromEntries(result.lines.map((l) => [l.id, l])) : {};
+    return { code: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout, result, lines };
+  }
+  const stateOf = (r) => Object.fromEntries(H.LINES.map((id) => [id, r.lines[id] ? r.lines[id].state : 'none']));
+  const ALL_OK = Object.fromEntries(H.LINES.map((id) => [id, 'ok']));
+  const only = (id, state) => ({ ...ALL_OK, [id]: state });
+  const log = (name) => (fs.existsSync(path.join(stub, name)) ? fs.readFileSync(path.join(stub, name), 'utf8').trim().split('\n') : []);
+
+  // ── A machine as published ────────────────────────────────────────────────
+  bashTest('a machine as the release published it: eight lines, all ok, the result written where the server reads it', () => {
+    const r = check();
+    expect(r.out).not.toMatch(/differs|unknown/);
+    expect(r.code).toBe(0);
+    expect(stateOf(r)).toEqual(ALL_OK);
+    expect(r.result).toEqual({
+      format: 1, checked_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/), release: 'release-2026.700',
+      lines: H.LINES.map((id) => ({ id, state: 'ok', codes: [], names: [], count: null })),
+    });
+    expect(Math.abs(Date.parse(r.result.checked_at) - Date.now())).toBeLessThan(120000);
+    expect(r.stdout.trim().split('\n').map((l) => l.trim().split(/\s+/))).toEqual(H.LINES.map((id) => ['ok', id]));
+  });
+
+  bashTest('the server reads that result as the script wrote it', () => {
+    check();
+    const view = H.readHostCheck({ file: resultFile() });
+    expect(view).toMatchObject({ state: 'reported', stale: false, release: 'release-2026.700', counts: { ok: 8, differs: 0, unknown: 0, skipped: 0 } });
+    fs.writeFileSync(path.join(repo, 'compatibility.json'), '{ "current_release": "2026.700", "edited": true }\n');
+    container('oscar-loki', `grafana/loki:3.7.10@${D_LOKI_OLD}`);
+    stubFile('sshd', SSHD.map((l) => l.replace('passwordauthentication no', 'passwordauthentication yes')));
+    const r = check({ OSCAR_HOST_CHECK_SKIP: 'firewall' });
+    const again = H.readHostCheck({ file: resultFile() });
+    // Nothing the script wrote is unknown to the server: the two say the same.
+    expect(again.lines).toEqual(r.result.lines);
+    expect(again.counts).toEqual({ ok: 4, differs: 3, unknown: 0, skipped: 1 });
+  });
+
+  bashTest('it asks docker to read only, and leaves the machine as it was', () => {
+    const listing = () => {
+      const found = {};
+      const walk = (folder) => {
+        for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+          const full = path.join(folder, entry.name);
+          const name = sh(path.relative(root, full));
+          if (name === 'stub/docker.log' || name === 'stub/commands.log' || name === 'repo/OSCAR_Deploy/data/host-check.json') continue;
+          if (entry.isDirectory()) walk(full);
+          else found[name] = `${crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex')} ${fs.statSync(full).mtimeMs}`;
+        }
+      };
+      walk(root);
+      return found;
+    };
+    const before = listing();
+    const r = check();
+    expect(r.code).toBe(0);
+    expect(listing()).toEqual(before);
+    expect(log('not-a-read.log')).toEqual([]);
+    for (const call of log('docker.log')) expect(call).toMatch(/^(inspect |ps --all |compose .* config --images$)/);
+    expect(log('commands.log').sort()).toEqual(['journalctl -t oscar-deploy -o cat --no-pager', 'nginx -T', 'sshd -T', 'ufw status verbose']);
+    expect(fs.readdirSync(dataDir)).toEqual(['host-check.json']);
+    // Read by the server, which is not root: everyone may read it, its owner alone writes it.
+    if (process.platform !== 'win32') expect(fs.statSync(resultFile()).mode & 0o777).toBe(0o644);
+  });
+
+  bashTest('nothing it prints or writes holds a path, the checkout\'s secrets or the digest', () => {
+    const r = check();
+    const written = fs.readFileSync(resultFile(), 'utf8');
+    for (const word of ['never-printed', sh(root), 'ENCRYPTION_KEY', D_RUN, 'sha256', '/etc/', 'oscar_deploy']) {
+      expect([word, written.includes(word), r.out.includes(word)]).toEqual([word, false, false]);
+    }
+  });
+
+  // ── image ─────────────────────────────────────────────────────────────────
+  bashTest('image: .env names another digest than the one in service', () => {
+    put(path.join(repo, 'OSCAR_Deploy', '.env'), `OSCAR_IMAGE_DIGEST=${D_OTHER}\n`);
+    stubFile('compose-images', [`${IMAGE}@${D_OTHER}`, `${IMAGE}@${D_RUN}`, `prom/prometheus:v3.17.0@${D_PROM}`, `grafana/loki:3.7.11@${D_LOKI}`, `prom/alertmanager:v0.35.1@${D_AM}`]);
+    const r = check();
+    expect(stateOf(r)).toEqual(only('image', 'differs'));
+    expect(r.lines.image.codes).toEqual(['server_runs_another_image']);
+  });
+
+  bashTest('image: the last OSCAR_IMAGE_DIGEST line of .env is the one read, as docker compose reads it', () => {
+    put(path.join(repo, 'OSCAR_Deploy', '.env'), `OSCAR_IMAGE_DIGEST=${D_OTHER}\nX=1\nOSCAR_IMAGE_DIGEST=${D_RUN}\n`);
+    expect(stateOf(check())).toEqual(ALL_OK);
+  });
+
+  bashTest('image: .env names no digest, or something that is not one', () => {
+    for (const body of ['ENCRYPTION_KEY=x\n', 'OSCAR_IMAGE_DIGEST=\n', 'OSCAR_IMAGE_DIGEST=latest\n', `OSCAR_IMAGE_DIGEST=${D_RUN.toUpperCase()}\n`, `# OSCAR_IMAGE_DIGEST=${D_RUN}\n`]) {
+      put(path.join(repo, 'OSCAR_Deploy', '.env'), body);
+      const r = check();
+      expect([body, r.lines.image.state, r.lines.image.codes]).toEqual([body, 'differs', ['env_names_no_digest']]);
+    }
+  });
+
+  bashTest('image: the server runs an image of another repository under the same digest', () => {
+    container('oscar', `ghcr.io/someone-else/oscar-server@${D_RUN}`, { data: sh(dataDir) });
+    container('oscar-runner', `ghcr.io/someone-else/oscar-server@${D_RUN}`);
+    const r = check();
+    expect(r.lines.image.state).toBe('differs');
+    expect(r.lines.image.codes).toEqual(['server_runs_another_image', 'not_the_image_last_deployed']);
+  });
+
+  bashTest('image: the runner runs another image than the server; no runner is not a difference', () => {
+    container('oscar-runner', `${IMAGE}@${D_OTHER}`);
+    stubFile('compose-images', [`${IMAGE}@${D_RUN}`, `${IMAGE}@${D_OTHER}`, `prom/prometheus:v3.17.0@${D_PROM}`, `grafana/loki:3.7.11@${D_LOKI}`, `prom/alertmanager:v0.35.1@${D_AM}`]);
+    const r = check();
+    expect(stateOf(r)).toEqual(only('image', 'differs'));
+    expect(r.lines.image.codes).toEqual(['runner_runs_another_image']);
+    noContainer('oscar-runner');
+    expect(stateOf(check())).toEqual(ALL_OK);
+  });
+
+  bashTest('image: the image in service is not the last one the deployment noted', () => {
+    journal(deployed(D_RUN), 'moved 3333 → 4444 (release-2026.701; changed: z)', deployed(D_OTHER));
+    const r = check();
+    expect(stateOf(r)).toEqual(only('image', 'differs'));
+    expect(r.lines.image.codes).toEqual(['not_the_image_last_deployed']);
+  });
+
+  bashTest('image: a journal that holds no deployment, or cannot be read, is not a difference', () => {
+    journal('moved 1 → 2 (release-2026.700; changed: x)', `deployed something else@${D_OTHER}: oscar is healthy`, `note: deployed ${IMAGE}@${D_OTHER}: not at the start of the line`);
+    expect(stateOf(check())).toEqual(ALL_OK);
+    expect(stateOf(check({ JOURNAL_FAILS: '1' }))).toEqual(ALL_OK);
+    fs.rmSync(path.join(stub, 'journal'));
+    expect(stateOf(check())).toEqual(ALL_OK);
+  });
+
+  bashTest('image: a .env that cannot be read is "unknown", not a difference', () => {
+    fs.rmSync(path.join(repo, 'OSCAR_Deploy', '.env'));
+    const r = check();
+    expect(r.lines.image).toMatchObject({ state: 'unknown', codes: ['env_not_read'] });
+  });
+
+  bashTest('no server container: what hangs on it is "unknown", never "ok"; the rest is still checked', () => {
+    noContainer('oscar');
+    const r = check({ OSCAR_REPO: sh(repo), OSCAR_DATA_DIR: sh(dataDir) });
+    expect(r.code).toBe(0);
+    expect(stateOf(r)).toEqual({ ...ALL_OK, image: 'unknown', containers: 'unknown', alerting: 'skipped' });
+    expect(r.lines.image.codes).toEqual(['no_server_container']);
+    expect(r.lines.containers.codes).toEqual(['no_compose_project']);
+  });
+
+  // ── checkout ──────────────────────────────────────────────────────────────
+  bashTest('checkout: a file of the checkout changed, one added, one removed: each counts', () => {
+    fs.appendFileSync(path.join(repo, 'Bruno_Collection', 'VERSION'), 'x\n');
+    let r = check();
+    expect(stateOf(r)).toEqual(only('checkout', 'differs'));
+    expect(r.lines.checkout).toMatchObject({ codes: ['files_changed'], count: 1 });
+    put(path.join(repo, 'Bruno_Collection', 'library-bruno', 'added.js'), 'x');
+    put(path.join(repo, 'Bruno_Collection', 'library-bruno', 'more', 'added-too.js'), 'x');
+    fs.rmSync(path.join(repo, 'OSCAR_Deploy', 'docker-compose.yml'));
+    r = check();
+    expect(r.lines.checkout).toMatchObject({ state: 'differs', codes: ['files_changed'], count: 4 });
+    // The release is still the one the tag names.
+    expect(r.result.release).toBe('release-2026.700');
+  });
+
+  bashTest('checkout: what git is told to leave out (.env, data/) is not a change', () => {
+    put(path.join(dataDir, 'oscar.db'), 'x');
+    put(path.join(repo, 'OSCAR_Deploy', '.env'), `OSCAR_IMAGE_DIGEST=${D_RUN}\nADDED=1\n`);
+    expect(stateOf(check())).toEqual(ALL_OK);
+  });
+
+  bashTest('checkout: a commit after the release\'s tag is not the release', () => {
+    put(path.join(repo, 'OSCAR_Deploy', 'note.txt'), 'x');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'after');
+    const r = check();
+    expect(r.lines.checkout).toMatchObject({ state: 'differs', codes: ['no_release_tag_at_head'], count: null });
+    expect(r.result.release).toBeNull();
+    // The installed scripts are still the checkout's.
+    expect(r.lines.scripts.state).toBe('ok');
+  });
+
+  bashTest('checkout: a tag that is no release tag does not count as one', () => {
+    put(path.join(repo, 'OSCAR_Deploy', 'note.txt'), 'x');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'after');
+    for (const tag of ['server-v1.11.601', 'release-2026', 'release-2026.701-rc1', 'xrelease-2026.701']) git(repo, 'tag', tag);
+    expect(check().lines.checkout.codes).toEqual(['no_release_tag_at_head']);
+  });
+
+  bashTest('checkout: at a release tag, but compatibility.json names another release', () => {
+    put(path.join(repo, 'compatibility.json'), '{\n  "current_release": "2026.701",\n  "releases": []\n}\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'renamed');
+    git(repo, 'tag', 'release-2026.800');
+    const r = check();
+    expect(r.lines.checkout).toMatchObject({ state: 'differs', codes: ['release_named_is_not_the_tag'], count: null });
+    expect(r.result.release).toBe('release-2026.800');
+  });
+
+  bashTest('checkout: two release tags on the commit: the one compatibility.json names is the release', () => {
+    git(repo, 'tag', 'release-2026.699');
+    git(repo, 'tag', 'release-2026.1000');
+    const r = check();
+    expect(stateOf(r)).toEqual(ALL_OK);
+    expect(r.result.release).toBe('release-2026.700');
+  });
+
+  bashTest('checkout: a folder that is no checkout is "unknown"', () => {
+    fs.rmSync(path.join(repo, '.git'), { recursive: true, force: true });
+    const r = check({ GIT_CEILING_DIRECTORIES: sh(root) });
+    expect(r.lines.checkout).toMatchObject({ state: 'unknown', codes: ['not_a_checkout'] });
+    expect(r.result.release).toBeNull();
+  });
+
+  // ── scripts ───────────────────────────────────────────────────────────────
+  bashTest('scripts: an installed copy that is not the checkout\'s is named', () => {
+    fs.appendFileSync(path.join(sbin, 'oscar-autoheal'), '\n# changed\n');
+    let r = check();
+    expect(stateOf(r)).toEqual(only('scripts', 'differs'));
+    expect(r.lines.scripts).toMatchObject({ codes: ['installed_script_differs'], names: ['oscar-autoheal'] });
+    fs.appendFileSync(path.join(sbin, 'oscar-refresh-collection'), '\n# changed\n');
+    fs.appendFileSync(path.join(sbin, 'oscar-host-check'), '\n# changed\n');
+    fs.appendFileSync(path.join(backupLib, 'oscar-backup.sh'), '\n# changed\n');
+    r = check();
+    expect(r.lines.scripts.names).toEqual(['oscar-refresh-collection', 'oscar-autoheal', 'oscar-host-check', 'oscar-backup.sh']);
+    expect(r.lines.scripts.codes).toEqual(['installed_script_differs']);
+  });
+
+  bashTest('scripts: a script installed for the backup that the checkout does not have is named too', () => {
+    put(path.join(backupLib, 'left-there.sh'), '#!/bin/sh\n');
+    const r = check();
+    expect(r.lines.scripts).toMatchObject({ state: 'differs', names: ['left-there.sh'] });
+  });
+
+  bashTest('scripts: a script that is not installed is not a difference; none at all is "unknown"', () => {
+    fs.rmSync(path.join(sbin, 'oscar-autoheal'));
+    fs.rmSync(backupLib, { recursive: true, force: true });
+    expect(stateOf(check())).toEqual(ALL_OK);
+    fs.rmSync(sbin, { recursive: true, force: true });
+    const r = check();
+    expect(r.lines.scripts).toMatchObject({ state: 'unknown', codes: ['no_script_installed'], names: [] });
+  });
+
+  // ── containers ────────────────────────────────────────────────────────────
+  bashTest('containers: a container on another image than the compose files name is named', () => {
+    container('oscar-loki', `grafana/loki:3.7.10@${D_LOKI_OLD}`);
+    const r = check();
+    expect(stateOf(r)).toEqual(only('containers', 'differs'));
+    expect(r.lines.containers).toMatchObject({ codes: ['container_image_differs'], names: ['oscar-loki'] });
+  });
+
+  bashTest('containers: the same digest under another tag, or under none, is the same image; another repository is not', () => {
+    container('oscar-loki', `grafana/loki@${D_LOKI}`);
+    container('oscar-prometheus', `prom/prometheus:latest@${D_PROM}`);
+    expect(stateOf(check())).toEqual(ALL_OK);
+    container('oscar-loki', `evil/loki:3.7.11@${D_LOKI}`);
+    expect(check().lines.containers.names).toEqual(['oscar-loki']);
+    // A registry with a port keeps its port: only a tag is left out.
+    stubFile('compose-images', [`${IMAGE}@${D_RUN}`, `prom/prometheus:v3.17.0@${D_PROM}`, `registry.example:5000/loki:3.7.11@${D_LOKI}`, `prom/alertmanager:v0.35.1@${D_AM}`]);
+    container('oscar-loki', `registry.example:5000/loki@${D_LOKI}`);
+    expect(stateOf(check())).toEqual(ALL_OK);
+    container('oscar-loki', `registry.example:5001/loki@${D_LOKI}`);
+    expect(check().lines.containers.names).toEqual(['oscar-loki']);
+  });
+
+  bashTest('containers: an image named by a tag alone is compared as written', () => {
+    stubFile('compose-images', [`${IMAGE}@${D_RUN}`, `prom/prometheus:v3.17.0@${D_PROM}`, 'grafana/loki:3.7.11', `prom/alertmanager:v0.35.1@${D_AM}`]);
+    container('oscar-loki', 'grafana/loki:3.7.11');
+    expect(stateOf(check())).toEqual(ALL_OK);
+    container('oscar-loki', 'grafana/loki:3.7.10');
+    expect(check().lines.containers.names).toEqual(['oscar-loki']);
+  });
+
+  bashTest('containers: a container of the project that the compose files do not name at all is named', () => {
+    container('oscar-extra', `busybox:1.36@${D_OTHER}`);
+    expect(check().lines.containers).toMatchObject({ state: 'differs', names: ['oscar-extra'] });
+  });
+
+  bashTest('containers: compose files that cannot be read, or containers that cannot be listed, are "unknown"', () => {
+    expect(check({ COMPOSE_FAILS: '1' }).lines.containers).toMatchObject({ state: 'unknown', codes: ['compose_files_not_read'] });
+    stubFile('compose-images', '\n');
+    expect(check().lines.containers).toMatchObject({ state: 'unknown', codes: ['compose_files_not_read'] });
+  });
+
+  bashTest('containers: an older docker compose, which does not know every profile at once, is asked again without', () => {
+    const r = check({ NO_PROFILE_STAR: '1' });
+    expect(stateOf(r)).toEqual(ALL_OK);
+    const asked = log('docker.log').filter((c) => c.startsWith('compose'));
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toContain(" --profile * config --images");
+    expect(asked[1]).not.toContain('--profile');
+    for (const call of asked) expect(call).toContain(`-f ${sh(path.join(repo, 'OSCAR_Deploy', 'docker-compose.yml'))} -f ${sh(path.join(repo, 'OSCAR_Deploy', 'docker-compose.metrics.yml'))} -p oscar_deploy`);
+  });
+
+  // ── proxy ─────────────────────────────────────────────────────────────────
+  const proxyOf = (...files) => { stubFile('nginx.conf', nginxOf(['nginx.conf', NGINX_MAIN.join('\n')], ...files)); return check().lines.proxy; };
+
+  bashTest('proxy: the example of the repository hands the caller\'s address to OSCAR', () => {
+    expect(SITE).toContain('proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;');
+    expect(proxyOf(['sites-enabled/oscar', SITE])).toMatchObject({ state: 'ok', codes: [], count: null });
+  });
+
+  bashTest('proxy: the block that hands requests to OSCAR sets other headers, and not the caller\'s address', () => {
+    const site = siteOf('location / {', `    ${PASS}`, '    proxy_set_header Host $host;', '    proxy_set_header X-Forwarded-Proto https;', '}');
+    expect(proxyOf(['sites-enabled/oscar', site])).toEqual({ id: 'proxy', state: 'differs', codes: ['no_forwarded_address'], names: [], count: 1 });
+    // The example of the repository with that one line taken out.
+    const without = SITE.split('\n').filter((l) => !l.includes('X-Forwarded-For $proxy_add_x_forwarded_for')).join('\n');
+    expect(without).not.toBe(SITE);
+    expect(proxyOf(['sites-enabled/oscar', without])).toMatchObject({ state: 'differs', codes: ['no_forwarded_address'] });
+  });
+
+  bashTest('proxy: a header that is emptied, commented out, or given a fixed value, is not the caller\'s address', () => {
+    for (const line of ['proxy_set_header X-Forwarded-For "";', `# ${XFF}`, 'proxy_set_header X-Forwarded-For 10.0.0.1;', 'proxy_set_header X-Forwarded-For $http_x_forwarded_for;', 'proxy_set_header X-Forwarded-Host $proxy_add_x_forwarded_for;']) {
+      const site = siteOf('location / {', `    ${PASS}`, '    proxy_set_header Host $host;', `    ${line}`, '}');
+      expect([line, proxyOf(['sites-enabled/oscar', site]).state]).toEqual([line, 'differs']);
+    }
+  });
+
+  bashTest('proxy: the address may be given in other ways nginx reads alike', () => {
+    for (const line of [XFF, 'proxy_set_header X-Forwarded-For $remote_addr;', 'proxy_set_header   x-forwarded-for   "$proxy_add_x_forwarded_for" ;', `${XFF} # the caller's address`]) {
+      const site = siteOf('location / {', `    proxy_pass   http://localhost:3001;`, '    proxy_set_header Host $host;', `    ${line}`, '}');
+      expect([line, proxyOf(['sites-enabled/oscar', site]).state]).toEqual([line, 'ok']);
+    }
+  });
+
+  bashTest('proxy: a block with no header of its own takes them from the server, or from the level above the servers', () => {
+    const bare = ['location / {', `    ${PASS}`, '}'];
+    expect(proxyOf(['sites-enabled/oscar', siteOf(XFF, ...bare)]).state).toBe('ok');
+    expect(proxyOf(['sites-enabled/oscar', siteOf('proxy_set_header Host $host;', ...bare)]).state).toBe('differs');
+    expect(proxyOf(['sites-enabled/oscar', siteOf(...bare)]).state).toBe('differs');
+    expect(proxyOf(['conf.d/proxy.conf', `proxy_set_header Host $host;\n${XFF}`], ['sites-enabled/oscar', siteOf(...bare)]).state).toBe('ok');
+    // Given after the site's file is printed, it counts the same.
+    expect(proxyOf(['sites-enabled/oscar', siteOf(...bare)], ['conf.d/zz.conf', XFF]).state).toBe('ok');
+    expect(proxyOf(['conf.d/proxy.conf', 'proxy_set_header Host $host;'], ['sites-enabled/oscar', siteOf(...bare)]).state).toBe('differs');
+  });
+
+  bashTest('proxy: a block with a header of its own does not take the server\'s: nginx does not either', () => {
+    const site = siteOf(XFF, 'location / {', `    ${PASS}`, '    proxy_set_header Host $host;', '}');
+    expect(proxyOf(['sites-enabled/oscar', site]).state).toBe('differs');
+    // Inside the block, a narrower block that sets nothing takes the block's.
+    const nested = siteOf('location / {', '    proxy_set_header Host $host;', `    ${XFF}`, '    if ($request_method = POST) {', `        ${PASS}`, '    }', '}');
+    expect(proxyOf(['sites-enabled/oscar', nested]).state).toBe('ok');
+  });
+
+  bashTest('proxy: every block that hands requests to OSCAR counts, in every server', () => {
+    const good = ['location / {', `    ${PASS}`, `    ${XFF}`, '}'];
+    const bad = ['location /v1/ {', `    ${PASS}`, '    proxy_set_header Host $host;', '}'];
+    expect(proxyOf(['sites-enabled/oscar', siteOf(...good, ...bad)])).toMatchObject({ state: 'differs', count: 1 });
+    expect(proxyOf(['sites-enabled/oscar', siteOf(...good)], ['sites-enabled/other', siteOf(...bad, ...bad.map((l) => l.replace('/v1/', '/v2/')))])).toMatchObject({ state: 'differs', count: 2 });
+    expect(proxyOf(['sites-enabled/oscar', `${siteOf(...good)}\n${siteOf(...good)}`]).state).toBe('ok');
+  });
+
+  bashTest('proxy: blocks that go elsewhere, or to one path of OSCAR, are not held to it', () => {
+    const app = ['location / {', `    ${PASS}`, `    ${XFF}`, '}'];
+    const others = ['location /grafana/ {', '    proxy_pass http://127.0.0.1:3000;', '    proxy_set_header Host $host;', '}',
+      'location = /auth/sso-check {', '    proxy_pass http://127.0.0.1:3001/v1/auth/sso-check;', '    proxy_set_header Content-Length "";', '}',
+      'location /prometheus/ {', '    proxy_pass http://127.0.0.1:9090;', '}', 'location = /nothing { return 404; }'];
+    expect(proxyOf(['sites-enabled/oscar', siteOf(...app, ...others)]).state).toBe('ok');
+    // Braces that are no blocks: a variable, a quoted pattern, a comment.
+    const braces = ['set $where "${scheme}://${host}";', 'location ~ "^/x{2,3}$" { return 404; }', '# } a comment with a brace {', ...app];
+    expect(proxyOf(['sites-enabled/oscar', siteOf(...braces)]).state).toBe('ok');
+    expect(proxyOf(['sites-enabled/oscar', siteOf(...braces, 'location /v1/ {', `    ${PASS}`, '    proxy_set_header Host $host;', '}')])).toMatchObject({ state: 'differs', count: 1 });
+  });
+
+  bashTest('proxy: OSCAR on another port is looked for on that port', () => {
+    const site = siteOf('location / {', '    proxy_pass http://127.0.0.1:3101;', '    proxy_set_header Host $host;', '}');
+    stubFile('nginx.conf', nginxOf(['sites-enabled/oscar', site]));
+    expect(check().lines.proxy).toMatchObject({ state: 'unknown', codes: ['no_proxy_block_found'] });
+    expect(check({ OSCAR_APP_PORT: '3101' }).lines.proxy).toMatchObject({ state: 'differs', codes: ['no_forwarded_address'], count: 1 });
+    // 3001 is not found in 30010.
+    stubFile('nginx.conf', nginxOf(['sites-enabled/oscar', siteOf('location / {', '    proxy_pass http://127.0.0.1:30010;', '}')]));
+    expect(check().lines.proxy.codes).toEqual(['no_proxy_block_found']);
+  });
+
+  bashTest('proxy: no block for OSCAR, or nginx that does not answer, is "unknown"', () => {
+    expect(proxyOf(['sites-enabled/default', siteOf('location / { return 404; }')])).toMatchObject({ state: 'unknown', codes: ['no_proxy_block_found'] });
+    expect(check({ NGINX_FAILS: '1' }).lines.proxy).toMatchObject({ state: 'unknown', codes: ['proxy_not_read'] });
+    stubFile('nginx.conf', '');
+    expect(check().lines.proxy).toMatchObject({ state: 'unknown', codes: ['proxy_not_read'] });
+  });
+
+  // ── ssh ───────────────────────────────────────────────────────────────────
+  const sshWith = (from, to) => { stubFile('sshd', SSHD.map((l) => (l === from ? to : l)).filter(Boolean)); return check().lines.ssh; };
+
+  bashTest('ssh: passwords accepted', () => {
+    const r = sshWith('passwordauthentication no', 'passwordauthentication yes');
+    expect(r).toEqual({ id: 'ssh', state: 'differs', codes: ['passwords_accepted'], names: [], count: null });
+    expect(sshWith('passwordauthentication no', '').codes).toEqual(['passwords_accepted']);
+  });
+
+  bashTest('ssh: keyboard-interactive sign-in accepted, under its present name or its former one', () => {
+    expect(sshWith('kbdinteractiveauthentication no', 'kbdinteractiveauthentication yes').codes).toEqual(['keyboard_interactive_accepted']);
+    expect(sshWith('kbdinteractiveauthentication no', 'challengeresponseauthentication yes').codes).toEqual(['keyboard_interactive_accepted']);
+    expect(sshWith('kbdinteractiveauthentication no', 'challengeresponseauthentication no').state).toBe('ok');
+    expect(sshWith('kbdinteractiveauthentication no', '').codes).toEqual(['keyboard_interactive_accepted']);
+  });
+
+  bashTest('ssh: root with a password; root with a key only, or not at all, is as wanted', () => {
+    expect(sshWith('permitrootlogin without-password', 'permitrootlogin yes').codes).toEqual(['root_password_login']);
+    expect(sshWith('permitrootlogin without-password', '').codes).toEqual(['root_password_login']);
+    for (const value of ['no', 'prohibit-password', 'forced-commands-only', 'without-password']) {
+      expect([value, sshWith('permitrootlogin without-password', `permitrootlogin ${value}`).state]).toEqual([value, 'ok']);
+    }
+  });
+
+  bashTest('ssh: the three at once, and settings written in capitals', () => {
+    stubFile('sshd', ['PasswordAuthentication YES', 'KbdInteractiveAuthentication Yes', 'PermitRootLogin Yes']);
+    expect(check().lines.ssh.codes).toEqual(['passwords_accepted', 'keyboard_interactive_accepted', 'root_password_login']);
+    stubFile('sshd', ['PasswordAuthentication No', 'KbdInteractiveAuthentication NO', 'PermitRootLogin Prohibit-Password']);
+    expect(check().lines.ssh.state).toBe('ok');
+  });
+
+  bashTest('ssh: sshd that does not answer is "unknown"', () => {
+    expect(check({ SSHD_FAILS: '1' }).lines.ssh).toMatchObject({ state: 'unknown', codes: ['ssh_not_read'] });
+  });
+
+  // ── firewall ──────────────────────────────────────────────────────────────
+  bashTest('firewall: off', () => {
+    stubFile('ufw', ['Status: inactive']);
+    expect(check().lines.firewall).toEqual({ id: 'firewall', state: 'differs', codes: ['firewall_inactive'], names: [], count: null });
+  });
+
+  bashTest('firewall: on, but what comes in is let through by default', () => {
+    stubFile('ufw', UFW.map((l) => l.replace('deny (incoming)', 'allow (incoming)')));
+    expect(check().lines.firewall).toMatchObject({ state: 'differs', codes: ['incoming_not_denied'] });
+    stubFile('ufw', UFW.map((l) => l.replace('deny (incoming)', 'reject (incoming)')));
+    expect(check().lines.firewall.state).toBe('ok');
+    stubFile('ufw', UFW.filter((l) => !l.startsWith('Default:')));
+    expect(check().lines.firewall.codes).toEqual(['incoming_not_denied']);
+  });
+
+  bashTest('firewall: ufw that does not answer is "unknown"', () => {
+    expect(check({ UFW_FAILS: '1' }).lines.firewall).toMatchObject({ state: 'unknown', codes: ['firewall_not_read'] });
+  });
+
+  // ── alerting ──────────────────────────────────────────────────────────────
+  bashTest('alerting: the file Alertmanager reads is not the one OSCAR writes', () => {
+    put(path.join(amDir, 'alertmanager.yml'), 'route:\n  receiver: web.hook\n# Auto-generated by OSCAR\n');
+    const r = check();
+    expect(stateOf(r)).toEqual(only('alerting', 'differs'));
+    expect(r.lines.alerting.codes).toEqual(['not_written_by_oscar']);
+    put(path.join(amDir, 'alertmanager.yml'), '');
+    expect(check().lines.alerting.codes).toEqual(['not_written_by_oscar']);
+  });
+
+  bashTest('alerting: OSCAR\'s file that sends nothing is still OSCAR\'s', () => {
+    put(path.join(amDir, 'alertmanager.yml'), '# Auto-generated by OSCAR (do not edit by hand).\n# Sends nothing: no recipient is set.\n');
+    expect(stateOf(check())).toEqual(ALL_OK);
+  });
+
+  bashTest('alerting: a file the server cannot write', () => {
+    fs.chmodSync(path.join(amDir, 'alertmanager.yml'), 0o444);
+    const r = check();
+    fs.chmodSync(path.join(amDir, 'alertmanager.yml'), 0o644);
+    expect(r.lines.alerting).toMatchObject({ state: 'differs', codes: ['not_writable_by_oscar'] });
+  });
+
+  bashTest('alerting: no Alertmanager on the host is "skipped"; a file that cannot be found is "unknown"', () => {
+    fs.rmSync(path.join(amDir, 'alertmanager.yml'));
+    expect(check().lines.alerting).toMatchObject({ state: 'unknown', codes: ['alerting_file_not_read'] });
+    fs.rmSync(path.join(stub, 'c', 'oscar-alertmanager', 'am'));
+    expect(check().lines.alerting).toMatchObject({ state: 'unknown', codes: ['alerting_file_not_read'] });
+    noContainer('oscar-alertmanager');
+    const r = check();
+    expect(r.lines.alerting).toEqual({ id: 'alerting', state: 'skipped', codes: ['not_installed'], names: [], count: null });
+    expect(stateOf(r)).toEqual(only('alerting', 'skipped'));
+  });
+
+  // ── The host's own settings ───────────────────────────────────────────────
+  bashTest('a line the host leaves out is "skipped", is not looked at, and the others are', () => {
+    stubFile('ufw', ['Status: inactive']);
+    stubFile('nginx.conf', '');
+    const r = check({ OSCAR_HOST_CHECK_SKIP: 'proxy firewall' });
+    expect(r.code).toBe(0);
+    expect(stateOf(r)).toEqual({ ...ALL_OK, proxy: 'skipped', firewall: 'skipped' });
+    expect(r.lines.proxy).toEqual({ id: 'proxy', state: 'skipped', codes: ['by_setting'], names: [], count: null });
+    expect(log('commands.log').sort()).toEqual(['journalctl -t oscar-deploy -o cat --no-pager', 'sshd -T']);
+  });
+
+  bashTest('a setting it does not know is refused before anything is read or written', () => {
+    for (const env of [{ OSCAR_HOST_CHECK_SKIP: 'everything' }, { OSCAR_HOST_CHECK_SKIP: 'ssh; rm -rf /' }, { OSCAR_HOST_CHECK_SKIP: 'ssh *' }, { OSCAR_APP_PORT: '3001;id' }, { OSCAR_APP_PORT: '' + '9'.repeat(6) },
+      { OSCAR_CONTAINER: 'oscar --format x' }, { OSCAR_CONTAINER: '-oscar' }]) {
+      const r = check(env);
+      expect([JSON.stringify(env), r.code, r.out.includes('refused'), r.result]).toEqual([JSON.stringify(env), 2, true, null]);
+    }
+    expect(check({}, ['install']).code).toBe(2);
+    expect(log('docker.log')).toEqual([]);
+    expect(log('commands.log')).toEqual([]);
+  });
+
+  bashTest('another name for the server\'s container is followed, its runner with it', () => {
+    container('oscar-two', `${IMAGE}@${D_RUN}`, { data: sh(dataDir) });
+    container('oscar-two-runner', `${IMAGE}@${D_OTHER}`);
+    stubFile('compose-images', [`${IMAGE}@${D_RUN}`, `${IMAGE}@${D_OTHER}`, `prom/prometheus:v3.17.0@${D_PROM}`, `grafana/loki:3.7.11@${D_LOKI}`, `prom/alertmanager:v0.35.1@${D_AM}`]);
+    const r = check({ OSCAR_CONTAINER: 'oscar-two' });
+    expect(r.lines.image.codes).toEqual(['runner_runs_another_image']);
+  });
+
+  // ── The result ────────────────────────────────────────────────────────────
+  bashTest('several lines at once: each says its own, and the pass ends well', () => {
+    put(path.join(repo, 'OSCAR_Deploy', '.env'), `OSCAR_IMAGE_DIGEST=${D_OTHER}\n`);
+    fs.appendFileSync(path.join(repo, 'compatibility.json'), '\n');
+    fs.appendFileSync(path.join(sbin, 'oscar-refresh-collection'), '# x\n');
+    container('oscar-loki', `grafana/loki:3.7.10@${D_LOKI_OLD}`);
+    container('oscar-prometheus', `prom/prometheus:v3.16.0@${D_OTHER}`);
+    stubFile('sshd', SSHD.map((l) => l.replace('passwordauthentication no', 'passwordauthentication yes')));
+    stubFile('ufw', ['Status: inactive']);
+    put(path.join(amDir, 'alertmanager.yml'), 'route: {}\n');
+    stubFile('nginx.conf', nginxOf(['sites-enabled/oscar', siteOf('location / {', `    ${PASS}`, '    proxy_set_header Host $host;', '}')]));
+    const r = check();
+    expect(r.code).toBe(0);
+    expect(stateOf(r)).toEqual(Object.fromEntries(H.LINES.map((id) => [id, 'differs'])));
+    expect(r.lines.containers.names).toEqual(['oscar-loki', 'oscar-prometheus']);
+    expect(r.lines.checkout.count).toBe(1);
+    expect(r.stdout).toMatch(/^differs\s+containers\s+container_image_differs \(oscar-loki oscar-prometheus\)$/m);
+    expect(r.stdout).toMatch(/^differs\s+checkout\s+files_changed \[1\]$/m);
+    expect(H.readHostCheck({ file: resultFile() }).counts).toEqual({ ok: 0, differs: 8, unknown: 0, skipped: 0 });
+  });
+
+  bashTest('names: twelve at most, each once, and only plain words', () => {
+    for (let i = 0; i < 15; i += 1) container(`oscar-extra-${String(i).padStart(2, '0')}`, `busybox:1@${D_OTHER}`);
+    const r = check();
+    expect(r.lines.containers.names).toHaveLength(12);
+    expect(new Set(r.lines.containers.names).size).toBe(12);
+    put(path.join(backupLib, 'a name with spaces.sh'), 'x');
+    put(path.join(backupLib, 'plain.sh'), 'x');
+    const again = check();
+    expect(again.lines.scripts.names).toEqual(['plain.sh']);
+    expect(again.code).toBe(0);
+    expect(H.readHostCheck({ file: resultFile() }).state).toBe('reported');
+  });
+
+  bashTest('a result replaces the one before, whole', () => {
+    container('oscar-loki', `grafana/loki:3.7.10@${D_LOKI_OLD}`);
+    expect(check().lines.containers.state).toBe('differs');
+    container('oscar-loki', `grafana/loki:3.7.11@${D_LOKI}`);
+    const r = check();
+    expect(stateOf(r)).toEqual(ALL_OK);
+    expect(fs.readdirSync(dataDir)).toEqual(['host-check.json']);
+  });
+
+  bashTest('"show" prints the last result and looks at nothing', () => {
+    expect(check({}, ['show']).stdout.trim()).toBe('no result yet');
+    check();
+    fs.rmSync(path.join(stub, 'commands.log'));
+    const shown = check({}, ['show']);
+    expect(shown.code).toBe(0);
+    expect(JSON.parse(shown.stdout)).toEqual(shown.result);
+    expect(log('commands.log')).toEqual([]);
+  });
+
+  bashTest('nowhere to write the result: the lines are printed, the pass says it could not write, and nothing is written', () => {
+    fs.rmSync(path.join(stub, 'c', 'oscar', 'data'));
+    const r = check();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('the result is not written');
+    expect(r.stdout.trim().split('\n')).toHaveLength(8);
+    expect(r.result).toBeNull();
+    const elsewhere = check({ OSCAR_DATA_DIR: sh(path.join(root, 'no-such-folder')) });
+    expect([elsewhere.code, elsewhere.result]).toEqual([1, null]);
+    expect(check({ OSCAR_DATA_DIR: sh(path.join(root, 'no-such-folder')) }, ['show']).code).toBe(1);
+  });
+
+  bashTest('the checkout is found from the server\'s container, or where the setting says', () => {
+    const copy = path.join(root, 'elsewhere');
+    fs.cpSync(repo, copy, { recursive: true });
+    fs.appendFileSync(path.join(copy, 'Bruno_Collection', 'VERSION'), 'x\n');
+    expect(check().lines.checkout.state).toBe('ok');
+    const r = check({ OSCAR_REPO: sh(copy) });
+    expect(r.lines.checkout).toMatchObject({ state: 'differs', codes: ['files_changed'] });
+  });
+});

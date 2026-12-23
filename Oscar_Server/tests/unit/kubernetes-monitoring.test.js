@@ -433,11 +433,14 @@ describe('what OSCAR adds (monitoring/oscar)', () => {
     // chart has its own rules for Alertmanager and Prometheus, under its own
     // job names, and its own Watchdog: the group's rules would select
     // nothing there, and its heartbeat would be a second weekly e-mail.
-    expect(generator.DOCKER_HOST_GROUPS).toEqual(['oscar.alert-chain']);
+    // #1670: so is the group of the daily check of a host. A cluster has no
+    // such check: there "the check has not run" would fire for ever.
+    expect(generator.DOCKER_HOST_GROUPS).toEqual(['oscar.alert-chain', 'oscar.host-check']);
     const vpsGroups = yaml.load(read('OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml')).groups.map(g => g.name);
-    expect(vpsGroups).toContain('oscar.alert-chain');
+    for (const name of generator.DOCKER_HOST_GROUPS) expect(vpsGroups).toContain(name);
     const clusterGroupNames = rules.flatMap(r => r.spec.groups.map(g => g.name));
-    expect(clusterGroupNames).toEqual(expect.arrayContaining(vpsGroups.filter(g => g !== 'oscar.alert-chain')));
+    expect(clusterGroupNames).toEqual(expect.arrayContaining(vpsGroups.filter(g => !generator.DOCKER_HOST_GROUPS.includes(g))));
+    for (const name of generator.DOCKER_HOST_GROUPS) expect(clusterGroupNames).not.toContain(name);
     expect(clusterGroupNames).not.toContain('oscar.alert-chain');
     expect(rules.flatMap(r => r.spec.groups.flatMap(g => g.rules.map(x => x.alert)))).not.toContain('OscarAlertingHeartbeat');
     // The chart's own rules for the chain, and its Watchdog, are left on.
