@@ -345,7 +345,9 @@ describe('oscar-run-destinations.sh, run', () => {
     ].join('\n'));
     // What was checked is what was put in place, and no file of rules is left behind.
     expect(fs.readFileSync(path.join(stub, 'nft', 'checked'), 'utf8')).toBe(applied());
-    expect(fs.readdirSync(state).sort()).toEqual(['resolved', 'subnet']);
+    expect(fs.readdirSync(state).sort()).toEqual(['resolved', 'since', 'subnet']);
+    // Since when the kernel notes: now.
+    expect(Math.abs(Number(fs.readFileSync(path.join(state, 'since'), 'utf8')) - Date.now() / 1000)).toBeLessThan(120);
   });
 
   bashTest('install where the connection of the proof is not noted: it says so, and ends badly', () => {
@@ -394,6 +396,8 @@ describe('oscar-run-destinations.sh, run', () => {
   // ── refresh ───────────────────────────────────────────────────────────────
   bashTest('refresh: the rules in place are left as they are, so what was noted is kept; a network made again gets its rules, the sets kept', () => {
     installed();
+    const sinceAtInstall = Math.floor(Date.now() / 1000) - 3 * 86400;
+    put(path.join(state, 'since'), `${sinceAtInstall}\n`);
     expect(run(['refresh']).code).toBe(0);
     expect(nftAsked(/-f /)).toEqual([]);
     // The runs' network was made again, with another range.
@@ -405,11 +409,15 @@ describe('oscar-run-destinations.sh, run', () => {
     expect(applied()).not.toContain(SUBNET);
     expect(applied()).not.toMatch(/delete|flush table|flush ruleset/);
     expect(fs.readFileSync(path.join(state, 'subnet'), 'utf8')).toBe('172.31.0.0/16\n');
-    // After a restart of the machine the table is gone: it is put back.
+    // The table was there all along: what was noted is kept, and so is the instant it is noted since.
+    expect(Number(fs.readFileSync(path.join(state, 'since'), 'utf8'))).toBe(sinceAtInstall);
+    // After a restart of the machine the table is gone: it is put back, and the kernel notes from now.
     fs.rmSync(path.join(stub, 'nft', 'table'));
+    put(path.join(state, 'since'), `${Math.floor(Date.now() / 1000) - 5 * 86400}\n`);
     forgetLogs();
     expect(run(['refresh']).code).toBe(0);
     expect(nftAsked(/^-f /)).toHaveLength(1);
+    expect(Math.abs(Number(fs.readFileSync(path.join(state, 'since'), 'utf8')) - Date.now() / 1000)).toBeLessThan(120);
   });
 
   bashTest('refresh: rules the packet filter refuses are not put in place, and it ends badly', () => {
@@ -503,15 +511,31 @@ describe('oscar-run-destinations.sh, run', () => {
 
   bashTest('check: runs were made and nothing was noted: the noting does not see them, and that is said; without runs, nothing noted is fine', () => {
     installed();
+    const notingSince = (secondsAgo) => put(path.join(state, 'since'), `${Math.floor(Date.now() / 1000) - secondsAgo}\n`);
+    known({ runs: 0 });
+    expect(check().out).toBe('ok - 0\n');
+    // Installed a moment ago: the runs of the last day may be from before the rules, and nothing is concluded.
+    known({ runs: 5 });
+    expect(check().out).toBe('ok - 0\n');
+    notingSince(86400 - 600);
+    expect(check().out).toBe('ok - 0\n');
+    // In place for a day or more: the runs counted were all made under the rules.
+    notingSince(86400 + 60);
+    expect(check().out).toBe('unknown nothing_noted 0\n');
     known({ runs: 0 });
     expect(check().out).toBe('ok - 0\n');
     known({ runs: 5 });
-    expect(check().out).toBe('unknown nothing_noted 0\n');
     // The proof's own connection is not a run's.
     noted('tcp', [['192.0.2.1', 9]]);
     expect(check().out).toBe('unknown nothing_noted 0\n');
     noted('udp', [['213.186.33.99', 53]]);
     expect(check().out).toBe('ok - 0\n');
+    // An instant that does not read says nothing of how long: nothing is concluded.
+    noted('udp', []);
+    for (const odd of ['', 'yesterday\n', '-5\n', '17e9\n']) {
+      put(path.join(state, 'since'), odd);
+      expect([odd, check().out]).toEqual([odd, 'ok - 0\n']);
+    }
   });
 
   bashTest('check: what OSCAR knows is not there, is old, or is not the server\'s: said, and nothing compared', () => {

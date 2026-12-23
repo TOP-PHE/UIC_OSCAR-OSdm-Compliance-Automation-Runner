@@ -69,6 +69,9 @@ WINDOW_S=172800
 REMEMBER_S=259200
 # The file OSCAR writes is refreshed every few minutes: older than this, it is not read.
 KNOWN_MAX_AGE_S=86400
+# OSCAR counts the runs of the last day: "runs were made and nothing was noted"
+# is said only once the rules have been in place that long.
+RUNS_COUNTED_S=86400
 MAX_KNOWN=2000
 TEST_ADDRESS=192.0.2.1
 TEST_PORT=9
@@ -165,10 +168,13 @@ EOF
 }
 
 # The rules are there for this subnet: nothing is done when they already are,
-# so what was noted is kept.
+# so what was noted is kept. When the table was not there (a first
+# installation, a restart of the machine), the kernel notes from now: the
+# instant is kept in $STATE/since.
 apply_rules() {
-  local subnet="$1" file
-  if table_there && [ "$(cat "$STATE/subnet" 2>/dev/null)" = "$subnet" ]; then return 0; fi
+  local subnet="$1" file fresh=1
+  if table_there; then fresh=0; fi
+  if [ "$fresh" = 0 ] && [ "$(cat "$STATE/subnet" 2>/dev/null)" = "$subnet" ]; then return 0; fi
   mkdir -p "$STATE" && chmod 700 "$STATE" || return 1
   file=$(mktemp "$STATE/.rules.XXXXXX") || return 1
   rules_for "$subnet" > "$file"
@@ -176,6 +182,14 @@ apply_rules() {
   if ! nft -f "$file" > /dev/null 2>&1; then rm -f "$file"; return 1; fi
   rm -f "$file"
   printf '%s\n' "$subnet" > "$STATE/subnet"
+  if [ "$fresh" = 1 ] || [ ! -s "$STATE/since" ]; then date -u +%s > "$STATE/since"; fi
+}
+
+# For how many seconds the kernel has been noting: 0 when it cannot be told.
+noting_for() {
+  local since
+  since=$(cat "$STATE/since" 2>/dev/null)
+  if [[ "$since" =~ ^[0-9]{1,12}$ ]]; then echo $(( $(date -u +%s) - since )); else echo 0; fi
 }
 
 # ── What OSCAR knows ────────────────────────────────────────────────
@@ -317,7 +331,9 @@ check() {
   # The proof of the noting (selftest) is not a destination of a run.
   list=$(printf '%s\n' "$list" | grep -v "^$TEST_ADDRESS tcp $TEST_PORT " || true)
   total=$(printf '%s\n' "$list" | grep -c . || true)
-  if [ "$runs" -gt 0 ] && [ "$total" -eq 0 ]; then echo "unknown nothing_noted 0"; return 0; fi
+  # Runs of the last day and nothing noted: the rules do not see them, unless
+  # they were put in place during that day (those runs may be from before).
+  if [ "$runs" -gt 0 ] && [ "$total" -eq 0 ] && [ "$(noting_for)" -ge "$RUNS_COUNTED_S" ]; then echo "unknown nothing_noted 0"; return 0; fi
   unknown=$(printf '%s\n' "$list" | awk '$5 == "-"' | grep -c . || true)
   if [ "$unknown" -gt 0 ]; then echo "differs unknown_destination $unknown"; else echo "ok - 0"; fi
 }

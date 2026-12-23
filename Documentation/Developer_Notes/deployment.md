@@ -245,7 +245,11 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     updated for each new connection from the runs' subnet to outside it), a
     15-minute timer (`refresh`: the rules for the subnet as it is, the names
     resolved and remembered three days in `/var/lib/oscar-run-destinations`),
-    and `check`, which prints one line `<state> <code> <count>`. **The rules
+    and `check`, which prints one line `<state> <code> <count>`. `since`
+    there is the instant the table was last made (an installation, a
+    restart of the machine): "runs were made and nothing was noted" is
+    concluded only a day after it, or the first check after an installation
+    raises an alert for the runs of the day before. **The rules
     file declares the table and its sets and never deletes them**: declared
     again as they are they keep their elements, so a network made again loses
     nothing that was noted.
