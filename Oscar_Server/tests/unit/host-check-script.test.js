@@ -390,7 +390,8 @@ describe('oscar-host-check.sh, run', () => {
   });
 
   bashTest('image: .env names no digest, or something that is not one', () => {
-    for (const body of ['ENCRYPTION_KEY=x\n', 'OSCAR_IMAGE_DIGEST=\n', 'OSCAR_IMAGE_DIGEST=latest\n', `OSCAR_IMAGE_DIGEST=${D_RUN.toUpperCase()}\n`, `# OSCAR_IMAGE_DIGEST=${D_RUN}\n`]) {
+    for (const body of ['ENCRYPTION_KEY=x\n', 'OSCAR_IMAGE_DIGEST=\n', 'OSCAR_IMAGE_DIGEST=latest\n', `OSCAR_IMAGE_DIGEST=${D_RUN.toUpperCase()}\n`, `# OSCAR_IMAGE_DIGEST=${D_RUN}\n`,
+      `OSCAR_IMAGE_DIGEST=sha256:${D_RUN.slice(7).toUpperCase()}\n`, `OSCAR_IMAGE_DIGEST=${D_RUN.slice(0, -1)}\n`, `OSCAR_IMAGE_DIGEST=${D_RUN}0\n`]) {
       put(path.join(repo, 'OSCAR_Deploy', '.env'), body);
       const r = check();
       expect([body, r.lines.image.state, r.lines.image.codes]).toEqual([body, 'differs', ['env_names_no_digest']]);
@@ -434,6 +435,13 @@ describe('oscar-host-check.sh, run', () => {
     fs.rmSync(path.join(repo, 'OSCAR_Deploy', '.env'));
     const r = check();
     expect(r.lines.image).toMatchObject({ state: 'unknown', codes: ['env_not_read'] });
+  });
+
+  bashTest('image: a line that could not be read in part and differs in another part differs, and says both', () => {
+    fs.rmSync(path.join(repo, 'OSCAR_Deploy', '.env'));
+    container('oscar-runner', `${IMAGE}@${D_OTHER}`);
+    const r = check();
+    expect(r.lines.image).toMatchObject({ state: 'differs', codes: ['env_not_read', 'runner_runs_another_image'] });
   });
 
   bashTest('no server container: what hangs on it is "unknown", never "ok"; the rest is still checked', () => {
@@ -495,6 +503,26 @@ describe('oscar-host-check.sh, run', () => {
     expect(r.result.release).toBe('release-2026.800');
   });
 
+  bashTest('checkout: a release whose name another\'s starts with is another release', () => {
+    put(path.join(repo, 'compatibility.json'), '{\n  "current_release": "2026.70",\n  "releases": []\n}\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'renamed');
+    git(repo, 'tag', 'release-2026.7000');
+    const r = check();
+    expect(r.lines.checkout).toMatchObject({ state: 'differs', codes: ['release_named_is_not_the_tag'] });
+    expect(r.result.release).toBe('release-2026.7000');
+  });
+
+  bashTest('checkout: changes that git cannot read are "unknown"; with no release tag the line still differs', () => {
+    fs.writeFileSync(path.join(repo, '.git', 'index'), 'not an index');
+    let r = check();
+    expect(r.lines.checkout).toMatchObject({ state: 'unknown', codes: ['changes_not_read'], count: null });
+    expect(r.result.release).toBe('release-2026.700');
+    git(repo, 'tag', '-d', 'release-2026.700');
+    r = check();
+    expect(r.lines.checkout).toMatchObject({ state: 'differs', codes: ['no_release_tag_at_head', 'changes_not_read'] });
+  });
+
   bashTest('checkout: two release tags on the commit: the one compatibility.json names is the release', () => {
     git(repo, 'tag', 'release-2026.699');
     git(repo, 'tag', 'release-2026.1000');
@@ -552,6 +580,9 @@ describe('oscar-host-check.sh, run', () => {
     container('oscar-prometheus', `prom/prometheus:latest@${D_PROM}`);
     expect(stateOf(check())).toEqual(ALL_OK);
     container('oscar-loki', `evil/loki:3.7.11@${D_LOKI}`);
+    expect(check().lines.containers.names).toEqual(['oscar-loki']);
+    // A name that is the end of the one asked for is another image too.
+    container('oscar-loki', `loki@${D_LOKI}`);
     expect(check().lines.containers.names).toEqual(['oscar-loki']);
     // A registry with a port keeps its port: only a tag is left out.
     stubFile('compose-images', [`${IMAGE}@${D_RUN}`, `prom/prometheus:v3.17.0@${D_PROM}`, `registry.example:5000/loki:3.7.11@${D_LOKI}`, `prom/alertmanager:v0.35.1@${D_AM}`]);

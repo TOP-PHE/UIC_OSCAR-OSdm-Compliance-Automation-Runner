@@ -381,6 +381,13 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - The annotations of these rules hold no `{{ }}`
   - On a cluster the group is left out
   - An installed VPS restarts Prometheus once
+- On a Docker host, the machine itself checks once a day that what runs is what the release published; the server only reads the result
+  - Never add a route that starts the check or changes what it looks at
+  - The script changes nothing but its own result.
+  - A new line of the check
+  - What cannot be read is `unknown`, never `ok`
+  - nginx is read from `nginx -T`, which prints each file under a line that names it
+  - The shell tests take 12 minutes under Git Bash on Windows
 - Both images say `NODE_ENV=production`
 - Deploy:
 - The deploy script removes the server images of earlier releases itself: by digest, after the `deployed` line, and nothing in it fails a deploy

@@ -4,6 +4,17 @@
   "current_release": "2026.708",
   "releases": [
     {
+      "release": "2026.711",
+      "date": "2026-12-23",
+      "server": "1.11.663",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.663 (listed, current_release not moved): on a Docker host the machine checks every day that what runs is what the release published (the server's image, the checkout, the installed scripts, the containers' images, the proxy's forwarded address, SSH, the firewall, the alerting file), and the Admin Dashboard's card 'This host' shows what differs (#1670). The check is a script of root's with a systemd timer (OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install, once per host); the server only reads its result (GET /v1/admin/host-check). New gauges oscar_host_check_* and the rule group oscar.host-check, a Docker host's only: OscarHostCheckNotRun fires on a host with the monitoring until the check is installed. No migration."
+      ]
+    },
+    {
       "release": "2026.710",
       "date": "2026-12-22",
       "server": "1.11.662",

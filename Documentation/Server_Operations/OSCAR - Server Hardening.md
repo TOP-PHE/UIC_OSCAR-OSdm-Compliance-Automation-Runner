@@ -62,6 +62,15 @@ cat /etc/apt/apt.conf.d/20auto-upgrades            # both values "1"
 docker ps --format '{{.Names}}  {{.Image}}  {{.Mounts}}' | grep docker.sock
 ```
 
+On the OSCAR host, several of these lines are looked at every day by the
+machine itself, with the image in service, the checkout and the installed
+scripts, and the Admin Dashboard shows what differs (*Server Admin Guide*,
+13.15). Install it once:
+
+```bash
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
+```
+
 And from outside, once a host name points at the server: a TLS test of the
 name (for example SSL Labs), and `nmap -Pn -p- <host>` showing 22, 80 and 443
 only.

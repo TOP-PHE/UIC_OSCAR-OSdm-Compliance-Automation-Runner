@@ -215,7 +215,7 @@ describe('the documents', () => {
     for (const id of H.LINES) {
       const row = section.split('\n').find((line) => line.startsWith(`| \`${id}\` |`));
       expect([id, typeof row]).toEqual([id, 'string']);
-      expect([id, row.split('|').filter((cell) => cell.trim()).length]).toEqual([id, 4]);
+      expect([id, row.split('|').filter((cell) => cell.trim()).length]).toEqual([id, 3]);
     }
     for (const state of H.STATES) expect([state, section.includes(`**${state}**`)]).toEqual([state, true]);
   });
