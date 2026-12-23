@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.708",
+  "current_release": "2026.713",
   "releases": [
     {
       "release": "2026.713",
@@ -11,7 +11,8 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.665 (listed, current_release not moved): at each run the server compares the collection it starts with the one its release published (#1671). The server's image holds a manifest of the release's collection (its version and the SHA-256 of each file a run copies); the folder is compared with it at each run's start and at each reading of the metrics. States: same, differs, other_version, unreadable, not_compared (a pod per run). A difference is a line of the run's log and a value of its row (migration 75: runs.collection_check, runs.collection_fingerprint); no run is refused. Metrics oscar_collection_check_state, oscar_collection_check_files, oscar_run_collection_checks_total; alerts OscarCollectionDiffers (critical) and OscarCollectionOtherVersion (warning), group oscar.collection. A release whose collection is a new version writes the manifest again (node scripts/generate-collection-manifest.js): a test refuses it otherwise. No collection change."
+        "Server 1.11.665: at each run the server compares the collection it starts with the one its release published (#1671). The server's image holds a manifest of the release's collection (its version and the SHA-256 of each file a run copies); the folder is compared with it at each run's start and at each reading of the metrics. States: same, differs, other_version, unreadable, not_compared (a pod per run). A difference is a line of the run's log and a value of its row (migration 75: runs.collection_check, runs.collection_fingerprint); no run is refused. Metrics oscar_collection_check_state, oscar_collection_check_files, oscar_run_collection_checks_total; alerts OscarCollectionDiffers (critical) and OscarCollectionOtherVersion (warning), group oscar.collection. A release whose collection is a new version writes the manifest again (node scripts/generate-collection-manifest.js): a test refuses it otherwise. No collection change.",
+        "Release 2026.713 (current_release): everything merged since 2026.708. Servers 1.11.661 to 1.11.665 (the entries 2026.709 to 2026.713, PRs #1672, #1673, #1676, #1674 and #1678); the collection stays OTST_V2.0.295 and the simulator 0.89.0. Without a version of their own: nodemailer 10.6.8 and Prometheus 3.17.0 on a Docker host (PR #1665), the cluster images of a release pushed again when the registry refuses a layer once (PR #1663), a test (PR #1667). Migrations 74 and 75. After the promotion, on a Docker host: make Prometheus again (its new version, three new groups of rules) and install the daily check of the host (oscar-host-check-schedule.sh install)."
       ]
     },
     {
