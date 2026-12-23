@@ -211,6 +211,63 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - **The shell tests take 12 minutes under Git Bash on Windows**
     (`OSCAR_TEST_BASH=1`) and seconds on Linux: run them alone, in the
     background.
+- **At each run the server compares the collection it copies with the
+  manifest its release published; it tells, it refuses nothing** (#1671,
+  1.11.665). `src/utils/collection-manifest.sha256` (the collection's version
+  and the SHA-256 of each file of `COLLECTION_DIRS` and `COLLECTION_FILES`,
+  `run-pod/runLayout.js`) is in the server's image, which the folder of the
+  machine cannot change. `utils/collectionFingerprint.js` (pure) holds the
+  rules, `worker/collectionCheck.js` reads the folder: a file is hashed again
+  only when its size, dates or inode changed, and checks asked at the same
+  moment share one reading. States: `same`, `differs`, `other_version` (the
+  folder's `VERSION` is not the manifest's: files not compared), `unreadable`,
+  `not_compared` (pod mode, or no manifest). `noteCollectionCheck()` in the
+  runner writes `runs.collection_check` and `collection_fingerprint`
+  (migration 75) and, unless the state is `same`, one line of the run's log.
+  - **The manifest is written by the release's pull request, not by each
+    change of the collection**: `cd Oscar_Server && node
+    scripts/generate-collection-manifest.js`, on a clean checkout.
+    `collection-manifest.test.js` asks two things: the manifest's version is
+    the collection of `compatibility.json`'s current release, and while
+    `Bruno_Collection/VERSION` is that version, every file git tracks in the
+    run's folders has the manifest's hash and no other file is named. So a
+    change of the collection that does not move `VERSION` fails there, and a
+    release PR that moves `current_release` to a new collection fails until
+    the script is run. Between two releases `main` reads `other_version`.
+  - **A line end is not hashed** (`hashOf()` reads CR LF as LF): a Windows
+    checkout writes CR LF, and the manifest must be the same from either
+    machine. The hashes are then the SHA-256 of the bytes git holds.
+  - **The manifest is kept as `sha256sum` prints its lines** (the hash, two
+    blanks, the name; `manifestText()` / `manifestFrom()`), under comment
+    lines for the version and the fingerprint: on a host `sha256sum --check`
+    reads it as it is (the guide's command, which a test runs on Linux). **Do
+    not make it JSON again with the name before the hash**: the secret scan
+    reads a name such as "Access Token.yml" followed by a long value as a
+    credential, and it reads every commit of a pull request, so a later
+    commit does not clear a finding.
+  - **What cannot be read is `unreadable`, never `not_compared`**, and is
+    alerted with `differs` (`OscarCollectionDiffers`, critical): a folder
+    made unreadable must not quiet the check. An entry a run would not copy
+    as a plain file (a link, a folder in a file's place) is a difference, and
+    so are more than 5,000 entries.
+  - **The gauges make the comparison themselves at each scrape**
+    (`currentCheck()`, a result of 10 s at most), so the alert follows the
+    folder with no run started; `oscar_run_collection_checks_total{state}`
+    counts each run's own, set to 0 for every state at start (a rule that
+    reads an increase needs the series before its first run). The rules are
+    the group `oscar.collection`, on a cluster too.
+  - **A new folder or file a run copies** goes in `runLayout.js`'s lists:
+    the check, the script and the test read them from there.
+  - **On a development set-up** whose collection is the release's version, a
+    file of your own left in the collection's folders (a data file git is
+    told to leave out) reads `differs` at each run: it is true, and it stops
+    nothing. The test of the manifest counts only what git tracks, so it
+    passes there; the script that writes the manifest does not, hence "on a
+    clean checkout".
+  - **A file system dates a file to a few milliseconds**: a kept hash is used
+    again only when the file's dates were two seconds old when it was read
+    (`SETTLED_MS`), as git does for its index. Tests give the check a clock
+    ten seconds ahead (`{ nowMs }`) when they need a hash to be kept.
 - **Both images say `NODE_ENV=production`** (#221, 1.11.635), as the
   compose file and the manifests already did for the containers they start.
   What a developer's server alone does, and why a container started by hand
