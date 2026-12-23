@@ -145,6 +145,34 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     (`cheerio`, `cheerio-select`, `css-select`, the two parse5 companions).
     The replay gave the same recordings with the two trees (65,450 checks,
     73 failed as the scenarios expect) and the same exit codes.
+  - **`domutils` ^4.1.0 is a third such floor, and `axios` ^1.21.0 a plain
+    one** (#1675, 1.11.663). `axios` 1.21 is the line `@usebruno/cli` 4.4.0
+    asks for itself (`1.21.0`); the lockfile held 1.20.0 under an older
+    floor and takes 1.21.1. `domutils` is fixed in 4.1.0
+    alone (there is no later 3.x), and `cheerio` 1.2.0 and `cheerio-select`
+    2.1.0, the latest, still ask for 3: a floor over them again. Version 4
+    is an ES module and brings a `domhandler` 6, a `dom-serializer` 3, a
+    `domelementtype` 3 and an `entities` 9 of its own, under
+    `domutils/node_modules`. **Unlike `parse5` 8, it does not work under
+    `cheerio` at all**: loaded by Node's own `require`, every selection of
+    `cheerio` and of `css-select` throws "adapter.isTag is not a function".
+    Lost to a script besides those of #1651: `domutils` and `htmlparser2`
+    ("Error loading module domutils: Unexpected token 'export'"), seen in a
+    real `bru run --sandbox=developer` of a one-request collection with the
+    two trees; `cheerio`, `cheerio-select` and `css-select` could not be
+    required before either. **Remove the `domutils` floor when `cheerio`
+    asks for 4 itself**: until then anything that would load `cheerio` in a
+    run breaks, and `dependency-overrides.test.js` fails on a script of the
+    collection that requires a package loading it. The proof is the one of
+    #1651: the two trees by file hash (every difference in `axios`,
+    `domutils` and the four folders under it), the files V8 compiled in the
+    224 `_38` runs (the same 1,238 with either tree, six of `axios`, none of
+    `domutils`, `htmlparser2`, `cheerio`, `cheerio-select`, `css-select`),
+    and the replay (the same recordings: 65,450 checks, 73 failed as the
+    scenarios expect). **Two recordings can be made side by side** on one
+    simulator, each from a tree of its own (the collection writes its
+    reports beside itself), with `SIM_TRUSTED_ADDRESSES=127.0.0.1,::1`:
+    46 minutes for the 224 scenarios in chunks of 28.
   - **`--ignore-scripts`**: the one install script in the tree today is
     protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
     `hasInstallScript` to the lockfile, read that script before deciding;

@@ -4,6 +4,17 @@
   "current_release": "2026.708",
   "releases": [
     {
+      "release": "2026.711",
+      "date": "2026-12-23",
+      "server": "1.11.663",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.663 (listed, current_release not moved): dependency update of the Bruno CLI's tree only (#1675). axios 1.21.1 (floor ^1.21.0, the line @usebruno/cli 4.4.0 asks for) and domutils 4.1.2 (floor ^4.1.0, with the four packages it brings), for the three findings the image scan lists since 2026-12-23. No code of the server, of the collection or of the simulator changes. A script can no longer require domutils nor htmlparser2 (cheerio, cheerio-select and css-select could not be required before, #1651); the collection requires ajv and modules of Node only. The 224 OSDM 3.8 scenarios give the same recordings with the two trees (65,450 checks, 73 failed as expected, 244 warnings) and load the same 1,238 files of the tree."
+      ]
+    },
+    {
       "release": "2026.710",
       "date": "2026-12-22",
       "server": "1.11.662",
