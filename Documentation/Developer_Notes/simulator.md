@@ -300,6 +300,38 @@
     token check, every key-only account of the provider compared);
     `createApp()` takes `keyOnly` (provider → Set), kept in step by
     `accounts.js` as `keyOnly` in `accounts.json`.
+  - **The journal is tied line to line, and the accounts are compared with
+    it** (#1683, simulator 0.90.0, server 1.11.667). `src/journal.js`
+    (`createJournal({ file, headFile, write, now, log })`): a line is its
+    JSON body with `seq`, then `,"tie":"…"}` (SHA-256 of the tie before and
+    of the body, start `TIE_START`); the end is kept in memory, in
+    `<data>/audit.head` and printed by `server.js` (`journalLine()`).
+    `scan()` names breaks by `KINDS`; a start that finds the journal ends
+    before, or differs from, the head, or tied lines with no readable head
+    (`end_unknown`), writes a `journal_break_found` line,
+    which is a break of every later check: **a break stays until journal
+    and head are both moved aside** (the guide's commands, two tests).
+    **Every writer of the journal goes through `audit()` of `accounts.js`**
+    (`journal.append`), and **a line about one account carries `state:
+    stateNow(key, id)`** (`stateOf()`: a digest of the stored digests, the
+    key's mode and `createdAt`): a new action on an account goes in
+    `ONE_STATE`, a line for all accounts in `ALL_STATES`, or the next
+    check reads the account as changed by hand. A folder of before gets
+    one `accounts_recorded` line at its first start. `accounts.check()`
+    reads the accounts **file** (not the memory) against
+    `statesInJournal()`: `no_line`, `changed`, `missing`. It runs at
+    creation, daily (`server.js`), and at each `GET /admin/api/audit`,
+    whose answer carries it; `auditTail()` strips `tie`, `state`,
+    `states`. `metrics.watchJournal(() => accounts.lastCheck())` puts the
+    numbers in the snapshot (`journal`), OSCAR's relay writes
+    `osdm_sim_journal_*` / `osdm_sim_accounts_*` (`addJournal()`, fixed
+    states and kinds only), `checkView()` (`admin-simulator.js`) keeps
+    fixed words, whole numbers and names, and the page draws
+    `checkLines()`. `JOURNAL_BREAKS` on the page is pinned to the
+    simulator's `KINDS`, `DIFFERENCE_WHAT` to the relay's
+    `ACCOUNT_KINDS`; the three alerts to their promtool cases by
+    `simulator-journal-alerts.test.js`. An OSCAR test that builds a
+    simulator calls `metrics.watchJournal()` as `server.js` does.
   - **`node --test` takes a glob, not a directory**, on Node 22 and later
     (`node --test "tests/*.test.js"`), and its lcov reporter does not create the
     destination directory. Sonar's coverage run starts from the repository root

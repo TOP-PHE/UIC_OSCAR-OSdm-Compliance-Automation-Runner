@@ -24,6 +24,8 @@ td.actions{text-align:right;white-space:nowrap}
 .btn-danger{background:#c62828;color:#fff}
 .btn-danger:hover{background:#8e0000}
 .muted{font-size:12px;color:#90a4ae}
+.journal-check p{margin:2px 0}
+.check-warn{font-size:12px;color:#b71c1c;font-weight:600}
 .empty{padding:18px;text-align:center;color:#90a4ae;font-size:13px}
 .tabs{display:flex;gap:4px;border-bottom:2px solid #eceff1;margin:0 0 10px}
 .tab{padding:8px 14px;color:#607d8b;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-2px;font-weight:600}
@@ -92,7 +94,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
         <option value="365">Last 365 days</option>
       </select>
     </div>
-    <p class="muted" id="audit-help" style="display:none">The last 200 changes and refused keys, newest first, as the simulator keeps them.</p>
+    <p class="muted" id="audit-help" style="display:none">The last 200 changes and refused keys, newest first, as the simulator keeps them. Above them, what the simulator found when it checked that its journal holds and that its accounts are as the journal says.</p>
   </div>
 
   <section id="accounts-view">

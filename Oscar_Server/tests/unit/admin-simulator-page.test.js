@@ -180,6 +180,9 @@ test('the audit says who did what, in words', () => {
   expect(auditWhat({ action: 'imported_clients_file', count: 36 })).toBe('imported the clients file (36 accounts)');
   expect(auditWhat({ action: 'admin_key_refused', address: '203.0.113.9' })).toBe('refused a wrong key from 203.0.113.9');
   expect(auditWhat({ action: 'something_new' })).toBe('something_new');
+  // #1683: the two lines the simulator writes by itself about its journal.
+  expect(auditWhat({ action: 'accounts_recorded', count: 40 })).toBe('wrote down the accounts as they were found (40 accounts)');
+  expect(auditWhat({ action: 'journal_break_found', kind: 'end_removed' })).toBe('found at its start that the journal\'s end was not the one it had written');
   const table = auditNode(fakeDoc, [{ at: '2026-10-23T07:00:00Z', by: 'admin<b>@x', action: 'account_deleted', provider: 'beta', clientId: 'beta.x' }]);
   expect(textOf(table)).toContain('admin<b>@x');
   expect(all(table, (n) => n.tag === 'b')).toEqual([]);
@@ -257,14 +260,87 @@ test('the version line says what a simulator too old for OSCAR lacks, from the r
   const { versionView } = require('../../src/api/routes/admin-simulator').views;
   // Every need the route names has its words on the page.
   expect(Object.keys(VERSION_NEEDS)).toEqual(Object.keys(versionView({ version: '1.0.0' }).needs));
-  expect(versionText(versionView({ version: '0.86.0' }))).toEqual({ text: 'Simulator version 0.86.0.', warn: false });
+  expect(versionText(versionView({ version: '0.90.0' }))).toEqual({ text: 'Simulator version 0.90.0.', warn: false });
+  // #1683: the check of the journal and of the accounts needs 0.90.0.
+  expect(versionText(versionView({ version: '0.86.0' }))).toEqual({
+    text: 'Simulator version 0.86.0: too old for the check of the journal and of the accounts (0.90.0). Update the simulator.', warn: true });
   // #1631: the subscription keys of the accounts need 0.86.0.
   expect(versionText(versionView({ version: '0.85.0' }))).toEqual({
-    text: 'Simulator version 0.85.0: too old for the subscription keys of the accounts (0.86.0). Update the simulator.', warn: true });
-  expect(versionText(versionView({ version: '0.56.3' }))).toEqual({
-    text: 'Simulator version 0.56.3: too old for the figures in Grafana (0.57.0) and the subscription keys of the accounts (0.86.0). Update the simulator.', warn: true });
+    text: 'Simulator version 0.85.0: too old for the subscription keys of the accounts (0.86.0) and the check of the journal and of the accounts (0.90.0). Update the simulator.', warn: true });
+  expect(versionText(versionView({ version: '0.56.3' })).text).toBe(
+    'Simulator version 0.56.3: too old for the figures in Grafana (0.57.0) and the subscription keys of the accounts (0.86.0) and the check of the journal and of the accounts (0.90.0). Update the simulator.');
   expect(versionText(versionView({ version: '0.55.0' })).text).toBe(
-    'Simulator version 0.55.0: too old for the trusted address of the OSCAR server (0.56.0) and the figures in Grafana (0.57.0) and the subscription keys of the accounts (0.86.0). Update the simulator.');
+    'Simulator version 0.55.0: too old for the trusted address of the OSCAR server (0.56.0) and the figures in Grafana (0.57.0) and the subscription keys of the accounts (0.86.0) and the check of the journal and of the accounts (0.90.0). Update the simulator.');
   expect(versionText(versionView({ status: 'ok' }))).toEqual({ text: 'Simulator version: not given (before 0.15.0).', warn: true });
   expect(versionText(versionView({ version: '<b>1</b>' })).warn).toBe(true);
+});
+
+// #1683: what the simulator's check of its journal and of its accounts found.
+describe('the check of the journal and of the accounts (#1683)', () => {
+  const constOf = (name) => {
+    const lines = SOURCE.split('\n');
+    const start = lines.findIndex(l => l.startsWith(`const ${name} = {`));
+    const end = lines.findIndex((l, i) => i > start && l === '};');
+    return vm.runInNewContext(`${lines.slice(start, end + 1).join('\n')}\n${name}`);
+  };
+  const JOURNAL_BREAKS = constOf('JOURNAL_BREAKS');
+  const DIFFERENCE_WHAT = constOf('DIFFERENCE_WHAT');
+  const journalText = lift('journalText', { JOURNAL_BREAKS });
+  const accountsText = lift('accountsText', {});
+  const checkLines = lift('checkLines', { journalText, accountsText, DIFFERENCE_WHAT });
+  const checkNode = lift('checkNode', { el, checkLines });
+  const { checkView } = require('../../src/api/routes/admin-simulator').views;
+  const whole = { checkedAt: 'x', journal: { state: 'whole', lines: 43, before: 2, tied: 41, breaks: 0, first: null }, accounts: { readable: true, compared: 40, counts: { no_line: 0, changed: 0, missing: 0 }, differences: [] } };
+
+  test('a journal that holds and accounts as it says: two quiet lines', () => {
+    expect(checkLines(checkView(whole))).toEqual([
+      { text: 'Journal: it holds. 41 line(s) tied to one another (2 written before the check existed).', warn: false },
+      { text: 'Accounts: 40 compared with the journal, each as its last line says.', warn: false },
+    ]);
+    expect(journalText({ state: 'whole', tied: 3, before: 0 }).text).toBe('Journal: it holds. 3 line(s) tied to one another.');
+    expect(journalText({ state: 'not_started', before: 57 })).toEqual({ text: 'Journal: no line is tied yet (57 written before the check existed).', warn: false });
+  });
+
+  test('a journal that does not hold names its first place and what it is; one that does not read says so', () => {
+    expect(journalText({ state: 'broken', breaks: 2, first: { line: 7, kind: 'missing' } })).toEqual({ text: 'Journal: it does not hold, in 2 place(s). The first at line 7: lines are missing.', warn: true });
+    expect(journalText({ state: 'broken', breaks: 1, first: { line: null, kind: null } }).text).toBe('Journal: it does not hold, in 1 place(s). The first: it does not hold.');
+    expect(journalText({ state: 'broken', breaks: null, first: null }).text).toBe('Journal: it does not hold, in ? place(s). The first: it does not hold.');
+    expect(journalText({ state: 'unreadable' })).toEqual({ text: 'Journal: the simulator could not read it.', warn: true });
+  });
+
+  test('every kind of break the simulator knows has its words, and every kind of difference', () => {
+    const { KINDS } = require('../../../OSDM_Simulator/src/journal');
+    expect(Object.keys(JOURNAL_BREAKS).sort()).toEqual([...KINDS].sort());
+    const { ACCOUNT_KINDS } = require('../../src/utils/simulatorMetricsText');
+    expect(Object.keys(DIFFERENCE_WHAT)).toEqual(ACCOUNT_KINDS);
+  });
+
+  test('accounts that are not as the journal says are counted, then named one by one with what differs', () => {
+    const check = checkView({ ...whole, accounts: { readable: true, compared: 40, counts: { no_line: 1, changed: 1, missing: 1 }, differences: [
+      { provider: 'gamma', clientId: 'gamma.by-hand', kind: 'no_line' }, { provider: 'gamma', clientId: 'gamma.tst01', kind: 'changed' }, { provider: 'beta', clientId: 'beta.gone', kind: 'missing' },
+    ] } });
+    expect(checkLines(check).slice(1)).toEqual([
+      { text: 'Accounts: 3 not as the journal says (of 40 compared). Each was changed outside the simulator.', warn: true },
+      { text: 'gamma/gamma.by-hand: no line of the journal says where it comes from.', warn: true },
+      { text: 'gamma/gamma.tst01: not as its last line of the journal left it.', warn: true },
+      { text: 'beta/beta.gone: in the journal, but not in the accounts file.', warn: true },
+    ]);
+    expect(accountsText({ readable: false })).toEqual({ text: 'Accounts: the simulator could not read its accounts file.', warn: true });
+  });
+
+  test('a simulator that makes no check says so in one line', () => {
+    expect(checkLines(null)).toEqual([{ text: 'This simulator does not check its journal (before 0.90.0).', warn: false }]);
+  });
+
+  test('the lines are drawn as text, a warning apart from a quiet line: an account\'s name with markup stays text', () => {
+    const check = checkView({ ...whole, accounts: { readable: true, compared: 1, counts: { no_line: 1, changed: 0, missing: 0 }, differences: [{ provider: 'gamma', clientId: '<img src=x onerror=1>', kind: 'no_line' }] } });
+    const node = checkNode(fakeDoc, check);
+    expect(node.children.map((p) => [p.tag, p.attrs.class])).toEqual([['p', 'muted'], ['p', 'check-warn'], ['p', 'check-warn']]);
+    expect(textOf(node.children[2])).toBe('gamma/<img src=x onerror=1>: no line of the journal says where it comes from.');
+    expect(all(node, (n) => n.tag === 'img')).toEqual([]);
+  });
+
+  test('the page draws the check above the journal, from the audit\'s own answer', () => {
+    expect(SOURCE).toContain('box.replaceChildren(checkNode(document, body.check), auditNode(document, body.entries || []));');
+  });
 });

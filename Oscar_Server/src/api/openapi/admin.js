@@ -217,7 +217,7 @@ module.exports = {
   },
   '/v1/admin/simulator/audit': {
     get: { tags, summary: 'The simulator\'s audit of account changes (#930)', security: bearer,
-      description: `${SIM_CALL} { entries: [{ at, by, action, provider, clientId, count, address, alone }] }, at most 200; never a secret.`,
+      description: `${SIM_CALL} { entries: [{ at, by, action, provider, clientId, count, address, alone, kind }], check }, at most 200 entries; never a secret. check (#1683, simulator 0.90.0; null before) is what the simulator found when it checked its journal and its accounts at this read: { checkedAt, journal: { state: whole | broken | not_started | unreadable, lines, before, tied, breaks, first: { line, kind } }, accounts: { readable, compared, counts: { no_line, changed, missing }, differences: [{ provider, clientId, kind }] } }.`,
       responses: { 200: { description: 'Audit' }, ...simErrors } },
   },
   '/v1/admin/simulator/stats': {

@@ -4,6 +4,17 @@
   "current_release": "2026.713",
   "releases": [
     {
+      "release": "2026.715",
+      "date": "2026-12-23",
+      "server": "1.11.667",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.667 and simulator 0.90.0: the simulator's administration journal can be checked (#1683). Each line of the journal is tied to the line before it and its end is written down beside it and in the container's log; each line about an account says the account's state after the change. At each start, once a day and when an administrator opens Admin → OSDM Simulator, tab Audit, the simulator checks that the journal holds and that its accounts file is as the journal says, and names each account that is not. OSCAR shows the result above the journal, relays it to Prometheus as numbers (osdm_sim_journal_*, osdm_sim_accounts_*), and has three alerts and four dashboard figures for it. No migration. The simulator's first start of 0.90.0 writes the accounts down as it finds them. Listed without moving current_release (2026.713)."
+      ]
+    },
+    {
       "release": "2026.714",
       "date": "2026-12-23",
       "server": "1.11.666",

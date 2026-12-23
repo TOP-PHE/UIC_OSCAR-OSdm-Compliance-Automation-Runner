@@ -469,7 +469,9 @@ that key, and saves address and key only if it answers. A new secret is shown on
 deleted account, and the old secret of a reset one, are refused at once,
 tokens included; the other accounts and their bookings are not touched. Each
 change is a line of `deploy/data/audit.log`, with the OSCAR administrator who
-asked. The API is called by the OSCAR server only: to keep it to that server,
+asked; since 0.90.0 the simulator checks that this journal holds and that the
+accounts are as it says (*The journal and the accounts are checked*, below).
+The API is called by the OSCAR server only: to keep it to that server,
 fill in the `allow` / `deny` lines of the `/admin/` location in the nginx site
 with the OSCAR server's address (a site set up before 0.51.0 has no such
 location; add the block of `nginx-osdm-simulator.conf.example`). They go
@@ -698,7 +700,9 @@ its requests by status and provider, its rate-limit refusals, and its host's
 memory, swap, CPU, load and disk. Use it during a load test: the simulator's
 host may give way before OSCAR does. The alerts (unreachable, swap in use,
 memory over 90 %, slow answers, 429s to OSCAR, disk nearly full, event loop
-delayed) go to OSCAR's administrators by e-mail like OSCAR's own.
+delayed) go to OSCAR's administrators by e-mail like OSCAR's own. Three more
+are about the journal and the accounts (0.90.0): *The journal and the
+accounts are checked*, below.
 
 Nothing is installed on this host for it. OSCAR reads `GET
 /admin/api/metrics` with the administration key it already holds (Admin →
@@ -780,6 +784,123 @@ has no address); read it in nginx's access log instead.
 An installed simulator takes the log rotation, and the setting above, at its
 next `docker compose up -d`; the automatic update only restarts the
 container. The other limits come with the code.
+
+### The journal and the accounts are checked (#1683)
+
+Since simulator 0.90.0 the simulator can tell when its administration journal
+(`deploy/data/audit.log`) or its accounts (`deploy/data/accounts.json`) were
+changed outside it, that is by someone writing in the data folder instead of
+going through OSCAR.
+
+**How.**
+
+- **Each line of the journal is tied to the line before it.** A line carries
+  its place (`seq`) and a `tie`: the SHA-256 of the tie before it and of what
+  the line says. A line removed, changed or moved then shows, since the ties
+  after it no longer hold.
+- **The journal's end is known in three places**: in the simulator while it
+  runs, in `deploy/data/audit.head` for its next start, and in the container's
+  log, which prints one line per journal line (`journal seq=12
+  action=secret_reset tie=…`). So lines removed at the end show too, and a
+  journal whose `audit.head` was removed, or no longer reads, is said at the
+  next start.
+- **Each line about an account says the account's state after the change**
+  (`state`): a digest of what the accounts file holds of it (the SHA-256 of
+  its secret and of its subscription key, how the key is sent, when the
+  account was made). It tells two states apart and gives neither the secret
+  nor the key.
+
+**What is checked**, at each start, once a day, and each time an OSCAR
+administrator opens *Admin → OSDM Simulator*, tab *Audit*:
+
+1. the journal holds: every tied line is at its place and as it was written,
+   none is missing, none was added, and its end is the one last written;
+2. the accounts file is as the journal says: every account of the file has a
+   line, each is in the state its last line left it, and every account the
+   journal leaves is in the file.
+
+**Where it shows.**
+
+- *Admin → OSDM Simulator*, tab *Audit*, above the journal: one line for the
+  journal (it holds, or its first break and what it is), one for the accounts,
+  then one line per account that is not as the journal says.
+- Grafana, dashboard *OSDM Simulator · Overview*: four figures (journal holds,
+  places where it does not, accounts not as the journal says, hours since the
+  last check).
+- Three alerts, sent like the others:
+
+| Alert | Fires when | Severity |
+|---|---|---|
+| `SimulatorJournalBroken` | the last check found a place where the journal does not hold, or could not read it, for 5 minutes | critical |
+| `SimulatorAccountsNotAsJournal` | an account is not as the journal says, or the accounts file does not read, for 5 minutes | warning |
+| `SimulatorJournalNotChecked` | no check ended in the last two days | warning |
+
+A change made by hand is seen at the next check: within a day, or at once
+when the tab *Audit* is opened.
+
+**What the check does not cover.**
+
+- The lines written before 0.90.0 carry no tie. They are counted ("written
+  before the check existed"), not checked.
+- **The first start of 0.90.0 writes the accounts down as it finds them**: one
+  line `accounts_recorded`, by `system`, with the number of accounts. From
+  that line on a change outside the simulator shows. An account changed by
+  hand before it is taken as it was found.
+- The tie holds no secret: whoever can write the data folder and takes the
+  time can write a journal that holds. That is what the third copy of the end,
+  in the container's log, is for: compare it when in doubt (below).
+- The simulator reads its accounts file at its start only. An account added
+  by hand in the file works from the next restart; the check reads the file
+  itself, and so says it before.
+
+**When `SimulatorAccountsNotAsJournal` fires.** The page names each account
+and what differs:
+
+| The page says | What it means | If it was you |
+|---|---|---|
+| no line of the journal says where it comes from | the account is in the file, and no line added it | give it a new secret from the page (the line then says its state), or delete it from the page |
+| not as its last line of the journal left it | its secret, its subscription key, how the key is sent or its date was changed in the file | give it a new secret from the page |
+| in the journal, but not in the accounts file | it was taken out of the file | add it again from the page under the same client id; delete it from the page afterwards if it is not wanted |
+
+If it was not you, nor another administrator: someone wrote in the data
+folder. Treat the simulator's host as you would OSCAR's (who connected, with
+which key, what `sudo` ran), and give every account of that provider a new
+secret.
+
+**When `SimulatorJournalBroken` fires.** The page names the first place and
+what it is (a line changed, lines missing, a line not at its place, a line
+added outside the simulator, lines removed or added at the end, the end
+written down missing). A break does
+not mend itself: it is still said after a restart, and a start that finds the
+journal's end is not the one last written says so in a line of its own
+(`journal_break_found`). First find out who changed the file. The end as the
+container's log has it, to compare with the journal's last line:
+
+```bash
+cd /opt/osdm-simulator/OSDM_Simulator/deploy
+docker compose logs --no-log-prefix osdm-simulator | grep " journal seq=" | tail -3
+tail -n 1 data/audit.log | grep -o '"seq":[0-9]*\|"tie":"[0-9a-f]*"'
+```
+
+Once that is understood, the journal is put aside **with its end**, and the
+simulator starts a new one. As root on this host, with no run going (the
+restart clears every booking and token):
+
+```bash
+cd /opt/osdm-simulator/OSDM_Simulator/deploy
+K=/root/osdm-simulator-journal-$(date +%Y-%m-%d-%H%M)
+mkdir -m 700 "$K"
+cp -p data/accounts.json "$K/"
+mv data/audit.log data/audit.head "$K/"
+docker compose restart
+docker compose logs --since 2m --no-log-prefix osdm-simulator | grep " journal seq=1 "
+```
+
+- The last line answers `journal seq=1 action=accounts_recorded tie=…`: the
+  accounts written down as they are now, and a journal that holds.
+- `audit.log` moved without `audit.head` is a break again: the end says lines
+  are gone. So is `audit.head` removed alone, at the next start.
+- The journal put aside stays in `/root`, readable by root only.
 
 ## 8. When something does not work
 

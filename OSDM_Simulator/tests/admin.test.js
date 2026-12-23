@@ -603,3 +603,51 @@ test('a subscription key: what the route refuses changes nothing', async () => {
     await sim.close();
   }
 });
+
+// #1683: the journal can be checked, and the accounts are compared with it.
+test('the journal an administrator reads comes with what its check finds, made at that read', async () => {
+  const sim = await startWithData();
+  try {
+    const before = await request(sim.base, 'GET', '/admin/api/audit');
+    assert.equal(before.status, 200);
+    assert.deepEqual([before.body.check.journal.state, before.body.check.journal.breaks], ['whole', 0]);
+    assert.deepEqual(before.body.check.accounts.counts, { no_line: 0, changed: 0, missing: 0 });
+    assert.deepEqual(before.body.check.accounts.differences, []);
+    for (const entry of before.body.entries) assert.equal('tie' in entry || 'state' in entry || 'states' in entry, false);
+
+    // The accounts file changed by hand while the simulator runs: the next read names the account.
+    const file = path.join(sim.dataDir, ACCOUNTS_FILE);
+    const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    stored.providers.alpha[0].secretSha256 = 'cd'.repeat(32);
+    fs.writeFileSync(file, JSON.stringify(stored));
+    const after = await request(sim.base, 'GET', '/admin/api/audit');
+    assert.deepEqual(after.body.check.accounts.differences, [{ provider: 'alpha', clientId: stored.providers.alpha[0].clientId, kind: 'changed' }]);
+    assert.equal(JSON.stringify(after.body.check).includes('cd'.repeat(32)), false);
+    // Refused without the key, as the rest of the administration.
+    assert.equal((await request(sim.base, 'GET', '/admin/api/audit', { key: 'wrong' })).status, 401);
+  } finally {
+    await sim.close();
+  }
+});
+
+test('the server checks the journal at its start, gives the result with its metrics and writes each line\'s place in its log', async (t) => {
+  const lines = [];
+  t.mock.method(console, 'log', (line) => lines.push(line));
+  const server = start({ SIM_PORT: '0', SIM_DATA_DIR: tempDir(), SIM_CLIENTS_FILE: writeClientsFile(REAL_SECRETS), SIM_ADMIN_KEY_SHA256: KEY_SHA256 });
+  await new Promise((resolve) => server.on('listening', resolve));
+  try {
+    const headers = { Authorization: `Bearer ${KEY}`, 'X-Admin-Actor': ACTOR };
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const metrics = await (await fetch(`${base}/admin/api/metrics`, { headers })).json();
+    assert.deepEqual([metrics.journal.state, metrics.journal.breaks, metrics.journal.tied], ['whole', 0, 1]);
+    assert.deepEqual([metrics.journal.accounts.no_line, metrics.journal.accounts.changed, metrics.journal.accounts.missing], [0, 0, 0]);
+    assert.equal(Number.isFinite(metrics.journal.checkedAtSeconds), true);
+    assert.ok(lines.some((l) => /^\S+ journal seq=1 action=imported_clients_file tie=[0-9a-f]{64}$/.test(l)), lines.join('\n'));
+    // A change through the API: its line's place is logged too, never a secret.
+    const added = await (await fetch(`${base}/admin/api/accounts/beta`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: 'beta.logged' }) })).json();
+    assert.ok(lines.some((l) => /^\S+ journal seq=2 action=account_added tie=[0-9a-f]{64}$/.test(l)), lines.join('\n'));
+    assert.equal(lines.some((l) => String(l).includes(added.clientSecret)), false);
+  } finally {
+    server.close();
+  }
+});

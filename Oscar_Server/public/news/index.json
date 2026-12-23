@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-23-simulator-journal-checked",
+    "date": "December 23, 2026",
+    "tag": "Security",
+    "title": "The simulator's journal is tied line to line, and its accounts are compared with it",
+    "summary": "For administrators: the OSDM simulator now checks that its administration journal was not altered and that its accounts are as the journal says. The result shows in Admin → OSDM Simulator, tab Audit, and raises an alert when something differs.",
+    "content": "The OSDM simulator keeps a journal of every change its administrators make to its accounts: an account added or deleted, a new secret, a subscription key. From this update each line of that journal is tied to the line before it, so that a line removed, changed or added outside the simulator shows; and each line about an account says the state the change left the account in, without giving its secret or its key. The simulator checks both at each start, once a day, and each time an administrator opens Admin → OSDM Simulator, tab Audit: that the journal holds, and that every account is as its last line says. The tab shows the result above the journal and names each account that differs, with what to do. Three alerts tell the administrators when the journal does not hold, when an account is not as the journal says, or when no check was made for two days. Nothing changes for testers: accounts, secrets, keys and tokens are as before. It takes effect once the simulator is updated to 0.90.0; until then the tab says that the simulator makes no check."
+  },
+  {
     "id": "2026-12-23-exports-in-the-audit-log",
     "date": "December 23, 2026",
     "tag": "Security",

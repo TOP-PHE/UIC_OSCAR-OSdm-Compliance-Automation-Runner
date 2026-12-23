@@ -25,17 +25,33 @@
  *
  * Every change is a line of `<data>/audit.log`: when, who, what, never a
  * secret.
+ *
+ * #1683: the journal's lines are tied to one another (journal.js), and each
+ * line about an account carries the account's `state` after the change, a
+ * digest of what the accounts file holds of it. So the accounts can be
+ * compared with the journal: an account the file holds with no line for it,
+ * or in another state than its last line says, or one the journal holds and
+ * the file does not, was changed outside the simulator. `check()` says so, at
+ * the start, once a day (server.js) and when an administrator reads the
+ * journal.
  */
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ConfigError, CLIENT_ID, clientsOf, subscriptionKeysOf, keyOnlyIdsOf, readJson } = require('./config');
+const { createJournal } = require('./journal');
 
 const FORMAT = 1;
 const MAX_ACCOUNTS_PER_PROVIDER = 500;
 const ACCOUNTS_FILE = 'accounts.json';
 const AUDIT_FILE = 'audit.log';
+const AUDIT_HEAD_FILE = 'audit.head';
+// The differences the comparison names; the others are counted.
+const MAX_DIFFERENCES_LISTED = 200;
+// The lines that say every account's state at once, and those that say one's.
+const ALL_STATES = new Set(['imported_clients_file', 'accounts_recorded']);
+const ONE_STATE = new Set(['account_added', 'secret_reset', 'subscription_key_set', 'subscription_key_removed']);
 // The audit is read from its end: the last 256 kB hold far more lines than a page shows.
 const AUDIT_TAIL_BYTES = 256 * 1024;
 // The kinds of account the naming of make-clients.js knows (#585).
@@ -87,6 +103,61 @@ function accountOfEntry(entry) {
     ...(entry.subscriptionKeySha256 ? { keyDigest: Buffer.from(entry.subscriptionKeySha256, 'hex') } : {}),
     ...(entry.keyOnly ? { keyOnly: true } : {}),
   };
+}
+
+/**
+ * #1683: what the accounts file holds of an account, as one digest: it tells
+ * two states apart and says nothing usable of the secret or the key, of which
+ * the file itself holds only the SHA-256.
+ */
+function stateOf(account) {
+  const parts = [account.digest.toString('hex'), account.keyDigest ? account.keyDigest.toString('hex') : '', account.keyOnly ? '1' : '0', String(account.createdAt)];
+  return crypto.createHash('sha256').update(`account-state-v1|${parts.join('|')}`, 'utf8').digest('hex').slice(0, 32);
+}
+
+const accountKey = (provider, clientId) => `${provider}/${clientId}`;
+
+/** Every account's state, by "provider/clientId". */
+function statesOf(accounts) {
+  const states = {};
+  for (const [key, byId] of [...accounts].sort(([a], [b]) => a.localeCompare(b))) {
+    for (const [clientId, account] of [...byId].sort(([a], [b]) => a.localeCompare(b))) states[accountKey(key, clientId)] = stateOf(account);
+  }
+  return states;
+}
+
+/** The states the journal's tied lines leave, in their order: "provider/clientId" → state. */
+function statesInJournal(entries) {
+  let known = new Map();
+  for (const entry of entries) {
+    if (ALL_STATES.has(entry.action) && entry.states && typeof entry.states === 'object') {
+      known = new Map(Object.entries(entry.states).filter(([, state]) => typeof state === 'string'));
+    } else if (typeof entry.provider === 'string' && typeof entry.clientId === 'string') {
+      const key = accountKey(entry.provider, entry.clientId);
+      if (entry.action === 'account_deleted') known.delete(key);
+      else if (ONE_STATE.has(entry.action) && typeof entry.state === 'string') known.set(key, entry.state);
+    }
+  }
+  return known;
+}
+
+/**
+ * The accounts against the journal. `kind`: `no_line` (the file holds an
+ * account the journal has no line for), `changed` (its state is not the one
+ * of its last line), `missing` (the journal holds it, the file does not).
+ */
+function differencesOf(states, known) {
+  const found = [];
+  for (const [key, state] of Object.entries(states)) {
+    if (!known.has(key)) found.push({ key, kind: 'no_line' });
+    else if (known.get(key) !== state) found.push({ key, kind: 'changed' });
+  }
+  for (const key of known.keys()) if (!Object.hasOwn(states, key)) found.push({ key, kind: 'missing' });
+  found.sort((a, b) => a.key.localeCompare(b.key));
+  return found.map(({ key, kind }) => {
+    const cut = key.indexOf('/');
+    return { provider: key.slice(0, cut), clientId: key.slice(cut + 1), kind };
+  });
 }
 
 // #1631: what an account sends besides its token, as the accounts list says it.
@@ -225,15 +296,20 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
     syncClients(key);
   }
 
+  // #1683: each line tied to the one before it.
+  const journal = createJournal({ file: auditFile, headFile: path.join(dataDir, AUDIT_HEAD_FILE), write: writeAtomically, now, log });
+
   function audit(entry) {
-    const line = JSON.stringify({ at: new Date(now()).toISOString(), ...entry });
     try {
-      fs.appendFileSync(auditFile, `${line}\n`, { mode: 0o600 });
+      journal.append(entry);
     } catch (error) {
       // The change is made; the audit line is lost, and the log says so.
       log({ auditError: error.code || error.message });
     }
   }
+
+  // The state of an account as it is kept now, for the line of its change.
+  const stateNow = (key, clientId) => stateOf(accounts.get(key).get(clientId));
 
   function providerOf(key) {
     if (typeof key !== 'string' || !providers.has(key)) throw new AccountError(404, 'UNKNOWN_PROVIDER', 'No such provider.');
@@ -286,7 +362,7 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
     const next = new Map(byId);
     next.set(id, { digest: digest(secret), createdAt: at });
     commit(key, next);
-    audit({ by, action: 'account_added', provider: key, clientId: id });
+    audit({ by, action: 'account_added', provider: key, clientId: id, state: stateNow(key, id) });
     return { provider: key, clientId: id, clientSecret: secret };
   }
 
@@ -306,7 +382,7 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
     const next = new Map(byId);
     next.set(clientId, { ...byId.get(clientId), digest: digest(secret) });
     commit(key, next);
-    audit({ by, action: 'secret_reset', provider: key, clientId });
+    audit({ by, action: 'secret_reset', provider: key, clientId, state: stateNow(key, clientId) });
     return { provider: key, clientId, clientSecret: secret };
   }
 
@@ -324,7 +400,7 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
     const { keyOnly: _was, ...account } = byId.get(clientId);
     next.set(clientId, { ...account, keyDigest: digest(subscriptionKey), ...(alone ? { keyOnly: true } : {}) });
     commit(key, next);
-    audit({ by, action: 'subscription_key_set', provider: key, clientId, alone });
+    audit({ by, action: 'subscription_key_set', provider: key, clientId, alone, state: stateNow(key, clientId) });
     return { provider: key, clientId, subscriptionKey, alone };
   }
 
@@ -335,7 +411,7 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
     const next = new Map(byId);
     next.set(clientId, account);
     commit(key, next);
-    audit({ by, action: 'subscription_key_removed', provider: key, clientId });
+    audit({ by, action: 'subscription_key_removed', provider: key, clientId, state: stateNow(key, clientId) });
     return { provider: key, clientId, subscriptionKey: 'none' };
   }
 
@@ -383,19 +459,70 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
     for (const line of text.split('\n').reverse()) {
       if (entries.length >= limit) break;
       if (!line) continue;
-      try { entries.push(JSON.parse(line)); } catch { /* a line cut by a crash is left out */ }
+      try {
+        // #1683: what ties the lines and says the accounts' states is for the check, not for who reads the journal.
+        const { tie: _tie, state: _state, states: _states, ...entry } = JSON.parse(line);
+        entries.push(entry);
+      } catch { /* a line cut by a crash is left out */ }
     }
     return entries;
   }
 
-  for (const key of accounts.keys()) syncClients(key);
-  if (imported !== null) {
-    writeAtomically(file, serialise(accounts));
-    audit({ by: 'system', action: 'imported_clients_file', count: imported });
+  // #1683: the journal and the accounts file as they are now.
+  let lastCheck = null;
+
+  // The accounts file as a start would read it; null when it does not read.
+  function statesInFile() {
+    try {
+      return fs.existsSync(file) ? statesOf(readAccountsFile(file, providers)) : {};
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Checks the journal, and compares the accounts file with it. The answer
+   * names providers and accounts, never a secret, a digest or a state.
+   */
+  function check() {
+    const { entries, listed, ...journalState } = journal.check();
+    const states = statesInFile();
+    const differences = states === null ? [] : differencesOf(states, statesInJournal(entries));
+    const counts = { no_line: 0, changed: 0, missing: 0 };
+    for (const d of differences) counts[d.kind] += 1;
+    lastCheck = {
+      checkedAt: new Date(journalState.checkedAt).toISOString(),
+      journal: { state: journalState.state, lines: journalState.lines, before: journalState.before, tied: journalState.tied, breaks: journalState.breaks, first: journalState.first, listed },
+      accounts: {
+        readable: states !== null,
+        compared: states === null ? 0 : Object.keys(states).length,
+        counts,
+        differences: differences.slice(0, MAX_DIFFERENCES_LISTED),
+      },
+    };
+    return lastCheck;
   }
 
   const count = () => [...accounts.values()].reduce((n, byId) => n + byId.size, 0);
-  return { clients, subscriptionKeys, keyOnly, list, add, remove, resetSecret, setSubscriptionKey, removeSubscriptionKey, secretTag, tokenAccepted, noteToken, auditTail, count, imported, audit };
+  for (const key of accounts.keys()) syncClients(key);
+  if (imported !== null) {
+    writeAtomically(file, serialise(accounts));
+    audit({ by: 'system', action: 'imported_clients_file', count: imported, states: statesOf(accounts) });
+  } else if (!journal.started() && count() > 0) {
+    // #1683: a data folder of before, whose journal ties nothing yet. The
+    // accounts are written down as they are found, once: from here on a
+    // change outside the simulator shows.
+    audit({ by: 'system', action: 'accounts_recorded', count: count(), states: statesOf(accounts) });
+  }
+  check();
+
+  return {
+    clients, subscriptionKeys, keyOnly, list, add, remove, resetSecret, setSubscriptionKey, removeSubscriptionKey, secretTag, tokenAccepted, noteToken, auditTail, count, imported, audit,
+    check, lastCheck: () => lastCheck,
+  };
 }
 
-module.exports = { createAccounts, AccountError, writeAtomically, MAX_ACCOUNTS_PER_PROVIDER, ACCOUNTS_FILE, AUDIT_FILE };
+module.exports = {
+  createAccounts, AccountError, writeAtomically, stateOf, statesInJournal, differencesOf,
+  MAX_ACCOUNTS_PER_PROVIDER, MAX_DIFFERENCES_LISTED, ACCOUNTS_FILE, AUDIT_FILE, AUDIT_HEAD_FILE,
+};
