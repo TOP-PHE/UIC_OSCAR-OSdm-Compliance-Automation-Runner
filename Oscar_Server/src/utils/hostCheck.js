@@ -49,6 +49,8 @@ const CODES = Object.freeze({
 });
 // What any line can say: left out by the host's own setting, or missing from the result.
 const ANY_LINE = Object.freeze(['by_setting', 'not_reported']);
+// The words the server keeps for a line: its own and those of any line.
+const KNOWN = Object.freeze(Object.fromEntries(LINES.map((id) => [id, new Set([...CODES[id], ...ANY_LINE])])));
 
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const RELEASE = /^release-\d{4}\.\d{1,6}$/;
@@ -68,11 +70,10 @@ const once = (list) => [...new Set(list)];
 /** One line of the result as the page gets it; a line the result lacks says so. */
 function lineOf(id, entry) {
   if (!entry) return { id, state: 'unknown', codes: ['not_reported'], names: [], count: null };
-  const known = [...CODES[id], ...ANY_LINE];
   return {
     id,
     state: STATES.includes(entry.state) ? entry.state : 'unknown',
-    codes: once(textsOf(entry.codes).filter((code) => known.includes(code))),
+    codes: once(textsOf(entry.codes).filter((code) => KNOWN[id].has(code))),
     names: once(textsOf(entry.names).filter((name) => NAME.test(name))).slice(0, MAX_NAMES),
     count: Number.isSafeInteger(entry.count) && entry.count >= 0 ? entry.count : null
   };

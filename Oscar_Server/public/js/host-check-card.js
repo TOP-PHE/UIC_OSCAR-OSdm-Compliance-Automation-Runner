@@ -72,7 +72,7 @@ var HC_GUIDE = 'See "The daily check of the host" in the Server Admin Guide.';
 function hcDetail(line) {
   var said = (line.codes || []).map(function (code) { return HC_CODES[code] || String(code); });
   var text = said.join('; ');
-  if (line.names && line.names.length) text += (text ? ': ' : '') + line.names.join(', ');
+  if (line.names?.length) text += (text ? ': ' : '') + line.names.join(', ');
   if (typeof line.count === 'number') text += (text ? ' ' : '') + '(' + line.count + ')';
   return text ? text + '.' : '';
 }
@@ -133,17 +133,18 @@ function hcRender(body, view) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.json();
   }
-  // A cluster has no such check: the card is a Docker host's.
+  // A cluster has no such check: the card is a Docker host's, and the result
+  // is asked for only there.
   fetch('/v1/admin/deployment')
     .then(answerOf)
     .catch(function () { return {}; })
     .then(function (deployment) {
       if (deployment.kind === 'kubernetes') return null;
       panel.hidden = false;
-      return fetch('/v1/admin/host-check')
-        .then(answerOf)
-        .then(function (view) { hcRender(body, view); });
+      return fetch('/v1/admin/host-check');
     })
+    .then(function (res) { return res ? answerOf(res) : null; })
+    .then(function (view) { if (view) hcRender(body, view); })
     .catch(function (e) {
       body.replaceChildren(drText('p', 'dr-note', 'The result of the host check could not be loaded (' + e.message + ').'));
     });

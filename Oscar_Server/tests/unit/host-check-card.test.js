@@ -215,6 +215,8 @@ describe('the card on the page', () => {
     await page.settled();
     expect(page.panel.hidden).toBe(true);
     expect(page.asked).toEqual([['/v1/admin/deployment', 'GET']]);
+    // Nothing is drawn there, not even "no result".
+    expect(textsOf(page.body)).toEqual([]);
   });
 
   test('where the server runs could not be read: the card is shown', async () => {

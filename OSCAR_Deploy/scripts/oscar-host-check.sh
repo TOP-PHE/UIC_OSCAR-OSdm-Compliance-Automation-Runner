@@ -233,13 +233,16 @@ check_containers() {
 # to its port with no path) must set X-Forwarded-For to the caller's address:
 # in the block itself, or, when the block sets no header at all, where nginx
 # takes them from (the levels above it). Prints "<blocks> <without>".
+# A brace counts as a block's only outside a quoted text, a comment and a
+# variable written ${name}; braces are written [{] and [}], which every awk
+# reads alike.
 proxy_blocks() {
   awk -v port="$APP_PORT" '
     function reset() { depth = 0; split("", kind); split("", pass); split("", any); split("", xff) }
     function structure(s) {
-      sub(/#.*/, "", s)
       gsub(/"[^"]*"/, "", s); gsub(/\047[^\047]*\047/, "", s)
-      gsub(/\$\{[^}]*\}/, "", s)
+      sub(/#.*/, "", s)
+      gsub(/\$[{][^}]*[}]/, "", s)
       return s
     }
     function settle(d,   level, said) {
@@ -258,16 +261,16 @@ proxy_blocks() {
     {
       plain = $0; sub(/#.*/, "", plain); low = tolower(plain)
       shape = structure($0)
-      opens = gsub(/\{/, "{", shape); closes = gsub(/\}/, "}", shape)
+      opens = gsub(/[{]/, "{", shape); closes = gsub(/[}]/, "}", shape)
       for (i = 0; i < opens; i++) {
         depth++
         kind[depth] = "other"; pass[depth] = 0; any[depth] = 0; xff[depth] = 0
-        if (i == 0 && shape ~ /^[ \t]*server[ \t]*\{/) kind[depth] = "server"
+        if (i == 0 && shape ~ /^[ \t]*server[ \t]*[{]/) kind[depth] = "server"
       }
       in_server = 0
       for (level = depth; level >= 1; level--) if (kind[level] == "server") in_server = 1
       if (low ~ /proxy_set_header[ \t]/) {
-        good = (low ~ /proxy_set_header[ \t]+x-forwarded-for[ \t]+"?\$(proxy_add_x_forwarded_for|remote_addr)"?[ \t]*;/)
+        good = (low ~ /proxy_set_header[ \t]+x-forwarded-for[ \t]+"?\$[{]?(proxy_add_x_forwarded_for|remote_addr)[}]?"?[ \t]*;/)
         if (in_server) { any[depth] = 1; if (good) xff[depth] = 1 }
         else { above_any = 1; if (good) above_xff = 1 }
       }

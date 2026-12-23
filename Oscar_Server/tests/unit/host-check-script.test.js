@@ -646,7 +646,8 @@ describe('oscar-host-check.sh, run', () => {
   });
 
   bashTest('proxy: the address may be given in other ways nginx reads alike', () => {
-    for (const line of [XFF, 'proxy_set_header X-Forwarded-For $remote_addr;', 'proxy_set_header   x-forwarded-for   "$proxy_add_x_forwarded_for" ;', `${XFF} # the caller's address`]) {
+    for (const line of [XFF, 'proxy_set_header X-Forwarded-For $remote_addr;', 'proxy_set_header   x-forwarded-for   "$proxy_add_x_forwarded_for" ;', `${XFF} # the caller's address`,
+      'proxy_set_header X-Forwarded-For ${remote_addr};', 'proxy_set_header X-Forwarded-For "${proxy_add_x_forwarded_for}";']) {
       const site = siteOf('location / {', `    proxy_pass   http://localhost:3001;`, '    proxy_set_header Host $host;', `    ${line}`, '}');
       expect([line, proxyOf(['sites-enabled/oscar', site]).state]).toEqual([line, 'ok']);
     }
@@ -666,6 +667,9 @@ describe('oscar-host-check.sh, run', () => {
   bashTest('proxy: a block with a header of its own does not take the server\'s: nginx does not either', () => {
     const site = siteOf(XFF, 'location / {', `    ${PASS}`, '    proxy_set_header Host $host;', '}');
     expect(proxyOf(['sites-enabled/oscar', site]).state).toBe('differs');
+    // A variable written with braces opens no block: the header it is in is the block's own.
+    const braced = siteOf(XFF, 'location / {', `    ${PASS}`, '    proxy_set_header Host ${host};', '}');
+    expect(proxyOf(['sites-enabled/oscar', braced]).state).toBe('differs');
     // Inside the block, a narrower block that sets nothing takes the block's.
     const nested = siteOf('location / {', '    proxy_set_header Host $host;', `    ${XFF}`, '    if ($request_method = POST) {', `        ${PASS}`, '    }', '}');
     expect(proxyOf(['sites-enabled/oscar', nested]).state).toBe('ok');
@@ -686,7 +690,8 @@ describe('oscar-host-check.sh, run', () => {
       'location /prometheus/ {', '    proxy_pass http://127.0.0.1:9090;', '}', 'location = /nothing { return 404; }'];
     expect(proxyOf(['sites-enabled/oscar', siteOf(...app, ...others)]).state).toBe('ok');
     // Braces that are no blocks: a variable, a quoted pattern, a comment.
-    const braces = ['set $where "${scheme}://${host}";', 'location ~ "^/x{2,3}$" { return 404; }', '# } a comment with a brace {', ...app];
+    const braces = ['set $where "${scheme}://${host}";', 'location ~ "^/x{2,3}$" { return 404; }', 'location ~ "^/y}$" { return 404; }',
+      "location ~ '^/z}$' { return 404; }", 'location ~ "^/w{$" { return 404; }', 'location ~ "^/v#" {', '    return 404;', '}', '# } a comment with a brace {', '# a comment with one brace }', ...app];
     expect(proxyOf(['sites-enabled/oscar', siteOf(...braces)]).state).toBe('ok');
     expect(proxyOf(['sites-enabled/oscar', siteOf(...braces, 'location /v1/ {', `    ${PASS}`, '    proxy_set_header Host $host;', '}')])).toMatchObject({ state: 'differs', count: 1 });
   });
