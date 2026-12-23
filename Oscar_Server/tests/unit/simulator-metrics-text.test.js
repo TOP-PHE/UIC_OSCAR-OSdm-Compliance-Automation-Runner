@@ -104,3 +104,66 @@ test('unreachable or not set up: the two OSCAR gauges only', () => {
   expect(text).toContain('oscar_simulator_up 1');
   expect(text).not.toContain('request_duration');
 });
+
+// #1683: the simulator's check of its administration journal and of its accounts.
+describe('the journal and the accounts (#1683)', () => {
+  const { JOURNAL_STATES, ACCOUNT_KINDS } = require('../../src/utils/simulatorMetricsText');
+  const linesOf = (journal) => renderSimulatorMetrics({ version: '0.90.0', journal }, { up: true, configured: true })
+    .split('\n').filter((l) => l.startsWith('osdm_sim_journal') || l.startsWith('osdm_sim_accounts'));
+  const checked = { state: 'broken', breaks: 2, tied: 41, checkedAtSeconds: 1798056000, accounts: { compared: 40, readable: true, no_line: 1, changed: 0, missing: 3 } };
+
+  test('the state is one series per state, 1 for the one it is in; then the breaks, the time and the accounts by kind', () => {
+    expect(linesOf(checked)).toEqual([
+      'osdm_sim_journal_state{state="whole"} 0',
+      'osdm_sim_journal_state{state="broken"} 1',
+      'osdm_sim_journal_state{state="not_started"} 0',
+      'osdm_sim_journal_state{state="unreadable"} 0',
+      'osdm_sim_journal_breaks 2',
+      'osdm_sim_journal_last_check_timestamp_seconds 1798056000',
+      'osdm_sim_accounts_file_readable 1',
+      'osdm_sim_accounts_unexplained{kind="no_line"} 1',
+      'osdm_sim_accounts_unexplained{kind="changed"} 0',
+      'osdm_sim_accounts_unexplained{kind="missing"} 3',
+    ]);
+    expect(JOURNAL_STATES).toEqual(['whole', 'broken', 'not_started', 'unreadable']);
+    expect(ACCOUNT_KINDS).toEqual(['no_line', 'changed', 'missing']);
+  });
+
+  test('an accounts file that did not read is 0, and nothing is said of what was not compared', () => {
+    const lines = linesOf({ ...checked, state: 'whole', accounts: { readable: false } });
+    expect(lines).toContain('osdm_sim_accounts_file_readable 0');
+    expect(lines.some((l) => l.startsWith('osdm_sim_accounts_unexplained'))).toBe(false);
+  });
+
+  test('a check that says nothing of the accounts still writes the journal\'s figures', () => {
+    expect(linesOf({ state: 'whole', breaks: 0, checkedAtSeconds: 5 })).toEqual([
+      'osdm_sim_journal_state{state="whole"} 1',
+      'osdm_sim_journal_state{state="broken"} 0',
+      'osdm_sim_journal_state{state="not_started"} 0',
+      'osdm_sim_journal_state{state="unreadable"} 0',
+      'osdm_sim_journal_breaks 0',
+      'osdm_sim_journal_last_check_timestamp_seconds 5',
+    ]);
+  });
+
+  test('a simulator that makes no check writes none of these: no alert of theirs can fire', () => {
+    expect(linesOf(undefined)).toEqual([]);
+    expect(linesOf(null)).toEqual([]);
+    expect(linesOf('whole')).toEqual([]);
+  });
+
+  test('what the simulator could make up is left out: a state of its own, a number that is none, a name', () => {
+    const lines = linesOf({
+      state: 'whole"} 1\nosdm_sim_journal_state{state="made_up', breaks: 'many', tied: 1, checkedAtSeconds: Number.NaN,
+      accounts: { readable: 'yes', no_line: '1', changed: Infinity, missing: 2, 'gamma/gamma.tst01': 1, differences: [{ provider: 'gamma', clientId: 'gamma.tst01' }] },
+    });
+    expect(lines).toEqual(['osdm_sim_accounts_unexplained{kind="missing"} 2']);
+    const text = renderSimulatorMetrics({ journal: { ...checked, accounts: { ...checked.accounts, differences: [{ provider: 'gamma', clientId: 'gamma.tst01', kind: 'changed' }] } } }, { up: true, configured: true });
+    expect(text).not.toContain('gamma.tst01');
+  });
+
+  test('nothing of the journal is written while the simulator does not answer', () => {
+    const text = renderSimulatorMetrics({ journal: checked }, { up: false, configured: true });
+    expect(text).not.toContain('osdm_sim_journal');
+  });
+});

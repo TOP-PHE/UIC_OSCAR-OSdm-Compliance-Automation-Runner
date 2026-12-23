@@ -109,6 +109,28 @@ function addRequests(w, snapshot) {
   }
 }
 
+// #1683: the simulator's last check of its administration journal, and of its
+// accounts against it. Numbers and fixed words only: no account is named.
+const JOURNAL_STATES = Object.freeze(['whole', 'broken', 'not_started', 'unreadable']);
+const ACCOUNT_KINDS = Object.freeze(['no_line', 'changed', 'missing']);
+
+function addJournal(w, j) {
+  if (!j || typeof j !== 'object') return;
+  if (JOURNAL_STATES.includes(j.state)) {
+    const help = 'The simulator\'s administration journal at its last check: 1 for the state it is in (whole, broken, not_started, unreadable), 0 for the others.';
+    for (const state of JOURNAL_STATES) w.add(`${PREFIX}journal_state`, 'gauge', help, { state }, j.state === state ? 1 : 0);
+  }
+  w.add(`${PREFIX}journal_breaks`, 'gauge', 'Places where the simulator\'s administration journal did not hold at its last check.', {}, j.breaks);
+  w.add(`${PREFIX}journal_last_check_timestamp_seconds`, 'gauge', 'When the simulator last checked its journal and its accounts, as Unix time.', {}, j.checkedAtSeconds);
+  const a = j.accounts;
+  if (!a || typeof a !== 'object') return;
+  const readable = typeof a.readable === 'boolean' ? Number(a.readable) : null;
+  w.add(`${PREFIX}accounts_file_readable`, 'gauge', 'Whether the simulator could read its accounts file at its last check (1) or not (0).', {}, readable);
+  for (const kind of ACCOUNT_KINDS) {
+    w.add(`${PREFIX}accounts_unexplained`, 'gauge', 'Accounts of the simulator that are not as its journal says, by kind: no_line, changed, missing.', { kind }, a[kind]);
+  }
+}
+
 /**
  * The text Prometheus reads. `up` says whether the simulator answered;
  * `configured` whether OSCAR has a simulator address and key at all.
@@ -131,8 +153,9 @@ function renderSimulatorMetrics(snapshot, { up, configured }) {
     for (const [kind, n] of Object.entries(snapshot.store || {})) {
       w.add(`${PREFIX}store_entries`, 'gauge', 'Offers, bookings and the like the simulator keeps, by kind.', { kind }, n);
     }
+    addJournal(w, snapshot.journal);
   }
   return w.text();
 }
 
-module.exports = { renderSimulatorMetrics };
+module.exports = { renderSimulatorMetrics, JOURNAL_STATES, ACCOUNT_KINDS };

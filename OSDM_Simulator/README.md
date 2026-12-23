@@ -239,7 +239,7 @@ sign-in, session or cookie on the simulator.
 | `POST /admin/api/accounts/<provider>` `{ clientId }` or `{ kind: "tst" \| "tstmgr" }` | a new account, named `<provider>.<kind>NN` when no id is given; answers its `clientSecret`, once |
 | `DELETE /admin/api/accounts/<provider>/<clientId>` | deletes it |
 | `POST /admin/api/accounts/<provider>/<clientId>/reset-secret` | a new secret, answered once |
-| `GET /admin/api/audit` | the last 200 lines of `<data>/audit.log`, newest first: time, who, what, provider, client id; never a secret |
+| `GET /admin/api/audit` | the last 200 lines of `<data>/audit.log`, newest first: time, who, what, provider, client id; never a secret. With them `check` (0.90.0): whether the journal holds (`journal`: state, lines, tied, breaks, the first break) and whether the accounts file is as the journal says (`accounts`: compared, counts by kind, each account that differs) |
 | `GET /admin/api/stats?from=YYYY-MM-DD&to=YYYY-MM-DD` | what each account did, per provider (accounts, requests of no known account, totals) and per day: tokens, requests, offers, bookings, confirmations, refunds, exchanges, 4xx and 5xx answers; the last 30 days by default, at most 400 (0.52.0) |
 
 **Statistics** (0.52.0, `src/stats.js`). With a data folder, each request is
@@ -318,7 +318,8 @@ backslash, `.` or `..`, an encoded dot, another host) gets `400`.
 | `src/addresses.js` | a caller's address as the limits count it (#1464) |
 | `src/config.js` | reading and checking the profiles, the clients file and the settings |
 | `src/tokens.js` | issuing and checking tokens |
-| `src/accounts.js` | the accounts of a data folder, their changes and the audit (#930) |
+| `src/accounts.js` | the accounts of a data folder, their changes and the audit (#930); the accounts compared with the journal (#1683) |
+| `src/journal.js` | the journal's lines tied to one another, its end written down, its check (#1683) |
 | `src/stats.js` | the usage counted per day, provider and account (#930) |
 | `src/admin.js` | the administration API: the key, the actor, the account routes (#930) |
 | `src/store.js` | the per-client memory, bounded by number, size and age |

@@ -28,6 +28,8 @@ const FULL = {
   durations: { buckets: [1], byProvider: { gamma: { counts: [1], sum: 1, count: 1 } } },
   rateLimited: { trusted: 1, others: 1 },
   store: { offer: 1 },
+  // #1683: the simulator's check of its journal and of its accounts.
+  journal: { state: 'whole', breaks: 0, tied: 1, checkedAtSeconds: 1, accounts: { compared: 1, readable: true, no_line: 0, changed: 0, missing: 0 } },
 };
 
 const written = new Set(renderSimulatorMetrics(FULL, { up: true, configured: true })

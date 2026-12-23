@@ -104,6 +104,41 @@ function keyView(body) {
   return { provider: text(body.provider, 40), clientId: body.clientId, subscriptionKey: body.subscriptionKey, alone: body.alone === true };
 }
 
+// #1683: what the simulator's check of its journal and of its accounts found,
+// member by member: fixed words, whole numbers, the names of a provider and of
+// an account. Null from a simulator that makes no check (before 0.90.0).
+const JOURNAL_STATES = new Set(['whole', 'broken', 'not_started', 'unreadable']);
+const DIFFERENCE_KINDS = new Set(['no_line', 'changed', 'missing']);
+const MAX_DIFFERENCES = 200;
+const countOf = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
+const wordOf = (v) => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : null);
+
+function journalView(journal) {
+  const first = journal.first && typeof journal.first === 'object' ? { line: countOf(journal.first.line), kind: wordOf(journal.first.kind) } : null;
+  return {
+    state: journal.state, lines: countOf(journal.lines), before: countOf(journal.before), tied: countOf(journal.tied),
+    breaks: countOf(journal.breaks), first,
+  };
+}
+
+function accountsCheckView(accounts) {
+  const counts = accounts.counts && typeof accounts.counts === 'object' ? accounts.counts : {};
+  const differences = (Array.isArray(accounts.differences) ? accounts.differences : []).slice(0, MAX_DIFFERENCES)
+    .filter((d) => d && DIFFERENCE_KINDS.has(d.kind))
+    .map((d) => ({ provider: text(d.provider, 40), clientId: text(d.clientId, 64), kind: d.kind }));
+  return {
+    readable: accounts.readable === true, compared: countOf(accounts.compared),
+    counts: { no_line: countOf(counts.no_line), changed: countOf(counts.changed), missing: countOf(counts.missing) },
+    differences,
+  };
+}
+
+function checkView(check) {
+  if (!check || typeof check !== 'object' || !check.journal || !JOURNAL_STATES.has(check.journal.state)) return null;
+  const accounts = check.accounts && typeof check.accounts === 'object' ? check.accounts : {};
+  return { checkedAt: text(check.checkedAt, 40), journal: journalView(check.journal), accounts: accountsCheckView(accounts) };
+}
+
 function auditView(body) {
   const entries = Array.isArray(body?.entries) ? body.entries.slice(0, 200) : [];
   return {
@@ -112,7 +147,10 @@ function auditView(body) {
       provider: text(e?.provider, 40), clientId: text(e?.clientId, 64),
       count: Number.isInteger(e?.count) ? e.count : null, address: text(e?.address, 64),
       alone: typeof e?.alone === 'boolean' ? e.alone : null,
+      // #1683: what a start found of the journal's end (a line `journal_break_found`).
+      kind: wordOf(e?.kind),
     })),
+    check: checkView(body?.check),
   };
 }
 
@@ -154,7 +192,7 @@ router.delete('/config', (req, res) => {
 });
 
 // #1010: what each simulator version brings that OSCAR relies on.
-const NEEDS = Object.freeze({ trustedAddress: '0.56.0', metrics: '0.57.0', subscriptionKeys: '0.86.0' });
+const NEEDS = Object.freeze({ trustedAddress: '0.56.0', metrics: '0.57.0', subscriptionKeys: '0.86.0', journalCheck: '0.90.0' });
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
 /** a >= b, both "N.N.N". */
@@ -355,4 +393,4 @@ router.get('/runs', (req, res) => {
 });
 
 module.exports = router;
-module.exports.views = { accountsView, secretView, keyView, auditView, statsView, periodOf, versionView, atLeast };
+module.exports.views = { accountsView, secretView, keyView, auditView, checkView, statsView, periodOf, versionView, atLeast };

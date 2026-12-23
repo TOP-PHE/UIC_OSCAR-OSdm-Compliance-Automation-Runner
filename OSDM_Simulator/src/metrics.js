@@ -28,6 +28,9 @@
  * are read from: the compose file mounts the VPS's own there
  * (`SIM_HOST_PROC`). The CPU count is read from the same `stat`.
  *
+ * #1683: the last check of the administration journal and of the accounts
+ * against it, as numbers (`watchJournal()` gives where to read it).
+ *
  * Nothing names an account, a token or a body: a provider key, a method and a
  * status only.
  */
@@ -142,6 +145,27 @@ function createMetrics({
     d.count += 1;
   }
 
+  // #1683: where the last check of the journal is read, once the accounts are there.
+  let readCheck = null;
+  function watchJournal(read) {
+    readCheck = read;
+  }
+
+  /** The last check as numbers, or null: no data folder, no check yet, or a check that does not read. */
+  function journalOf() {
+    try {
+      const check = readCheck ? readCheck() : null;
+      if (!check) return null;
+      return {
+        state: check.journal.state, breaks: check.journal.breaks, tied: check.journal.tied,
+        checkedAtSeconds: Date.parse(check.checkedAt) / 1000,
+        accounts: { compared: check.accounts.compared, readable: check.accounts.readable, ...check.accounts.counts },
+      };
+    } catch {
+      return null;
+    }
+  }
+
   /** A request the rate limiter refused (#1004: trusted or not). */
   function rateLimited(trusted) {
     refused[trusted ? 'trusted' : 'others'] += 1;
@@ -158,6 +182,7 @@ function createMetrics({
   function snapshot() {
     const memory = memoryUsage();
     const cpu = cpuUsage();
+    const journal = journalOf();
     const storeEntries = {};
     if (store?.count) for (const kind of STORE_KINDS) {
       try { storeEntries[kind] = store.count(kind); } catch { /* a kind this store does not keep */ }
@@ -184,10 +209,11 @@ function createMetrics({
       },
       rateLimited: { ...refused },
       store: storeEntries,
+      ...(journal ? { journal } : {}),
     };
   }
 
-  return { record, rateLimited, snapshot };
+  return { record, rateLimited, snapshot, watchJournal };
 }
 
 module.exports = { createMetrics, parseMeminfo, parseLoadavg, parseCpuSeconds, countCpus, BUCKETS };

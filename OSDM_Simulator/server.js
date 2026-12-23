@@ -33,8 +33,25 @@ const { version } = require('./package.json');
 // written, so that a request cannot start a log line of its own.
 const printable = (value) => String(value).replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7E]/g, '?');
 const MEGABYTE = 1024 * 1024;
+// #1683: the journal and the accounts are checked once a day.
+const JOURNAL_CHECK_MS = 24 * 60 * 60 * 1000;
+
+// #1683: what the journal says of itself: the place and the tie of each line it
+// writes (a copy outside the data folder), and what it could not do.
+function journalLine(entry) {
+  const at = new Date().toISOString();
+  if (entry.journal) {
+    console.log(`${at} journal seq=${Number(entry.journal.seq)} action=${printable(entry.journal.action)} tie=${printable(entry.journal.tie)}`);
+    return true;
+  }
+  const failed = entry.journalHeadError || entry.journalCheckError;
+  if (!failed) return false;
+  console.error(`${at} the journal's ${entry.journalHeadError ? 'end could not be written down' : 'check could not be made'}: ${printable(failed)}`);
+  return true;
+}
 
 function logLine(entry) {
+  if (journalLine(entry)) return;
   const parts = [new Date().toISOString(), printable(entry.method), printable(entry.path), entry.status, `${entry.ms}ms`];
   if (entry.provider) parts.push(`provider=${printable(entry.provider)}`);
   if (entry.client) parts.push(`client=${printable(entry.client)}`);
@@ -92,6 +109,20 @@ function start(env = process.env, baseDir = __dirname) {
   // #1005: read by OSCAR through the administration API only.
   const metrics = createMetrics({ version, store, dataDir: settings.dataDir, hostProc: settings.hostProc });
   const { clients, subscriptionKeys, keyOnly, accounts, admin, stats } = accountsOf(settings, providers, metrics);
+  // #1683: the journal and the accounts are checked at the start (accounts.js)
+  // and once a day; what the last check found goes with the metrics.
+  let journalCheck = null;
+  if (accounts) {
+    metrics.watchJournal(() => accounts.lastCheck());
+    journalCheck = setInterval(() => {
+      try {
+        accounts.check();
+      } catch (error) {
+        logLine({ journalCheckError: error.code || error.message });
+      }
+    }, JOURNAL_CHECK_MS);
+    journalCheck.unref();
+  }
   const app = createApp({
     providers,
     clients,
@@ -110,6 +141,7 @@ function start(env = process.env, baseDir = __dirname) {
   });
   const server = http.createServer(app);
   server.on('close', () => clearInterval(sweeper));
+  if (journalCheck) server.on('close', () => clearInterval(journalCheck));
   // The counts of the last minute are written when the server stops.
   if (stats) server.on('close', () => stats.close());
   // A slow or silent caller does not hold a connection for long.

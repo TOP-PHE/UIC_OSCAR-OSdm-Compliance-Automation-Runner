@@ -546,6 +546,7 @@ The size of a body, the reading of another system's answer, the rate limit a rea
   - Its data file is `Bruno_Collection/data_base/simulator_datafile.json`, the one copy
   - Accounts in a data folder, and an administration API
   - An account may hold a subscription key
+  - The journal is tied line to line, and the accounts are compared with it
   - `node --test` takes a glob, not a directory
   - A body over the limit is read to its end before the 413
   - `gamma` exchanges, and has a short-deadline stop place

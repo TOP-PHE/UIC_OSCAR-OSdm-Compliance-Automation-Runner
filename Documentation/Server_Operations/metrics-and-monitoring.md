@@ -853,6 +853,27 @@ are in `prometheus/alerts/osdm-simulator-alerts.yml`: unreachable (critical),
 swap over 256 MiB, memory over 90 %, P95 over 1 s, 429s to the OSCAR server,
 disk under 10 %, event-loop delay over 200 ms.
 
+**The journal and the accounts** (#1683, simulator 0.90.0). The simulator
+checks, at each start and once a day, that its administration journal holds
+and that its accounts file is as the journal says; OSCAR relays what the last
+check found, as numbers only:
+
+| Metric | Meaning |
+|---|---|
+| `osdm_sim_journal_state{state}` | 1 for the state the journal is in (`whole`, `broken`, `not_started`, `unreadable`), 0 for the others |
+| `osdm_sim_journal_breaks` | places where the journal did not hold |
+| `osdm_sim_journal_last_check_timestamp_seconds` | when the simulator last checked |
+| `osdm_sim_accounts_file_readable` | 1 when the accounts file read, 0 when it did not |
+| `osdm_sim_accounts_unexplained{kind}` | accounts not as the journal says: `no_line`, `changed`, `missing` |
+
+A simulator before 0.90.0 relays none of them, and none of their alerts can
+fire. The alerts: `SimulatorJournalBroken` (critical),
+`SimulatorAccountsNotAsJournal` and `SimulatorJournalNotChecked` (warning);
+their promtool cases are `prometheus/tests/simulator-journal.test.yml`. The
+accounts are named in *Admin → OSDM Simulator*, tab *Audit*, never in a
+metric. What to do: *OSCAR - OSDM Simulator*, *The journal and the accounts
+are checked*.
+
 ---
 
 ## One-time setup

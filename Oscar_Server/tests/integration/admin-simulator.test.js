@@ -64,6 +64,8 @@ beforeAll(async () => {
   const accounts = createAccounts({ dataDir, providers, clientsFile });
   const stats = createStats({ dataDir, providers, flushMs: 0 });
   const metrics = createMetrics({ version: 'test', dataDir });
+  // #1683: as the simulator's own entry file does.
+  metrics.watchJournal(() => accounts.lastCheck());
   const simApp = createApp({
     stats,
     metrics,
@@ -280,7 +282,7 @@ test('#1010: the simulator\'s version, read from its /healthz without the key; a
     expect(res.status).toBe(200);
     const { version } = require(path.join(SIM, '..', 'package.json'));
     expect(res.body.version).toBe(version);
-    expect(res.body.supports).toEqual({ trustedAddress: true, metrics: true, subscriptionKeys: true });
+    expect(res.body.supports).toEqual({ trustedAddress: true, metrics: true, subscriptionKeys: true, journalCheck: true });
   } finally {
     global.fetch = realFetch;
   }
@@ -288,8 +290,10 @@ test('#1010: the simulator\'s version, read from its /healthz without the key; a
   expect(seen[0].headers.Authorization).toBeUndefined();
   expect(JSON.stringify(seen)).not.toContain(KEY);
   const { versionView, atLeast } = require('../../src/api/routes/admin-simulator').views;
-  expect(versionView({ version: '0.9.10' }).supports).toEqual({ trustedAddress: false, metrics: false, subscriptionKeys: false });
-  expect(versionView({ version: '1.0.0' }).supports).toEqual({ trustedAddress: true, metrics: true, subscriptionKeys: true });
+  expect(versionView({ version: '0.9.10' }).supports).toEqual({ trustedAddress: false, metrics: false, subscriptionKeys: false, journalCheck: false });
+  expect(versionView({ version: '1.0.0' }).supports).toEqual({ trustedAddress: true, metrics: true, subscriptionKeys: true, journalCheck: true });
+  // #1683: the check of the journal and of the accounts needs 0.90.0.
+  expect([versionView({ version: '0.89.0' }).supports.journalCheck, versionView({ version: '0.90.0' }).supports.journalCheck]).toEqual([false, true]);
   expect(versionView({ version: '0.85.0' }).supports.subscriptionKeys).toBe(false);
   expect(versionView({ version: '0.57.0-beta' }).version).toBeNull();
   expect(atLeast('0.100.0', '0.57.0')).toBe(true);
@@ -307,9 +311,34 @@ test('#1005: Prometheus reads the simulator through OSCAR: its requests, process
   expect(text).toMatch(/osdm_sim_request_duration_seconds_bucket\{provider="gamma",le="\+Inf"\} \d+/);
   expect(text).toMatch(/osdm_sim_process_resident_memory_bytes \d+/);
   if (process.platform === 'linux') expect(text).toMatch(/osdm_sim_host_memory_available_bytes \d+/);
+  // #1683: the simulator's check of its journal and of its accounts, as numbers.
+  expect(text).toContain('osdm_sim_journal_state{state="whole"} 1');
+  expect(text).toContain('osdm_sim_journal_breaks 0');
+  expect(text).toMatch(/osdm_sim_journal_last_check_timestamp_seconds \d+/);
+  expect(text).toContain('osdm_sim_accounts_unexplained{kind="changed"} 0');
+  expect(text).not.toContain('gamma.audit');
   for (const secret of [KEY, SECRET, 'gamma-one']) expect(text).not.toContain(secret);
   // Read once for every scrape within ten seconds.
   expect(await simulatorMetrics.simulatorMetricsText()).toBe(text);
+});
+
+// #1683: the audit OSCAR relays carries what the simulator's check of its journal
+// and of its accounts found (the views are tested at the end of this file).
+test('#1683: the audit comes with the check, made by the simulator at that read: a journal that holds, accounts as it says', async () => {
+  const audit = await asAdmin(request(app).get('/v1/admin/simulator/audit'));
+  expect(audit.status).toBe(200);
+  const { check } = audit.body;
+  expect(check.journal).toMatchObject({ state: 'whole', breaks: 0, first: null });
+  // Member by member: what the simulator answers besides (the breaks it lists) is not passed on.
+  expect(Object.keys(check).sort()).toEqual(['accounts', 'checkedAt', 'journal']);
+  expect(Object.keys(check.journal).sort()).toEqual(['before', 'breaks', 'first', 'lines', 'state', 'tied']);
+  expect(Object.keys(check.accounts).sort()).toEqual(['compared', 'counts', 'differences', 'readable']);
+  expect(check.journal.tied).toBeGreaterThan(0);
+  expect(check.accounts).toMatchObject({ readable: true, counts: { no_line: 0, changed: 0, missing: 0 }, differences: [] });
+  expect(check.accounts.compared).toBeGreaterThan(0);
+  expect(typeof check.checkedAt).toBe('string');
+  // No tie, no state of an account, no digest reaches OSCAR's answer.
+  expect(JSON.stringify(audit.body)).not.toMatch(/"tie"|"state":"[0-9a-f]{32}"|"states"|[0-9a-f]{64}/);
 });
 
 test('a key that stopped working is said plainly, and forgetting the set-up removes the key', async () => {
@@ -343,4 +372,49 @@ test('past ten wrong keys the simulator refuses a wrong key for a time, which OS
   expect(right.body).toEqual({ url: base, keySet: true });
   expect((await asAdmin(request(app).get('/v1/admin/simulator/accounts'))).status).toBe(200);
   await asAdmin(request(app).delete('/v1/admin/simulator/config'));
+});
+
+// #1683: the simulator checks its journal and compares its accounts with it;
+// the audit OSCAR relays carries what the check found.
+describe('the check of the journal and of the accounts (#1683)', () => {
+  const { checkView, auditView } = require('../../src/api/routes/admin-simulator').views;
+
+  test('the view keeps fixed words, whole numbers and names: nothing else the simulator could answer', () => {
+    const view = checkView({
+      checkedAt: '2026-12-23T20:00:00.000Z', extra: 'x',
+      journal: { state: 'broken', lines: 12, before: 2, tied: 10, breaks: 1, first: { line: 7, kind: 'missing', tie: 'ab'.repeat(32) }, listed: [{ line: 7, kind: 'missing' }], entries: [{ secret: 's' }] },
+      accounts: {
+        readable: true, compared: 40, counts: { no_line: 1, changed: 1, missing: 0, other: 9 },
+        differences: [
+          { provider: 'gamma', clientId: 'gamma.tst01', kind: 'changed', state: 'cd'.repeat(16) },
+          { provider: 'gamma', clientId: 'gamma.by-hand', kind: 'no_line' },
+          { provider: 'gamma', clientId: 'gamma.x', kind: 'made_up' },
+          null,
+        ],
+      },
+    });
+    expect(view).toEqual({
+      checkedAt: '2026-12-23T20:00:00.000Z',
+      journal: { state: 'broken', lines: 12, before: 2, tied: 10, breaks: 1, first: { line: 7, kind: 'missing' } },
+      accounts: {
+        readable: true, compared: 40, counts: { no_line: 1, changed: 1, missing: 0 },
+        differences: [{ provider: 'gamma', clientId: 'gamma.tst01', kind: 'changed' }, { provider: 'gamma', clientId: 'gamma.by-hand', kind: 'no_line' }],
+      },
+    });
+  });
+
+  test('a simulator that makes no check, or answers a state of its own, gives no check; numbers that are none are null', () => {
+    expect(auditView({ entries: [] })).toEqual({ entries: [], check: null });
+    expect(checkView({ journal: { state: 'fine' } })).toBeNull();
+    expect(checkView('whole')).toBeNull();
+    const view = checkView({ journal: { state: 'whole', lines: -1, tied: '5', breaks: 1.5, first: { line: 'x', kind: 'Not A Word' } }, accounts: { readable: 'yes', compared: null } });
+    expect(view.journal).toEqual({ state: 'whole', lines: null, before: null, tied: null, breaks: null, first: { line: null, kind: null } });
+    expect(view.accounts).toEqual({ readable: false, compared: null, counts: { no_line: null, changed: null, missing: null }, differences: [] });
+    expect(checkView({ journal: { state: 'whole' }, accounts: { differences: Array.from({ length: 300 }, (_, i) => ({ provider: 'gamma', clientId: `gamma.n${i}`, kind: 'changed' })) } }).accounts.differences).toHaveLength(200);
+  });
+
+  test('a line a start wrote of the journal\'s end keeps its kind, as a plain word', () => {
+    const { entries } = auditView({ entries: [{ at: 'x', by: 'system', action: 'journal_break_found', kind: 'end_removed' }, { action: 'account_added', kind: '<b>' }] });
+    expect(entries.map((e) => e.kind)).toEqual(['end_removed', null]);
+  });
 });

@@ -89,3 +89,38 @@ groups:
           summary: "Simulator event loop delayed over 200 ms (p99)"
           description: "The simulator's Node process is blocked by CPU work. Check the host's CPU and the number of parallel runs."
           runbook: "Documentation/Server_Operations/OSCAR - OSDM Simulator.md#monitoring"
+
+      - alert: SimulatorJournalBroken
+        # #1683: the simulator's administration journal does not hold, or does not
+        # read: a line was removed, changed, moved or added outside the simulator.
+        expr: max(osdm_sim_journal_state{state=~"broken|unreadable"}) == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The OSDM simulator's administration journal does not hold"
+          description: "The simulator's last check of its administration journal found a place where it does not hold, or could not read it: a line was removed, changed, moved or added outside the simulator. Admin → OSDM Simulator, tab Audit, names the first place. Keep the simulator's data folder as it is, and find out who changed it before anything else."
+          runbook: "Documentation/Server_Operations/OSCAR - OSDM Simulator.md#the-journal-and-the-accounts-are-checked-1683"
+
+      - alert: SimulatorAccountsNotAsJournal
+        # #1683: an account of the simulator is not as its journal says: added,
+        # changed or removed in the accounts file outside the simulator.
+        expr: sum(osdm_sim_accounts_unexplained) > 0 or max(osdm_sim_accounts_file_readable) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Accounts of the OSDM simulator are not as its journal says"
+          description: "The simulator compared its accounts file with its administration journal: an account has no line that says where it comes from, is not as its last line left it, or is in the journal and not in the file; or the file does not read. Admin → OSDM Simulator, tab Audit, names each account. A change made by hand on the simulator's host is explained once the account is changed again from that page."
+          runbook: "Documentation/Server_Operations/OSCAR - OSDM Simulator.md#the-journal-and-the-accounts-are-checked-1683"
+
+      - alert: SimulatorJournalNotChecked
+        # #1683: the check is made at each start and once a day.
+        expr: time() - max(osdm_sim_journal_last_check_timestamp_seconds) > 2 * 86400
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The OSDM simulator did not check its journal for two days"
+          description: "The simulator checks its administration journal and its accounts at each start and once a day. No check ended in the last two days: the check fails or does not end. The reason is in the simulator's log on its host."
+          runbook: "Documentation/Server_Operations/OSCAR - OSDM Simulator.md#the-journal-and-the-accounts-are-checked-1683"

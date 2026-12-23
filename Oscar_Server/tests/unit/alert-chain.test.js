@@ -443,7 +443,7 @@ describe('the rules\' unit tests for Prometheus\'s own tool (prometheus/tests)',
     const named = path.resolve(path.dirname(path.join(REPO_ROOT, UNIT_TESTS)), unitTests.rule_files[0]);
     expect(named).toBe(path.join(REPO_ROOT, RULES_FILE));
     expect(Object.keys(unitTests).sort()).toEqual(['evaluation_interval', 'rule_files', 'tests']);
-    expect(fs.readdirSync(path.join(REPO_ROOT, 'OSCAR_Deploy/prometheus/tests'))).toEqual(['alert-chain.test.yml', 'audit-trail.test.yml', 'collection-check.test.yml', 'host-check.test.yml']);
+    expect(fs.readdirSync(path.join(REPO_ROOT, 'OSCAR_Deploy/prometheus/tests'))).toEqual(['alert-chain.test.yml', 'audit-trail.test.yml', 'collection-check.test.yml', 'host-check.test.yml', 'simulator-journal.test.yml']);
   });
 
   test('every alert has a case in which it fires, with the rule\'s own labels and words', () => {

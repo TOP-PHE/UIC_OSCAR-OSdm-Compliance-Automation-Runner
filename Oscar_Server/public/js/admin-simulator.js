@@ -136,13 +136,64 @@ const AUDIT_WHAT = {
   subscription_key_removed: 'removed the subscription key of',
   imported_clients_file: 'imported the clients file',
   admin_key_refused: 'refused a wrong key',
+  accounts_recorded: 'wrote down the accounts as they were found',
+  journal_break_found: 'found at its start that the journal\'s end was not the one it had written',
 };
+
+// #1683: what the simulator's check found, in words.
+const JOURNAL_BREAKS = {
+  changed: 'a line was changed',
+  missing: 'lines are missing',
+  moved: 'a line is not at its place',
+  untied: 'a line was added outside the simulator',
+  unreadable: 'a line does not read',
+  start_missing: 'its first lines are missing',
+  end_removed: 'lines were removed at its end',
+  end_added: 'lines were added at its end outside the simulator',
+  end_unknown: 'the end the simulator had written down is missing or does not read',
+};
+const DIFFERENCE_WHAT = {
+  no_line: 'no line of the journal says where it comes from',
+  changed: 'not as its last line of the journal left it',
+  missing: 'in the journal, but not in the accounts file',
+};
+
+// The journal's state as one line: { text, warn }.
+function journalText(journal) {
+  const before = journal.before > 0 ? ' (' + journal.before + ' written before the check existed)' : '';
+  if (journal.state === 'whole') return { text: 'Journal: it holds. ' + journal.tied + ' line(s) tied to one another' + before + '.', warn: false };
+  if (journal.state === 'not_started') return { text: 'Journal: no line is tied yet' + before + '.', warn: false };
+  if (journal.state === 'unreadable') return { text: 'Journal: the simulator could not read it.', warn: true };
+  const first = journal.first || {};
+  const what = JOURNAL_BREAKS[first.kind] || 'it does not hold';
+  const where = first.line ? ' at line ' + first.line : '';
+  return { text: 'Journal: it does not hold, in ' + (journal.breaks ?? '?') + ' place(s). The first' + where + ': ' + what + '.', warn: true };
+}
+
+// The accounts against the journal as one line: { text, warn }.
+function accountsText(accounts) {
+  if (!accounts.readable) return { text: 'Accounts: the simulator could not read its accounts file.', warn: true };
+  const c = accounts.counts || {};
+  const differing = (c.no_line || 0) + (c.changed || 0) + (c.missing || 0);
+  if (differing === 0) return { text: 'Accounts: ' + (accounts.compared ?? '?') + ' compared with the journal, each as its last line says.', warn: false };
+  return { text: 'Accounts: ' + differing + ' not as the journal says (of ' + (accounts.compared ?? '?') + ' compared). Each was changed outside the simulator.', warn: true };
+}
+
+// What the check found, as lines: the journal, the accounts, then each account that differs.
+function checkLines(check) {
+  if (!check) return [{ text: 'This simulator does not check its journal (before 0.90.0).', warn: false }];
+  const lines = [journalText(check.journal), accountsText(check.accounts)];
+  for (const d of check.accounts.differences || []) {
+    lines.push({ text: d.provider + '/' + d.clientId + ': ' + (DIFFERENCE_WHAT[d.kind] || d.kind) + '.', warn: true });
+  }
+  return lines;
+}
 
 function auditWhat(e) {
   let verb = AUDIT_WHAT[e.action] || e.action || '?';
   if (e.action === 'subscription_key_set') verb = 'new subscription key (' + (e.alone ? 'alone' : 'beside the token') + ') for';
   if (e.clientId) return verb + ' ' + e.provider + '/' + e.clientId;
-  if (e.action === 'imported_clients_file') return verb + ' (' + (e.count ?? '?') + ' accounts)';
+  if (e.action === 'imported_clients_file' || e.action === 'accounts_recorded') return verb + ' (' + (e.count ?? '?') + ' accounts)';
   if (e.address) return verb + ' from ' + e.address;
   return verb;
 }
@@ -208,7 +259,7 @@ function runsNode(doc, body) {
 }
 
 // #1010: the simulator's version, and what an older one lacks.
-const VERSION_NEEDS = { trustedAddress: 'the trusted address of the OSCAR server', metrics: 'the figures in Grafana', subscriptionKeys: 'the subscription keys of the accounts' };
+const VERSION_NEEDS = { trustedAddress: 'the trusted address of the OSCAR server', metrics: 'the figures in Grafana', subscriptionKeys: 'the subscription keys of the accounts', journalCheck: 'the check of the journal and of the accounts' };
 
 function versionText(v) {
   if (!v?.version) return { text: 'Simulator version: not given (before 0.15.0).', warn: true };
@@ -216,6 +267,11 @@ function versionText(v) {
     .map((k) => VERSION_NEEDS[k] + ' (' + (v.needs?.[k] || '?') + ')');
   if (lacking.length === 0) return { text: 'Simulator version ' + v.version + '.', warn: false };
   return { text: 'Simulator version ' + v.version + ': too old for ' + lacking.join(' and ') + '. Update the simulator.', warn: true };
+}
+
+// #1683: the check's lines above the journal, as text.
+function checkNode(doc, check) {
+  return el(doc, 'div', { class: 'journal-check' }, checkLines(check).map((line) => el(doc, 'p', { class: line.warn ? 'check-warn' : 'muted', text: line.text })));
 }
 
 function auditNode(doc, entries) {
@@ -281,7 +337,8 @@ function auditNode(doc, entries) {
     const box = document.getElementById('audit');
     const res = await fetch(BASE + '/audit');
     if (!res.ok) { showEmpty(box, await readError(res, 'Could not read the audit.')); return; }
-    box.replaceChildren(auditNode(document, (await res.json()).entries || []));
+    const body = await res.json();
+    box.replaceChildren(checkNode(document, body.check), auditNode(document, body.entries || []));
   }
 
   async function loadRuns(days) {

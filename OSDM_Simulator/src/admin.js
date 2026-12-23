@@ -209,7 +209,8 @@ function createAdmin({ keySha256, accounts, stats = null, metrics = null, now = 
     seen.client = `admin:${actor}`;
     if (what === 'audit' && more.length === 0) {
       requireMethod(req, 'GET');
-      sendJson(res, 200, { entries: accounts.auditTail(200) });
+      // #1683: with what the check of the journal and of the accounts finds, made at this read.
+      sendJson(res, 200, { entries: accounts.auditTail(200), check: accounts.check() });
       return 200;
     }
     if (what === 'stats' && more.length === 0 && stats) return statsRoute(req, res);
