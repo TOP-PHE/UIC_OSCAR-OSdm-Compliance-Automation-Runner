@@ -88,6 +88,39 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   its user, and the deletion ended "FOREIGN KEY constraint failed" as a
   suite that failed to run.
 
+- **The periodic review of the accounts is `utils/accountReview.js`, read by
+  one route** (#1684, 1.11.668). `GET /v1/admin/account-review?days=`
+  (`admin-account-review.js`, administrators, mounted before `/v1/admin`)
+  fetches the rows and calls `reviewOf(rows, options)` (pure): `noOrigin` /
+  `noOriginBefore`, `adminsWithoutSecondFactor`, `notSignedIn`, `waiting`,
+  `keys`, `roleDiffers`, each `{ count, lines, cut }` (`MAX_LINES` 500) with
+  `counts` beside. It changes nothing and writes one line per reading
+  (`account_review_read:<days>d`). Page `admin-review.html` +
+  `js/admin-review.js` (`SECTIONS`, drawn as text nodes; its words are pinned
+  to the module's lists by `admin-review-page.test.js`). Rules to keep:
+  - **A route that makes an account writes a line of origin, and the line's
+    name goes in `ORIGIN_LINES`** (its `role`: where the line says the role
+    given, a place among its parts or the role itself); a line that changes a
+    role goes in `ROLE_LINES`. Without it the account is listed as made
+    outside OSCAR's pages. The bootstrap route writes
+    `bootstrap_account_created:<address>:<role>` since then
+    (`noteBootstrapAccount()` in `auth.js`, apart from the handler, which is
+    at the complexity limit).
+  - **The lines are read by name through the index on `event_type`**
+    (`linesNamed()`: from `<name>:` to `<name>;`, the character after `:`),
+    never by a `LIKE` over the whole audit log.
+  - An account is matched by its address in small letters (a Company API
+    account by `id:<user id>`); the first line of origin by id is the
+    origin, the latest line that says a role is the role. An account made
+    before the first line of origin of all is said apart, not as a finding.
+  - **A key is shown by its dates only**: the first eight characters of its
+    id, its company, who deposited it. Never its name, its prefix, its hash,
+    a public key or a fingerprint (the route's test looks for each). A key
+    that no longer works (revoked, expired, its account on hold) is left
+    out. `depositorStands()` is the rule of #1489, unchanged.
+  - Dates of the database (`YYYY-MM-DD HH:MM:SS`, UTC) and ISO dates are
+    both read by `msOf()`; a date that does not read is no date, never 0.
+
 - **Access is asked, checked twice, then given; no company list is public**
   (1.11.465, maintainer decision 2026-11-05; replaces #449's dropdown).
   `utils/accessRequests.js`, table `access_request` (migration 49, one open

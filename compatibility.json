@@ -4,6 +4,17 @@
   "current_release": "2026.713",
   "releases": [
     {
+      "release": "2026.716",
+      "date": "2026-12-23",
+      "server": "1.11.668",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.668: the periodic review of the accounts on one page (#1684). Admin → Account Review lists, for administrators: the administrators without a second factor; the accounts no line of the audit log explains (no invitation, access request, approval, Company API account or bootstrap); the roles that are not what the audit log last said; the accounts that did not sign in for the period chosen (30, 90, 180 or 365 days); the invitations not taken up and the accounts not approved; and the API keys and Company API account keys that still work and are old, unused, or deposited by someone who is no longer an active Test Manager of their company. The page reads and changes nothing, shows no secret and no key material, and each reading writes a line in the audit log. The route that creates the first administrator now writes a line of origin too. New route GET /v1/admin/account-review. No migration, nothing to do after the release. Listed without moving current_release (2026.713)."
+      ]
+    },
+    {
       "release": "2026.715",
       "date": "2026-12-23",
       "server": "1.11.667",

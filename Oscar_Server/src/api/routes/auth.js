@@ -434,6 +434,17 @@ router.get('/register/check-token', registerConfirmLimiter, (req, res) => {
   return res.json({ email: found.row.email, name: found.row.full_name, companyName: found.row.company_text });
 });
 
+// #1684: the one account made with a password sent has its line of origin
+// too, as an invitation has. An audit line never changes the answer.
+function noteBootstrapAccount(req, user, role) {
+  try {
+    const meta = authClientMeta(req);
+    logAuthEvent({ userId: user.id, companyId: user.company_id, email: user.email, eventType: `bootstrap_account_created:${user.email}:${role}`, ip: meta.ip, userAgent: meta.userAgent });
+  } catch (err) {
+    log.warn({ err: err.message }, 'The line of origin of a bootstrap account could not be written');
+  }
+}
+
 // ── POST /v1/auth/bootstrap/platform-user ────────────────────────────────────
 router.post('/bootstrap/platform-user', bootstrapLimiter,
   validate([
@@ -492,6 +503,7 @@ router.post('/bootstrap/platform-user', bootstrapLimiter,
   const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
   const platformCompany = ensurePlatformCompany();
   const user = createUser({ companyId: platformCompany.id, email, passwordHash, role: resolvedRole });
+  noteBootstrapAccount(req, user, resolvedRole);
 
   return res.status(201).json({
     user: { id: user.id, email: user.email, role: normalizeRole(user.role), company_id: user.company_id }

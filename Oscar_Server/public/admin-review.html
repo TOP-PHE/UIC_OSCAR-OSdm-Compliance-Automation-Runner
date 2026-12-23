@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!--
+Copyright [2026] [International Union of Railways (UIC)]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+       http://www.apache.org/licenses/LICENSE-2.0
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSCAR — Account Review</title>
+<link rel="stylesheet" href="/css/oscar-banner.css">
+<link rel="stylesheet" href="/css/oscar-page.css">
+<style>
+.container{max-width:1100px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;color:#78909c;text-transform:uppercase;letter-spacing:.4px;padding:8px 6px;border-bottom:2px solid #eceff1}
+td{padding:8px 6px;border-bottom:1px solid #f1f3f4;vertical-align:top;overflow-wrap:anywhere}
+.muted{font-size:12px;color:#78909c}
+.about{font-size:13px;color:#546e7a;line-height:1.6;margin:4px 0 10px}
+.empty{padding:14px;text-align:center;color:#90a4ae;font-size:13px}
+.table-wrap{overflow-x:auto}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 2px}
+.controls select,.controls button{width:auto}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.tile{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid #cfd8dc;border-radius:8px;background:#fff;text-decoration:none;color:#37474f}
+.tile-count{font-size:26px;font-weight:700;color:#2e7d32}
+.tile-warn{border-color:#ef9a9a;background:#fff8f8}
+.tile-warn .tile-count{color:#b71c1c}
+.tile-words{font-size:12px;line-height:1.4}
+details{margin-top:10px}
+summary{cursor:pointer}
+</style>
+</head>
+<body>
+<header class="uic-banner">
+  <script src="/js/banner.js"></script>
+  <div class="uic-banner-nav" id="oscar-nav" data-page="admin-review"></div>
+  <script src="/js/esc.js"></script>
+  <script src="/nav.js"></script>
+</header>
+
+<div class="container">
+  <h2>&#128270; Account Review</h2>
+  <div id="msg" class="msg"></div>
+
+  <div class="card">
+    <h3>What this page is for</h3>
+    <p class="about">
+      A review of the accounts, to read once a month and after any alert about an account: the accounts nothing explains,
+      the administrators without a second factor, the accounts and the keys nobody uses, the roles that are not what the
+      audit log says. The counts come first, then the lines behind each count. The page reads and changes nothing; what
+      to do about a line is done in Manage Users, or by the company's Test Manager for a key. Each reading of this page
+      is a line of the audit log.
+    </p>
+    <div class="controls">
+      <label for="review-days">Period for "did not sign in" and "not used"</label>
+      <select id="review-days">
+        <option value="30">30 days</option>
+        <option value="90" selected>90 days</option>
+        <option value="180">180 days</option>
+        <option value="365">365 days</option>
+      </select>
+      <button class="btn btn-secondary" id="review-refresh" type="button">Read again</button>
+      <span class="muted" id="review-read"></span>
+    </div>
+    <div id="counts"><div class="empty">Loading…</div></div>
+  </div>
+
+  <div id="sections"></div>
+</div>
+
+<script src="/js/admin-review.js"></script>
+<footer class="site-footer">
+  <div style="margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap">
+    <img src="/trackonpath-logo.png" alt="TrackOnPath" style="height:36px;background:#fff;border-radius:6px;padding:4px 10px;vertical-align:middle;opacity:.95">
+    <span>Powered by <strong style="color:#cfd8dc">TrackOnPath SAS</strong> &nbsp;&middot;&nbsp; <a href="mailto:patrick.heuguet@trackonpath.com" style="color:#90a4ae;text-decoration:none">patrick.heuguet@trackonpath.com</a></span>
+  </div>
+  &copy; UIC - International union of railways. 2026. All rights reserved.
+</footer>
+</body>
+</html>
