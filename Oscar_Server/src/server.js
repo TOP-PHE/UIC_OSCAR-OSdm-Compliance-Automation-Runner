@@ -195,6 +195,12 @@ try {
   log.error({ err: e.message }, 'The checkpoint thread did not start: the COMMITs checkpoint, as before');
 }
 
+// The audit trail (#1669): found, or started, before the server answers
+// anything; its lines are then read and checked now, and once a day.
+const auditTrail = require('./utils/auditTrail');
+auditTrail.begin();
+auditTrail.schedule();
+
 // Periodically refresh queue depth + active-runs gauges from the queue's
 // own state. Every 5s — well below Prometheus's typical 15s scrape interval,
 // so a scrape never sees a totally stale value.
@@ -1084,6 +1090,7 @@ app.use('/v1/company',         require('./api/routes/company-run-shares'));
 app.use('/v1/runs',            require('./api/routes/runs'));
 app.use('/v1/reports',         require('./api/routes/reports'));
 app.use('/v1/certifier',       require('./api/routes/certifier-coverage-reports'));   // reports shared with certifiers (#972)
+app.use('/v1/admin/audit-trail', require('./api/routes/admin-audit-trail')); // the audit trail's check (#1669)
 app.use('/v1/admin/simulator', require('./api/routes/admin-simulator'));   // the OSDM simulator's accounts (#930)
 app.use('/v1/admin',           require('./api/routes/admin'));
 app.use('/v1/api/oauth',       require('./api/routes/api-oauth'));   // Company API accounts' token endpoint (#1342)

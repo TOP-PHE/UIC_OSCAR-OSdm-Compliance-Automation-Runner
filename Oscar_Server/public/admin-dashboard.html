@@ -42,6 +42,9 @@ h1{color:#0090D4;font-size:24px;margin-bottom:8px}
 .dr-value.ok{color:#2e7d32}
 .dr-value.bad{color:#c62828}
 .dr-warnings{margin-top:14px;padding-left:18px;font-size:13px;color:#bf360c;line-height:1.6}
+.at-actions{margin-top:14px}
+.at-button{background:#1a2e40;color:#fff;border:0;border-radius:6px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer}
+.at-button:disabled{opacity:.6;cursor:default}
 .site-footer{text-align:center;padding:16px;color:#888;font-size:11px;border-top:1px solid #555;background:#2e2e2d;margin-top:auto}
 </style>
 </head>
@@ -104,6 +107,17 @@ h1{color:#0090D4;font-size:24px;margin-bottom:8px}
     <p class="dr-note">Runs that met an answer meant to attack OSCAR. The run was stopped, the provider's cached tokens dropped and its endpoint suspended until a Test Manager resumes it.</p>
     <div id="sec-body"><p class="dr-note">Loading…</p></div>
   </section>
+  <section class="dr" id="at-panel" hidden>
+    <h2>🔗 Audit trail</h2>
+    <p class="dr-note">
+      Each line of the audit log is tied to the one before it. OSCAR reads the
+      whole trail at each start, once a day and when asked here, and says whether
+      a line was removed, changed or added outside OSCAR. Nothing is mended from
+      this page (see <em>The audit trail is tied and checked</em> in the Server Admin Guide).
+    </p>
+    <div id="at-body"><p class="dr-note">Loading…</p></div>
+    <p class="at-actions"><button type="button" id="at-check" class="at-button">Check now</button> <span id="at-msg" class="dr-note"></span></p>
+  </section>
   <section class="dr" id="dr-panel" hidden>
     <h2>🛟 Disaster recovery</h2>
     <p class="dr-note">
@@ -120,5 +134,6 @@ h1{color:#0090D4;font-size:24px;margin-bottom:8px}
 </footer>
 
 <script src="/js/admin-dashboard.js"></script>
+<script src="/js/audit-trail-card.js"></script>
 </body>
 </html>

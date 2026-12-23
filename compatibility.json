@@ -4,6 +4,17 @@
   "current_release": "2026.708",
   "releases": [
     {
+      "release": "2026.710",
+      "date": "2026-12-22",
+      "server": "1.11.662",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.662 (listed, current_release not moved): the lines of the audit log are tied to one another, and OSCAR checks at each start, once a day and when an administrator asks that none was removed, changed or added outside it (#1669). Migration 74 (audit_chain, audit_chain_head). The first start starts the trail and sends one e-mail to the administrators; the lines written before are not covered. Admin Dashboard: new card Audit trail. A trail that does not hold is started again by a command on the server only (node src/cli/audit-trail.js). New metrics oscar_audit_trail_* and rule group oscar.audit-trail (OscarAuditTrailBroken, OscarAuditTrailShorter, OscarAuditTrailNotChecked): on a Docker host Prometheus is asked to reload its rules after the release; on a cluster monitoring/oscar is applied again."
+      ]
+    },
+    {
       "release": "2026.709",
       "date": "2026-12-22",
       "server": "1.11.661",

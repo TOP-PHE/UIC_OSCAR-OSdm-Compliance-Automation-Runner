@@ -330,3 +330,53 @@ groups:
           summary: "Promtail does not answer"
           description: "Prometheus has had no answer from Promtail for 5 minutes. The containers' logs are not sent to Loki meanwhile; Promtail sends what it missed once it runs again, from the log files Docker keeps. See `docker ps` and `docker logs oscar-promtail --tail 50`."
           runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
+
+  # The audit trail (#1669): the lines of the audit log are tied to one
+  # another, and the server reads the whole trail at each start, once a day
+  # and when an administrator asks (Oscar_Server/src/utils/auditTrail.js).
+  # The server mails its administrators itself when a check finds the trail
+  # broken. These alerts say it by the path every alert takes, and say two
+  # things the database alone cannot: that the trail is shorter than this
+  # Prometheus saw it, and that no check was made.
+  #
+  # Each expression takes the highest value over the server's series: on
+  # Kubernetes every pod is a series of its own, and a pod that comes back
+  # with a shorter trail must be set against the one before it.
+  #
+  # The annotations hold no template, as those of oscar.alert-chain:
+  # OSCAR_Deploy/prometheus/tests/audit-trail.test.yml gives each alert's
+  # annotations word for word to `promtool test rules`.
+  - name: oscar.audit-trail
+    interval: 30s
+    rules:
+
+      - alert: OscarAuditTrailBroken
+        expr: max(oscar_audit_trail_state{job="oscar-server", state="broken"}) == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "The audit trail does not hold"
+          description: "The last check of the audit trail found a place where it does not hold: a line of the audit log was removed, changed or added outside OSCAR, or a copy of the database from an earlier time was put back. Admin Dashboard, card Audit trail, says where. OSCAR mends nothing: the alert stays until the trail is started again by a command on the server."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1314-the-audit-trail-is-tied-and-checked-1669"
+
+      - alert: OscarAuditTrailShorter
+        # The place of the trail's last line only goes up while the server
+        # runs: a value under the highest of the last 30 minutes is a server
+        # that started again with a shorter trail.
+        expr: max(oscar_audit_trail_seq{job="oscar-server"}) < max(max_over_time(oscar_audit_trail_seq{job="oscar-server"}[30m]))
+        labels:
+          severity: critical
+        annotations:
+          summary: "The audit trail is shorter than it was"
+          description: "The server started again with an audit trail that ends before the place it had reached in the last 30 minutes: its last lines are gone, or the record of the trail was taken out of the database. Expected once after the database was restored from a backup, and at no other time. Ask for a check of the trail on the Admin Dashboard."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1314-the-audit-trail-is-tied-and-checked-1669"
+
+      - alert: OscarAuditTrailNotChecked
+        expr: time() - max(oscar_audit_trail_last_check_timestamp_seconds{job="oscar-server"}) > 2 * 86400
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The audit trail was not checked for two days"
+          description: "The server checks its audit trail at each start and once a day. No check ended in the last two days, or none since the server started 30 minutes ago: the check fails or does not end. The reason is in the server's log (the audit trail could not be checked). Ask for a check on the Admin Dashboard."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1314-the-audit-trail-is-tied-and-checked-1669"

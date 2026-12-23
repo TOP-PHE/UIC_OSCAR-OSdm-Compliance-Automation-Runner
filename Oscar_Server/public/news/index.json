@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-22-audit-log-tied-and-checked",
+    "date": "December 22, 2026",
+    "tag": "Security",
+    "title": "The audit log is tied line to line, and checked every day",
+    "summary": "Each line OSCAR writes in its audit log is now tied to the line before it. OSCAR checks at each start, once a day and when an administrator asks that no line was removed, changed or added outside OSCAR.",
+    "content": "OSCAR keeps an audit log: the sign-ins, and the actions of administrators, Test Managers and testers that are worth a trace. From this update each new line is tied to the line before it, by a value that cannot be made without a key the database does not hold. OSCAR reads the whole trail when the server starts, once a day, and when an administrator asks for it on the Admin Dashboard (card Audit trail). A line removed, changed or added outside OSCAR is found, and the administrators are told by e-mail and by an alert. The lines written before this update stay as they are and are not covered. For administrators: the first start of this version sends you one e-mail saying that the trail starts, and the Server Admin Guide, section 13.14, says what to do if a check ever finds that the trail does not hold. Nothing changes for testers and Test Managers."
+  },
+  {
     "id": "2026-12-22-new-browser-email",
     "date": "December 22, 2026",
     "tag": "Security",

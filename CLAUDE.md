@@ -93,6 +93,14 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
 - A session follows the stored user
 - Two-factor authentication
 - The sign-in is locked per e-mail address
+- A line of the audit log is written through `AuditTrail.write()`, which ties it to the line before; nothing else writes, changes or removes one
+  - A new place that writes a line calls `auditLog()`, or `AuditTrail.write()` / `writeOrThrow()`
+  - A line and its entry are one savepoint
+  - The server only ever cuts a line's link to an account or a company
+  - Writing never mends
+  - `check()` reads in parts and gives the turn back after a full part only
+  - What the database alone cannot say
+  - A test that inserts into `auth_events` directly leaves lines that are not tied
 - Wrong passwords and codes typed a few at a time make a series: its owner is told at the 20th, and a wrong one 3 hours later pauses the count
   - A state has seven members, and every store reads and writes it through `stateFromRow(row, columns)` and `valuesOf(state)`
   - `finish()` answers `toldNow` beside `lockedNow`, and each route that counts acts on both.
