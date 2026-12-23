@@ -116,6 +116,15 @@ function packagesRequiredUnder(dir) {
 
 const named = (packages, name) => Object.entries(packages).filter(([key]) => key === `node_modules/${name}` || key.endsWith(`/node_modules/${name}`));
 
+/** The lockfile holds no `name` below `floor`, and the override of `name` is a floor at or above it. */
+function expectFloor(pkg, packages, name, floor) {
+  const held = named(packages, name).map(([key, entry]) => [key, entry.version]);
+  expect(held.length).toBeGreaterThan(0);
+  expect(held.filter(([, version]) => !atLeast(version, floor))).toEqual([]);
+  expect(pkg.overrides[name]).toMatch(/^\^\d+\.\d+\.\d+$/);
+  expect(atLeast(pkg.overrides[name].slice(1), floor)).toBe(true);
+}
+
 describe.each(TREES)('the overrides of $name', ({ dir }) => {
   const pkg = json(dir, 'package.json');
   const { packages } = json(dir, 'package-lock.json');
@@ -149,8 +158,25 @@ describe.each(TREES)('the overrides of $name', ({ dir }) => {
 });
 
 /**
- * Two floors of the Bruno CLI's tree are versions published as ES modules
- * only (#1651): parse5 from 8 and css-what from 8 have no CommonJS build, and
+ * A floor of the Bruno CLI's tree that is a fix and nothing else (#1675):
+ * axios 1.21.0, the version @usebruno/cli 4.4.0 asks for itself. The lockfile
+ * held 1.20.0 under a floor written before it.
+ */
+describe('the floors of the Bruno CLI\'s tree that are fixes', () => {
+  const dir = path.join(SERVER, 'bruno-cli');
+  const pkg = json(dir, 'package.json');
+  const { packages } = json(dir, 'package-lock.json');
+  const FIXES = { axios: [1, 21, 0] };
+
+  test.each(Object.entries(FIXES))('the lockfile holds no %s below its fix, and the override is a floor at or above it', (name, floor) => {
+    expectFloor(pkg, packages, name, floor);
+  });
+});
+
+/**
+ * Three floors of the Bruno CLI's tree are versions published as ES modules
+ * only (#1651, #1675): parse5 from 8, css-what from 8 and domutils from 4
+ * have no CommonJS build, and
  * their fixes are in those versions alone. Bruno's developer sandbox compiles
  * what a script requires as CommonJS (`sandbox/node-vm/cjs-loader.js` of
  * `@usebruno/js`), so a script cannot require them, nor a package that
@@ -161,14 +187,10 @@ describe('the packages of the Bruno CLI\'s tree that a script cannot require', (
   const dir = path.join(SERVER, 'bruno-cli');
   const pkg = json(dir, 'package.json');
   const { packages } = json(dir, 'package-lock.json');
-  const FLOORS = { parse5: [8, 1, 1], 'css-what': [8, 1, 0] };
+  const FLOORS = { parse5: [8, 1, 1], 'css-what': [8, 1, 0], domutils: [4, 1, 0] };
 
   test.each(Object.entries(FLOORS))('the lockfile holds no %s below its fix, and the override is a floor at or above it', (name, floor) => {
-    const held = named(packages, name).map(([key, entry]) => [key, entry.version]);
-    expect(held.length).toBeGreaterThan(0);
-    expect(held.filter(([, version]) => !atLeast(version, floor))).toEqual([]);
-    expect(pkg.overrides[name]).toMatch(/^\^\d+\.\d+\.\d+$/);
-    expect(atLeast(pkg.overrides[name].slice(1), floor)).toBe(true);
+    expectFloor(pkg, packages, name, floor);
   });
 
   test('the collection requires no package that loads one of them', () => {
@@ -180,7 +202,9 @@ describe('the packages of the Bruno CLI\'s tree that a script cannot require', (
   });
 
   test('cheerio, which Bruno offers to scripts, is one of the packages that load them', () => {
-    expect(loadedWith(packages, 'cheerio')).toEqual(expect.arrayContaining(['cheerio', 'parse5', 'css-what']));
+    expect(loadedWith(packages, 'cheerio')).toEqual(expect.arrayContaining(['cheerio', 'parse5', 'css-what', 'domutils']));
+    // domutils 4 took htmlparser2 with it (#1675): a script could require that one before.
+    expect(loadedWith(packages, 'htmlparser2')).toEqual(expect.arrayContaining(['domutils']));
     expect(loadedWith(packages, 'ajv')).not.toEqual(expect.arrayContaining(['parse5']));
   });
 });

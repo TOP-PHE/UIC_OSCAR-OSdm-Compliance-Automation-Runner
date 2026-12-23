@@ -169,7 +169,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     the job.
 - **On a Docker host, the machine itself checks once a day that what runs is
   what the release published; the server only reads the result** (#1670,
-  1.11.663). `OSCAR_Deploy/scripts/oscar-host-check.sh`, installed as
+  1.11.664). `OSCAR_Deploy/scripts/oscar-host-check.sh`, installed as
   `/usr/local/sbin/oscar-host-check` by `oscar-host-check-schedule.sh` (a
   copy of root's outside the checkout and a daily systemd timer, like the
   restarts of #1434), writes `data/host-check.json`: eight lines (`image`,

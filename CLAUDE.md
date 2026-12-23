@@ -164,6 +164,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   - The hand patches of #428/#532 are `overrides` now.
   - `rimraf` ^6.1.4 there, and `glob` ^14 in the server, are for `minimatch` 11
   - `parse5` ^8.1.1 and `css-what` ^8.1.0 there are ES modules only, and a script cannot require them
+  - `domutils` ^4.1.0 is a third such floor, and `axios` ^1.21.0 a plain one
   - `--ignore-scripts`
   - Both `FROM` lines carry a digest.
 - Several Dependabot npm PRs open at once: combine them
