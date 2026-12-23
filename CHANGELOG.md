@@ -1533,6 +1533,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.665] / [collection-OTST_V2.0.295] — 2026-12-23
+
+Release 2026.713 (`current_release`). Servers 1.11.661 to 1.11.665, listed as 2026.709 to 2026.713, are released with it. The collection stays OTST_V2.0.295 and the simulator 0.89.0.
+
+**Release 2026.713 (`current_release`)**, with everything merged since 2026.708:
+- Server 1.11.661 (2026.709, PR #1672, issue #1668): an account's owner receives an e-mail when the account is signed in to from a browser OSCAR had not seen for it.
+- Server 1.11.662 (2026.710, PR #1673, issue #1669): the lines of the audit log are tied to one another, and a check at each start, once a day and when an administrator asks says when a line was removed, changed or added outside OSCAR. Migration 74.
+- Server 1.11.663 (2026.711, PR #1676, issue #1675): `axios` 1.21.1 and `domutils` 4.1.2 in the Bruno CLI's tree. No code change.
+- Server 1.11.664 (2026.712, PR #1674, issue #1670): on a Docker host, the machine checks every day that what runs is what the release published, and the Admin Dashboard shows what differs.
+- Server 1.11.665 (2026.713, PR #1678, issue #1671): at each run the server compares the collection it starts with the one its release published; a difference is a line of the run's log and an alert, and no run is refused. Migration 75.
+- Dependencies, without version (PR #1665, issues #1645 and #1646): nodemailer 10.6.8; Prometheus 3.17.0 on a Docker host.
+- Without version: the cluster images of a release are pushed again when the registry refuses a layer once (PR #1663, issue #1662); a test of the results files' room in memory makes the order of its two runs itself (PR #1667, issue #1666).
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Tags:** `server-v1.11.661` to `server-v1.11.665` exist, and no *Release · auto-tag on merge* run waits.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.713`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The image it builds holds nodemailer 10.6.8 and the Bruno CLI's tree of #1675; the collection does not move.
+- **At the start:** migrations 74 and 75, once, nothing to do. 74 makes the two tables of the audit trail; 75 adds two columns to `runs` and rewrites no row. **No setting to change.** The audit trail starts at this start: the lines written before are not covered, and the administrators receive one e-mail that says so.
+- **After it, to read once:**
+  - the start's log names the two migrations: `sudo docker logs oscar 2>&1 | grep "migration v7"` answers `[db] migration v74 "audit-trail-tied" applied` and `[db] migration v75 "run-collection-check" applied`;
+  - the Admin Dashboard's new card *Audit trail* says that the trail holds; its new card *This host* says that there is no result, until the check is installed (below);
+  - *Server Config → Send Test Email* (nodemailer 10.6.8): the e-mail at a sign-in from a new browser and the e-mails of the audit trail need it;
+  - the log of the first run holds no line about the collection: the folder on the VPS is the one this release published.
+- **After it, on the VPS, once:**
+  - make Prometheus again with the compose files the server was made from: the lines of *Server Admin Guide*, section 14.8, with `up -d prometheus` in place of `restart prometheus` (a restart keeps the image it has). It moves to 3.17.0 and reads the three new groups of rules, `oscar.audit-trail`, `oscar.host-check` and `oscar.collection`; its figures are kept, and it is away for a few seconds;
+  - install the daily check of the host, then make a first pass: `sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install`, then `sudo /usr/local/sbin/oscar-host-check` (*Server Admin Guide*, section 13.15). Until then `OscarHostCheckNotRun` fires after two days. Do it after Prometheus: the line `containers` differs while a container of the monitoring runs another image than the compose files name.
+- **After it, for the users:** the news tell every user of the e-mail at a sign-in from a new browser, and administrators of the audit trail, of the daily check of the host and of the collection compared at each run.
+- **The cluster images** of the release are published by the tag's own workflow, which now pushes again when the registry refuses a layer once (#1662).
+- **The simulator** does not move with this release.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*, and `monitoring/oscar` applied again for the new rules. A cluster has no daily check of a host, and with a pod per run the collection is not compared (oscartest is off for now).
+
 ## [server-1.11.660] / [collection-OTST_V2.0.295] — 2026-12-22
 
 Release 2026.708 (`current_release`). Servers 1.11.652 and 1.11.654 to 1.11.660, listed as 2026.700 and 2026.702 to 2026.708, are released with it. The collection stays OTST_V2.0.295 and the simulator 0.89.0.
