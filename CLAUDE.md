@@ -386,6 +386,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - Never add a route that starts the check or changes what it looks at
   - The script changes nothing but its own result.
   - A new line of the check
+  - A shell script names none of its variables like one bash writes by itself
   - What cannot be read is `unknown`, never `ok`
   - nginx is read from `nginx -T`, which prints each file under a line that names it
   - The shell tests take 12 minutes under Git Bash on Windows

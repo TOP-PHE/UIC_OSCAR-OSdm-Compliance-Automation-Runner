@@ -19,6 +19,8 @@
  *    published reports nothing; each difference is reported under its line;
  *    what cannot be read is "unknown", never "ok"; the machine is left as it
  *    was; and the server reads the result as the script wrote it.
+ *  - Run from a terminal (#1680, Linux): a pass made by hand, where bash
+ *    writes the window's size in LINES and COLUMNS.
  */
 
 const fs = require('node:fs');
@@ -54,7 +56,7 @@ describe('oscar-host-check.sh, as written', () => {
   };
 
   test('its lines are the server\'s, in the same order', () => {
-    expect(text.match(/^LINES="([^"]+)"$/m)[1].split(' ')).toEqual([...H.LINES]);
+    expect(text.match(/^CHECK_LINES="([^"]+)"$/m)[1].split(' ')).toEqual([...H.LINES]);
     for (const line of H.LINES) expect([line, code.includes(`\ncheck_${line}() {`)]).toEqual([line, true]);
   });
 
@@ -298,14 +300,22 @@ describe('oscar-host-check.sh, run', () => {
   afterEach(() => { if (root) fs.rmSync(root, { recursive: true, force: true }); });
 
   const resultFile = () => path.join(dataDir, 'host-check.json');
-  function check(extraEnv = {}, args = []) {
+  // The stand-in machine's environment: its commands first in PATH, and none
+  // of the check's own settings but those a test gives.
+  function envOf(extraEnv = {}) {
     const env = { ...process.env, PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`, STUB_DIR: sh(stub), OSCAR_HOST_CHECK_SBIN: sh(sbin), OSCAR_HOST_CHECK_BACKUP_LIB: sh(backupLib), ...extraEnv };
     for (const name of ['OSCAR_REPO', 'OSCAR_DATA_DIR', 'OSCAR_CONTAINER', 'OSCAR_APP_PORT', 'OSCAR_HOST_CHECK_SKIP']) if (!(name in extraEnv)) delete env[name];
-    const r = spawnSync('bash', [sh(SCRIPT), ...args], { encoding: 'utf8', env });
+    return env;
+  }
+  // What a pass left: its result, as the server would read it.
+  function resultOf(r) {
     let result = null;
     try { result = JSON.parse(fs.readFileSync(resultFile(), 'utf8')); } catch { /* none written */ }
     const lines = result ? Object.fromEntries(result.lines.map((l) => [l.id, l])) : {};
     return { code: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout, result, lines };
+  }
+  function check(extraEnv = {}, args = []) {
+    return resultOf(spawnSync('bash', [sh(SCRIPT), ...args], { encoding: 'utf8', env: envOf(extraEnv) }));
   }
   const stateOf = (r) => Object.fromEntries(H.LINES.map((id) => [id, r.lines[id] ? r.lines[id].state : 'none']));
   const ALL_OK = Object.fromEntries(H.LINES.map((id) => [id, 'ok']));
@@ -324,6 +334,53 @@ describe('oscar-host-check.sh, run', () => {
     });
     expect(Math.abs(Date.parse(r.result.checked_at) - Date.now())).toBeLessThan(120000);
     expect(r.stdout.trim().split('\n').map((l) => l.trim().split(/\s+/))).toEqual(H.LINES.map((id) => ['ok', id]));
+  });
+
+  // ── From a terminal (#1680) ───────────────────────────────────────────────
+  // bash writes the height of the window in LINES, and its width in COLUMNS,
+  // after each command it starts, when its error output is a terminal (the
+  // "checkwinsize" option, on by default in a script too since bash 5.0). The
+  // check kept its eight lines in a variable called LINES: a pass made by hand
+  // lost them between the checks and the lines it prints, ended on "unbound
+  // variable" and wrote no result. The timer, and every other test here, runs
+  // it without a terminal. util-linux's "script" gives one (Linux only); the
+  // window's size is set there, since a terminal made without one has none.
+  const IN_TERMINAL = 'stty rows 31 cols 97 && ';
+  const terminal = (command, env) => spawnSync('script', ['-qec', `${IN_TERMINAL}${command}`, '/dev/null'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const hasTerminal = process.platform === 'linux' && spawnSync('script', ['--version'], { encoding: 'utf8' }).status === 0;
+  const terminalTest = hasTerminal ? test : test.skip;
+  const shown = (r) => `${r.stdout}${r.stderr}`.replaceAll('\r', '');
+
+  test('on Linux the tool that gives a terminal is there: the two tests below are not left out unseen', () => {
+    if (process.platform === 'linux') expect(hasTerminal).toBe(true);
+  });
+
+  terminalTest('in that terminal bash does replace LINES and COLUMNS: without this the next test would show nothing', () => {
+    const r = terminal(`bash -c 'LINES="a b"; COLUMNS="c d"; /bin/true; echo "[$LINES][$COLUMNS]"'`, envOf());
+    expect(shown(r).trim()).toBe('[31][97]');
+    expect(r.status).toBe(0);
+  });
+
+  terminalTest('a pass made by hand from a terminal: the same eight lines, all ok, and the result written', () => {
+    const r = terminal('exec bash "$HOST_CHECK_UNDER_TEST"', envOf({ HOST_CHECK_UNDER_TEST: sh(SCRIPT) }));
+    const out = shown(r);
+    expect(out).not.toMatch(/unbound variable|command not found/);
+    expect(r.status).toBe(0);
+    // The terminal gives both outputs as one: the lines of the pass are those that start with a state.
+    const said = out.split('\n').map((l) => l.trim()).filter((l) => /^(ok|differs|unknown|skipped)\s/.test(l));
+    expect(said.map((l) => l.split(/\s+/))).toEqual(H.LINES.map((id) => ['ok', id]));
+    const left = resultOf(r);
+    expect(stateOf(left)).toEqual(ALL_OK);
+    expect(Math.abs(Date.parse(left.result.checked_at) - Date.now())).toBeLessThan(120000);
+  });
+
+  terminalTest('from a terminal a difference is still reported under its line', () => {
+    fs.writeFileSync(path.join(repo, 'left-behind.txt'), 'x\n');
+    const r = terminal('exec bash "$HOST_CHECK_UNDER_TEST"', envOf({ HOST_CHECK_UNDER_TEST: sh(SCRIPT) }));
+    expect(shown(r)).not.toMatch(/unbound variable/);
+    const left = resultOf(r);
+    expect(stateOf(left)).toEqual(only('checkout', 'differs'));
+    expect(left.lines.checkout).toMatchObject({ codes: ['files_changed'], count: 1 });
   });
 
   bashTest('the server reads that result as the script wrote it', () => {
