@@ -34,7 +34,7 @@ const STALE_AFTER_S = 2 * 86400;
 // A result dated later than this after now is not a result of this machine's clock.
 const AHEAD_S = 3600;
 
-const LINES = Object.freeze(['image', 'checkout', 'scripts', 'containers', 'proxy', 'ssh', 'firewall', 'alerting']);
+const LINES = Object.freeze(['image', 'checkout', 'scripts', 'containers', 'proxy', 'ssh', 'firewall', 'alerting', 'destinations']);
 const STATES = Object.freeze(['ok', 'differs', 'unknown', 'skipped']);
 // What a line can say, by line.
 const CODES = Object.freeze({
@@ -45,10 +45,19 @@ const CODES = Object.freeze({
   proxy: ['proxy_not_read', 'no_proxy_block_found', 'no_forwarded_address'],
   ssh: ['ssh_not_read', 'passwords_accepted', 'keyboard_interactive_accepted', 'root_password_login'],
   firewall: ['firewall_not_read', 'firewall_inactive', 'incoming_not_denied'],
-  alerting: ['not_installed', 'alerting_file_not_read', 'not_written_by_oscar', 'not_writable_by_oscar']
+  alerting: ['not_installed', 'alerting_file_not_read', 'not_written_by_oscar', 'not_writable_by_oscar'],
+  // #1685: where the runs' container connects to (oscar-run-destinations.sh). Its count is of destinations, never an address.
+  destinations: ['noting_not_installed', 'destinations_not_read', 'network_not_read', 'ipv6_not_noted', 'network_changed', 'known_not_read', 'nothing_noted', 'unknown_destination']
 });
-// What any line can say: left out by the host's own setting, or missing from the result.
-const ANY_LINE = Object.freeze(['by_setting', 'not_reported']);
+// What any line can say: left out by the host's own setting, missing from the
+// result, or a line of a later check than the one installed on the host.
+const ANY_LINE = Object.freeze(['by_setting', 'not_reported', 'older_check']);
+// The result's format a line came with (#1685): a result of an earlier format
+// is that of a check installed before, which does not have the line. It is
+// said so, and not counted as a line that could not be read: the line
+// `scripts` of that check's next pass says the installed check is not the
+// checkout's.
+const LINE_SINCE_FORMAT = Object.freeze({ destinations: 2 });
 // The words the server keeps for a line: its own and those of any line.
 const KNOWN = Object.freeze(Object.fromEntries(LINES.map((id) => [id, new Set([...CODES[id], ...ANY_LINE])])));
 
@@ -67,8 +76,12 @@ const instant = (v) => (typeof v === 'string' && INSTANT.test(v) && !Number.isNa
 const textsOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 const once = (list) => [...new Set(list)];
 
+/** The format a result says it is: 1 when it says none, or one that is no whole number from 1. */
+const formatOf = (raw) => (Number.isSafeInteger(raw.format) && raw.format >= 1 ? raw.format : 1);
+
 /** One line of the result as the page gets it; a line the result lacks says so. */
-function lineOf(id, entry) {
+function lineOf(id, entry, format = 1) {
+  if (!entry && format < (LINE_SINCE_FORMAT[id] || 1)) return { id, state: 'skipped', codes: ['older_check'], names: [], count: null };
   if (!entry) return { id, state: 'unknown', codes: ['not_reported'], names: [], count: null };
   return {
     id,
@@ -91,7 +104,8 @@ function viewOf(raw, now = new Date()) {
   for (const entry of raw.lines.slice(0, 4 * LINES.length)) {
     if (entry && typeof entry === 'object' && LINES.includes(entry.id) && !given.has(entry.id)) given.set(entry.id, entry);
   }
-  const lines = LINES.map((id) => lineOf(id, given.get(id)));
+  const format = formatOf(raw);
+  const lines = LINES.map((id) => lineOf(id, given.get(id), format));
   const counts = Object.fromEntries(STATES.map((state) => [state, lines.filter((line) => line.state === state).length]));
   const seconds = Math.floor((now.getTime() - Date.parse(checkedAt)) / 1000);
   return {
@@ -123,6 +137,12 @@ function readHostCheck({ file = statusPath(), now = new Date() } = {}) {
   }
 }
 
+/** #1685: the destinations of the runs' container that OSCAR does not know, as the last check counted them. */
+function unknownDestinationsOf(view) {
+  const line = (view.lines || []).find((entry) => entry.id === 'destinations');
+  return line?.state === 'differs' && line.codes.includes('unknown_destination') && line.count !== null ? line.count : 0;
+}
+
 /**
  * What the metrics say of a view: whether a result is there, when the check
  * last ran (0 when none can be told: no result, or one dated after now), and
@@ -134,8 +154,9 @@ function measuresOf(view) {
   return {
     reported: reported ? 1 : 0,
     lastRun: reported && !ahead ? Math.floor(Date.parse(view.checked_at) / 1000) : 0,
-    lines: Object.fromEntries(STATES.map((state) => [state, reported ? view.counts[state] : 0]))
+    lines: Object.fromEntries(STATES.map((state) => [state, reported ? view.counts[state] : 0])),
+    unknownDestinations: reported ? unknownDestinationsOf(view) : 0
   };
 }
 
-module.exports = { statusPath, viewOf, readHostCheck, measuresOf, LINES, STATES, CODES, ANY_LINE, MAX_BYTES, STALE_AFTER_S };
+module.exports = { statusPath, viewOf, readHostCheck, measuresOf, unknownDestinationsOf, LINES, STATES, CODES, ANY_LINE, LINE_SINCE_FORMAT, MAX_BYTES, STALE_AFTER_S };

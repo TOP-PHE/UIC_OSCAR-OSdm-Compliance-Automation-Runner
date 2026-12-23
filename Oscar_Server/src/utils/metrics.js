@@ -466,7 +466,7 @@ const auditTrailChecked = new promClient.Gauge({
 const HOST_CHECK_STATES = hostCheck.STATES;
 function hostCheckMeasures() {
   try { return hostCheck.measuresOf(hostCheck.readHostCheck()); }
-  catch { return { reported: 0, lastRun: 0, lines: {} }; }
+  catch { return { reported: 0, lastRun: 0, lines: {}, unknownDestinations: 0 }; }
 }
 const hostCheckReported = new promClient.Gauge({
   name: 'oscar_host_check_reported',
@@ -489,6 +489,16 @@ const hostCheckLines = new promClient.Gauge({
     const lines = hostCheckMeasures().lines;
     for (const state of HOST_CHECK_STATES) this.set({ state }, lines[state] || 0);
   }
+});
+
+// #1685: the destinations the runs' container connected to that are none of
+// those OSCAR knows, as the host's last check counted them (0 when the noting
+// is not installed, or found none). A number: the addresses stay on the host.
+const hostCheckUnknownDestinations = new promClient.Gauge({
+  name: 'oscar_run_destinations_unknown',
+  help: 'Destinations the runs\' container connected to in the last two days that OSCAR does not know, as the last daily check of the host counted them',
+  registers: [register],
+  collect() { this.set(hostCheckMeasures().unknownDestinations || 0); }
 });
 
 // The collection a run copies, compared with the manifest the release
@@ -554,6 +564,7 @@ module.exports = {
   hostCheckReported,
   hostCheckLastRun,
   hostCheckLines,
+  hostCheckUnknownDestinations,
   httpDurationMiddleware,
   httpDurationMiddlewareFor,
   routeLabel,

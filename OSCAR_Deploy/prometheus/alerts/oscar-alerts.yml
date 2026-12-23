@@ -447,3 +447,27 @@ groups:
           summary: "The collection is another version than the one this server's release published"
           description: "The collection's folder holds another version than the one the server's release published, so its files are not compared. It is expected for a moment during a promotion, and after a collection moved by hand to another release. If neither happened, treat it as a collection that differs."
           runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1316-the-collection-a-run-starts-1671"
+
+  # ── Where the runs' container connects to (#1685) ──────────────────────────
+  # On a Docker host whose runs have a container of their own, the kernel notes
+  # the destinations that container opens connections to, and the daily check
+  # of the host compares them with what OSCAR knows
+  # (OSCAR_Deploy/scripts/oscar-run-destinations.sh). The server relays the
+  # number of destinations it does not know as the last check counted them:
+  # 0 where the noting is not installed, and where the check found none. The
+  # check's line `destinations` also counts in OscarHostCheckDiffers, a
+  # warning: this alert says which line it is, and that it is no drift of a
+  # setting. A Docker host's only: a cluster has no such check.
+  - name: oscar.run-destinations
+    interval: 60s
+    rules:
+
+      - alert: OscarRunDestinationsUnknown
+        expr: max(oscar_run_destinations_unknown{job="oscar-server"}) > 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The runs' container connected to a destination OSCAR does not know"
+          description: "On this host the kernel notes where the runs' container opens connections to, and the daily check of the host compares them with what OSCAR knows. In the last two days that container connected to at least one destination that is neither an endpoint or a token address a company registered, nor an endpoint a run of the last three days was sent to, nor a resolver of this host. A run reaches its provider and nothing else: look at it today. On the host, 'sudo oscar-run-destinations show' lists the destinations noted and marks those NOT KNOWN. The alert goes with the first daily check that finds none: two days after the last connection, or once the destination was looked into and taken out with 'oscar-run-destinations forget'."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1319-where-the-runs-container-connects-to-1685"

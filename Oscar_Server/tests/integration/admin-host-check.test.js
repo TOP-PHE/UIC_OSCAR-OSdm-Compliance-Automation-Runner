@@ -70,10 +70,10 @@ test('a result, with only what the page knows', async () => {
   const lines = H.LINES.map((id) => ({ id, state: 'ok', codes: [], names: [], count: null }));
   lines[5] = { id: 'ssh', state: 'differs', codes: ['passwords_accepted', 'made_up'], names: [], count: null, config: '/etc/ssh/sshd_config' };
   lines[3] = { id: 'containers', state: 'differs', codes: ['container_image_differs'], names: ['oscar-loki', '/var/lib/docker'], count: null };
-  fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify({ format: 1, checked_at: checkedAt, release: 'release-2026.708', host: 'vps-1.example', lines }));
+  fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify({ format: 2, checked_at: checkedAt, release: 'release-2026.708', host: 'vps-1.example', lines }));
   const res = await asAdmin();
   expect(res.status).toBe(200);
-  expect(res.body).toMatchObject({ state: 'reported', checked_at: checkedAt, stale: false, release: 'release-2026.708', counts: { ok: 6, differs: 2, unknown: 0, skipped: 0 } });
+  expect(res.body).toMatchObject({ state: 'reported', checked_at: checkedAt, stale: false, release: 'release-2026.708', counts: { ok: 7, differs: 2, unknown: 0, skipped: 0 } });
   expect(res.body.lines.map((line) => line.id)).toEqual([...H.LINES]);
   expect(res.body.lines[5]).toEqual({ id: 'ssh', state: 'differs', codes: ['passwords_accepted'], names: [], count: null });
   expect(res.body.lines[3].names).toEqual(['oscar-loki']);

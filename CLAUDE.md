@@ -395,6 +395,11 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - What cannot be read is `unknown`, never `ok`
   - nginx is read from `nginx -T`, which prints each file under a line that names it
   - The shell tests take 12 minutes under Git Bash on Windows
+- On a Docker host the kernel can note where the runs' container connects to; the daily check compares it with what OSCAR knows
+  - The server's part is a file
+  - The host's part
+  - It is the daily check's ninth line
+  - Tests run the script on a stand-in machine
 - At each run the server compares the collection it copies with the manifest its release published; it tells, it refuses nothing
   - The manifest is written by the release's pull request, not by each change of the collection
   - A line end is not hashed
