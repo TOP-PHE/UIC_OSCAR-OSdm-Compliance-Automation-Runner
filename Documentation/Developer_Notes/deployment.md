@@ -227,6 +227,51 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - **The shell tests take 12 minutes under Git Bash on Windows**
     (`OSCAR_TEST_BASH=1`) and seconds on Linux: run them alone, in the
     background.
+- **On a Docker host the kernel can note where the runs' container connects
+  to; the daily check compares it with what OSCAR knows** (#1685, 1.11.669).
+  Opt-in: `OSCAR_Deploy/scripts/oscar-run-destinations.sh install`, never a
+  release's doing.
+  - **The server's part is a file**, `data/run-destinations.txt`
+    (`utils/runDestinations.js`, started by `server.js`): `written <instant>`,
+    `runs_last_day <n>`, `host <name> <port>` lines, from `companies.api_base`,
+    `tester_credentials.token_url`, the `api_base_used` of the runs of three
+    days and `APP_URL`. A host name and a port, nothing else of an address.
+    Written only where `applies()`: `RUN_ISOLATION=isolated` and no cluster.
+    **A new kind of address a run legitimately reaches goes in
+    `knownAddresses()`**, or every host that installed the noting gets an
+    alert.
+  - **The host's part** is nftables rules without a verdict in a table of
+    their own (`inet oscar_run_destinations`: two sets with a 2-day timeout,
+    updated for each new connection from the runs' subnet to outside it), a
+    15-minute timer (`refresh`: the rules for the subnet as it is, the names
+    resolved and remembered three days in `/var/lib/oscar-run-destinations`),
+    and `check`, which prints one line `<state> <code> <count>`. **The rules
+    file declares the table and its sets and never deletes them**: declared
+    again as they are they keep their elements, so a network made again loses
+    nothing that was noted.
+  - **It is the daily check's ninth line**, `destinations`
+    (`check_destinations()` in `oscar-host-check.sh` takes only the words it
+    knows, a count that is a number, never an address). The result's
+    `format` is 2. **A line added to the check needs its format**:
+    `LINE_SINCE_FORMAT` in `hostCheck.js` makes a result of an earlier format
+    read `skipped / older_check` for it, where `not_reported` would raise
+    `OscarHostCheckDiffers` on every host at the release, before anyone can
+    install the new check.
+  - `oscar_run_destinations_unknown` and `OscarRunDestinationsUnknown`
+    (critical) are a group of their own, `oscar.run-destinations`, in
+    `DOCKER_HOST_GROUPS` (the cluster takes none): `host-check-alerts.test.js`
+    pins `oscar.host-check` to its two alerts.
+  - **Tests run the script on a stand-in machine** (`run-destinations-script.test.js`:
+    docker, nft, getent, systemctl and id are commands of the test). What they
+    cannot hold is that the rules note a connection on a real kernel: the
+    script's `selftest` proves it on the machine (one connection from the
+    runs' container to 192.0.2.1 port 9, looked for among what was noted),
+    and an installation ends with it. `nft -n -j` is read by `python3`, and an
+    element the reader does not know fails the reading: a destination is
+    never passed over.
+  - Docker asks a container's names of the host's resolvers **from the
+    container's network**, so they are among what is noted: port 53 of a
+    resolver of the host's resolv.conf files is expected (`resolvers()`).
 - **At each run the server compares the collection it copies with the
   manifest its release published; it tells, it refuses nothing** (#1671,
   1.11.665). `src/utils/collection-manifest.sha256` (the collection's version

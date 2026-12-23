@@ -1281,7 +1281,7 @@ sudo /usr/local/sbin/oscar-host-check
 sudo /usr/local/sbin/oscar-host-check show
 ```
 
-The first makes a pass and prints its eight lines; the second prints the last result. The timer's passes are in the journal: `journalctl -t oscar-host-check`.
+The first makes a pass and prints its nine lines; the second prints the last result. The timer's passes are in the journal: `journalctl -t oscar-host-check`.
 
 **A check installed from release 2026.713** (before #1680): typed in a terminal, the first of those two lines ends with `unbound variable` and writes no result; the passes of the timer are right. Until the check is installed again from a later release, start a pass the way the timer does:
 
@@ -1296,12 +1296,15 @@ sudo journalctl -t oscar-host-check -n 8 --no-pager -o cat
 |---|---|---|
 | `image` | The server and its runner run the image whose digest `OSCAR_Deploy/.env` names, and it is the last image the deployment noted in the journal (`journalctl -t oscar-deploy`). | Another image was started by hand, or `.env` was changed. Promote the release again (*Promote · release tag*), or put `.env` back and make the server again from its compose files. |
 | `checkout` | `/opt/OSCAR` is at the tag of the release `compatibility.json` names, with no file changed, added or removed. What git is told to leave out (`.env`, `data/`) does not count. | `git -C /opt/OSCAR status` names the files. The collection and the compose files are read from this checkout: a file changed there is in service. Put it back, remove what was added, or run *Refresh collection* for the release. |
-| `scripts` | Each script installed outside the checkout (`oscar-refresh-collection`, `oscar-autoheal` and `oscar-host-check` in `/usr/local/sbin`, and those of `/usr/local/lib/oscar-backup`) is the checkout's. | Expected after a release that changes one: read the new script, then install it again (the deploy script: *auto-deploy-setup.md*, *Updating the installed script*; the others: their own `…-schedule.sh install`). At any other time, a script root runs was changed. |
+| `scripts` | Each script installed outside the checkout (`oscar-refresh-collection`, `oscar-autoheal`, `oscar-host-check` and, where it is installed, `oscar-run-destinations` in `/usr/local/sbin`, and those of `/usr/local/lib/oscar-backup`) is the checkout's. | Expected after a release that changes one: read the new script, then install it again (the deploy script: *auto-deploy-setup.md*, *Updating the installed script*; the others: their own `…-schedule.sh install`). At any other time, a script root runs was changed. |
 | `containers` | Every container of the compose project runs the image the compose files name. | Expected after a release that moves an image of the monitoring: 13.8 says how to bring it to the pinned versions. |
 | `proxy` | Every block of nginx that hands requests to OSCAR's port sets `X-Forwarded-For` to the caller's address. | Without it OSCAR takes every caller for the proxy: the limits per address and the addresses of the audit log are wrong. Put the header lines of `OSCAR_Deploy/nginx/oscar.conf.example` back, `sudo nginx -t`, then reload nginx. |
 | `ssh` | `sshd -T` says no password, no keyboard-interactive sign-in, and root by key at most. | *OSCAR - Server Hardening*, 3.3. Make sure a key lets you in before you close the session. |
 | `firewall` | `ufw` is active and refuses what comes in by default. | *OSCAR - Server Hardening*, 3.4. |
 | `alerting` | The file Alertmanager reads starts as the one OSCAR writes, and OSCAR's user can write it. | 14.7. Until then the alerts go where the other file says, or nowhere. |
+| `destinations` | The runs' container connected to nothing but what OSCAR knows: the endpoints registered and this host's resolver. Only where the noting is installed (13.19); elsewhere the line is skipped. | 13.19 says what each word of the line means, and what to do when a destination is not known. |
+
+**A check installed before server 1.11.669** has eight lines. Until it is installed again, the card shows the ninth as left out, with the word to install the check again, and the line `scripts` of its next pass says that the installed check is not the checkout's.
 
 **A line this host does not have.** A host behind another proxy, or behind a firewall of its provider, names the lines to leave out in `/etc/default/oscar-host-check`, which root writes and no script of OSCAR's touches:
 
@@ -1441,6 +1444,91 @@ If the audit trail does not hold (13.14), read that first: the review reads the 
 
 **Each reading is a line of the audit log**, `account_review_read:<days>d`, with the administrator, the time and the address: the page shows at once what is weak in the accounts, and who read it is worth knowing. For a script, the same answer is `GET /v1/admin/account-review?days=90` with an administrator's session (`/v1/docs` describes it).
 
+### 13.19 Where the runs' container connects to (#1685)
+
+On a Docker host whose runs have a container of their own (`oscar-runner`: *OSCAR - Server Hardening*, 4.1), the machine can note where that container opens connections to, and its daily check (13.15) compares them with what OSCAR knows. A run reaches its provider's endpoint and nothing else: anything else it reached is worth a look. It is the machine's own, like the daily check: a script of root's and a few rules of the kernel's packet filter. No page and no route installs it, stops it or reads the addresses. It is not installed by a release: you install it, once, when you want it.
+
+**It notes and blocks nothing.** The rules sit in a table of their own (`inet oscar_run_destinations`) that no other tool reads. They have no verdict, so a packet goes on exactly as it would without them. For each new connection from the runs' network to anywhere outside it, the kernel keeps the destination's address, its protocol (TCP or UDP) and port, and when it was last seen. Never a packet, never what a connection carries. A destination is dropped two days after its last connection.
+
+**Installing it.** It needs `python3`, which Ubuntu has, and `nft`, the command of the kernel's packet filter (package `nftables`). The installation says when one is missing. Where `nft` is missing, `sudo apt-get install nftables` brings it; leave the service that comes with it, `nftables.service`, disabled as the package leaves it: started, it loads a rule file of its own that begins by emptying every rule of the machine, Docker's and the firewall's included. This script never uses that service nor that file.
+
+```bash
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-run-destinations.sh install
+```
+
+It copies itself to `/usr/local/sbin/oscar-run-destinations`, installs a timer (`oscar-run-destinations.timer`: every 15 minutes, and two minutes after the machine starts), puts the rules in place, and **proves that they note**: it has the runs' container open one connection to `192.0.2.1`, port 9 (an address reserved for documents, which answers nobody) and looks for it among what was noted. It ends with `noting works: …`.
+
+If it ends with `was NOT noted`, the rules do not see the runs' network on this host, and nothing the check would then say means anything: remove it (below) and report it as an issue of the repository, with the output of the installation.
+
+Then install the daily check again, so that it has its ninth line and compares the installed copy of this script with the checkout's (13.15):
+
+```bash
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
+```
+
+**What is expected.** Two kinds of destination:
+
+- **A host name and port OSCAR knows**, over TCP: the endpoint and the token address each company or provider registered, the endpoints the runs of the last three days were sent to (an endpoint changed yesterday is still where yesterday's runs went), and OSCAR's own address. The server writes them every five minutes in `data/run-destinations.txt`, as host names and ports and nothing else of an address. The timer resolves the names every 15 minutes and remembers what each answered for three days.
+- **Port 53 of a resolver of this host**, since the names a run looks up are asked from the container's network: the resolvers of `/run/systemd/resolve/resolv.conf` and `/etc/resolv.conf`, and those of the container's own `dns` setting.
+
+Anything else is **NOT KNOWN**.
+
+**Reading it.**
+
+```bash
+sudo /usr/local/sbin/oscar-run-destinations show
+```
+
+It lists each destination noted in the last two days: its address, protocol and port, when it was last seen, and the name it is known by or `NOT KNOWN`. The addresses stay on the machine: the daily check takes their number only, and the Admin Dashboard, the metric and the alert say a number.
+
+**The line `destinations` of the daily check** says one of:
+
+| The line says | What it means | What to do |
+|---|---|---|
+| ok | Everything noted is expected. | Nothing. |
+| skipped, `noting_not_installed` | The noting is not installed on this host. | Install it, or leave it so: a line left out raises no alert. |
+| differs, `unknown_destination`, with a number | The runs' container connected to that many destinations that are not expected. The alert `OscarRunDestinationsUnknown` (critical) fires after ten minutes; `OscarHostCheckDiffers` fires with it, since a line differs. | *When a destination is not known*, below. |
+| unknown, `nothing_noted` | Runs ended with checks in the last day and no destination was noted: the rules do not see the runs. | `sudo /usr/local/sbin/oscar-run-destinations selftest`. If it fails, the runs' network changed in a way the rules do not follow: report it. |
+| unknown, `network_changed` | The rules are not in place, or are those of another range of addresses: the machine started less than two minutes ago, or the runs' network was made again. | The timer puts them back within 15 minutes. At once: `sudo systemctl start oscar-run-destinations.service`. |
+| unknown, `known_not_read` | `data/run-destinations.txt` is not there, or is more than a day old. | The server writes it from 1.11.669, where the runs have a container of their own (`RUN_ISOLATION=isolated`). Is the server up, and is that its mode? |
+| unknown, `network_not_read` | The runs' container is not there, is on several networks, or its network has no IPv4 range. | Is `oscar-runner` running? It is on the network `runs` alone (*Server Hardening*, 4.1). |
+| unknown, `ipv6_not_noted` | The runs' network has IPv6, which the rules do not note. | Nothing is compared on such a host: leave the line out (`OSCAR_HOST_CHECK_SKIP="destinations"`, 13.15), or remove the noting. |
+| unknown, `destinations_not_read` | `nft` or `python3` did not answer, or what was noted holds something the script does not read. | `sudo /usr/local/sbin/oscar-run-destinations show` says which. |
+
+**When a destination is not known.** Look at it the same day.
+
+1. `sudo /usr/local/sbin/oscar-run-destinations show` gives the address, the port and when it was last seen.
+2. Whose address is it? `dig -x <address>`, and the provider's own published ranges. A provider whose name answers many changing addresses can show one the timer never met: if the address is the provider's, that is the explanation.
+3. Which runs went on at that time? *Admin → Server Activity*, and the runs of that hour. A run that reached something else than its endpoint was led to: read its log and its scenario's data.
+4. Until you know, act as for `OscarCollectionDiffers` (13.16): keep what you found, and let no more runs start for the company concerned.
+5. Once it is explained, take the destination out, then run the daily check so that its line and the alerts follow at once:
+
+```bash
+sudo /usr/local/sbin/oscar-run-destinations forget <address> <tcp|udp> <port>
+sudo systemctl start oscar-host-check.service
+```
+
+A destination taken out is noted again at its next connection.
+
+**The proof again, and the removal.**
+
+```bash
+sudo /usr/local/sbin/oscar-run-destinations selftest
+sudo /usr/local/sbin/oscar-run-destinations remove
+```
+
+`remove` takes out the rules, the timer, what was remembered and the installed copy. The daily check's line then says that the noting is not installed.
+
+**Limits.**
+
+- IPv4, TCP and UDP. Not IPv6, not ICMP.
+- What stays inside the runs' network is not noted: the server, which the runs call there, and the address this host has on that network (its gateway). A connection to this host by its public address is noted.
+- The kernel keeps what is noted in memory: a restart of the machine starts it again, and nothing is noted until the timer has put the rules back, two minutes after the start.
+- A name is known by the addresses it answered in the last three days, as this host resolves it.
+- What a Test Manager registers as an endpoint is known. This looks for a run that went elsewhere than where its company sends its runs, not at where companies send them.
+- Only where the runs have a container of their own. With the runs started in the server's container, the server's own connections (the token addresses, the mail server) would be among them: the script refuses to install there. On a cluster the runs are pods, whose network a policy already bounds (*OSCAR - Kubernetes and OpenShift Deployment Guide*).
+- The rules read the runs' network. The server is on it too, to answer the runs, and leaves for anywhere else by its other network; on a host set up otherwise, `show` lists the server's destinations as `NOT KNOWN`.
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.
@@ -1480,6 +1568,7 @@ OSCAR ships a self-healing + paging stack so production incidents get caught and
 | `OscarAuditTrailShorter` | critical | The server started again with a trail that ends before the place it had reached in the last 30 min | Expected once after a restore from a backup. At any other time the last lines are gone: ask for a check (13.14). |
 | `OscarAuditTrailNotChecked` | warning | No check of the audit trail ended in two days, for 30 min | The check fails or does not end: the server's log says why (*the audit trail could not be checked*). Ask for a check on the Admin Dashboard (13.14). |
 | `OscarHostCheckDiffers` | warning | The host's daily check found a line that differs or could not be read, for 10 min | The Admin Dashboard's card *This host* names the lines. Put them right, then run the check by hand so that the alert goes (13.15). |
+| `OscarRunDestinationsUnknown` | critical | On a host where the noting is installed, the daily check counted destinations the runs' container connected to that OSCAR does not know, for 10 min | `sudo oscar-run-destinations show` on the host lists them. Look the same day: whose address, which runs. Once explained, take it out and run the check again (13.19). |
 | `OscarHostCheckNotRun` | warning | No result of the host's daily check in two days, for 1 h | The check is not installed on this host, its timer is stopped, or its result was removed: `oscar-host-check-schedule.sh status`, then `install` (13.15). |
 | `OscarCollectionDiffers` | critical | The collection the runs start has files that are not the release's, or cannot be read, for 2 min; or a run started so in the last 30 min | A run's log names the files. Keep what was found, put the published collection back, list the runs concerned (13.16). |
 | `OscarCollectionOtherVersion` | warning | The collection is another version than the one the server's release published, for 15 min | Expected after a collection moved by hand to another release: promote that release. Otherwise as for a collection that differs (13.16). |

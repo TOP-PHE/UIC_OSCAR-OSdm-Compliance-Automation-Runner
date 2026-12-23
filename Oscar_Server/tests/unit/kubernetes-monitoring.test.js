@@ -435,7 +435,7 @@ describe('what OSCAR adds (monitoring/oscar)', () => {
     // nothing there, and its heartbeat would be a second weekly e-mail.
     // #1670: so is the group of the daily check of a host. A cluster has no
     // such check: there "the check has not run" would fire for ever.
-    expect(generator.DOCKER_HOST_GROUPS).toEqual(['oscar.alert-chain', 'oscar.host-check']);
+    expect(generator.DOCKER_HOST_GROUPS).toEqual(['oscar.alert-chain', 'oscar.host-check', 'oscar.run-destinations']);
     const vpsGroups = yaml.load(read('OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml')).groups.map(g => g.name);
     for (const name of generator.DOCKER_HOST_GROUPS) expect(vpsGroups).toContain(name);
     const clusterGroupNames = rules.flatMap(r => r.spec.groups.map(g => g.name));

@@ -1,0 +1,78 @@
+# Copyright [2026] [International Union of Railways (UIC)]
+# Licensed under the Apache License, Version 2.0
+#
+# Unit tests of the alert rule on the destinations of the runs' container
+# (#1685), for Prometheus's own tool:
+#   promtool test rules OSCAR_Deploy/prometheus/tests/run-destinations.test.yml
+# OSCAR_Deploy/kubernetes/ci/alert-rules.sh runs it in CI with the others of
+# this folder, with the Prometheus image docker-compose.metrics.yml pins. The
+# rule is that of ../alerts/oscar-alerts.yml, group oscar.run-destinations:
+# a case in which it fires, and cases in which it does not.
+#
+# promtool compares an alert's labels and annotations whole: the annotations
+# here are the rule's own, word for word
+# (Oscar_Server/tests/unit/run-destinations-alerts.test.js fails when they
+# differ). The expression takes the highest value over the server's series,
+# so the alert carries no label of a series.
+
+rule_files:
+  - ../alerts/oscar-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: "nothing unknown, or no noting on this host: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_run_destinations_unknown{job="oscar-server", instance="oscar:3001"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OscarRunDestinationsUnknown
+
+  - name: "the daily check counted destinations OSCAR does not know: the alert comes after ten minutes, and goes with the check that finds none"
+    interval: 1m
+    input_series:
+      - series: 'oscar_run_destinations_unknown{job="oscar-server", instance="oscar:3001"}'
+        values: '0x10 2x60 0x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: OscarRunDestinationsUnknown
+      - eval_time: 25m
+        alertname: OscarRunDestinationsUnknown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "The runs' container connected to a destination OSCAR does not know"
+              description: "On this host the kernel notes where the runs' container opens connections to, and the daily check of the host compares them with what OSCAR knows. In the last two days that container connected to at least one destination that is neither an endpoint or a token address a company registered, nor an endpoint a run of the last three days was sent to, nor a resolver of this host. A run reaches its provider and nothing else: look at it today. On the host, 'sudo oscar-run-destinations show' lists the destinations noted and marks those NOT KNOWN. The alert goes with the first daily check that finds none: two days after the last connection, or once the destination was looked into and taken out with 'oscar-run-destinations forget'."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1319-where-the-runs-container-connects-to-1685"
+      - eval_time: 75m
+        alertname: OscarRunDestinationsUnknown
+
+  - name: "one destination is enough"
+    interval: 1m
+    input_series:
+      - series: 'oscar_run_destinations_unknown{job="oscar-server", instance="oscar:3001"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: OscarRunDestinationsUnknown
+      - eval_time: 12m
+        alertname: OscarRunDestinationsUnknown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "The runs' container connected to a destination OSCAR does not know"
+              description: "On this host the kernel notes where the runs' container opens connections to, and the daily check of the host compares them with what OSCAR knows. In the last two days that container connected to at least one destination that is neither an endpoint or a token address a company registered, nor an endpoint a run of the last three days was sent to, nor a resolver of this host. A run reaches its provider and nothing else: look at it today. On the host, 'sudo oscar-run-destinations show' lists the destinations noted and marks those NOT KNOWN. The alert goes with the first daily check that finds none: two days after the last connection, or once the destination was looked into and taken out with 'oscar-run-destinations forget'."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1319-where-the-runs-container-connects-to-1685"
+
+  - name: "a server that is not read says nothing: no series, no alert"
+    interval: 1m
+    input_series:
+      - series: 'up{job="oscar-server", instance="oscar:3001"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OscarRunDestinationsUnknown

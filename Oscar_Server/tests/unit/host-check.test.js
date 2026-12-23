@@ -22,17 +22,17 @@ const metrics = require('../../src/utils/metrics');
 const NOW = new Date('2026-12-23T06:00:00Z');
 const okLine = (id) => ({ id, state: 'ok', codes: [], names: [], count: null });
 const published = (over = {}) => ({
-  format: 1, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708',
+  format: 2, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708',
   lines: H.LINES.map(okLine), ...over,
 });
 const lineOf = (view, id) => view.lines.find((line) => line.id === id);
 
 describe('viewOf(): a result as the script writes it', () => {
-  test('a host as published: eight lines, all ok, in the order of LINES', () => {
+  test('a host as published: nine lines, all ok, in the order of LINES', () => {
     const view = H.viewOf(published(), NOW);
     expect(view).toEqual({
       state: 'reported', checked_at: '2026-12-23T05:10:00Z', age_seconds: 3000, stale: false, release: 'release-2026.708',
-      lines: H.LINES.map(okLine), counts: { ok: 8, differs: 0, unknown: 0, skipped: 0 },
+      lines: H.LINES.map(okLine), counts: { ok: H.LINES.length, differs: 0, unknown: 0, skipped: 0 },
     });
   });
 
@@ -45,7 +45,7 @@ describe('viewOf(): a result as the script writes it', () => {
     const view = H.viewOf(published({ lines }), NOW);
     expect(lineOf(view, 'checkout')).toEqual(lines[1]);
     expect(lineOf(view, 'containers')).toEqual(lines[3]);
-    expect(view.counts).toEqual({ ok: 4, differs: 2, unknown: 1, skipped: 1 });
+    expect(view.counts).toEqual({ ok: 5, differs: 2, unknown: 1, skipped: 1 });
   });
 
   test('every word the lists hold is kept for its line, and only for its line', () => {
@@ -79,7 +79,56 @@ describe('viewOf(): what the file may hold besides', () => {
   test('a line the result lacks is said: it is not taken for a line as published', () => {
     const view = H.viewOf(published({ lines: H.LINES.filter((id) => id !== 'ssh').map(okLine) }), NOW);
     expect(lineOf(view, 'ssh')).toEqual({ id: 'ssh', state: 'unknown', codes: ['not_reported'], names: [], count: null });
-    expect(view.counts).toEqual({ ok: 7, differs: 0, unknown: 1, skipped: 0 });
+    expect(view.counts).toEqual({ ok: 8, differs: 0, unknown: 1, skipped: 0 });
+  });
+
+  // #1685: the check installed before this server has no line `destinations`. Its
+  // result says its format: the line is told as one of a later check, and is
+  // not counted as a line that could not be read (an alert at every release).
+  test('a result of the check installed before (format 1) lacks the line of a later check: said so, left out, not "could not be read"', () => {
+    const before = H.LINES.filter((id) => id !== 'destinations').map(okLine);
+    for (const format of [1, undefined, null, 0, -3, '2', 1.5, true]) {
+      const view = H.viewOf(published({ format, lines: before }), NOW);
+      expect([format, lineOf(view, 'destinations')]).toEqual([format, { id: 'destinations', state: 'skipped', codes: ['older_check'], names: [], count: null }]);
+      expect([format, view.counts]).toEqual([format, { ok: 8, differs: 0, unknown: 0, skipped: 1 }]);
+    }
+    expect(H.LINE_SINCE_FORMAT).toEqual({ destinations: 2 });
+    expect(H.ANY_LINE).toContain('older_check');
+  });
+
+  test('a result of today\'s check (format 2 or later) that lacks that line is not excused; neither is an earlier line in any format', () => {
+    const before = H.LINES.filter((id) => id !== 'destinations').map(okLine);
+    for (const format of [2, 3, 40]) {
+      expect([format, lineOf(H.viewOf(published({ format, lines: before }), NOW), 'destinations')]).toEqual([format, { id: 'destinations', state: 'unknown', codes: ['not_reported'], names: [], count: null }]);
+    }
+    const noSsh = H.viewOf(published({ format: 1, lines: before.filter((line) => line.id !== 'ssh') }), NOW);
+    expect(lineOf(noSsh, 'ssh')).toMatchObject({ state: 'unknown', codes: ['not_reported'] });
+    expect(noSsh.counts).toEqual({ ok: 7, differs: 0, unknown: 1, skipped: 1 });
+  });
+
+  test('a line a format 1 result does hold is read as it is', () => {
+    const line = { id: 'destinations', state: 'differs', codes: ['unknown_destination'], names: [], count: 2 };
+    expect(lineOf(H.viewOf(published({ format: 1, lines: [...H.LINES.filter((id) => id !== 'destinations').map(okLine), line] }), NOW), 'destinations')).toEqual(line);
+  });
+
+  test('the destinations a run reached that OSCAR does not know: their number, from a line that says so and nothing else', () => {
+    const withLine = (line) => H.viewOf(published({ lines: [...H.LINES.filter((id) => id !== 'destinations').map(okLine), { id: 'destinations', names: [], ...line }] }), NOW);
+    expect(H.unknownDestinationsOf(withLine({ state: 'differs', codes: ['unknown_destination'], count: 3 }))).toBe(3);
+    expect(H.unknownDestinationsOf(withLine({ state: 'ok', codes: [], count: null }))).toBe(0);
+    expect(H.unknownDestinationsOf(withLine({ state: 'ok', codes: ['unknown_destination'], count: 3 }))).toBe(0);
+    expect(H.unknownDestinationsOf(withLine({ state: 'differs', codes: ['unknown_destination'], count: null }))).toBe(0);
+    expect(H.unknownDestinationsOf(withLine({ state: 'differs', codes: ['unknown_destination'], count: -1 }))).toBe(0);
+    expect(H.unknownDestinationsOf(withLine({ state: 'unknown', codes: ['nothing_noted'], count: 7 }))).toBe(0);
+    // A line that differs for another reason, or for none it says, gives no count of destinations.
+    expect(H.unknownDestinationsOf(withLine({ state: 'differs', codes: ['nothing_noted'], count: 7 }))).toBe(0);
+    expect(H.unknownDestinationsOf(withLine({ state: 'differs', codes: [], count: 7 }))).toBe(0);
+    expect(H.unknownDestinationsOf(withLine({ state: 'skipped', codes: ['noting_not_installed'], count: 7 }))).toBe(0);
+    expect(H.unknownDestinationsOf({ state: 'none' })).toBe(0);
+    expect(H.unknownDestinationsOf({ state: 'unreadable' })).toBe(0);
+    // The words the script may say for the line are the server's, and no address is ever one of them.
+    for (const code of H.CODES.destinations) expect(code).toMatch(/^[a-z0-9_]+$/);
+    const odd = withLine({ state: 'differs', codes: ['unknown_destination', '203.0.113.9'], names: ['203.0.113.9', 'tcp/4444'], count: 1 });
+    expect(lineOf(odd, 'destinations').codes).toEqual(['unknown_destination']);
   });
 
   test('a state the server does not know is "unknown", never "ok"', () => {
@@ -118,9 +167,9 @@ describe('viewOf(): what the file may hold besides', () => {
 
   test('lines that are no objects are passed over, and only the first of a long list are read', () => {
     const view = H.viewOf(published({ lines: [null, 'ssh', 3, ...H.LINES.map(okLine)] }), NOW);
-    expect(view.counts.ok).toBe(8);
+    expect(view.counts.ok).toBe(H.LINES.length);
     const long = [...Array.from({ length: 4 * H.LINES.length }, () => ({ id: 'nothing' })), ...H.LINES.map(okLine)];
-    expect(H.viewOf(published({ lines: long }), NOW).counts).toEqual({ ok: 0, differs: 0, unknown: 8, skipped: 0 });
+    expect(H.viewOf(published({ lines: long }), NOW).counts).toEqual({ ok: 0, differs: 0, unknown: H.LINES.length, skipped: 0 });
   });
 });
 
@@ -155,7 +204,7 @@ describe('readHostCheck(): the file', () => {
   });
   test('a result is read', () => {
     fs.writeFileSync(file, JSON.stringify(published()));
-    expect(H.readHostCheck({ file, now: NOW })).toMatchObject({ state: 'reported', counts: { ok: 8 } });
+    expect(H.readHostCheck({ file, now: NOW })).toMatchObject({ state: 'reported', counts: { ok: H.LINES.length } });
   });
   test('what is not JSON, a folder, or a file over the size it can have, is unreadable', () => {
     fs.writeFileSync(file, '{ "format": 1,');
@@ -176,7 +225,7 @@ describe('readHostCheck(): the file', () => {
 describe('measuresOf(): what the metrics say', () => {
   test('no result, or an unreadable one: nothing reported, no last run, no line', () => {
     for (const view of [{ state: 'none' }, { state: 'unreadable' }]) {
-      expect(H.measuresOf(view)).toEqual({ reported: 0, lastRun: 0, lines: { ok: 0, differs: 0, unknown: 0, skipped: 0 } });
+      expect(H.measuresOf(view)).toEqual({ reported: 0, lastRun: 0, lines: { ok: 0, differs: 0, unknown: 0, skipped: 0 }, unknownDestinations: 0 });
     }
   });
   test('a result: when it ran, and its lines by state', () => {
@@ -184,8 +233,10 @@ describe('measuresOf(): what the metrics say', () => {
     lines[5] = { id: 'ssh', state: 'differs', codes: ['passwords_accepted'], names: [], count: null };
     lines[7] = { id: 'alerting', state: 'skipped', codes: ['not_installed'], names: [], count: null };
     expect(H.measuresOf(H.viewOf(published({ lines }), NOW))).toEqual({
-      reported: 1, lastRun: Date.parse('2026-12-23T05:10:00Z') / 1000, lines: { ok: 6, differs: 1, unknown: 0, skipped: 1 },
+      reported: 1, lastRun: Date.parse('2026-12-23T05:10:00Z') / 1000, lines: { ok: 7, differs: 1, unknown: 0, skipped: 1 }, unknownDestinations: 0,
     });
+    lines[8] = { id: 'destinations', state: 'differs', codes: ['unknown_destination'], names: [], count: 4 };
+    expect(H.measuresOf(H.viewOf(published({ lines }), NOW))).toMatchObject({ lines: { ok: 6, differs: 2, unknown: 0, skipped: 1 }, unknownDestinations: 4 });
   });
   test('a stale result keeps the time it ran; one dated after now has none', () => {
     expect(H.measuresOf(H.viewOf(published({ checked_at: '2026-12-01T05:10:00Z' }), NOW)).lastRun).toBe(Date.parse('2026-12-01T05:10:00Z') / 1000);
@@ -223,11 +274,19 @@ describe('the metrics, read at each scrape', () => {
     fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify(published({ checked_at: checkedAt, lines })));
     expect(await scraped()).toEqual({
       oscar_host_check_reported: 1, oscar_host_check_last_run_timestamp_seconds: Date.parse(checkedAt) / 1000,
-      'oscar_host_check_lines{state="ok"}': 6, 'oscar_host_check_lines{state="differs"}': 1,
+      'oscar_host_check_lines{state="ok"}': 7, 'oscar_host_check_lines{state="differs"}': 1,
       'oscar_host_check_lines{state="unknown"}': 1, 'oscar_host_check_lines{state="skipped"}': 0,
     });
+    // #1685: the number of destinations OSCAR does not know, and 0 for any other result.
+    const unknownDestinations = async () => Number((await metrics.register.metrics()).split('\n').find((l) => l.startsWith('oscar_run_destinations_unknown ')).split(' ')[1]);
+    expect(await unknownDestinations()).toBe(0);
+    lines[8] = { id: 'destinations', state: 'differs', codes: ['unknown_destination'], names: [], count: 5 };
+    fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify(published({ checked_at: checkedAt, lines })));
+    expect(await unknownDestinations()).toBe(5);
+    fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, '{ not json');
+    expect(await unknownDestinations()).toBe(0);
     fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify(published({ checked_at: checkedAt })));
-    expect((await scraped())['oscar_host_check_lines{state="ok"}']).toBe(8);
+    expect((await scraped())['oscar_host_check_lines{state="ok"}']).toBe(H.LINES.length);
     fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, 'not a result');
     expect(await scraped()).toMatchObject({ oscar_host_check_reported: 0, oscar_host_check_last_run_timestamp_seconds: 0, 'oscar_host_check_lines{state="ok"}': 0 });
     fs.rmSync(process.env.OSCAR_HOST_CHECK_PATH);

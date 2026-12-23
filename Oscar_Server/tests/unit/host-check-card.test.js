@@ -74,7 +74,7 @@ function render(view) {
 }
 const okLine = (id) => ({ id, state: 'ok', codes: [], names: [], count: null });
 const NOW = new Date('2026-12-23T06:00:00Z');
-const viewOf = (lines, over = {}) => H.viewOf({ format: 1, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708', lines, ...over }, NOW);
+const viewOf = (lines, over = {}) => H.viewOf({ format: 2, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708', lines, ...over }, NOW);
 const withLine = (line) => H.LINES.map(okLine).map((l) => (l.id === line.id ? { ...l, ...line } : l));
 
 describe('the words of the card are the server\'s lists', () => {
@@ -108,7 +108,7 @@ describe('what a result is drawn as', () => {
     const texts = textsOf(body);
     expect(texts).toEqual(expect.arrayContaining(['Last check', 'Release at the checkout', 'release-2026.708', 'As published', 'Differ', 'Could not be read', 'Left out']));
     const rows = rowsOf(body);
-    expect(rows.map((row) => row[0][0])).toEqual(['Server image', 'Checkout', 'Installed scripts', 'Containers', 'Proxy (nginx)', 'SSH', 'Firewall', 'Alerting file']);
+    expect(rows.map((row) => row[0][0])).toEqual(['Server image', 'Checkout', 'Installed scripts', 'Containers', 'Proxy (nginx)', 'SSH', 'Firewall', 'Alerting file', 'Destinations of the runs']);
     for (const row of rows) expect(row.slice(1)).toEqual([['As published', 'hc-state ok'], ['', '']]);
     // Nothing to do: no closing note.
     expect(texts.some((text) => text.includes('next daily check'))).toBe(false);
@@ -140,13 +140,27 @@ describe('what a result is drawn as', () => {
       return Object.fromEntries(grid.children.map((box) => [box.children[0].textContent, [box.children[1].textContent, box.children[1].className]]));
     };
     const fine = classes(viewOf(H.LINES.map(okLine)));
-    expect(fine['As published']).toEqual(['8', 'dr-value']);
+    expect(fine['As published']).toEqual([String(H.LINES.length), 'dr-value']);
     expect(fine.Differ).toEqual(['0', 'dr-value']);
     expect(fine['Could not be read']).toEqual(['0', 'dr-value']);
     const bad = classes(viewOf([...withLine({ id: 'ssh', state: 'differs', codes: ['passwords_accepted'] }).filter((l) => l.id !== 'image')]));
     expect(bad.Differ).toEqual(['1', 'dr-value bad']);
     expect(bad['Could not be read']).toEqual(['1', 'dr-value bad']);
-    expect(bad['As published']).toEqual(['6', 'dr-value']);
+    expect(bad['As published']).toEqual([String(H.LINES.length - 2), 'dr-value']);
+  });
+
+  test('the destinations of the runs: unknown ones are a difference with their number; a check installed before is told to be installed again', () => {
+    const found = rowsOf(render(viewOf(withLine({ id: 'destinations', state: 'differs', codes: ['unknown_destination'], count: 2 })))).find((r) => r[0][0] === 'Destinations of the runs');
+    expect(found[1]).toEqual(['Differs', 'hc-state bad']);
+    expect(found[2][0]).toBe('The runs\' container connected to destinations OSCAR does not know. On the host: sudo oscar-run-destinations show (2).');
+    const older = H.viewOf({ format: 1, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708', lines: H.LINES.filter((id) => id !== 'destinations').map(okLine) }, new Date('2026-12-23T06:00:00Z'));
+    const row = rowsOf(render(older)).find((r) => r[0][0] === 'Destinations of the runs');
+    expect(row[1]).toEqual(['Left out', 'hc-state']);
+    expect(row[2][0]).toContain('install it again');
+    // Nothing differs and nothing is unread: no closing note.
+    expect(textsOf(render(older)).some((text) => text.includes('next daily check'))).toBe(false);
+    const absent = rowsOf(render(viewOf(withLine({ id: 'destinations', state: 'skipped', codes: ['noting_not_installed'] })))).find((r) => r[0][0] === 'Destinations of the runs');
+    expect(absent.slice(1)).toEqual([['Left out', 'hc-state'], ['The noting of the runs\' destinations is not installed on this host (oscar-run-destinations.sh install).', '']]);
   });
 
   test('an old result is said old, in red', () => {
@@ -207,7 +221,7 @@ describe('the card on the page', () => {
     await page.settled();
     expect(page.panel.hidden).toBe(false);
     expect(page.asked).toEqual([['/v1/admin/deployment', 'GET'], ['/v1/admin/host-check', 'GET']]);
-    expect(rowsOf(page.body)).toHaveLength(8);
+    expect(rowsOf(page.body)).toHaveLength(H.LINES.length);
   });
 
   test('on a cluster the card stays hidden and the result is not asked for', async () => {

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-24-run-destinations-noted",
+    "date": "December 24, 2026",
+    "tag": "Security",
+    "title": "On a Docker host, where the runs connect to can be noted and checked every day",
+    "summary": "For administrators of a self-hosted OSCAR on Docker: the machine can note where the container that starts the runs connects to, and its daily check compares it with the endpoints OSCAR knows. It notes and blocks nothing, and you install it yourself.",
+    "content": "A run reaches its provider's endpoint and nothing else. From this update a Docker host can check it from outside the run: a script of the machine has the kernel note each destination the runs' container opens a connection to (an address, a protocol, a port and a time, never what a connection carries), and the daily check of the host compares them with what OSCAR knows: the endpoints and token addresses the companies registered, the endpoints of the runs of the last three days, and the host's own resolver. It notes and blocks nothing. The daily check gains a ninth line, shown on the Admin Dashboard's card This host, and a new alert tells the administrators when the runs' container connected to a destination that is not expected. The addresses stay on the machine; OSCAR shows a number. Nothing is installed by the update: the Server Admin Guide, section 13.19, gives the one command to install it, the proof it ends with, how to read what was noted and what to do when a destination is not known. It applies to a host whose runs have a container of their own; a Kubernetes cluster already bounds where its run pods connect to."
+  },
+  {
     "id": "2026-12-23-account-review-page",
     "date": "December 23, 2026",
     "tag": "Security",

@@ -35,7 +35,10 @@ const yaml = require(require.resolve('js-yaml', { paths: [path.join(DEPLOY, '../
 // oscar.host-check (#1670) reads the result of a check that only a Docker
 // host runs (OSCAR_Deploy/scripts/oscar-host-check.sh): on a cluster there is
 // never a result, and "the check has not run" would fire for ever.
-const DOCKER_HOST_GROUPS = Object.freeze(['oscar.alert-chain', 'oscar.host-check']);
+// oscar.run-destinations (#1685) reads a number that check counts, on a host
+// whose runs have a container of their own: a cluster's runs are pods, whose
+// network a policy already bounds.
+const DOCKER_HOST_GROUPS = Object.freeze(['oscar.alert-chain', 'oscar.host-check', 'oscar.run-destinations']);
 
 const HEADER = `# Copyright [2026] [International Union of Railways (UIC)]
 #

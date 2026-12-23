@@ -71,6 +71,16 @@ scripts, and the Admin Dashboard shows what differs (*Server Admin Guide*,
 sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
 ```
 
+Where the runs have a container of their own (4.1), the machine can also
+note where that container connects to, and the same daily check compares it
+with the endpoints OSCAR knows (*Server Admin Guide*, 13.19). It notes and
+blocks nothing. Install it once, then the daily check again:
+
+```bash
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-run-destinations.sh install
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
+```
+
 And from outside, once a host name points at the server: a TLS test of the
 name (for example SSL Labs), and `nmap -Pn -p- <host>` showing 22, 80 and 443
 only.

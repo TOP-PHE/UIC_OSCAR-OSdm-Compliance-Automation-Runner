@@ -201,6 +201,12 @@ const auditTrail = require('./utils/auditTrail');
 auditTrail.begin();
 auditTrail.schedule();
 
+// #1685: on a Docker host whose runs have a container of their own, the host
+// names and ports a run may be expected to reach are written for the host's
+// script (data/run-destinations.txt), a moment after the start and every five
+// minutes. Nowhere else is anything written.
+require('./utils/runDestinations').schedule({ all: dbAll, get: dbGet, log });
+
 // Periodically refresh queue depth + active-runs gauges from the queue's
 // own state. Every 5s — well below Prometheus's typical 15s scrape interval,
 // so a scrape never sees a totally stale value.

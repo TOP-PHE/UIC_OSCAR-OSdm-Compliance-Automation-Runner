@@ -1086,7 +1086,8 @@ What differs from the VPS:
   `TargetDown` (Alertmanager or Loki stops answering). The VPS's own group
   for it, `oscar.alert-chain`, is not installed here. Nor is
   `oscar.host-check`, the group of the daily check of a Docker host
-  (*Server Admin Guide*, 13.15): a cluster has no such check. Prometheus reads
+  (*Server Admin Guide*, 13.15), nor `oscar.run-destinations`, which reads
+  one of that check's lines (13.19): a cluster has no such check. Prometheus reads
   Loki's own figures (job `loki`). Alloy, which stands in for the VPS's
   Promtail, shows its figures to its own pod only: the chart's
   `KubePodNotReady` and `KubePodCrashLooping` watch its pod. These alerts

@@ -774,6 +774,28 @@ right, run the check by hand (`sudo /usr/local/sbin/oscar-host-check`) and
 the alert goes at the next scrape. Their unit tests for `promtool` are
 `prometheus/tests/host-check.test.yml`.
 
+### Where the runs' container connects to (#1685)
+
+On a Docker host where it is installed, the kernel notes the destinations
+the runs' container opens connections to, and the daily check's ninth line,
+`destinations`, compares them with what OSCAR knows (*Server Admin Guide*,
+13.19). The server relays one number from the check's result:
+
+| Metric | What it holds |
+|---|---|
+| `oscar_run_destinations_unknown` | The destinations the runs' container connected to in the last two days that OSCAR does not know, as the last daily check counted them. 0 where the noting is not installed, where the check found none, and while no result can be read. A number: no address and no name is ever a label |
+
+The rule is the group `oscar.run-destinations` of
+`prometheus/alerts/oscar-alerts.yml`, a Docker host's only like the check's.
+
+| Alert | Reads | Fires when |
+|---|---|---|
+| `OscarRunDestinationsUnknown` (critical) | `oscar_run_destinations_unknown` | the last daily check counted one or more, for 10 minutes |
+
+The line also counts in `oscar_host_check_lines{state="differs"}`, so
+`OscarHostCheckDiffers` fires with it. Its unit tests for `promtool` are
+`prometheus/tests/run-destinations.test.yml`.
+
 ### The collection a run starts (#1671)
 
 The server's image holds the manifest its release published of the

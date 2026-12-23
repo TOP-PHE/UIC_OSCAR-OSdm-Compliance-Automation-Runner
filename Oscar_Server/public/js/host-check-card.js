@@ -23,7 +23,8 @@ var HC_LINES = {
   proxy: 'Proxy (nginx)',
   ssh: 'SSH',
   firewall: 'Firewall',
-  alerting: 'Alerting file'
+  alerting: 'Alerting file',
+  destinations: 'Destinations of the runs'
 };
 var HC_STATES = {
   ok: ['As published', 'ok'],
@@ -63,8 +64,17 @@ var HC_CODES = {
   alerting_file_not_read: 'The file Alertmanager reads could not be read',
   not_written_by_oscar: 'The file Alertmanager reads is not the one OSCAR writes',
   not_writable_by_oscar: 'OSCAR cannot write the file Alertmanager reads',
+  noting_not_installed: 'The noting of the runs\' destinations is not installed on this host (oscar-run-destinations.sh install)',
+  destinations_not_read: 'The destinations noted could not be read (nft, python3)',
+  network_not_read: 'The network of the runs\' container could not be read',
+  ipv6_not_noted: 'The network of the runs\' container has IPv6, which is not noted',
+  network_changed: 'The network of the runs\' container changed since the rules were put in place (they are put again within 15 minutes)',
+  known_not_read: 'The list of what OSCAR knows could not be read, or is more than a day old (data/run-destinations.txt)',
+  nothing_noted: 'Runs were made in the last day and no destination was noted: the noting does not see the runs\' network',
+  unknown_destination: 'The runs\' container connected to destinations OSCAR does not know. On the host: sudo oscar-run-destinations show',
   by_setting: 'Left out by the host\'s own setting (OSCAR_HOST_CHECK_SKIP)',
-  not_reported: 'The result does not hold this line'
+  not_reported: 'The result does not hold this line',
+  older_check: 'The check installed on the host is older than this server and does not have this line: install it again (oscar-host-check-schedule.sh install)'
 };
 var HC_GUIDE = 'See "The daily check of the host" in the Server Admin Guide.';
 
