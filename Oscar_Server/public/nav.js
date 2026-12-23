@@ -269,6 +269,7 @@
         { href: '/admin.html?tab=config',    label: 'Server Config',    page: 'admin-config'    },
         { href: '/admin-dashboard.html',     label: 'Admin Dashboard',  page: 'admin-dashboard' },
         { href: '/admin-simulator.html',     label: 'OSDM Simulator',   page: 'admin-simulator' },
+        { href: '/admin-review.html',        label: 'Account Review',   page: 'admin-review'    },
         { href: '/report-builder.html',      label: 'Report Builder',   page: 'report-builder'  },
       ];
     } else if (isCertif) {

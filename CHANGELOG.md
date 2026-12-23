@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The periodic review of the accounts is one page** (#1684; server 1.11.668, listed as 2026.716 without moving `current_release`).
+  - **Before:** a review of the accounts took *Manage Users*, *Server Activity*, each company's API keys and a few queries on the database, and nothing compared the accounts with the audit log.
+  - **Now *Admin → Account Review*** (administrators only) shows it on one page, the counts first, then one list each:
+    - the administrators without a second factor;
+    - the accounts no line of the audit log explains: made after the log's first line of origin, with no invitation, no access request confirmed, no first Test Manager, no approval, no Company API account made and no bootstrap;
+    - the roles that are not what the audit log last said of the account;
+    - the accounts in use that did not sign in for the period chosen (30, 90, 180 or 365 days; 90 by default);
+    - the invitations not taken up (their link still good, or run out) and the accounts that wait for an approval;
+    - the keys that still work and are worth a look: a read-only API key or a Company API account's public key made more than a year ago, never used or not used for the period, or deposited by someone who is no longer an active Test Manager of its company.
+  - **The accounts made before the audit log noted origins** are listed apart, folded, and counted on no tile: nothing could say where they come from.
+  - **The page reads and changes nothing.** What a line calls for is done in *Manage Users*, or by the company's Test Manager for a key. It shows no password, no secret, no key's name or prefix: a key is named by the first eight characters of its id, with its company, who deposited it and its dates. Each list holds 500 lines at most; its count is whole.
+  - **Each reading writes a line in the audit log** (`account_review_read:<days>d`): the administrator, the time, the address.
+  - **The route that creates the first administrator** (`POST /v1/auth/bootstrap/platform-user`) now writes a line of origin, `bootstrap_account_created`, so that the account it makes is explained like the others.
+  - **Not changed:** the accounts, their roles and their keys; who may read what; the audit log's other lines. An account whose e-mail address was changed since it was made reads as an account with no line of origin (the log names an account by its address): the guide says so.
+  - **Route:** `GET /v1/admin/account-review?days=30|90|180|365` (administrators, 20 a minute, never kept by a browser or a proxy; another period is a 400), described in `/v1/docs`.
+  - **Tests:** `account-review.test.js` (the rules, on accounts and lines made for each case), `admin-account-review.test.js` (the route on a prepared database: who may read it, each list, what the answer never holds, the line it writes), `admin-review-page.test.js` (the page's script run on the route's own answer: text only), `auth-routes.test.js` (the bootstrap's line). One fault at a time in the new code: 109 tried. Four showed something no test held and led to a test each, one showed a line that could never run, which was removed, and two change no answer (a wider read of lines or columns the rules do not use).
+  - **Documentation:** *OSCAR - Server Admin Guide*, 13.18 *The periodic review of the accounts* (when to read it, what each list means and what to do, its limits); developer note `access-and-sessions.md`.
 - **The simulator's administration journal can be checked, and its accounts are compared with it** (#1683; server 1.11.667 and simulator 0.90.0, listed as 2026.715 without moving `current_release`).
   - **Before:** the simulator wrote each change of an account as a line of its journal (`audit.log`), and kept its accounts in a file beside it. Nothing said whether a line of the journal had been removed or changed, nor whether an account of the file had been changed without a line.
   - **Now each line is tied to the line before it** (its place and a SHA-256 of the tie before and of what the line says), the journal's end is written down beside it (`audit.head`) and printed in the container's log, and each line about an account says the account's state after the change, as a digest that gives neither its secret nor its key.

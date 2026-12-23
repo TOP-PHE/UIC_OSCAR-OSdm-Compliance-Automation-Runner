@@ -23,7 +23,7 @@ const bcrypt  = require('bcrypt');
 const request = require('supertest');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { buildAppWithRoute } = require('../helpers/test-app');
-const { run, get } = require('../../src/db/db');
+const { run, get, all } = require('../../src/db/db');
 
 const app = buildAppWithRoute('/v1/auth', '../../src/api/routes/auth');
 
@@ -258,6 +258,20 @@ describe('POST /v1/auth/bootstrap/platform-user', () => {
       expect(ok.status).toBe(201);
       expect(ok.body.user.role).toBe('administrator');
       expect(get('SELECT role, status FROM users WHERE email = ?', [first])).toEqual({ role: 'administrator', status: 'active' });
+    });
+
+    // #1684: the account made this way has its line of origin, as an invited one has.
+    test('the account made is a line of the audit log: its address and its role, under its own id', async () => {
+      const first = email();
+      expect((await boot({ email: first, password: PASSWORD, role: 'administrator' })).status).toBe(201);
+      const made = get('SELECT id, company_id FROM users WHERE email = ?', [first]);
+      const lines = all("SELECT user_id, company_id, email, event_type FROM auth_events WHERE event_type >= 'bootstrap_account_created:' AND event_type < 'bootstrap_account_created;' AND email = ?", [first]);
+      expect(lines).toEqual([{ user_id: made.id, company_id: made.company_id, email: first, event_type: `bootstrap_account_created:${first}:administrator` }]);
+      expect(JSON.stringify(lines)).not.toContain(PASSWORD);
+      // A refusal makes no account, and writes no such line.
+      const second = email();
+      expect((await boot({ email: second, password: PASSWORD })).status).toBe(409);
+      expect(all("SELECT id FROM auth_events WHERE event_type >= 'bootstrap_account_created:' AND event_type < 'bootstrap_account_created;' AND email = ?", [second])).toEqual([]);
     });
 
     test('once one exists: 409 for another administrator, and nobody is created', async () => {

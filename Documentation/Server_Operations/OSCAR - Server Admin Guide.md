@@ -1403,6 +1403,44 @@ sudo docker exec oscar node --no-warnings -e "const { DatabaseSync } = require('
 
 **What is worth a question to the account's owner:** many `run_report_downloaded` lines of one account within minutes; an export from an address the account does not usually sign in from (the sign-in lines of 13.10 and the e-mail of 13.13 say which); a `configuration_downloaded` or `batch_reports_downloaded` nobody remembers asking for.
 
+### 13.18 The periodic review of the accounts (server 1.11.668, #1684)
+
+*Admin → Account Review* shows on one page what a review of the accounts looks at. Until 1.11.668 the same review took Manage Users, Server Activity, each company's API keys and a few queries on the database. The page reads and changes nothing: what a line calls for is done in *Manage Users*, or by the company's Test Manager for a key.
+
+**When to read it.**
+
+- Once a month.
+- After an e-mail or an alert about an account: a sign-in from a new browser (13.13), a sign-in paused, an administration action you did not make.
+- When an administrator or a Test Manager leaves.
+- Before an audit.
+
+If the audit trail does not hold (13.14), read that first: the review reads the audit log, and is worth what the log is worth.
+
+**What it shows.** The counts first, one tile per list; a tile that counts something is red and leads to its list.
+
+| List | What a line means | What to do |
+|---|---|---|
+| **Administrators without a second factor** | An active administrator that has no second factor. An administrator sets one up at its first sign-in, so this one has not signed in since the second factor is required, or was invited and never came. | Ask its owner to sign in. Delete an account nobody needs any more. |
+| **Accounts with no line saying where they come from** | The account was made after the audit log's first line of origin, and no line says how: no invitation, no access request confirmed, no first Test Manager, no approval, no Company API account made, no bootstrap. It was not made through OSCAR's pages, or its address was changed since. | Ask who made it. If nobody did, treat it as an account an intruder made: delete it in *Manage Users*, and read the audit trail (13.14) and the host's check (13.15). |
+| **Roles that are not what the audit log says** | The latest line about the account's role (its invitation, its approval or a change of role) names another role than the account has now. | A role changed in *Manage Users* writes such a line. One that has none was changed in the database. Put the role back, and find out who changed it. |
+| **Accounts that did not sign in for the period** | An account in use (not an invitation, not a Company API account) whose last sign-in is older than the period chosen, or that never signed in and was made before it. | An account nobody uses is an account nobody watches. Its company's Test Manager deletes it; an administrator does for a platform account. |
+| **Invitations not taken up, accounts not approved** | An invitation whose link is still good, one whose link ran out, or an account that waits for an approval. | An invitation that ran out is dropped when its address is invited again. An account waiting is approved or deleted. |
+| **Keys that still work and are worth a look** | A read-only API key, or the public key of a Company API account, that still works and is one or more of: made more than a year ago; never used, or not used for the period; deposited by someone who is no longer an active Test Manager of its company. | The company's Test Managers manage their keys (*API keys*, *API accounts*): tell them. A key whose depositor no longer stands is already refused when it is used; it is revoked and deposited again. A key nobody uses is revoked. |
+
+**The lines of origin.** An account has one when the audit log holds one of these lines for its address (for a Company API account, its id): `user_invited`, `company_user_invited`, `access_request_confirmed`, `access_first_test_manager`, `user_approved`, `company_user_approved`, `api_account_created`, and from 1.11.668 `bootstrap_account_created` (the route that makes the first administrator with `PLATFORM_BOOTSTRAP_TOKEN`, section 7, now writes it).
+
+**Accounts made before the audit log noted origins** are listed apart, folded under that list, and counted on no tile: nothing could say where they come from. They are the accounts made before the day of the log's first line of origin, which the page gives. On an installation of before 1.11.465 they are the accounts of the first registration flow, and the first administrator. Read the list once and keep it: an account that appears there later was made with an earlier date, which no page does.
+
+**What the page does not show.** A key's name, its prefix, or anything a key is checked with: a key is named by the first eight characters of its id, with its company, who deposited it and its dates. No password, no secret. Each list holds 500 lines at most; its count is whole.
+
+**Limits.**
+
+- An account is found in the audit log by its address as it is now. One whose address was changed since reads as an account with no line of origin.
+- The last sign-in is the last `login_success` line of the account.
+- The period (30, 90, 180 or 365 days; 90 by default) moves two lists only: the accounts that did not sign in, and the keys not used.
+
+**Each reading is a line of the audit log**, `account_review_read:<days>d`, with the administrator, the time and the address: the page shows at once what is weak in the accounts, and who read it is worth knowing. For a script, the same answer is `GET /v1/admin/account-review?days=90` with an administrator's session (`/v1/docs` describes it).
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.

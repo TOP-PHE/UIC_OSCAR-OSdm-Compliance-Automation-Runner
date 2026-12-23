@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-23-account-review-page",
+    "date": "December 23, 2026",
+    "tag": "Security",
+    "title": "A page for the periodic review of the accounts",
+    "summary": "For administrators: Admin → Account Review shows on one page what a review of the accounts looks at: administrators without a second factor, accounts the audit log does not explain, roles that differ from it, accounts and keys nobody uses.",
+    "content": "A review of the accounts used to take several pages and a few queries on the database. Admin → Account Review now shows it on one page, for administrators. The counts come first, then one list each: the administrators that have no second factor; the accounts no line of the audit log explains (no invitation, no access request, no approval); the roles that are not what the audit log last said; the accounts that did not sign in for the period you choose (30, 90, 180 or 365 days); the invitations nobody took up and the accounts that wait for an approval; and the API keys that still work and are old, unused, or were deposited by someone who is no longer an active Test Manager of their company. The page reads and changes nothing: what a line calls for is done in Manage Users, or by the company's Test Manager for a key. It shows no password, no secret and nothing a key is checked with. Each reading writes a line in the audit log. Read it once a month, when an administrator or a Test Manager leaves, and after an alert about an account. The Server Admin Guide, section 13.18, says what each list means and what to do."
+  },
+  {
     "id": "2026-12-23-simulator-journal-checked",
     "date": "December 23, 2026",
     "tag": "Security",

@@ -74,6 +74,10 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
 - The administrators are told by e-mail of a sensitive administration action
 - An audit line says where it comes from
 - An export writes its audit line through `api/helpers/exports.js`
+- The periodic review of the accounts is `utils/accountReview.js`, read by one route
+  - A route that makes an account writes a line of origin, and the line's name goes in `ORIGIN_LINES`
+  - The lines are read by name through the index on `event_type`
+  - A key is shown by its dates only
 - Access is asked, checked twice, then given; no company list is public
 - A browser's session is the httpOnly cookie alone
   - The cookie's name and attributes are `utils/sessionCookie.js`

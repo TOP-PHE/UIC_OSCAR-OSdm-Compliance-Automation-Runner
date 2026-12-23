@@ -161,6 +161,12 @@ module.exports = {
       description: `${SIM} Answer: { url: null, keySet: false }.`,
       responses: { 200: { description: 'Removed' }, 401: r401, 403: r403, 429: r429 } },
   },
+  '/v1/admin/account-review': {
+    get: { tags, summary: 'The periodic review of the accounts, on one answer (#1684)', security: bearer,
+      description: `Administrators only, 20 requests a minute per address. Answers carry Cache-Control: no-store. It reads and changes nothing; each reading is a line of the audit log (account_review_read:<days>d). { generatedAt, days, oldKeyDays, accounts, firstOriginLineAt, counts: { noOrigin, noOriginBefore, adminsWithoutSecondFactor, notSignedIn, waiting, keys, roleDiffers }, and one member per count: { count, lines, cut } }. noOrigin: accounts no line of the audit log says the origin of (noOriginBefore: those made before the audit log's first line of origin). adminsWithoutSecondFactor: active administrators with no second factor. notSignedIn: accounts in use whose last sign-in is older than the period. waiting: invitations not taken up (invited | invitation_expired) and accounts not approved. keys: read-only API keys and Company API account keys that still work, with reasons among old (made more than oldKeyDays ago), never_used, not_used_lately, depositor (deposited by someone who can no longer use them); a key is named by the first characters of its id, never by its name or prefix. roleDiffers: accounts whose role is not the one the latest audit line about their role says. A list holds 500 lines at most; count is whole.`,
+      parameters: [queryParam('days', 'The period for "did not sign in" and "not used": 30, 90 (default), 180 or 365.')],
+      responses: { 200: { description: 'The review' }, 400: { description: 'days is not one of the periods' }, 401: r401, 403: r403, 429: r429 } },
+  },
   '/v1/admin/audit-trail': {
     get: { tags, summary: 'What the last check of the audit trail found (#1669)', security: bearer,
       description: `${TRAIL} { trail: ${TRAIL_REPORT} }. state is not_checked until the server's first check of the trail ends; checking is true while one is being made.`,
