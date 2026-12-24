@@ -118,6 +118,13 @@ spec:
     # and OSCAR's Secrets are not this component's to list. A new chart
     # version: compare with its own list, and keep `secrets` out.
     kube-state-metrics:
+      # kube-state-metrics 2.21.0 by digest, not the chart's 2.20.0: the
+      # weekly scan (#1453) found a CRITICAL finding in it (#1693).
+      # Nothing moves this pin by itself: drop it when the chart names
+      # 2.21.0 or later.
+      image:
+        tag: v2.21.0
+        sha: sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47
       collectors:
         - certificatesigningrequests
         - configmaps

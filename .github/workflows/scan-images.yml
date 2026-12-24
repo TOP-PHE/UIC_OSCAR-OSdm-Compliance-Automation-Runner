@@ -20,6 +20,10 @@ name: Scan · published and pinned images (weekly)
 #     at its pinned version and with its values (helm template).
 # One job per image, so a red one names its image. A finding is fixed by a new
 # release (our images) or by moving the pin (Dependabot, or by hand).
+# #1693: a finding of a third-party image that no published version fixes can
+# be accepted in OSCAR_Deploy/scans/accepted.json, with its reason and the day
+# the acceptance ends; check-image.js applies the rule and that list, and
+# fails on an entry that matches nothing any more. Never one of our images.
 #
 # The images are read without credentials: OSCAR's are public on GHCR, and no
 # token of this repository is ever sent to another registry.
@@ -92,6 +96,8 @@ jobs:
             --namespace monitoring --skip-tests -f "$RUNNER_TEMP/values.yaml" > "$RUNNER_TEMP/chart.yaml"
           node OSCAR_Deploy/scans/images.js from-render < "$RUNNER_TEMP/chart.yaml" >> "$out"
           sort -u -o "$out" "$out"
+          # Every accepted entry names an image scanned below (#1693).
+          node OSCAR_Deploy/scans/check-image.js listed "$out"
           {
             echo "### Images scanned"
             echo
@@ -110,6 +116,17 @@ jobs:
       matrix:
         image: ${{ fromJSON(needs.images.outputs.images) }}
     steps:
+      # The rule and the accepted list are read from the repository (#1693).
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
       # Once, with retries: both scans then read the image from Docker. Read
       # from the registry twice, a layer cut short (unexpected EOF) failed
       # the second scan of an image that had no finding.
@@ -154,15 +171,25 @@ jobs:
       # The rule (maintainer, 2026-11-25): OSCAR's own images fail on HIGH and
       # CRITICAL, as their build does; a third-party image fails on CRITICAL,
       # its HIGH findings listed above. A third-party image is fixed upstream:
-      # all we can do is move its pin when a fixed version is published.
-      - name: The rule (ours HIGH and CRITICAL, third-party CRITICAL)
+      # all we can do is move its pin when a fixed version is published, or,
+      # when none is, accept the finding with its reason and an end date
+      # (#1693, OSCAR_Deploy/scans/accepted.json). The scan below only
+      # writes its report: check-image.js decides.
+      - name: Trivy, the same findings as a report
         if: ${{ !cancelled() }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ matrix.image }}
           scanners: vuln
-          format: table
-          exit-code: '1'
+          format: json
+          output: trivy.json
+          exit-code: '0'
           ignore-unfixed: true
           vuln-type: os,library
-          severity: ${{ startsWith(matrix.image, 'ghcr.io/top-phe/') && 'CRITICAL,HIGH' || 'CRITICAL' }}
+          severity: CRITICAL,HIGH
+
+      - name: The rule (ours HIGH and CRITICAL, third-party CRITICAL), and what is accepted
+        if: ${{ !cancelled() }}
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: node OSCAR_Deploy/scans/check-image.js image "$IMAGE" trivy.json

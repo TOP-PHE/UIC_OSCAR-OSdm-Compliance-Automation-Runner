@@ -15,7 +15,8 @@
  *    the three Dockerfiles, through the accepted list;
  *  - the weekly job scans the release's images on GHCR and every image a
  *    deployment file pins (OSCAR_Deploy/scans/images.js), one job each, and
- *    sends no credential anywhere.
+ *    sends no credential anywhere; the rule and what is accepted of it are
+ *    check-image.js's (#1693, image-scan-accepted.test.js).
  */
 
 const fs = require('node:fs');
@@ -24,6 +25,7 @@ const yaml = require('js-yaml');
 
 const REPO = path.join(__dirname, '..', '..', '..');
 const I = require(path.join(REPO, 'OSCAR_Deploy', 'scans', 'images.js'));
+const C = require(path.join(REPO, 'OSCAR_Deploy', 'scans', 'check-image.js'));
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const workflow = (name) => yaml.load(read(`.github/workflows/${name}`));
 
@@ -191,7 +193,7 @@ describe('the weekly job', () => {
     // Every file that pins a third-party image, and the scan's own files.
     const pinning = I.deploymentFiles().filter((f) => I.imagesOfText(read(f)).some((i) => I.isPinned(i) && !i.startsWith('ghcr.io/top-phe/')));
     expect(pinning.length).toBeGreaterThanOrEqual(5);
-    for (const file of [...pinning, 'OSCAR_Deploy/scans/images.js', '.github/workflows/scan-images.yml']) {
+    for (const file of [...pinning, 'OSCAR_Deploy/scans/images.js', 'OSCAR_Deploy/scans/check-image.js', 'OSCAR_Deploy/scans/accepted.json', '.github/workflows/scan-images.yml']) {
       expect([file, covered(file)]).toEqual([file, true]);
     }
     expect(paths).not.toContain('compatibility.json');
@@ -213,28 +215,48 @@ describe('the weekly job', () => {
     expect(steps.indexOf('sha256sum -c -')).toBeLessThan(steps.indexOf('helm template'));
     // The chart's test pods run only under `helm test`, never on k3s.
     expect(steps).toMatch(/helm template [^\n]*\\\n[^\n]*--skip-tests/);
+    // #1693: once the list is whole, every accepted entry must name an image in it.
+    expect(steps).toContain('node OSCAR_Deploy/scans/check-image.js listed "$out"');
+    expect(steps.indexOf('sort -u -o "$out" "$out"')).toBeLessThan(steps.indexOf('check-image.js listed'));
+    expect(steps.indexOf('images.js from-render <')).toBeLessThan(steps.indexOf('check-image.js listed'));
   });
 
-  test('one job per image, every one run; HIGH and CRITICAL listed, ours fail on both, a third-party image on CRITICAL', () => {
+  test('one job per image, every one run; HIGH and CRITICAL listed, then the rule and the accepted list decide', () => {
     const job = weekly.jobs.scan;
     expect(job.strategy['fail-fast']).toBe(false);
     expect(job.strategy.matrix.image).toBe('${{ fromJSON(needs.images.outputs.images) }}');
-    const [list, rule] = trivySteps(job);
+    expect(trivySteps(job)).toHaveLength(2);
+    const [list, report] = trivySteps(job);
     // Pulled once, with retries, before both scans read it.
     const pull = job.steps.find((s) => /docker pull/.test(s.run || ''));
     expect(job.steps.indexOf(pull)).toBeLessThan(job.steps.indexOf(list));
     expect(pull.env.IMAGE).toBe('${{ matrix.image }}');
     expect(pull.run).toMatch(/for attempt in 1 2 3/);
-    for (const s of [list, rule]) {
+    // Neither scan decides: both read HIGH and CRITICAL with a fix, and end with 0.
+    for (const s of [list, report]) {
       expect(s.uses).toBe(TRIVY_ACTION);
-      expect(s.with).toEqual(expect.objectContaining({ 'image-ref': '${{ matrix.image }}', scanners: 'vuln', 'ignore-unfixed': true }));
+      expect(s.with).toEqual(expect.objectContaining({
+        'image-ref': '${{ matrix.image }}', scanners: 'vuln', 'ignore-unfixed': true, 'exit-code': '0', severity: 'CRITICAL,HIGH',
+      }));
     }
-    expect(list.with).toEqual(expect.objectContaining({ 'exit-code': '0', severity: 'CRITICAL,HIGH', output: 'trivy.txt' }));
-    expect(rule.with['exit-code']).toBe('1');
-    expect(rule.with.severity).toBe("${{ startsWith(matrix.image, 'ghcr.io/top-phe/') && 'CRITICAL,HIGH' || 'CRITICAL' }}");
+    expect(list.with).toEqual(expect.objectContaining({ format: 'table', output: 'trivy.txt' }));
+    expect(report.with).toEqual(expect.objectContaining({ format: 'json', output: 'trivy.json' }));
+    expect(report.if).toBe('${{ !cancelled() }}');
+    // #1693: check-image.js applies the rule and the accepted list to that report. It is the
+    // job's last step, and nothing lets its failure pass.
+    const rule = job.steps.at(-1);
+    expect(job.steps.indexOf(rule)).toBe(job.steps.indexOf(report) + 1);
+    expect(rule.run).toBe('node OSCAR_Deploy/scans/check-image.js image "$IMAGE" trivy.json');
+    expect(rule.env).toEqual({ IMAGE: '${{ matrix.image }}' });
     expect(rule.if).toBe('${{ !cancelled() }}');
-    // The release's images are the ones the rule calls ours.
-    for (const ref of I.releaseImages()) expect(ref.startsWith('ghcr.io/top-phe/')).toBe(true);
-    for (const ref of I.pinnedImages()) expect(ref.startsWith('ghcr.io/top-phe/')).toBe(false);
+    expect(rule['continue-on-error']).toBeUndefined();
+    expect(job['continue-on-error']).toBeUndefined();
+    // The repository is read first, and no credential of it stays in the job.
+    const checkout = job.steps[0];
+    expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+    expect(checkout.with).toEqual({ 'persist-credentials': false });
+    // The rule: the release's images are ours (HIGH and CRITICAL), a pinned image is not (CRITICAL).
+    for (const ref of I.releaseImages()) expect(C.severitiesFor(ref)).toEqual(['CRITICAL', 'HIGH']);
+    for (const ref of I.pinnedImages()) expect(C.severitiesFor(ref)).toEqual(['CRITICAL']);
   });
 });
