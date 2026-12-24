@@ -273,16 +273,21 @@ describe('who writes server_config', () => {
   test('the Server Config save looks at the mail settings before anything is stored or removed', () => {
     const source = fs.readFileSync(path.join(SRC, 'api', 'routes', 'admin.js'), 'utf8');
     const handler = source.slice(source.indexOf("router.patch('/config'"));
-    const guard = handler.indexOf('mailSettings.isMailKey(key)');
+    // #1695: the save looks at each setting in saveSettings(), which the
+    // handler calls with what was sent, and nothing else looks at it.
+    const save = source.slice(source.indexOf('function saveSettings('), source.indexOf("router.patch('/config'"));
+    expect(handler).toContain('saveSettings(req.body || {}, req.user.email)');
+    const guard = save.indexOf('mailSettings.isMailKey(key)');
     expect(guard).toBeGreaterThan(-1);
     for (const later of ['checkedSetting(', 'applySetting(']) {
-      expect(handler.indexOf(later)).toBeGreaterThan(guard);
+      expect(save.indexOf(later)).toBeGreaterThan(guard);
     }
     // #1657: the two writes are applySetting()'s, which the save calls after
     // the guard; the handler itself stores and removes nothing.
     const apply = source.slice(source.indexOf('function applySetting('), source.indexOf('function configChangeNotices('));
     for (const write of ['backToDefault(key)', 'storeSetting(key, asked.value']) {
       expect(apply).toContain(write);
+      expect(save).not.toContain(write);
       expect(handler).not.toContain(write);
     }
   });

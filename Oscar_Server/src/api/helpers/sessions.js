@@ -28,6 +28,7 @@ const KnownBrowsers = require('./knownBrowsers');
 const NewBrowser = require('./newBrowserNotice');
 const { originOf } = require('../../utils/requestOrigin');
 const AuditTrail = require('../../utils/auditTrail');
+const RecentCode = require('../../utils/recentCode');
 
 const JWT_EXPIRY     = '8h';
 const JWT_EXPIRY_SEC = 8 * 60 * 60;   // same as JWT_EXPIRY in seconds
@@ -96,6 +97,9 @@ function logUserEvent(req, user, eventType) {
 function issueSession(req, res, user, { mfa = false, eventType = 'login_success', signIn = true } = {}) {
   const company = get('SELECT * FROM companies WHERE id = ?', [user.company_id]);
   const token = signToken(user, company, { mfa });
+  // #1695: a session that starts with a code has just given one. It counts
+  // for the sensitive actions of the next minutes, as a code given later does.
+  if (mfa) RecentCode.note(jwt.decode(token).jti, user.id);
   logUserEvent(req, user, eventType);
   if (signIn) loginAttempts.inc({ result: 'success' });
   setSessionCookie(res, token);

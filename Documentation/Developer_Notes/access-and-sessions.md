@@ -2,6 +2,34 @@
 
 How an account is made, signs in and keeps its session; two-factor authentication and the pauses of the sign-in; what an administrator may and may not do; the bootstrap route and the mail settings; and `canUserSeeRun()`, the one rule for reading a run. Code: `Oscar_Server/src/api/routes/auth.js` and `admin.js`, `Oscar_Server/src/api/middleware/auth.js`, `Oscar_Server/src/api/helpers/run-access.js`.
 
+- **An administrator's sensitive action asks for a recent code** (#1695,
+  1.11.671; maintainer 2026-12-24: the list of actions and the ten minutes).
+  `api/middleware/recentCode.js` `requireRecentCode` is the first of the
+  route's own chain, after the router's `requireAuth`: without a code given
+  in the last ten minutes **in that session** it answers 403 with `code:
+  "mfa_code_needed"`, and nothing is read or changed. `utils/recentCode.js`
+  keeps, in memory, the session's id (the token's `jti`, `req.sessionJti`
+  set by `requireAuth`) with its account and until when. It is written by
+  `issueSession(…, { mfa: true })` (the sign-in's code counts, so the CI's
+  scripts act right after signing in) and by `POST /v1/me/mfa/code`
+  (`checkCode()`: taken once, the pause of the codes; audit
+  `mfa_code_given`). A code per action would not do: a code is taken once,
+  so two actions in a row would wait for the next code. **An account
+  without a factor is asked nothing** (as `sessionUser()` for #1414: tests
+  sign administrator tokens for accounts without one; the sign-in is the
+  only way to a session, and it ends in the set-up). **A new administrator
+  route that writes names the guard, or goes in `NOT_ASKING` of
+  `recent-code-routes.test.js` with its reason**; one that asks goes in
+  `ASKS` of `openapi/code-asked.js`, which writes the sentence and the 403
+  into its OpenAPI entry (`withCodeAsked()`). A test that signs a session
+  by hand for an account **with** a factor and calls such a route gives it
+  a `jti` and calls `RecentCode.note(jti, userId)`. Pages:
+  `public/js/code-prompt.js`, loaded right after `nav.js` by every page
+  whose scripts name `/v1/admin` (a test), wraps `fetch`: on that refusal
+  it asks for the code in a `<dialog>` made with text only, gives it, and
+  sends the request again (a text address and a text body only; requests
+  refused together share one window). The script is a plain IIFE: the size
+  rule counts a factory function handed to a wrapper, not an IIFE.
 - **The administrators are told by e-mail of a sensitive administration
   action** (#1657, 1.11.659; the first of these notices are #1612 and #1614).
   `api/helpers/adminNotices.js`: `tellOfAction(req, { subject, done,

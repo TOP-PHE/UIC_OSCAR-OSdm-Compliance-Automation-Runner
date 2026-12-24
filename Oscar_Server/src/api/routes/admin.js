@@ -32,6 +32,7 @@ const { requireAuth, requireRole, normalizeRole, END_SESSIONS_SQL } = require('.
 const { ALLOWED_ROLES, PLATFORM_SLUG, resolveRole, ensurePlatformCompany, auditLog, linkTo } = require('../helpers/shared');
 const { membershipChanged } = require('../helpers/provider-access');
 const { validate, v } = require('../middleware/validate');
+const { requireRecentCode, requireRecentCodeWhen } = require('../middleware/recentCode');
 const { sendTestEmail, sendAiAccessNotice, sendAccountNotice, isSmtpConfigured } = require('../../utils/mailer');
 const { tellAdministrators, tellActing, tellOfAction, tellAlertRecipients, ROLE_WORDS, asHeading, USERS_PAGE } = require('../helpers/adminNotices');
 const { isDeveloperMode } = require('../../utils/serverMode');
@@ -142,7 +143,7 @@ router.get('/users', (req, res) => {
 // (administrator, certifier: the UIC's) is invited; it receives the link to
 // choose its own. A company account goes to the company's Test Manager as an
 // access request, except the first Test Manager of a new company.
-router.post('/users',
+router.post('/users', requireRecentCode,
   validate([
     v.body('email').isString().withMessage('email is required')
       .isEmail().withMessage('email must be a valid address')
@@ -456,7 +457,7 @@ function tellOfRoleChange(req, user, before, after) {
   else if (COMPANY_ROLES.has(after)) companyRoleNotice(req, user, before, after);
 }
 
-router.patch('/users/:id',
+router.patch('/users/:id', requireRecentCode,
   validate([
     v.param('id').matches(/^[0-9a-fA-F-]{36}$/).withMessage('id must be a UUID'),
     v.body('email').optional().isString().isEmail().withMessage('email must be a valid address').isLength({ max: 254 }),
@@ -571,7 +572,7 @@ router.patch('/users/:id',
   return res.json({ user: sanitizeUserRow(updated) });
 });
 
-router.post('/users/:id/approve', (req, res) => {
+router.post('/users/:id/approve', requireRecentCode, (req, res) => {
   const userId = req.params.id;
 
   const target = get('SELECT id, email, role, status, company_id FROM users WHERE id = ?', [userId]);
@@ -657,7 +658,7 @@ router.post('/users/:id/send-reset', (req, res) => {
 // next sign-in; any other account signs in with its password alone until it
 // turns one on again. The owner is told by e-mail, in case they did not ask
 // for it. Never one's own: another administrator resets it.
-router.post('/users/:id/mfa/reset', (req, res) => {
+router.post('/users/:id/mfa/reset', requireRecentCode, (req, res) => {
   const user = get('SELECT id, email, role, mfa_enabled_at, mfa_pending_enc FROM users WHERE id = ?', [String(req.params.id)]);
   if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
   if (req.user.id === user.id) return res.status(409).json({ status: 409, title: 'Conflict', detail: OWN_FACTOR });
@@ -690,7 +691,7 @@ router.post('/users/:id/mfa/reset', (req, res) => {
   return res.json({ id: user.id, email: user.email, mfa_reset: true });
 });
 
-router.post('/users/:id/generate-reset-link', (req, res) => {
+router.post('/users/:id/generate-reset-link', requireRecentCode, (req, res) => {
   const userId = req.params.id;
   const user = get('SELECT id, email, role FROM users WHERE id = ?', [userId]);
   if (!user) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'User not found.' });
@@ -734,7 +735,7 @@ router.post('/users/:id/generate-reset-link', (req, res) => {
   });
 });
 
-router.delete('/users/:id', (req, res) => {
+router.delete('/users/:id', requireRecentCode, (req, res) => {
   const userId = req.params.id;
 
   if (req.user.id === userId) {
@@ -898,7 +899,7 @@ router.get('/security-events', (req, res) => {
 
 router.get('/access-requests', (req, res) => res.json({ requests: AccessRequests.waitingRequests() }));
 
-router.post('/access-requests/:id/assign', async (req, res) => {
+router.post('/access-requests/:id/assign', requireRecentCode, async (req, res) => {
   const { company_id: companyId, first_test_manager: first } = req.body || {};
   if (typeof companyId !== 'string' || !companyId) {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'company_id is required.' });
@@ -1048,7 +1049,7 @@ function companyRow(companyId) {
   );
 }
 
-router.delete('/companies/:id', (req, res) => {
+router.delete('/companies/:id', requireRecentCode, (req, res) => {
   const companyId = req.params.id;
   const company = get(TOP_COMPANY_SQL, [companyId]);
   if (!company) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'Company not found.' });
@@ -1110,7 +1111,10 @@ router.get('/ai-access-requests', (req, res) => {
   });
 });
 
-router.post('/ai-access-requests/:id/:decision', (req, res) => {
+// #1695: approving gives an access, so it asks for a recent code; refusing
+// or withdrawing one does not.
+const approvesAiAccess = (req) => req.params.decision === 'approve';
+router.post('/ai-access-requests/:id/:decision', requireRecentCodeWhen(approvesAiAccess), (req, res) => {
   const decision = Object.hasOwn(AI_DECISIONS, req.params.decision) ? AI_DECISIONS[req.params.decision] : null;
   if (!decision) return res.status(404).json({ status: 404, title: 'Not Found', detail: 'Unknown decision.' });
   const row = get(
@@ -1390,17 +1394,21 @@ function mailSettingAsShown(key, schema, rawValue) {
   return sent === current || sent === shownValue(schema, current);
 }
 
-router.patch('/config', (req, res) => {
-  const body = req.body || {};
+// A setting is a name the schema holds itself, never one it inherits.
+const schemaOf = (key) => (Object.hasOwn(CONFIG_SCHEMA, key) ? CONFIG_SCHEMA[key] : null);
+
+/**
+ * A save, setting by setting: what was stored (`updated`), what was refused
+ * (`errors`), the mail settings sent otherwise than as shown (`mailRefused`)
+ * and the names whose stored value changed (`changed`).
+ */
+function saveSettings(body, email) {
   const updated = [];
   const errors  = [];
   const mailRefused = [];
   const changed = [];
-  const recipientsBefore = alertmanagerConfig.parseRecipients(getConfig('ALERT_RECIPIENTS', ''));
-
   for (const [key, rawValue] of Object.entries(body)) {
-    // A setting is a name the schema holds itself, never one it inherits.
-    const schema = Object.hasOwn(CONFIG_SCHEMA, key) ? CONFIG_SCHEMA[key] : null;
+    const schema = schemaOf(key);
     if (!schema) {
       errors.push(`Unknown config key: ${key}`);
       continue;
@@ -1414,9 +1422,15 @@ router.patch('/config', (req, res) => {
     const asked = checkedSetting(key, schema, rawValue);
     if (asked.error) { errors.push(asked.error); continue; }
     if (asked.skip) continue;
-    const done = applySetting(key, schema, asked, req.user.email, changed);
+    const done = applySetting(key, schema, asked, email, changed);
     if (done) updated.push(done);
   }
+  return { updated, errors, mailRefused, changed };
+}
+
+router.patch('/config', requireRecentCode, (req, res) => {
+  const recipientsBefore = alertmanagerConfig.parseRecipients(getConfig('ALERT_RECIPIENTS', ''));
+  const { updated, errors, mailRefused, changed } = saveSettings(req.body || {}, req.user.email);
 
   if (mailRefused.length > 0) {
     errors.push(`${mailRefused.join(', ')}: ${MAIL_NOT_HERE}`);
@@ -1446,7 +1460,7 @@ router.patch('/config', (req, res) => {
 // On Kubernetes nothing is written: 409 with the commands that make
 // Alertmanager's Secret instead (#1175; a page from before it still shows the
 // button).
-router.post('/alertmanager/apply', async (req, res) => {
+router.post('/alertmanager/apply', requireRecentCode, async (req, res) => {
   const result = await alertmanagerConfig.applyConfig();
   if (result.mode === 'kubernetes') {
     auditLog(req.user.id, null, req.user.email, 'alertmanager_apply:kubernetes', req);
@@ -1463,7 +1477,7 @@ router.post('/alertmanager/apply', async (req, res) => {
 // ── POST /v1/admin/rotate-jwt-secret — invalidate all sessions ───────────────
 // Generates a new JWT secret in the DB. All currently issued tokens become
 // invalid immediately. Use after suspected token leak or scheduled rotation.
-router.post('/rotate-jwt-secret', (req, res) => {
+router.post('/rotate-jwt-secret', requireRecentCode, (req, res) => {
   // #1477: kept encrypted under ENCRYPTION_KEY (utils/sessionSecret.js).
   sessionSecret.replace(req.user.email);
   auditLog(req.user.id, null, req.user.email, 'jwt_secret_rotated', req);

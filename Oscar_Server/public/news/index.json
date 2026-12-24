@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-24-code-asked-before-sensitive-admin-action",
+    "date": "December 24, 2026",
+    "tag": "Security",
+    "title": "Administrators: a sensitive action asks for the authenticator code again",
+    "summary": "For administrators: inviting or deleting a user, resetting a second factor, deleting a company, saving Server Config or changing the simulator's accounts now asks for a code from your authenticator app, at most once every ten minutes.",
+    "content": "An administrator signs in with a password and a code from an authenticator app, and the session then lasts eight hours. From this update, an action that gives access, takes a protection away, deletes data or changes where OSCAR sends something asks for a code given in the last ten minutes. The code of your sign-in counts, so nothing is asked right after signing in. Later a small window opens, A code is asked for this action: type the code your app shows and the action is done; the actions of the next ten minutes ask nothing. It is asked for: inviting a user; changing a user's role, company or e-mail; approving a waiting user; Reset 2FA; making a reset link; deleting a user; placing an access request in a company; deleting a company; approving an AI analysis access; saving Server Config; applying the alerting configuration; renewing the session secret; and every change on the OSDM Simulator page. Reading a page, refusing a request, creating or renaming a company and sending a reset e-mail to an account's owner ask nothing. Nothing changes for Test Managers, testers and certifiers. A wrong code is said in the window and counts for the pause of the codes, as at the sign-in. After an update of the server, the first sensitive action asks for a code. The Server Admin Guide, section 13.5, lists the actions and says what a script that signs in as an administrator must do."
+  },
+  {
     "id": "2026-12-24-run-destinations-noted",
     "date": "December 24, 2026",
     "tag": "Security",

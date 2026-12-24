@@ -14,6 +14,7 @@
  * POST   /v1/me/mfa/setup    — { password } → { secret, otpauth_uri, qr }
  * POST   /v1/me/mfa/confirm  — { code } → the factor is on; a new session
  * DELETE /v1/me/mfa          — { password, code } → the factor is off; a new session
+ * POST   /v1/me/mfa/code     — { code } → good for the sensitive actions of the next ten minutes (#1695)
  *
  * Any signed-in account; an administrator's or a certifier's factor is
  * required, so it cannot be turned off here (another administrator resets
@@ -32,6 +33,7 @@ const { validate, v } = require('../middleware/validate');
 const Mfa = require('../helpers/mfa');
 const LoginLock = require('../helpers/loginLock');
 const KnownBrowsers = require('../helpers/knownBrowsers');
+const RecentCode = require('../../utils/recentCode');
 const { issueSession, logUserEvent } = require('../helpers/sessions');
 
 const router = express.Router();
@@ -130,6 +132,21 @@ router.delete('/', limiter, requireAuth, validate([password, code]), async (req,
   Mfa.removeFactor(row.id);
   const session = renewedSession(req, res, row.id, { eventType: 'mfa_disabled', signIn: false });
   return res.json({ ...Mfa.stateOf(userRow(row.id), req.user.role), ...session });
+});
+
+// #1695: a code given again, before a sensitive action. It is checked as the
+// sign-in's is (taken once, a wrong one counted for the pause of the codes),
+// and is good for ten minutes in this session (utils/recentCode.js).
+router.post('/code', limiter, requireAuth, validate([code]), (req, res) => {
+  const row = userRow(req.user.id);
+  if (!Mfa.isOn(row)) return problem(res, 409, 'Two-factor authentication is not on.');
+  if (!req.sessionJti) return problem(res, 409, 'This session cannot keep a code. Sign in again.');
+  const browser = browserOf(req, row);
+  const result = Mfa.checkCode(row.id, req.body.code, { browser });
+  if (!result.ok) return refuse(req, res, row, result, browser);
+  RecentCode.note(req.sessionJti, row.id);
+  logUserEvent(req, row, 'mfa_code_given');
+  return res.json({ good_for_seconds: RecentCode.GOOD_FOR_SECONDS });
 });
 
 module.exports = router;
