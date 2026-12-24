@@ -1394,17 +1394,21 @@ function mailSettingAsShown(key, schema, rawValue) {
   return sent === current || sent === shownValue(schema, current);
 }
 
-router.patch('/config', requireRecentCode, (req, res) => {
-  const body = req.body || {};
+// A setting is a name the schema holds itself, never one it inherits.
+const schemaOf = (key) => (Object.hasOwn(CONFIG_SCHEMA, key) ? CONFIG_SCHEMA[key] : null);
+
+/**
+ * A save, setting by setting: what was stored (`updated`), what was refused
+ * (`errors`), the mail settings sent otherwise than as shown (`mailRefused`)
+ * and the names whose stored value changed (`changed`).
+ */
+function saveSettings(body, email) {
   const updated = [];
   const errors  = [];
   const mailRefused = [];
   const changed = [];
-  const recipientsBefore = alertmanagerConfig.parseRecipients(getConfig('ALERT_RECIPIENTS', ''));
-
   for (const [key, rawValue] of Object.entries(body)) {
-    // A setting is a name the schema holds itself, never one it inherits.
-    const schema = Object.hasOwn(CONFIG_SCHEMA, key) ? CONFIG_SCHEMA[key] : null;
+    const schema = schemaOf(key);
     if (!schema) {
       errors.push(`Unknown config key: ${key}`);
       continue;
@@ -1418,9 +1422,15 @@ router.patch('/config', requireRecentCode, (req, res) => {
     const asked = checkedSetting(key, schema, rawValue);
     if (asked.error) { errors.push(asked.error); continue; }
     if (asked.skip) continue;
-    const done = applySetting(key, schema, asked, req.user.email, changed);
+    const done = applySetting(key, schema, asked, email, changed);
     if (done) updated.push(done);
   }
+  return { updated, errors, mailRefused, changed };
+}
+
+router.patch('/config', requireRecentCode, (req, res) => {
+  const recipientsBefore = alertmanagerConfig.parseRecipients(getConfig('ALERT_RECIPIENTS', ''));
+  const { updated, errors, mailRefused, changed } = saveSettings(req.body || {}, req.user.email);
 
   if (mailRefused.length > 0) {
     errors.push(`${mailRefused.join(', ')}: ${MAIL_NOT_HERE}`);

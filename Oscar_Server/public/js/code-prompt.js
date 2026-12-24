@@ -49,6 +49,16 @@
     return typeof input === 'string' && (init?.body == null || typeof init.body === 'string');
   }
 
+  /** True when askCode() resolves true; false for anything else, a failure included. */
+  async function codeGiven(askCode) {
+    try {
+      const given = await askCode();
+      return given === true;
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * `inner` with the refusal answered: the code is asked once (`askCode()`
    * resolves true when the server took one), then the request is sent again.
@@ -56,10 +66,9 @@
    */
   function wrap(inner, askCode) {
     let asking = null;
+    const forget = () => { asking = null; };
     const askOnce = () => {
-      asking = asking || Promise.resolve().then(askCode).then(
-        (given) => { asking = null; return given === true; },
-        () => { asking = null; return false; });
+      asking = asking || codeGiven(askCode).finally(forget);
       return asking;
     };
     return async function fetchAskingForCode(input, init) {
@@ -143,49 +152,56 @@
   }
 
   /**
+   * Shows the window. `done(given)` is called once: true when the server took
+   * a code, false when the window was closed without one.
+   */
+  function openWindow(doc, send, done) {
+    const view = buildWindow(doc);
+    let over = false;
+    const end = (given) => {
+      if (over) return;
+      over = true;
+      if (view.dialog.open && typeof view.dialog.close === 'function') view.dialog.close();
+      view.dialog.remove();
+      done(given);
+    };
+    // A typed code is given to the server; one it refuses leaves the window
+    // ready for the next.
+    const submitted = async () => {
+      const code = cleanCode(view.field.value);
+      if (!code) {
+        view.problem.textContent = NOT_SIX_DIGITS;
+        return;
+      }
+      const taken = await giveCode(view, send, code);
+      if (taken) end(true);
+      if (over) return;
+      view.confirm.disabled = false;
+      view.field.value = '';
+      view.field.focus();
+    };
+    const notChecked = () => { view.problem.textContent = NO_ANSWER; };
+    view.form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      submitted().catch(notChecked);
+    });
+    view.cancel.addEventListener('click', () => end(false));
+    view.dialog.addEventListener('cancel', () => end(false));
+    view.dialog.addEventListener('close', () => end(false));
+    doc.body.append(view.dialog);
+    if (typeof view.dialog.showModal === 'function') view.dialog.showModal();
+    else view.dialog.setAttribute('open', '');
+    view.field.focus();
+  }
+
+  /**
    * askCode() for a page: shows the window, gives each typed code to the
    * server through `send` (a fetch that does not ask), and resolves true once
    * one is taken, false when the window is closed without one.
    */
   function promptIn(doc, send) {
     return function askCode() {
-      return new Promise((resolve) => {
-        const view = buildWindow(doc);
-        let over = false;
-        const end = (given) => {
-          if (over) return;
-          over = true;
-          if (view.dialog.open && typeof view.dialog.close === 'function') view.dialog.close();
-          view.dialog.remove();
-          resolve(given);
-        };
-        // A typed code is given to the server; one it refuses leaves the
-        // window ready for the next.
-        const submitted = async () => {
-          const code = cleanCode(view.field.value);
-          if (!code) {
-            view.problem.textContent = NOT_SIX_DIGITS;
-            return;
-          }
-          const taken = await giveCode(view, send, code);
-          if (taken) end(true);
-          if (over) return;
-          view.confirm.disabled = false;
-          view.field.value = '';
-          view.field.focus();
-        };
-        view.form.addEventListener('submit', (event) => {
-          event.preventDefault();
-          submitted().catch(() => { view.problem.textContent = NO_ANSWER; });
-        });
-        view.cancel.addEventListener('click', () => end(false));
-        view.dialog.addEventListener('cancel', () => end(false));
-        view.dialog.addEventListener('close', () => end(false));
-        doc.body.append(view.dialog);
-        if (typeof view.dialog.showModal === 'function') view.dialog.showModal();
-        else view.dialog.setAttribute('open', '');
-        view.field.focus();
-      });
+      return new Promise((resolve) => { openWindow(doc, send, resolve); });
     };
   }
 
