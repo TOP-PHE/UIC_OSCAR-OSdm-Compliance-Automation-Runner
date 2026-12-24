@@ -134,7 +134,7 @@ secrets and still report green.
 | `publish-cluster-images.yml` | Publish · cluster images to GHCR | tag `release-*`, manual | The bundle and run images for Kubernetes. A push the registry refuses is sent again in the same job (#1662). When the job fails all the same, run it by hand with the release's tag (`release_tag`): it has no approval |
 | `simulator-release.yml` | Simulator · tag and release | push to `main` | A new simulator version gets its tag and GitHub release |
 | `simulator-deploy.yml` | Simulator · update the installed simulator | push to `main` | On a version change, updates the simulator's host over SSH |
-| `scan-images.yml` | Scan · published and pinned images (weekly) | Monday 05:47 UTC, manual, PR on its paths (the scan, a pinned image) | Trivy on the current release's images on GHCR and on every third-party image a deployment pins, kube-prometheus-stack's included; one job per image; red on a HIGH or CRITICAL finding with a fix for OSCAR's images, on a CRITICAL one for a third-party image, whose HIGH findings are listed (#1453) |
+| `scan-images.yml` | Scan · published and pinned images (weekly) | Monday 05:47 UTC, manual, PR on its paths (the scan, a pinned image) | Trivy on the current release's images on GHCR and on every third-party image a deployment pins, kube-prometheus-stack's included; one job per image; red on a HIGH or CRITICAL finding with a fix for OSCAR's images, on a CRITICAL one for a third-party image, whose HIGH findings are listed (#1453). A finding of a third-party image that no published version fixes can be accepted in `OSCAR_Deploy/scans/accepted.json`, with its reason and the day the acceptance ends (six months at most); an entry that matches nothing any more, or a finding past its entry's day, is red (#1693) |
 | `production-smoke.yml` | Production smoke · OSCAR API | after a promotion, daily 06:17 UTC, manual | Three GAMMA scenarios through the test automation API, as a company's CI would |
 
 **Actions settings:** every action allowed, but by convention each is pinned
@@ -254,7 +254,10 @@ uses it.** Recorded on 2026-12-10 (#1565).
   Trivy scans the server, run and cluster images of each PR; every week it
   scans the release's images again and the third-party images the
   deployments pin (`scan-images.yml`), since a flaw found after a build is
-  not seen otherwise.
+  not seen otherwise. What the weekly scan accepts is written in
+  `OSCAR_Deploy/scans/accepted.json`, each entry with its reason and its
+  end date: the maintainer agrees to each one, and an entry is looked at
+  again when its day comes (the scan turns red).
 
 ## 9. Test environments outside GitHub
 

@@ -1,0 +1,19 @@
+{
+  "about": "What the weekly image scan accepts (scan-images.yml, check-image.js beside this file): a finding of a third-party image that no published version of the image fixes. An entry names the image (its name alone), the advisory, the package, a reason and the day it ends, six months ahead at most. An entry that matches no finding fails the scan, a finding past its entry's day fails again, and OSCAR's own images are never here.",
+  "images": [
+    {
+      "image": "grafana/promtail",
+      "id": "CVE-2026-37236",
+      "package": "github.com/grpc-ecosystem/grpc-gateway/v2",
+      "until": "2027-03-31",
+      "reason": "No Promtail image carries grpc-gateway 2.29.0: 3.6.11, the last one published (May 2026), names 2.28.0. The advisory is about a proxy's method-based access rules, which grpc-gateway's HTTP method override gets around. Promtail's port is published on no host port and no proxy stands in front of it: only the containers of the monitoring network reach it. What ends this entry for good is reading the Docker host's logs with Alloy, as the k3s monitoring does."
+    },
+    {
+      "image": "node",
+      "id": "CVE-2026-137199",
+      "package": "cross-spawn",
+      "until": "2027-03-31",
+      "reason": "Node 22.24.0, the latest Node 22, bundles npm 10.9.9 with cross-spawn 7.0.6: no node:22-slim carries 7.1.0. The advisory is a command injection on Windows when a batch file is started; these images run on Linux. OSCAR's own images remove npm (the required job scans them without this list), and the simulator's container starts node server.js, never npm."
+    }
+  ]
+}

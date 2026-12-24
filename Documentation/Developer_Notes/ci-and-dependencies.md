@@ -307,3 +307,20 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   2026-11-25): OSCAR's images fail on HIGH and CRITICAL, a third-party image
   on CRITICAL only, its HIGH listed (upstream fixes them, we only move pins). **The promotion builds without
   the cache**: from it, the `apt-get upgrade` layer was weeks old.
+  **What no published version fixes is accepted in `OSCAR_Deploy/scans/accepted.json`** (#1693):
+  image name, advisory, package, reason, and `until`, a day six months
+  ahead at most. Neither Trivy step of the weekly job decides:
+  `scans/check-image.js` reads the JSON report, applies the rule and the
+  list, and fails on an entry that matches nothing (a moved pin fixed it:
+  remove the entry), on a finding past its entry's day (look for a fixed
+  version before giving a new day) and on an entry for one of OSCAR's own
+  images. The reasons name versions: read them again when a pin moves
+  (`image-scan-accepted.test.js` holds Promtail's). **To know whether a
+  newer image fixes a Go finding without a scanner, read the `go.mod` of
+  its tag**; for npm inside `node`, `deps/npm/node_modules/<package>/package.json`
+  of the Node tag. **A chart's image is overridden in its values by tag
+  and digest; each sub-chart writes the digest its own way**
+  (kube-state-metrics: `sha: sha256:…`, Grafana's sidecar: the hex alone):
+  read the chart's `_helpers.tpl`. Promtail gets no image after 3.6.11
+  (May 2026) while Loki goes on: what ends its entry is reading a Docker
+  host's logs with Alloy, as the k3s monitoring does.
