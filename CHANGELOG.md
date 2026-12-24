@@ -1594,6 +1594,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.669] / [collection-OTST_V2.0.295] — 2026-12-24
+
+Release 2026.717 (`current_release`). Servers 1.11.666 to 1.11.669, listed as 2026.714 to 2026.717, are released with it. The collection stays OTST_V2.0.295. The simulator moves to 0.90.0, by its own release (`simulator-0.90.0`, below).
+
+**Release 2026.717 (`current_release`)**, with everything merged since 2026.713:
+- Server 1.11.666 (2026.714, PR #1686, issue #1682): each export writes a line in the audit log.
+- Server 1.11.667 and simulator 0.90.0 (2026.715, PR #1687, issue #1683): the simulator's administration journal can be checked, and its accounts are compared with it. Three new alerts on the OSCAR host.
+- Server 1.11.668 (2026.716, PR #1688, issue #1684): the periodic review of the accounts is one page, *Admin → Account Review*.
+- Server 1.11.669 (2026.717, PR #1689, issue #1685): on a Docker host, where the runs' container connects to can be noted, and the daily check compares it with what OSCAR knows. Installed by hand on the host, never by a release. One new alert.
+- Without version (PR #1681, issue #1680): the daily check of a Docker host works when it is run by hand from a terminal.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Tags:** `server-v1.11.666` to `server-v1.11.669` are not made yet. Four *Release · auto-tag on merge* runs stand for them: #772 (1.11.666) waits for your approval, #775 (1.11.669) is queued behind it, and #773 (1.11.667) and #774 (1.11.668) were cancelled by the merges that followed, as a queued run is. In this order: approve #772; approve #775 when it asks; then open #773 and #774, *Re-run all jobs*, and approve each. A re-run reads the commit it was made for, so each tags its own version. Do this before merging this PR, or its own run joins the queue and cancels #775.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.717`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The collection does not move.
+- **At the start:** no migration, no setting to change.
+- **After it, to read once:**
+  - *Admin → Account Review* opens and shows its counts (*Server Admin Guide*, 13.18). Opening it writes one line in the audit log;
+  - the Admin Dashboard's card *This host* has a ninth row, *Destinations of the runs*, shown as left out with the word to install the check again: the check on the VPS is the one of 2026.713 until the next point;
+  - one export (a data file downloaded from Test Config) leaves one line `datafile_downloaded` in the audit log.
+- **After it, on the VPS, once, in this order:**
+  1. restart Prometheus so that it reads the four new rules (three of the simulator's journal, one of the runs' destinations): the lines of *Server Admin Guide*, section 14.8. Its image does not move;
+  2. if you want the noting of the runs' destinations, install it and read its last line, `noting works` (*Server Admin Guide*, section 13.19). It notes and blocks nothing. This is the one part of this release that could not be tried before it: the rules were never run on a real kernel, so the installation's own proof is the test. If it ends with `was NOT noted`, or with `nft is needed`, the section says what to do;
+  3. install the daily check of the host again, whether or not you did step 2: `sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install`. It brings the fix of #1680 (a pass by hand from a terminal) and the ninth line. Its first pass prints nine lines; `destinations` says `skipped noting_not_installed` without step 2, `ok` with it.
+- **The simulator** moves to 0.90.0 by its own workflow: approve *Simulator · update the installed simulator* at a quiet time (its restart clears every booking and token). Its first start writes one line `accounts_recorded` in its journal and a new file `audit.head` beside it. Then open *Admin → OSDM Simulator*, tab *Audit*: the journal holds, and every account is as it says (*OSCAR - OSDM Simulator*, section 7). Until the simulator is updated the tab says that the simulator makes no check, and no alert can fire.
+- **After it, for the users:** the news tell administrators of the exports noted in the audit log, of the simulator's journal, of the review page and of the noting of the runs' destinations.
+- **The cluster images** of the release are published by the tag's own workflow.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*, and `monitoring/oscar` applied again for the simulator's three new rules. A cluster has no daily check of a host and no noting of the runs' destinations (oscartest is off for now).
+
 ## [server-1.11.665] / [collection-OTST_V2.0.295] — 2026-12-23
 
 Release 2026.713 (`current_release`). Servers 1.11.661 to 1.11.665, listed as 2026.709 to 2026.713, are released with it. The collection stays OTST_V2.0.295 and the simulator 0.89.0.

@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.713",
+  "current_release": "2026.717",
   "releases": [
     {
       "release": "2026.717",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.669: on a Docker host, the destinations the runs' container connects to can be noted and compared with what OSCAR knows (#1685). Opt-in, on the host: OSCAR_Deploy/scripts/oscar-run-destinations.sh install puts rules without a verdict in the kernel's packet filter (they note, they block nothing), proves on the spot that a connection is noted, and keeps the names OSCAR knows resolved. The daily check of the host gains a ninth line, destinations, which counts the destinations that are neither an endpoint or a token address a company registered, nor an endpoint a run of the last three days was sent to, nor a resolver of the host. The Admin Dashboard's card shows the line, the server relays the count (oscar_run_destinations_unknown), and the alert OscarRunDestinationsUnknown (critical) fires on one. The addresses stay on the host. The server writes data/run-destinations.txt (host names and ports) where the runs have a container of their own. No migration, no route. After the release: restart Prometheus so that it reads the new rule, install the daily check again, and install the noting if you want it (Server Admin Guide, 13.19). Listed without moving current_release (2026.713)."
+        "Server 1.11.669: on a Docker host, the destinations the runs' container connects to can be noted and compared with what OSCAR knows (#1685). Opt-in, on the host: OSCAR_Deploy/scripts/oscar-run-destinations.sh install puts rules without a verdict in the kernel's packet filter (they note, they block nothing), proves on the spot that a connection is noted, and keeps the names OSCAR knows resolved. The daily check of the host gains a ninth line, destinations, which counts the destinations that are neither an endpoint or a token address a company registered, nor an endpoint a run of the last three days was sent to, nor a resolver of the host. The Admin Dashboard's card shows the line, the server relays the count (oscar_run_destinations_unknown), and the alert OscarRunDestinationsUnknown (critical) fires on one. The addresses stay on the host. The server writes data/run-destinations.txt (host names and ports) where the runs have a container of their own. No migration, no route. After the release: restart Prometheus so that it reads the new rule, install the daily check again, and install the noting if you want it (Server Admin Guide, 13.19). Released as 2026.717, with 2026.714 to 2026.716."
       ]
     },
     {
