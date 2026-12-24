@@ -420,7 +420,7 @@ If any of the four long-lived secrets is suspected leaked:
   admin-config change
 - **Host system log** (`/var/log/auth.log`, `journalctl`) — every SSH
   connection, every `sudo` command
-- **Container logs** (Loki via Promtail since v1.7) — OSCAR stdout /
+- **Container logs** (Loki since v1.7, sent by Alloy since #1698) — OSCAR stdout /
   stderr, all dependent containers, indefinite retention by default
 - **Deployments** (`journalctl -t oscar-deploy`) — every checkout move and
   every image started, by digest

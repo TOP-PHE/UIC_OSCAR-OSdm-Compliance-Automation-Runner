@@ -12,7 +12,7 @@
  * the runs shares a network with the server and with nothing else.
  *
  * Code a run executes is a provider's answer away from being someone else's.
- * The metrics overlay keeps Grafana, Loki and Promtail on a network the
+ * The metrics overlay keeps Grafana, Loki and Alloy on a network the
  * server is not on; the runner container, which named no network, was on the
  * default one with Prometheus and Alertmanager.
  */

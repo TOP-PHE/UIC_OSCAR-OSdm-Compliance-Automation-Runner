@@ -410,7 +410,7 @@ They give, from [`monitoring/oscar`](../../OSCAR_Deploy/kubernetes/monitoring/os
   for the run pods of pod mode (`cluster-rules.yaml`): one near its
   `RUN_MEMORY_LIMIT`, one stopped for memory. One group of the VPS's is left
   out, `oscar.alert-chain` (#1655): it watches a Docker host's own
-  Prometheus, Alertmanager, Loki and Promtail by their job names there. On a
+  Prometheus, Alertmanager, Loki and Alloy by their job names there. On a
   cluster the monitoring you run watches its own: the chart
   kube-prometheus-stack has rules for Alertmanager and Prometheus, and a
   `Watchdog` alert that always fires, which the Alertmanager configuration

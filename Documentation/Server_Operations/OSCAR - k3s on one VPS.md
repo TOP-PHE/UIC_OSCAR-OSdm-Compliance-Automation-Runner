@@ -1088,8 +1088,8 @@ What differs from the VPS:
   `oscar.host-check`, the group of the daily check of a Docker host
   (*Server Admin Guide*, 13.15), nor `oscar.run-destinations`, which reads
   one of that check's lines (13.19): a cluster has no such check. Prometheus reads
-  Loki's own figures (job `loki`). Alloy, which stands in for the VPS's
-  Promtail, shows its figures to its own pod only: the chart's
+  Loki's own figures (job `loki`). Alloy, which a Docker host's Prometheus
+  reads, shows its figures to its own pod only here: the chart's
   `KubePodNotReady` and `KubePodCrashLooping` watch its pod. These alerts
   travel by the chain they watch: while it is broken they show on
   Prometheus's page (next point), and the weekly `Watchdog` e-mail of step 1

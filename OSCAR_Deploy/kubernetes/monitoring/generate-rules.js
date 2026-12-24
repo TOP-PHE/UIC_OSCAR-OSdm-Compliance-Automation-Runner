@@ -26,10 +26,11 @@ const yaml = require(require.resolve('js-yaml', { paths: [path.join(DEPLOY, '../
 
 // Groups of the VPS's rules that are a Docker host's only (#1655).
 // oscar.alert-chain watches the alert chain under the job names of
-// OSCAR_Deploy/prometheus/prometheus.yml, with Promtail, and holds the alert
+// OSCAR_Deploy/prometheus/prometheus.yml, with Alloy, and holds the alert
 // that always fires for the weekly test e-mail. A cluster has none of those
-// jobs, runs Alloy in Promtail's place, and the kube-prometheus-stack chart
-// brings its own rules for Alertmanager and Prometheus and its own
+// jobs (its Alloy shows its figures to its own pod), and the
+// kube-prometheus-stack chart brings its own rules for Alertmanager and
+// Prometheus and its own
 // always-firing Watchdog: there the group's rules would select nothing, and
 // its heartbeat would be a second weekly e-mail.
 // oscar.host-check (#1670) reads the result of a check that only a Docker

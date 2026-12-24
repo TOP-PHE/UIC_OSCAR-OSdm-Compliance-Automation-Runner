@@ -217,8 +217,8 @@ groups:
 
   # The alert chain itself, on a Docker host (#1655). Prometheus evaluates the
   # rules and hands the alerts to Alertmanager, which mails them; Loki keeps
-  # the logs an alert is read with, and Promtail sends them there. The jobs
-  # are prometheus.yml's: prometheus, alertmanager, loki, promtail.
+  # the logs an alert is read with, and Alloy sends them there. The jobs
+  # are prometheus.yml's: prometheus, alertmanager, loki, alloy.
   #
   # An alert of this group travels by the chain it watches. While the chain
   # is cut it shows on Prometheus's Alerts page only, and is mailed once the
@@ -321,14 +321,14 @@ groups:
           description: "Prometheus has had no answer from Loki for 5 minutes. The containers' logs are not stored meanwhile, and the OSCAR · Logs dashboard shows nothing new. See `docker ps` and `docker logs oscar-loki --tail 50`."
           runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
 
-      - alert: OscarPromtailDown
-        expr: up{job="promtail"} == 0
+      - alert: OscarAlloyDown
+        expr: up{job="alloy"} == 0
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Promtail does not answer"
-          description: "Prometheus has had no answer from Promtail for 5 minutes. The containers' logs are not sent to Loki meanwhile; Promtail sends what it missed once it runs again, from the log files Docker keeps. See `docker ps` and `docker logs oscar-promtail --tail 50`."
+          summary: "Alloy does not answer"
+          description: "Prometheus has had no answer from Alloy for 5 minutes. The containers' logs are not sent to Loki meanwhile; Alloy sends what it missed once it runs again, from the log files Docker keeps. See `docker ps` and `docker logs oscar-alloy --tail 50`."
           runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#148-the-alert-chain-and-the-weekly-test-e-mail-1655"
 
   # The audit trail (#1669): the lines of the audit log are tied to one

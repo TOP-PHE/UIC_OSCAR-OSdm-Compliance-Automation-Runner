@@ -7,7 +7,7 @@
 
 # ── Container logs (#1434) ─────────────────────────────────────────────────────
 # Docker's own json-file logs, each line naming its container and compose
-# service: Promtail (docker-compose.metrics.yml) reads these files, read-only,
+# service: Alloy (docker-compose.metrics.yml) reads these files, read-only,
 # and needs no Docker socket. With a size cap, so that no container's log
 # fills the disk (Docker sets none by default): 5 files of 50 MB each.
 # Every service names it (`logging: *logging`); the same block is in
@@ -183,7 +183,7 @@ services:
   # No container here mounts the Docker socket (#1434): whoever can reach it
   # is root on the host. Restarts of unhealthy containers are the host's
   # (scripts/oscar-autoheal-schedule.sh install: a systemd timer, every 30 s,
-  # restarts those labelled autoheal=true), and Promtail reads the log files.
+  # restarts those labelled autoheal=true), and Alloy reads the log files.
   # No auto-update agent either: the release workflow starts the image it
   # built (notes below).
 

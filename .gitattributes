@@ -35,3 +35,5 @@ OSCAR_Deploy/kubernetes/** text eol=lf
 # Read by sha256sum on a host, from the server's image, whatever machine built
 # the image: a CR at the end of a line would end up in a file's name (#1671).
 *.sha256 text eol=lf
+# Read by Alloy in a Linux container, from any checkout (#1698).
+*.alloy text eol=lf

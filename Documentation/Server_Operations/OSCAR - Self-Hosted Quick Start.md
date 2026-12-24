@@ -50,7 +50,7 @@ Internet
 │  │  app   │  │ heal │  │  prometheus   │                    │
 │  └────┬───┘  └──────┘  │  grafana      │                    │
 │       │ writes          │  loki         │                    │
-│       ▼                 │  promtail     │                    │
+│       ▼                 │  alloy        │                    │
 │  ./data (bind mount)    └───────────────┘                    │
 │   ├─ oscar.db                                                 │
 │   ├─ artifacts/                                               │

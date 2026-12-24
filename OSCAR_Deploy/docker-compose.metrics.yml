@@ -19,7 +19,7 @@
 
 # ── Container logs (#1434) ─────────────────────────────────────────────────────
 # Docker's own json-file logs, each line naming its container and compose
-# service: Promtail (below) reads these files, read-only,
+# service: Alloy (below) reads these files, read-only,
 # and needs no Docker socket. With a size cap, so that no container's log
 # fills the disk (Docker sets none by default): 5 files of 50 MB each.
 # Every service names it (`logging: *logging`); the same block is in
@@ -193,7 +193,7 @@ services:
       - "127.0.0.1:3000:3000"
 
   # ── Loki — log aggregation backend (PR #52) ────────────────────────────────
-  # Stores logs shipped by Promtail. Bound to localhost:3100 so Grafana can
+  # Stores logs shipped by Alloy. Bound to localhost:3100 so Grafana can
   # use a stable datasource URL. NOT exposed externally — operators query
   # logs through the Grafana "OSCAR · Logs" dashboard provisioned alongside
   # the Overview dashboard.
@@ -213,32 +213,45 @@ services:
     ports:
       - "127.0.0.1:3100:3100"
 
-  # ── Promtail — ships container stdout/stderr to Loki (PR #52) ──────────────
+  # ── Alloy — sends container stdout/stderr to Loki (#1698) ──────────────────
   # Reads the log files Docker writes for each container, read-only, and
   # pushes them to Loki. No Docker socket (#1434): each line names its
-  # container and compose service (the logging block above), which Promtail
+  # container and compose service (the logging block above), which Alloy
   # makes labels. A container compose adds is picked up by its new file.
-  promtail:
-    # 3.6.11 is the last Promtail published (May 2026): the weekly scan's
-    # finding it still carries is accepted, with its reason and end date,
-    # in OSCAR_Deploy/scans/accepted.json (#1693).
-    image: grafana/promtail:3.6.11@sha256:a761cb834cfaeee29745440d4884d6748f0a08d8f68928db1d707018c1dcfbe9
-    container_name: oscar-promtail
+  # Promtail did this until #1698; it reached its end of life in 2026.
+  alloy:
+    image: grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4
+    container_name: oscar-alloy
     restart: unless-stopped
     logging: *logging
-    command: -config.file=/etc/promtail/promtail-config.yaml
+    # Root, as the image runs by default and as Promtail ran: the log files
+    # Docker writes are root's alone.
+    user: "0:0"
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      # Where each file was read up to: kept when the container is made again.
+      - --storage.path=/var/lib/alloy/data
+      # On the "monitoring" network, where Prometheus reads its figures
+      # (job alloy of prometheus/prometheus.yml). Published on no host port.
+      - --server.http.listen-addr=0.0.0.0:12345
+      # No usage report to Grafana Labs, as for Loki (analytics, its file).
+      - --disable-reporting
     networks: [monitoring]
     environment:
       TZ: ${OSCAR_TZ:-Europe/Paris}
     depends_on:
       - loki
     volumes:
-      - ./promtail/promtail-config.yaml:/etc/promtail/promtail-config.yaml:ro
-      # The containers' log files, read-only: all Promtail reads (#1434).
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # The containers' log files, read-only: all Alloy reads (#1434).
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - promtail-data:/promtail
+      - alloy-data:/var/lib/alloy/data
+      # Promtail's positions, read-only, for a host that moves from it:
+      # Alloy takes them at its first start (legacy_positions_file, its file).
+      - promtail-data:/promtail:ro
 
-# Grafana, Loki and Promtail live on "monitoring" alone; Prometheus and
+# Grafana, Loki and Alloy live on "monitoring" alone; Prometheus and
 # Alertmanager on both, since they talk to the oscar container. The oscar
 # container is not on "monitoring": code a run executes cannot reach
 # Grafana (which trusts the X-WEBAUTH-USER header) or Loki.
@@ -249,6 +262,10 @@ volumes:
   prometheus-data:
   grafana-data:
   loki-data:
+  alloy-data:
+  # Promtail's positions file, from before #1698. Alloy reads it once, at its
+  # first start on a host that moves from Promtail; a host installed since
+  # has an empty volume here.
   promtail-data:
   alertmanager-data:
   # Shared between the OSCAR container (writes alertmanager.yml from Server

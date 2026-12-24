@@ -13,7 +13,7 @@ name: CI · Kubernetes
 # the OSDM simulator; then the plain Kubernetes overlay.
 # Two jobs check the VPS's own set-up on the runner: nginx (its proxy
 # example) and docker-host (restarts and logs with no Docker socket in a
-# container, #1434).
+# container, #1434; the logs read by Alloy, #1698).
 # Two scans read the set-up (#1438): Kubescape the manifests an operator
 # applies (job kubescape), kube-bench the k3s the guide installs (job k3s).
 # A finding fails unless OSCAR_Deploy/kubernetes/scans/accepted.json accepts
@@ -47,7 +47,7 @@ on:
       # The VPS's Docker host: restarts and logs without the Docker socket in a
       # container (job docker-host, #1434).
       - 'OSCAR_Deploy/docker-compose*.yml'
-      - 'OSCAR_Deploy/promtail/**'
+      - 'OSCAR_Deploy/alloy/**'
       - 'OSCAR_Deploy/scripts/oscar-autoheal*.sh'
       - 'Oscar_Server/src/api/routes/auth.js'
       - '.github/workflows/ci-kubernetes.yml'
@@ -75,7 +75,7 @@ on:
       # The VPS's Docker host: restarts and logs without the Docker socket in a
       # container (job docker-host, #1434).
       - 'OSCAR_Deploy/docker-compose*.yml'
-      - 'OSCAR_Deploy/promtail/**'
+      - 'OSCAR_Deploy/alloy/**'
       - 'OSCAR_Deploy/scripts/oscar-autoheal*.sh'
       - 'Oscar_Server/src/api/routes/auth.js'
       - '.github/workflows/ci-kubernetes.yml'
@@ -1009,9 +1009,18 @@ jobs:
           test ! -e /usr/local/sbin/oscar-autoheal
           if systemctl is-active --quiet oscar-autoheal.timer; then echo "the timer is still active"; exit 1; fi
 
-      - name: Promtail reads the log files, and finds each container's name in its lines
+      - name: Alloy reads the log files, and Loki holds each line under its container's name
         run: |
           set -euo pipefail
+          # Loki and Alloy as the compose files make them (#1698), on this
+          # runner's Docker: the services themselves, their commands, mounts,
+          # user and network. Loki answers on the port the compose file
+          # publishes on the loopback.
+          cd OSCAR_Deploy
+          export OSCAR_IMAGE_DIGEST="sha256:$(printf '%064d' 0)"
+          C="docker compose -f docker-compose.yml -f docker-compose.metrics.yml"
+          trap 'echo "-- oscar-alloy"; docker logs --tail 60 oscar-alloy 2>&1 || true; echo "-- oscar-loki"; docker logs --tail 20 oscar-loki 2>&1 || true' ERR
+          since="$(date +%s)000000000"
           # A container made with the compose files' logging block, as compose makes it.
           opts=()
           while IFS= read -r o; do opts+=(--log-opt "$o"); done < <(jq -r '.services.oscar.logging.options | to_entries[] | "\(.key)=\(.value)"' "$RUNNER_TEMP/compose.json")
@@ -1019,40 +1028,69 @@ jobs:
             --log-driver json-file "${opts[@]}" "$BUSYBOX" sh -c 'echo "hello on stdout"; echo "hello on stderr" >&2; sleep 3600' > /dev/null
           # A container made without it: its lines name no container.
           plain=$(docker run -d "$BUSYBOX" sh -c 'echo "a line naming nothing"; sleep 3600')
-          image=$(jq -r '.services.promtail.image' "$RUNNER_TEMP/compose.json")
-          echo "Promtail: $image"
-          mkdir -p "$RUNNER_TEMP/positions"
-          docker run -d --name promtail-check \
-            -v "$PWD/OSCAR_Deploy/promtail/promtail-config.yaml:/etc/promtail/promtail-config.yaml:ro" \
-            -v /var/lib/docker/containers:/var/lib/docker/containers:ro \
-            -v "$RUNNER_TEMP/positions:/promtail" \
-            "$image" -config.file=/etc/promtail/promtail-config.yaml -dry-run > /dev/null
-          # -dry-run prints each entry as "time<TAB>{labels}<TAB>line" on
-          # Promtail's own output, which is a log file it then reads too: keep
-          # the entries whose line is one the test's containers wrote.
-          entries() {
-            docker logs promtail-check 2>&1 \
-              | awk -F '\t' '$3 ~ /^(hello on (stdout|stderr)|a line naming nothing)$/' > "$RUNNER_TEMP/entries.txt" || true
-          }
+          # A container Promtail was reading before the move: its first line
+          # was sent, and Promtail's positions file says up to where.
+          moved=$(docker run -d --name moved-like --log-driver json-file "${opts[@]}" "$BUSYBOX" \
+            sh -c 'echo "a line Promtail sent"; until [ -e /tmp/moved ]; do sleep 1; done; echo "a line written after the move"; sleep 3600')
+          log="/var/lib/docker/containers/$moved/$moved-json.log"
           for i in $(seq 1 30); do
+            sudo grep -q 'a line Promtail sent' "$log" 2> /dev/null && break
+            sleep 1
+          done
+          sudo grep -q 'a line Promtail sent' "$log"
+          # The two services made, not started: compose has made their volumes.
+          $C create loki alloy
+          volume=$(docker volume ls -q --filter label=com.docker.compose.volume=promtail-data)
+          test -n "$volume"
+          positions=$(docker volume inspect -f '{{.Mountpoint}}' "$volume")
+          printf 'positions:\n  %s: "%s"\n' "$log" "$(sudo stat -c %s "$log")" | sudo tee "$positions/positions.yaml"
+          docker exec moved-like touch /tmp/moved
+          $C up -d --no-deps loki alloy
+          echo "Alloy: $(docker inspect --format '{{.Config.Image}}' oscar-alloy), user $(docker inspect --format '{{.Config.User}}' oscar-alloy)"
+          # What Loki holds since this step began: "labels<TAB>line", the
+          # labels as name="value" pairs, the line without the line break
+          # Docker keeps at its end.
+          entries() {
+            curl -fsS -G 'http://127.0.0.1:3100/loki/api/v1/query_range' \
+              --data-urlencode 'query={container=~".+"}' --data-urlencode "start=$since" --data-urlencode 'limit=5000' 2> /dev/null \
+              | jq -r '.data.result[] | (.stream | to_entries | map("\(.key)=\"\(.value)\"") | join(",")) as $labels | .values[] | [$labels, (.[1] | sub("\\n$"; ""))] | @tsv' \
+              > "$RUNNER_TEMP/entries.txt" 2> /dev/null || true
+          }
+          wanted() { awk -F '\t' '$2 ~ /^(hello on (stdout|stderr)|a line naming nothing|a line written after the move)$/' "$RUNNER_TEMP/entries.txt" | wc -l; }
+          for i in $(seq 1 90); do
             entries
-            [ "$(wc -l < "$RUNNER_TEMP/entries.txt")" -ge 3 ] && break
+            [ "$(wanted)" -ge 4 ] && break
             sleep 2
           done
-          docker stop promtail-check > /dev/null
+          # A moment more: a line sent twice, or one that should not be sent,
+          # would arrive with the others.
+          sleep 10
           entries
-          cat "$RUNNER_TEMP/entries.txt"
+          awk -F '\t' '$2 ~ /^(hello on|a line)/' "$RUNNER_TEMP/entries.txt"
+          [ "$(wanted)" -eq 4 ] || { echo "Loki holds $(wanted) of the 4 lines, each once"; false; }
           # has LINE LABEL: an entry of that line carries that label.
-          has() { awk -F '\t' -v line="$1" -v want="$2" '$3 == line && index($2, want) { found = 1 } END { exit !found }' "$RUNNER_TEMP/entries.txt"; }
+          has() { awk -F '\t' -v line="$1" -v want="$2" '$2 == line && index($1, want) { found = 1 } END { exit !found }' "$RUNNER_TEMP/entries.txt"; }
           for want in 'container="oscar-like"' 'compose_service="oscar"' 'compose_project="oscar_deploy"' 'stream="stdout"'; do
-            has 'hello on stdout' "$want" || { echo "the stdout line lacks $want"; exit 1; }
+            has 'hello on stdout' "$want" || { echo "the stdout line lacks $want"; false; }
           done
-          has 'hello on stderr' 'stream="stderr"' || { echo "the stderr line lacks its stream"; exit 1; }
-          has 'a line naming nothing' "container=\"${plain:0:12}\"" || { echo "a nameless line lacks its container id"; exit 1; }
-          if awk -F '\t' 'index($2, "filename=") { bad = 1 } END { exit !bad }' "$RUNNER_TEMP/entries.txt"; then
-            echo "the file's path is a label"; exit 1
+          has 'hello on stderr' 'stream="stderr"' || { echo "the stderr line lacks its stream"; false; }
+          has 'a line naming nothing' "container=\"${plain:0:12}\"" || { echo "a nameless line lacks its container id"; false; }
+          if awk -F '\t' 'index($1, "filename=") { bad = 1 } END { exit !bad }' "$RUNNER_TEMP/entries.txt"; then
+            echo "the file's path is a label"; false
           fi
-          echo "Promtail: names, compose labels and streams from the files, no socket"
+          # The move from Promtail: Alloy goes on where Promtail's positions
+          # file stops. The line written since is there, the line Promtail had
+          # sent is not sent again.
+          has 'a line written after the move' 'container="moved-like"' || { echo "the line written after the move is not under its container"; false; }
+          if awk -F '\t' '$2 == "a line Promtail sent" { again = 1 } END { exit !again }' "$RUNNER_TEMP/entries.txt"; then
+            echo "a line Promtail had sent was sent again"; false
+          fi
+          # Alloy answers Prometheus where prometheus.yml reads it, and is
+          # published on no port of the host.
+          docker run --rm --network "$(docker inspect --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' oscar-alloy)" "$BUSYBOX" \
+            wget -q -O - http://alloy:12345/-/ready
+          test -z "$(docker port oscar-alloy)"
+          echo "Alloy: names, compose labels and streams from the files, no socket; Promtail's positions taken"
 
   kubescape:
     name: Kubescape and Trivy (manifests, Dockerfiles)
