@@ -1,8 +1,19 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.719",
+  "current_release": "2026.720",
   "releases": [
+    {
+      "release": "2026.720",
+      "date": "2026-12-24",
+      "server": "1.11.672",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.672: no change to the server's code. This release carries a change of a Docker host's monitoring (#1698, PR #1699): the containers' logs are sent to Loki by Grafana Alloy, in Promtail's place, which reached its end of life in March 2026. Alloy reads the same files (the log files Docker writes for each container, read-only, no Docker socket) and gives each line the same labels, so the OSCAR · Logs dashboard and every LogQL query stay as they are; a host that moves from Promtail goes on where Promtail stopped. Prometheus reads job alloy where it read job promtail, and the alert OscarPromtailDown is now OscarAlloyDown. The weekly image scan no longer has an accepted entry for Promtail. One step on an installed Docker host, once, after the promotion: Server Admin Guide, 13.20. No change to the collection or the simulator. Released as 2026.720."
+      ]
+    },
     {
       "release": "2026.719",
       "date": "2026-12-24",

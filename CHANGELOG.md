@@ -289,7 +289,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **On a Docker host, the containers' logs are sent to Loki by Alloy, in Promtail's place** (#1698; deployment files, tests, CI and guides: no version).
+- **On a Docker host, the containers' logs are sent to Loki by Alloy, in Promtail's place** (#1698; deployment files, tests, CI and guides: no version of its own, released with server 1.11.672 as 2026.720).
   - **Before:** Promtail read the log files Docker writes for each container and sent them to Loki. Promtail reached its end of life in March 2026: it gets no new image, and the weekly image scan accepted a finding no version of it fixes.
   - **Now** Grafana Alloy does it (service `alloy` of `docker-compose.metrics.yml`, container `oscar-alloy`, `OSCAR_Deploy/alloy/config.alloy`), with the image a cluster already runs. It reads the same files, read-only, with no Docker socket, and gives each line the same labels (`container`, `compose_service`, `compose_project`, `stream`): the *OSCAR · Logs* dashboard and every LogQL query stay as they are.
   - **A host that moves from Promtail goes on where Promtail stopped:** at its first start Alloy takes Promtail's positions (its volume, mounted read-only), so no line is sent twice and none is lost.
@@ -1633,6 +1633,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [server-1.11.672] / [collection-OTST_V2.0.295] — 2026-12-24
+
+Release 2026.720 (`current_release`). Server 1.11.672 holds no change of the server's code: the release carries the change of a Docker host's monitoring merged since 2026.719. The collection stays OTST_V2.0.295 and the simulator 0.90.0.
+
+**Release 2026.720 (`current_release`)**, with what was merged since 2026.719:
+- Without version (PR #1699, issue #1698): on a Docker host, the containers' logs are sent to Loki by Grafana Alloy, in Promtail's place. Same files read, same labels, the same Loki; a host that moves from Promtail goes on where Promtail stopped. Prometheus reads job `alloy`, the alert `OscarPromtailDown` is now `OscarAlloyDown`, and the weekly image scan no longer has an accepted entry for Promtail.
+
+Its entry is under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Tags:** this PR's own *Release · auto-tag on merge* run tags `server-v1.11.672` and `release-2026.720`. Approve it, and do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The server is made again with the same code; the collection does not move.
+- **At the start:** no migration, no setting to change.
+- **After it, on the VPS, once:** move the logs from Promtail to Alloy with the four commands of the *Server Admin Guide*, 13.20 (stop Promtail, start Alloy, remove Promtail's container, restart Prometheus), then its check. A promotion makes the server again, not the monitoring.
+- **Between the promotion and that step:** Promtail goes on sending the logs, so nothing is lost. The daily check of the host says that `oscar-promtail` differs from the compose files, and `OscarHostCheckDiffers` (warning) can be mailed: it stops with the step.
+- **In the alert e-mails:** the alert on the log reader is named `OscarAlloyDown` from then on.
+- **On k3s:** nothing to do. A cluster already runs Alloy.
+- **The weekly image scan:** one accepted entry is left (`node:22-slim`, until 2027-03-31).
+- **For the users:** nothing changes, and there is no news entry.
 
 ---
 
