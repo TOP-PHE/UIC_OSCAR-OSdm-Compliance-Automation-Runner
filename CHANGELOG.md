@@ -1626,6 +1626,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.671] / [collection-OTST_V2.0.295] — 2026-12-24
+
+Release 2026.719 (`current_release`). Servers 1.11.670 and 1.11.671, listed as 2026.718 and 2026.719, are released with it. The collection stays OTST_V2.0.295 and the simulator 0.90.0.
+
+**Release 2026.719 (`current_release`)**, with everything merged since 2026.717:
+- Server 1.11.670 (2026.718, PR #1692, issue #1691): maintenance. axios 1.22.0 in the Bruno CLI's tree, with the same recordings of the 224 OSDM 3.8 scenarios before and after; a unit test that no longer depends on the machine's time zone; the guide on when the name lookups of the runs' container are noted.
+- Without version (PR #1694, issue #1693): the weekly image scan. kube-state-metrics 2.21.0 on k3s, Promtail 3.6.11 on a Docker host, and a list of what is accepted (`OSCAR_Deploy/scans/accepted.json`), each entry with its reason and an end date.
+- Server 1.11.671 (2026.719, PR #1696, issue #1695): an administrator's sensitive actions ask for the authenticator code again, at most once every ten minutes.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Tags:** `server-v1.11.670` is made. `server-v1.11.671` waits for the approval of *Release · auto-tag on merge* run #778: approve it before this PR is merged.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.719`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The collection does not move.
+- **At the start:** no migration, no setting to change.
+- **For the administrators, from this release:** nothing is asked right after signing in. Ten minutes later, a sensitive action opens the window *A code is asked for this action* (the list of actions is in the *Server Admin Guide*, 13.5). What was given is kept in memory: right after this update, as after any restart of the server, the first sensitive action of a session that is still open asks for a code.
+- **After it, to read once**, as an administrator: *Manage Users → Send reset e-mail* asks nothing; ten minutes after signing in, or right after the update, *Server Config → Save* opens the window; a wrong code is said in it and the right one saves; the audit log has one line `mfa_code_given`.
+- **After it, on the VPS, once:** make Promtail again, so that it runs the image the compose file now names (3.6.11): `sudo $C up -d promtail`, `$C` being the compose command of the host's own files as the *Server Admin Guide*, 13.8, builds it. Until then the daily check of the host says that its line *containers* differs: the container still runs 3.6.8. Then one pass of the daily check.
+- **On k3s:** the monitoring stack is applied again at the next update of the cluster (*OSCAR - k3s on one VPS*, 8a); kube-state-metrics then runs 2.21.0.
+- **The weekly image scan** is expected green from this release. On 2027-03-31 its two accepted entries end and it turns red for them: look then for a corrected image, or read the Docker host's logs with Alloy.
+- **After it, for the users:** the news tell administrators of the code asked again before a sensitive action.
+
+---
+
 ## [server-1.11.669] / [collection-OTST_V2.0.295] — 2026-12-24
 
 Release 2026.717 (`current_release`). Servers 1.11.666 to 1.11.669, listed as 2026.714 to 2026.717, are released with it. The collection stays OTST_V2.0.295. The simulator moves to 0.90.0, by its own release (`simulator-0.90.0`, below).
