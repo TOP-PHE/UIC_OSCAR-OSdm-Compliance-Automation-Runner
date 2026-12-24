@@ -147,6 +147,24 @@ describe('Alloy', () => {
     for (const body of [source, pipeline]) expect(body).not.toBeNull();
   });
 
+  test('a list of settings that spans lines ends each of its lines with a comma', () => {
+    // Alloy refuses the file otherwise ("missing ',' in field list"), and no
+    // parser reads it here: the CI job "Docker host" was the first to say so.
+    const lines = config.split('\n');
+    let inside = 0;
+    let seen = 0;
+    lines.forEach((line, index) => {
+      const text = line.trim();
+      if (inside > 0 && text === '}') { inside -= 1; return; }
+      if (inside > 0) {
+        seen += 1;
+        expect([index + 1, text, text.endsWith(',')]).toEqual([index + 1, text, true]);
+      }
+      if (/ = \{$/.test(text)) inside += 1;
+    });
+    expect(seen).toBe(10);
+  });
+
   test('reads the containers\' log files, never the Docker API', () => {
     expect(config).not.toMatch(/docker\.sock|unix:\/\/|discovery\.docker|loki\.source\.docker/);
     expect(bodyOf(config, 'local.file_match "containers"').trim()).toBe('path_targets = [{"__path__" = "/var/lib/docker/containers/*/*-json.log"}]');

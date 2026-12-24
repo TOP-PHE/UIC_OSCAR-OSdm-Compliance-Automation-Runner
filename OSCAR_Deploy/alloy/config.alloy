@@ -65,7 +65,7 @@ loki.process "containers" {
       time            = "time",
       container       = "attrs.tag",
       compose_service = "attrs.\"com.docker.compose.service\"",
-      compose_project = "attrs.\"com.docker.compose.project\""
+      compose_project = "attrs.\"com.docker.compose.project\"",
     }
   }
 
@@ -90,7 +90,7 @@ loki.process "containers" {
       container       = "",
       compose_service = "",
       compose_project = "",
-      stream          = ""
+      stream          = "",
     }
   }
 
