@@ -161,7 +161,10 @@ describe('the OpenAPI document', () => {
 
 describe('the pages', () => {
   const pages = fs.readdirSync(PUBLIC).filter((name) => name.endsWith('.html'));
-  const scriptsOf = (html) => [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+  // The addresses of the scripts a page loads, in order: what follows each
+  // `<script src="`, up to the closing quote. Plain text, no pattern.
+  const OPENING = '<script src="';
+  const scriptsOf = (html) => html.split(OPENING).slice(1).map((rest) => rest.slice(0, rest.indexOf('"')));
   const namesAdminRoutes = (src) => src.startsWith('/js/') && fs.readFileSync(path.join(PUBLIC, src), 'utf8').includes('/v1/admin');
 
   test('a page whose own scripts call the administrator\'s routes loads the window\'s script, right after nav.js', () => {
