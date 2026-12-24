@@ -56,6 +56,25 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   Alertmanager): create it again with both, never a bare `docker compose up -d
   oscar`. The container's label `com.docker.compose.project.config_files`
   names them; the installation guide's two lines read it (#1397).
+- **Under `pipefail`, a text is given to `grep -q` by a here-string, never by
+  a pipe** (#1701). `printf '%s\n' "$text" | grep -q …` reads "not found" when
+  grep leaves at its first match while printf still writes: printf is stopped
+  by SIGPIPE, and the pipe's status is its 141. Now and then with a short
+  text, every time with one longer than a pipe holds.
+  - **It gave the daily host check a wrong `differs`** (the firewall's line),
+    once, in a required job; the same could be mailed from a host.
+  - `grep -q … <<< "$text"` has grep's status alone; for a list,
+    `<<< "$(printf '%s\n' "${list[@]}")"`.
+  - **A test of such a line gives it a long text** (300 KB makes it sure, also
+    under Git Bash), with what is looked for in its first lines:
+    `host-check-script.test.js`, which also refuses the form in every script
+    of `OSCAR_Deploy/scripts` and `OSCAR_Deploy/kubernetes/ci` that sets
+    pipefail.
+  - A writer that is another program writing once (`docker ps … | grep -q`)
+    and a `printf '%s'` of one line are left as they are.
+  - **`promote-release.yml` still pipes the deploy script's output to
+    `grep -Fq` twice** (the "deployed …" line): to change in a PR of its own,
+    merged while no release waits.
 - **A Docker host's logs are sent to Loki by Alloy** (#1698; Promtail until
   then, which gets no new image). `OSCAR_Deploy/alloy/config.alloy`, service
   `alloy` of the metrics overlay: root, for the log files Docker writes; on

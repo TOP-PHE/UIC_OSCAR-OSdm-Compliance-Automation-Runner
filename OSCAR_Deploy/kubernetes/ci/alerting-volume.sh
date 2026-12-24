@@ -78,7 +78,8 @@ folder=$(dirname "$config_path")
 echo "Alertmanager: $am_ref, mount $am_mount, restart $am_restart"
 echo "server: $OSCAR_SERVER_IMAGE, mount $server_mount, file $config_path"
 [ "$server_mount" = "target=$folder" ] || fail "the server does not mount the volume on the folder of $config_path"
-printf '%s\n' "${am_command[@]}" | grep -qxF -- "--config.file=$am_target/$(basename "$config_path")" \
+# (By a here-string, not a pipe, #1701: see alert-rules.sh.)
+grep -qxF -- "--config.file=$am_target/$(basename "$config_path")" <<< "$(printf '%s\n' "${am_command[@]}")" \
   || fail "Alertmanager does not read the file the server writes"
 
 # Alertmanager's image, by the digest the compose file pins: from Google's

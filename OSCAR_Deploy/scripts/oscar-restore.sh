@@ -152,7 +152,7 @@ for _ in $(seq 1 90); do
   sleep 2
 done
 [ -n "$H" ] || die "no /health response after ~180s - check: (cd $COMPOSE_DIR && docker compose logs --tail=50)"
-echo "$H" | grep -q '"status":"ok"' || die "health not ok: $H"
+grep -q '"status":"ok"' <<< "$H" || die "health not ok: $H"
 log "HEALTH OK: $H"
 log "RESTORE COMPLETE. Expected users=$EXP_USERS companies=$EXP_COMPANIES."
 log "Users can log in (bcrypt hashes restored) and test (same ENCRYPTION_KEY restored)."

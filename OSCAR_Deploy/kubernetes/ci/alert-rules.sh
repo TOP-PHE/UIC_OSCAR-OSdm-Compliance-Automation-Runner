@@ -111,9 +111,11 @@ am_config=$(printf '%s\n' "${am_command[@]}" | sed -n 's/^--config\.file=//p')
 [ -n "$am_config" ] || fail "Alertmanager's command names no configuration file"
 # Prometheus reads the checkout's own prometheus.yml and rule files, at the
 # places step 1 gives them to promtool.
-printf '%s\n' "${prom_mounts[@]}" | grep -q '/prometheus/prometheus\.yml:/etc/prometheus/prometheus\.yml:ro$' \
+# (By a here-string, not a pipe: under pipefail a printf stopped while it
+# still writes, because grep -q left at its match, reads "not found", #1701.)
+grep -q '/prometheus/prometheus\.yml:/etc/prometheus/prometheus\.yml:ro$' <<< "$(printf '%s\n' "${prom_mounts[@]}")" \
   || fail "the compose file does not mount prometheus.yml at /etc/prometheus/prometheus.yml"
-printf '%s\n' "${prom_mounts[@]}" | grep -q '/prometheus/alerts:/etc/prometheus/alerts:ro$' \
+grep -q '/prometheus/alerts:/etc/prometheus/alerts:ro$' <<< "$(printf '%s\n' "${prom_mounts[@]}")" \
   || fail "the compose file does not mount the rule files at /etc/prometheus/alerts"
 
 # image_of REF: the image, by the digest the compose file pins: from Google's
