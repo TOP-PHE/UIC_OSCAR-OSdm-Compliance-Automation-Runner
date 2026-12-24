@@ -12,9 +12,10 @@
  * Docker socket (#1434):
  *  - no compose file of OSCAR_Deploy mounts it, and no autoheal service;
  *  - every service writes json-file logs naming its container and compose
- *    labels (the files' `x-logging` block), which is what Promtail reads;
- *  - Promtail reads those files, makes the labels the Logs dashboard uses,
- *    and asks no Docker API;
+ *    labels (the files' `x-logging` block), which is what Alloy reads;
+ *  - Alloy (#1698; Promtail until then) reads those files, makes the labels
+ *    the Logs dashboard uses, asks no Docker API, and goes on where Promtail
+ *    stopped on a host that moves from it;
  *  - oscar-autoheal.sh, run with a stub docker (Linux; OSCAR_TEST_BASH=1
  *    under Git Bash): what it restarts, what it leaves, what it refuses;
  *  - oscar-autoheal-schedule.sh installs a copy outside the checkout.
@@ -102,32 +103,84 @@ describe('compose files', () => {
   });
 });
 
-describe('Promtail', () => {
-  const config = yaml.load(read('OSCAR_Deploy/promtail/promtail-config.yaml'));
-  const job = config.scrape_configs.find((j) => j.job_name === 'docker');
-  const stages = job.pipeline_stages;
-  const stage = (kind) => stages.find((s) => s[kind])[kind];
+// Alloy's file has no parser here: it is read as text, block by block.
+// bodyOf(text, 'loki.process "containers"'): what stands between the braces
+// of that block (the braces inside its strings come in pairs).
+function bodyOf(text, head) {
+  const start = text.indexOf(`${head} {`);
+  if (start < 0) return null;
+  const open = text.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    if (text[i] === '{') depth += 1;
+    if (text[i] === '}') depth -= 1;
+    if (depth === 0) return text.slice(open + 1, i);
+  }
+  return null;
+}
+// settingsOf(body): every `name = "text"` line of a block, as { name: text }.
+function settingsOf(body) {
+  const settings = {};
+  for (const line of String(body).split('\n')) {
+    const at = line.indexOf(' = "');
+    if (at < 0) continue;
+    const text = line.slice(at + 3).trim().replace(/,$/, '');
+    if (!text.endsWith('"')) continue;
+    settings[line.slice(0, at).trim()] = JSON.parse(text);
+  }
+  return settings;
+}
+
+describe('Alloy', () => {
+  const file = read('OSCAR_Deploy/alloy/config.alloy');
+  const config = file.split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
+  const compose = yaml.load(read('OSCAR_Deploy/docker-compose.metrics.yml'));
+  const alloy = compose.services.alloy;
+  const source = bodyOf(config, 'loki.source.file "containers"');
+  const pipeline = bodyOf(config, 'loki.process "containers"');
+  const stage = (kind) => settingsOf(bodyOf(pipeline, `stage.${kind}`));
+
+  test('the helpers read a block and its settings', () => {
+    expect(bodyOf('a "b" {\n  x = "1"\n  c {\n    y = "{{ z }}"\n  }\n}\nd {\n}', 'a "b"')).toBe('\n  x = "1"\n  c {\n    y = "{{ z }}"\n  }\n');
+    expect(bodyOf('a {\n}', 'b')).toBeNull();
+    expect(settingsOf('  x = "1"\n  y = "a \\"b\\"",\n  z = [w]\n')).toEqual({ x: '1', y: 'a "b"' });
+    for (const body of [source, pipeline]) expect(body).not.toBeNull();
+  });
 
   test('reads the containers\' log files, never the Docker API', () => {
-    expect(read('OSCAR_Deploy/promtail/promtail-config.yaml')).not.toMatch(/docker_sd_configs|docker\.sock|unix:\/\//);
-    expect(job.static_configs[0].labels.__path__).toBe('/var/lib/docker/containers/*/*-json.log');
-    const compose = yaml.load(read('OSCAR_Deploy/docker-compose.metrics.yml'));
-    expect(compose.services.promtail.volumes).toContain('/var/lib/docker/containers:/var/lib/docker/containers:ro');
+    expect(config).not.toMatch(/docker\.sock|unix:\/\/|discovery\.docker|loki\.source\.docker/);
+    expect(bodyOf(config, 'local.file_match "containers"').trim()).toBe('path_targets = [{"__path__" = "/var/lib/docker/containers/*/*-json.log"}]');
+    expect(source).toMatch(/\n\s*targets\s+= local\.file_match\.containers\.targets\n/);
+    expect(alloy.volumes).toContain('/var/lib/docker/containers:/var/lib/docker/containers:ro');
+    // Promtail's service and file are gone.
+    expect(compose.services.promtail).toBeUndefined();
+    expect(fs.existsSync(path.join(DEPLOY, 'promtail'))).toBe(false);
+  });
+
+  test('the lines go from the files to the stages, and from the stages to Loki', () => {
+    expect(source).toMatch(/\n\s*forward_to\s+= \[loki\.process\.containers\.receiver\]\n/);
+    expect(pipeline).toMatch(/\n\s*forward_to = \[loki\.write\.loki\.receiver\]\n/);
+    expect(settingsOf(bodyOf(bodyOf(config, 'loki.write "loki"'), 'endpoint'))).toEqual({ url: 'http://loki:3100/loki/api/v1/push' });
+    // In the order that makes them: read the line, name the container, date
+    // the line, label it, keep the text, drop the path.
+    const order = [...pipeline.matchAll(/\n\s*stage\.([a-z_]+) \{/g)].map((m) => m[1]);
+    expect(order).toEqual(['json', 'regex', 'template', 'timestamp', 'labels', 'output', 'label_drop']);
   });
 
   test('the container\'s name and compose labels come from the line Docker wrote', () => {
-    const json = stage('json').expressions;
-    expect(json).toEqual(expect.objectContaining({
+    expect(stage('json')).toEqual({
       output: 'log', stream: 'stream', time: 'time', container: 'attrs.tag',
       compose_service: 'attrs."com.docker.compose.service"',
       compose_project: 'attrs."com.docker.compose.project"',
-    }));
+    });
     expect(stage('template')).toEqual({ source: 'container', template: '{{ or .container .container_id }}' });
+    expect(stage('timestamp')).toEqual({ source: 'time', format: 'RFC3339Nano' });
     expect(stage('output')).toEqual({ source: 'output' });
-    expect(stage('labeldrop')).toEqual(['filename']);
+    expect(bodyOf(pipeline, 'stage.label_drop').trim()).toBe('values = ["filename"]');
   });
 
   test('the regex gives a nameless line its container id, from the path Docker uses', () => {
+    expect(stage('regex').source).toBe('filename');
     const re = new RegExp(stage('regex').expression.replace('(?P<', '(?<'));
     const id = 'ab12cd34ef56'.repeat(5) + 'abcd';
     expect(`/var/lib/docker/containers/${id}/${id}-json.log`.match(re).groups.container_id).toBe(id.slice(0, 12));
@@ -135,11 +188,71 @@ describe('Promtail', () => {
 
   test('every label the Logs dashboard filters on is made', () => {
     const made = Object.keys(stage('labels'));
+    expect(Object.values(stage('labels'))).toEqual(['', '', '', '']);
     const dashboard = read('OSCAR_Deploy/grafana/dashboards/oscar-logs.json');
     const used = [...new Set([...dashboard.matchAll(/[{,]\s*([a-z_]+)\s*[=!]~?\\"/g)].map((m) => m[1]))];
     expect(used.length).toBeGreaterThan(0);
     for (const label of used) expect([label, made.includes(label)]).toEqual([label, true]);
     expect(made.sort()).toEqual(['compose_project', 'compose_service', 'container', 'stream']);
+    // Its own lines are a monitoring container's, as Promtail's of before are.
+    const set = [...dashboard.matchAll(/container!~\\"([^"\\]+)\\"/g)].map((m) => m[1].split('|'));
+    expect(set.length).toBeGreaterThan(0);
+    for (const names of set) expect(names).toEqual(expect.arrayContaining(['oscar-alloy', 'oscar-promtail', 'oscar-loki']));
+  });
+
+  test('a new file is read from its first line, and a host that moves from Promtail goes on from its positions', () => {
+    // tail_from_end would skip what a new container wrote before its file was found.
+    expect(config).not.toContain('tail_from_end');
+    expect(settingsOf(source).legacy_positions_file).toBe('/promtail/positions.yaml');
+    expect(alloy.volumes).toEqual(expect.arrayContaining(['promtail-data:/promtail:ro', 'alloy-data:/var/lib/alloy/data']));
+    expect(alloy.command).toContain('--storage.path=/var/lib/alloy/data');
+    expect(Object.keys(compose.volumes)).toEqual(expect.arrayContaining(['alloy-data', 'promtail-data']));
+  });
+
+  test('the service: its file, root for Docker\'s files, the monitoring network alone, no host port, no report', () => {
+    expect(alloy.image).toMatch(/^grafana\/alloy:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
+    expect(alloy.container_name).toBe('oscar-alloy');
+    expect(alloy.command).toEqual(['run', '/etc/alloy/config.alloy', '--storage.path=/var/lib/alloy/data',
+      '--server.http.listen-addr=0.0.0.0:12345', '--disable-reporting']);
+    expect(alloy.volumes).toContain('./alloy/config.alloy:/etc/alloy/config.alloy:ro');
+    expect(alloy.user).toBe('0:0');
+    expect(alloy.networks).toEqual(['monitoring']);
+    expect(alloy.ports).toBeUndefined();
+    expect(alloy.depends_on).toEqual(['loki']);
+    expect(config).toMatch(/logging \{\n\s*level = "warn"\n\}/);
+  });
+
+  test('the CI job "Docker host" starts Loki and Alloy from the compose files and asks Loki what it holds', () => {
+    const workflow = yaml.load(read('.github/workflows/ci-kubernetes.yml'));
+    const step = workflow.jobs['docker-host'].steps.find((s) => String(s.name).startsWith('Alloy reads the log files'));
+    expect(step).toBeDefined();
+    const inOrder = [
+      'C="docker compose -f docker-compose.yml -f docker-compose.metrics.yml"',
+      'sudo grep -q \'a line Promtail sent\' "$log"',
+      '$C create loki alloy',
+      'docker volume ls -q --filter label=com.docker.compose.volume=promtail-data',
+      'sudo tee "$positions/positions.yaml"',
+      '$C up -d --no-deps loki alloy',
+      'http://127.0.0.1:3100/loki/api/v1/query_range',
+      '[ "$(wanted)" -eq 4 ]',
+      'has \'a line naming nothing\' "container=\\"${plain:0:12}\\""',
+      'index($1, "filename=")',
+      'has \'a line written after the move\' \'container="moved-like"\'',
+      '$2 == "a line Promtail sent" { again = 1 }',
+      'wget -q -O - http://alloy:12345/-/ready',
+      'test -z "$(docker port oscar-alloy)"',
+    ];
+    let from = 0;
+    for (const text of inOrder) {
+      const at = step.run.indexOf(text, from);
+      expect([text, at >= from]).toEqual([text, true]);
+      from = at + text.length;
+    }
+    // The port Loki is asked at is the one the compose file publishes on the loopback.
+    expect(compose.services.loki.ports).toEqual(['127.0.0.1:3100:3100']);
+    // The job runs when Alloy's file changes.
+    const paths = (on) => workflow.on[on].paths;
+    for (const on of ['pull_request', 'push']) expect([on, paths(on).includes('OSCAR_Deploy/alloy/**')]).toEqual([on, true]);
   });
 });
 
@@ -265,7 +378,7 @@ describe('the Admin Guide, 13.8: moving an installed server', () => {
 
   test('it looks first: the versions in service and a dry run, before anything is made again', () => {
     const dryRun = section.indexOf('sudo $C up -d --remove-orphans --dry-run');
-    const move = section.indexOf('sudo $C up -d --remove-orphans $(sudo $C config --services | grep -vx promtail)');
+    const move = section.indexOf('sudo $C up -d --remove-orphans $(sudo $C config --services | grep -vx alloy)');
     expect(dryRun).toBeGreaterThan(-1);
     expect(move).toBeGreaterThan(dryRun);
     expect(section).toContain('ends with `No such image`');
@@ -274,7 +387,7 @@ describe('the Admin Guide, 13.8: moving an installed server', () => {
   test('it backs up Grafana\'s volume with Grafana stopped, before the move', () => {
     const stop = section.indexOf('sudo $C stop grafana');
     const backup = section.indexOf('sudo tar czf /root/grafana-data-$(date +%F).tgz -C /var/lib/docker/volumes/oscar_deploy_grafana-data/_data .');
-    const move = section.indexOf('sudo $C stop promtail');
+    const move = section.indexOf('sudo docker stop oscar-promtail');
     expect(stop).toBeGreaterThan(-1);
     expect(backup).toBeGreaterThan(stop);
     expect(move).toBeGreaterThan(backup);

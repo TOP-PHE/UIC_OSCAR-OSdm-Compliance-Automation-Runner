@@ -57,7 +57,7 @@ scrape_configs:
           service: prometheus
 
   # The alert chain and the logs (#1655): Alertmanager, which mails the
-  # alerts, Loki, which keeps the logs, and Promtail, which sends them there.
+  # alerts, Loki, which keeps the logs, and Alloy, which sends them there.
   # Each is a service of docker-compose.metrics.yml, read at the port its own
   # command or configuration file names, on a network Prometheus shares with
   # it. The rules of alerts/oscar-alerts.yml, group oscar.alert-chain, read
@@ -74,8 +74,8 @@ scrape_configs:
         labels:
           service: loki
 
-  - job_name: promtail
+  - job_name: alloy
     static_configs:
-      - targets: ['promtail:9080']
+      - targets: ['alloy:12345']
         labels:
-          service: promtail
+          service: alloy

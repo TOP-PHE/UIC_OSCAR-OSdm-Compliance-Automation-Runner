@@ -315,12 +315,12 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   remove the entry), on a finding past its entry's day (look for a fixed
   version before giving a new day) and on an entry for one of OSCAR's own
   images. The reasons name versions: read them again when a pin moves
-  (`image-scan-accepted.test.js` holds Promtail's). **To know whether a
+  (`image-scan-accepted.test.js` holds node's). **To know whether a
   newer image fixes a Go finding without a scanner, read the `go.mod` of
   its tag**; for npm inside `node`, `deps/npm/node_modules/<package>/package.json`
   of the Node tag. **A chart's image is overridden in its values by tag
   and digest; each sub-chart writes the digest its own way**
   (kube-state-metrics: `sha: sha256:…`, Grafana's sidecar: the hex alone):
-  read the chart's `_helpers.tpl`. Promtail gets no image after 3.6.11
-  (May 2026) while Loki goes on: what ends its entry is reading a Docker
-  host's logs with Alloy, as the k3s monitoring does.
+  read the chart's `_helpers.tpl`. Promtail got no image after 3.6.11
+  (May 2026) while Loki went on: its entry ended when a Docker host's
+  logs were read by Alloy, as on k3s (#1698).

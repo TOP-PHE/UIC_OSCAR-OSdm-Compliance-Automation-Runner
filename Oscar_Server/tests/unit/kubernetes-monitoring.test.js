@@ -386,8 +386,9 @@ describe('what OSCAR adds (monitoring/oscar)', () => {
     }
     // The VPS's other jobs are not OSCAR's to read here (#1655): the chart
     // reads Prometheus and Alertmanager itself, Loki has a ServiceMonitor of
-    // its own (next test), and a cluster has Alloy where the VPS has Promtail.
-    const NOT_THE_SERVERS = ['prometheus', 'alertmanager', 'loki', 'promtail'];
+    // its own (next test), and a cluster's Alloy shows its figures to its own
+    // pod only, where a Docker host's Prometheus reads Alloy's.
+    const NOT_THE_SERVERS = ['prometheus', 'alertmanager', 'loki', 'alloy'];
     const theServers = vpsPrometheus.scrape_configs.filter(s => !NOT_THE_SERVERS.includes(s.job_name));
     expect(theServers.map(s => s.job_name).sort()).toEqual(Object.keys(jobs).sort());
     for (const sc of theServers) expect(sc.static_configs[0].targets).toEqual(['oscar:3001']);

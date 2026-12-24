@@ -312,7 +312,7 @@ Guide*, section 10a.
 
 No container holds the Docker socket (#1434). The restarts of an unhealthy
 container are a systemd timer of the host (*Server Admin Guide*, 13.8),
-Promtail reads the containers' log files, and `watchtower` is gone: the
+Alloy reads the containers' log files, and `watchtower` is gone: the
 release workflow starts the image it built through the pinned deploy key
 above. The check of section 2 lists nothing.
 

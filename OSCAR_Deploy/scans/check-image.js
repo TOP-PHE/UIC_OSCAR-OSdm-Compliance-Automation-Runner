@@ -40,7 +40,7 @@ const MIN_REASON = 40;
 const KEYS = ['image', 'id', 'package', 'until', 'reason'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// "grafana/promtail:3.6.8@sha256:…" → "grafana/promtail". A registry's port
+// "grafana/loki:3.7.11@sha256:…" → "grafana/loki". A registry's port
 // is not a tag: only what follows the last slash is looked at.
 function nameOf(reference) {
   const noDigest = String(reference).split('@')[0];

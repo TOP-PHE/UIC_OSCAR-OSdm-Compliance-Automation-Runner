@@ -18,7 +18,7 @@
 #      test alert and the chart's Watchdog to the administrators by the
 #      weekly route, InfoInhibitor and "info" alerts to nobody, the others to
 #      the administrators as before;
-#   3. Alertmanager on that configuration, Loki and Promtail, each started
+#   3. Alertmanager on that configuration, Loki and Alloy, each started
 #      with the compose file's command and files, and Prometheus on
 #      prometheus.yml: the three jobs are read, every figure the rules of the
 #      group oscar.alert-chain read is there under its job and with its
@@ -38,7 +38,7 @@ deploy="$root/OSCAR_Deploy"
 work=$(mktemp -d)
 prefix=oscar-alert-rules-ci
 net=$prefix
-services=(prometheus alertmanager loki promtail)
+services=(prometheus alertmanager loki alloy)
 
 remove_all() {
   local s
@@ -88,23 +88,23 @@ mounts_of() {
 prom_ref=$(pick '.services.prometheus.image')
 am_ref=$(pick '.services.alertmanager.image')
 loki_ref=$(pick '.services.loki.image')
-promtail_ref=$(pick '.services.promtail.image')
+alloy_ref=$(pick '.services.alloy.image')
 # command_of SERVICE: its command, one argument a line (compose gives a list,
 # also for a command the file writes as one line).
 command_of() { jq -er --arg s "$1" '.services[$s].command | if type == "array" then .[] else . end' "$work/compose.json"; }
 mapfile -t prom_command < <(command_of prometheus)
 mapfile -t am_command < <(command_of alertmanager)
 mapfile -t loki_command < <(command_of loki)
-mapfile -t promtail_command < <(command_of promtail)
+mapfile -t alloy_command < <(command_of alloy)
 mapfile -t prom_mounts < <(mounts_of prometheus)
 mapfile -t loki_mounts < <(mounts_of loki)
-mapfile -t promtail_mounts < <(mounts_of promtail)
+mapfile -t alloy_mounts < <(mounts_of alloy)
 # Alertmanager's file is the one rendered below, not the shared volume's.
 am_data=$(pick '.services.alertmanager.volumes[] | select(.source == "alertmanager-data") | .target') || am_data=""
 rm -f "$work/compose.json"
 [ -n "$am_data" ] || fail "the compose file gives Alertmanager no volume for its data"
-for n in "${#prom_command[@]}" "${#am_command[@]}" "${#loki_command[@]}" "${#promtail_command[@]}" \
-  "${#prom_mounts[@]}" "${#loki_mounts[@]}" "${#promtail_mounts[@]}"; do
+for n in "${#prom_command[@]}" "${#am_command[@]}" "${#loki_command[@]}" "${#alloy_command[@]}" \
+  "${#prom_mounts[@]}" "${#loki_mounts[@]}" "${#alloy_mounts[@]}"; do
   [ "$n" -gt 0 ] || fail "a command or the mounts of a monitoring service were not read from the compose files"
 done
 am_config=$(printf '%s\n' "${am_command[@]}" | sed -n 's/^--config\.file=//p')
@@ -131,11 +131,11 @@ image_of() {
 prom_image=$(image_of "$prom_ref")
 am_image=$(image_of "$am_ref")
 loki_image=$(image_of "$loki_ref")
-promtail_image=$(image_of "$promtail_ref")
+alloy_image=$(image_of "$alloy_ref")
 echo "Prometheus: $prom_ref"
 echo "Alertmanager: $am_ref"
 echo "Loki: $loki_ref"
-echo "Promtail: $promtail_ref"
+echo "Alloy: $alloy_ref"
 echo "server: $OSCAR_SERVER_IMAGE"
 
 # ── 1. Prometheus's own tool ─────────────────────────────────────────────────
@@ -204,11 +204,11 @@ goes_to oscar-admins 'default-route  receiver: oscar-admins' alertname=OscarLoki
 echo "OK: amtool takes the configuration; the weekly test alert has its own route to the administrators"
 
 # ── 3. The services themselves ───────────────────────────────────────────────
-step "3. Alertmanager, Loki and Promtail as the compose file starts them, and Prometheus on prometheus.yml"
+step "3. Alertmanager, Loki and Alloy as the compose file starts them, and Prometheus on prometheus.yml"
 remove_all
 docker network create "$net" > /dev/null
 # start SERVICE IMAGE PUBLISHED_PORT MOUNT... -- COMMAND...: under its service
-# name on the network, which is how prometheus.yml and Promtail's file name it.
+# name on the network, which is how prometheus.yml and Alloy's file name it.
 start() {
   local service=$1 image=$2 port=$3 args=()
   shift 3
@@ -220,7 +220,7 @@ start() {
 port_of() { docker port "$prefix-$1" "$2/tcp" 2> /dev/null | head -n 1 | sed 's/.*://'; }
 start alertmanager "$am_image" 9093 "$work/alertmanager.yml:$am_config:ro" "$am_data" -- "${am_command[@]}"
 start loki "$loki_image" 3100 "${loki_mounts[@]}" -- "${loki_command[@]}"
-start promtail "$promtail_image" 9080 "${promtail_mounts[@]}" -- "${promtail_command[@]}"
+start alloy "$alloy_image" 12345 "${alloy_mounts[@]}" -- "${alloy_command[@]}"
 start prometheus "$prom_image" 9090 "${prom_mounts[@]}" -- "${prom_command[@]}"
 
 prometheus_ready() { curl -fsS -o /dev/null "http://127.0.0.1:$(port_of prometheus 9090)/-/ready" 2> /dev/null; }
@@ -235,10 +235,10 @@ labelled() {
 }
 
 # The jobs prometheus.yml adds, each answering at the port and path it names.
-for job in prometheus alertmanager loki promtail; do
+for job in prometheus alertmanager loki alloy; do
   within 120 found "up{job=\"$job\"} == 1" || fail "Prometheus gets no answer from the job $job"
 done
-echo "read by Prometheus: $(query 'count by (job) ({job=~"alertmanager|loki|promtail"})' \
+echo "read by Prometheus: $(query 'count by (job) ({job=~"alertmanager|loki|alloy"})' \
   | jq -r '[.data.result[] | "\(.metric.job) \(.value[1]) series"] | join(", ")')"
 
 # The figures the rules of oscar.alert-chain read, each under the job that
@@ -253,7 +253,7 @@ figures=(
   'prometheus_rule_evaluation_failures_total{job="prometheus"}'
   'up{job="alertmanager"}'
   'up{job="loki"}'
-  'up{job="promtail"}'
+  'up{job="alloy"}'
 )
 for figure in "${figures[@]}"; do
   within 60 found "$figure" || fail "Prometheus holds no $figure"

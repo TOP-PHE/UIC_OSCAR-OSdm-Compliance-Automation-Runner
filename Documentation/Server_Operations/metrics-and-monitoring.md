@@ -69,7 +69,7 @@ Admin → OSDM Simulator holds its address and key:
 
 All metrics scraped from OSCAR's `/metrics` at 15s intervals (15-day retention);
 the simulator's every 30 s, see *The OSDM simulator* below.
-All logs shipped via Promtail from the log files Docker writes for each container
+All logs shipped via Alloy (#1698; Promtail until then) from the log files Docker writes for each container
 (no Docker socket, #1434; indefinite retention by
 default — adjust in `OSCAR_Deploy/loki/loki-config.yaml` if disk pressure).
 
@@ -78,7 +78,7 @@ default — adjust in `OSCAR_Deploy/loki/loki-config.yaml` if disk pressure).
 - **Restarts from the host** (`oscar-autoheal`, a systemd timer, every 30 s; the sidecar until #1434) restart any container labelled `autoheal=true` that fails its Docker healthcheck (3× in 90s). Self-healing for the common transient hangs — no human action needed.
 - **Alertmanager** routes Prometheus alerts to email, with deduping, grouping, and re-paging. Hooks into the same SMTP relay you set up for OSCAR's own emails (Brevo, etc.).
 - **Pre-defined alert ruleset** covers OSCAR down, restart loops, queue stuck, sustained run failure, SMTP degradation, login attack burst, memory leak, event-loop lag.
-- **The alert chain is watched, and a weekly test e-mail says it works** (server 1.11.657, #1655): Prometheus reads Alertmanager, Loki and Promtail too, seven alerts say when a link of the chain is broken, and one e-mail a week reaches the alert recipients by the path every alert takes. See *The alert chain* below.
+- **The alert chain is watched, and a weekly test e-mail says it works** (server 1.11.657, #1655): Prometheus reads Alertmanager, Loki and Alloy too, seven alerts say when a link of the chain is broken, and one e-mail a week reaches the alert recipients by the path every alert takes. See *The alert chain* below.
 
 Full operational guide: [`OSCAR - Server Admin Guide.md` § 14](OSCAR%20-%20Server%20Admin%20Guide.md#14-operational-monitoring--alerting-v18).
 
@@ -669,7 +669,7 @@ provider under test. The server's log names the company.
 
 An alert reaches a mailbox by a chain: Prometheus evaluates the rules and
 hands each firing alert to Alertmanager, which mails it through the mail
-server; Loki and Promtail keep the logs an alert is read with. Prometheus
+server; Loki and Alloy keep the logs an alert is read with. Prometheus
 reads each link of it (`prometheus/prometheus.yml`), on a network it shares
 with the service:
 
@@ -678,7 +678,7 @@ with the service:
 | `prometheus` | `localhost:9090/metrics` | Prometheus itself: the alerts it sends, the rules it evaluates |
 | `alertmanager` | `alertmanager:9093/metrics` | the notifications sent and failed, the configuration file loaded or refused |
 | `loki` | `loki:3100/metrics` | Loki's own figures |
-| `promtail` | `promtail:9080/metrics` | Promtail's own figures |
+| `alloy` | `alloy:12345/metrics` | Alloy's own figures (#1698; job `promtail` until then) |
 
 The rules are the group `oscar.alert-chain` of
 `prometheus/alerts/oscar-alerts.yml`:
@@ -691,7 +691,7 @@ The rules are the group `oscar.alert-chain` of
 | `OscarAlertRuleFailing` (warning) | `prometheus_rule_evaluation_failures_total` | a rule fails at each evaluation, for 10 minutes |
 | `OscarAlertmanagerDown` (critical) | `up{job="alertmanager"}` | no answer for 5 minutes |
 | `OscarLokiDown` (warning) | `up{job="loki"}` | no answer for 5 minutes |
-| `OscarPromtailDown` (warning) | `up{job="promtail"}` | no answer for 5 minutes |
+| `OscarAlloyDown` (warning) | `up{job="alloy"}` | no answer for 5 minutes |
 | `OscarAlertingHeartbeat` (heartbeat) | nothing: it always fires | mailed once a week |
 
 **The weekly test e-mail.** `OscarAlertingHeartbeat` always fires. The
@@ -993,7 +993,7 @@ Steady state on a small VPS:
 | Prometheus | ~150 MB | ~500 MB (15d retention) |
 | Grafana | ~120 MB | ~50 MB |
 | Loki | ~80 MB | grows ~5-50 MB/day depending on log volume |
-| Promtail | ~30 MB | minimal (positions file) |
+| Alloy | not measured on a Docker host yet (Promtail took ~30 MB) | minimal (positions file) |
 | Alertmanager (v1.8) | ~30 MB | minimal (silences, notification log) |
 | **Total added** | **~410 MB** | **~600 MB after 30d typical** |
 
@@ -1058,7 +1058,8 @@ Three steps:
 | **Alerts fire in Prometheus but no email arrives** | The file Alertmanager reads is not the one OSCAR wrote from Server Config, or the mail server refuses | Server Config → **Alerting**: the first line says which file Alertmanager reads (*Server Admin Guide*, 14.7). Then `docker logs oscar-alertmanager --tail 50` shows the SMTP error verbatim |
 | **The weekly test e-mail did not come on Monday** | A link of the alert chain is broken, or Prometheus has not read the rules of the release | *Server Admin Guide*, 14.8, *A Monday without it*: Prometheus's Alerts page first, then Server Config → **Alerting** |
 | **The weekly test e-mail comes every 4 hours** | The file Alertmanager reads was written before server 1.11.657 and has no weekly window | Server Config → **Alerting** → **Apply alerting config** (*Server Admin Guide*, 14.8) |
-| **After the move to server 1.11.657, Prometheus has no `alertmanager`, `loki` or `promtail` target** | Prometheus reads its configuration when it starts, and was not restarted | Restart it once with the compose files the server was made from: *Server Admin Guide*, 14.8 |
+| **After the move to server 1.11.657, Prometheus has no `alertmanager`, `loki` or `alloy` target** | Prometheus reads its configuration when it starts, and was not restarted | Restart it once with the compose files the server was made from: *Server Admin Guide*, 14.8 |
+| **After the release that brings Alloy (#1698), Prometheus has no `alloy` target, or `OscarHostCheckDiffers` names `oscar-promtail`** | A promotion makes the server again, not the monitoring: Promtail still runs, and Prometheus has its earlier configuration | Move the host once: *Server Admin Guide*, 13.20 |
 | **Autoheal restarts oscar repeatedly** | Healthcheck failing because OSCAR can't actually reach DB / disk | `docker exec oscar node -e "fetch('http://127.0.0.1:3001/health').then(r=>r.json()).then(console.log)"` — shows which subsystem is unhealthy |
 | **`oscar` container shows `(unhealthy)` but it was not restarted** | The host's timer is not installed (`systemctl list-timers oscar-autoheal.timer`; *Server Admin Guide*, 13.8), or the container is missing the `autoheal=true` label | Recreate with `docker compose up -d --force-recreate oscar` (label only applies on create, not start) |
 

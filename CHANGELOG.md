@@ -289,6 +289,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **On a Docker host, the containers' logs are sent to Loki by Alloy, in Promtail's place** (#1698; deployment files, tests, CI and guides: no version).
+  - **Before:** Promtail read the log files Docker writes for each container and sent them to Loki. Promtail reached its end of life in March 2026: it gets no new image, and the weekly image scan accepted a finding no version of it fixes.
+  - **Now** Grafana Alloy does it (service `alloy` of `docker-compose.metrics.yml`, container `oscar-alloy`, `OSCAR_Deploy/alloy/config.alloy`), with the image a cluster already runs. It reads the same files, read-only, with no Docker socket, and gives each line the same labels (`container`, `compose_service`, `compose_project`, `stream`): the *OSCAR · Logs* dashboard and every LogQL query stay as they are.
+  - **A host that moves from Promtail goes on where Promtail stopped:** at its first start Alloy takes Promtail's positions (its volume, mounted read-only), so no line is sent twice and none is lost.
+  - **Prometheus reads Alloy where it read Promtail:** job `alloy` at `alloy:12345`, and the alert `OscarPromtailDown` is now `OscarAlloyDown`. Alloy's own page answers on the monitoring network only; it sends no usage report (`--disable-reporting`).
+  - **The weekly image scan** no longer has an accepted entry for Promtail: no file pins its image. The entry for `node:22-slim` stays.
+  - **To do on an installed Docker host, once, after the release that brings this** (a promotion makes the server again, not the monitoring): the four commands of *Server Admin Guide*, 13.20 (stop Promtail, start Alloy, remove Promtail's container, restart Prometheus), then its check. Until then Promtail goes on sending the logs and the daily check of the host says that `oscar-promtail` differs from the compose files.
+  - **Not changed:** the server, the collection, the simulator; Loki, its file and what it keeps; a cluster's monitoring.
+  - **Proved in CI, on real Docker** (job *Docker host*): Loki and Alloy are made from the compose files, and Loki is asked for each test line under its container's name, compose labels and stream, a container without a name under its id, no line twice, and the line Promtail had already sent not sent again. The alert chain's check starts Alloy as the compose file does and reads its job.
+  - **Documentation:** *Server Admin Guide* 13.8, 13.20, 14.1, 14.2 and 14.8; *Metrics and monitoring*; the other guides that named Promtail; developer note *Deployment*.
 - **The weekly image scan: kube-state-metrics 2.21.0 on k3s, Promtail 3.6.11 on a Docker host, and a list of what is accepted, each entry with its reason and its end date** (#1693; deployment files, a script of the scan, tests and CI: no version).
   - **Before:** the weekly scan of the pinned images was red every week for three third-party images, so a new finding in a fourth would not have stood out. A finding that no published version of an image fixes had nowhere to be written down.
   - **kube-state-metrics** of the k3s monitoring is 2.21.0, named by its digest in the chart's values (the chart's own is 2.20.0). It no longer carries the finding. Nothing moves this pin by itself: it is dropped when the chart names 2.21.0 or later.

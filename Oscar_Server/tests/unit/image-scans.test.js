@@ -119,7 +119,9 @@ describe('images.js: what the weekly job scans', () => {
     }
     const pinned = [...expected].filter((i) => !i.startsWith('ghcr.io/top-phe/') && !i.includes('${') && i !== 'oscar-bundle');
     expect(I.pinnedImages()).toEqual(pinned.sort());
-    expect(I.pinnedImages().length).toBeGreaterThanOrEqual(7);
+    // Six since #1698: a Docker host and a cluster run the same Alloy, and
+    // Promtail is pinned nowhere.
+    expect(I.pinnedImages().length).toBeGreaterThanOrEqual(6);
   });
 
   test('a third-party image is pinned by its digest; OSCAR\'s and the placeholders are left out', () => {

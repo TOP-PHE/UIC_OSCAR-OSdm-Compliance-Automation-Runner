@@ -56,9 +56,35 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   Alertmanager): create it again with both, never a bare `docker compose up -d
   oscar`. The container's label `com.docker.compose.project.config_files`
   names them; the installation guide's two lines read it (#1397).
+- **A Docker host's logs are sent to Loki by Alloy** (#1698; Promtail until
+  then, which gets no new image). `OSCAR_Deploy/alloy/config.alloy`, service
+  `alloy` of the metrics overlay: root, for the log files Docker writes; on
+  `monitoring` alone, no host port; `--disable-reporting`; Prometheus's job
+  `alloy` at `alloy:12345`, alert `OscarAlloyDown`.
+  - **The proof is the CI job *Docker host***: it makes Loki and Alloy from
+    the compose files on real Docker (`docker compose create`, then `up -d
+    --no-deps`), and asks Loki for each test line under its labels.
+    `docker-socket.test.js` reads Alloy's file as text (`bodyOf()`,
+    `settingsOf()`): it has no parser here, and neither Docker nor Alloy is
+    on the maintainer's PC.
+  - **Never `tail_from_end`**: a new container's file is found up to ten
+    seconds after its first lines (the server's start-up lines, after each
+    deployment), and they would be skipped.
+  - **A host moves from Promtail by its positions**: `legacy_positions_file`
+    and the `promtail-data` volume, mounted read-only, taken once at Alloy's
+    first start while it has no positions of its own. The CI job writes such
+    a file and asks that the line before it is not sent again. Both can go
+    once no host runs Promtail.
+  - **A stage's `source` may be a label of the entry** (`filename`), as with
+    Promtail: the CI's container without a name gets its id from it.
+  - **Docker keeps the line break at the end of each line it logs**, and it
+    reaches Loki: a check of a line read back from Loki strips it.
+  - **A promotion does not make the monitoring again**: a change of a
+    monitoring service needs its step in the guide (*Server Admin Guide*,
+    13.20), and until then the daily host check says `differs`.
 - **No container mounts the Docker socket** (#1434): restarts of unhealthy
   containers are a host timer (`scripts/oscar-autoheal.sh`, installed to
-  `/usr/local/sbin` by `oscar-autoheal-schedule.sh`), and Promtail reads the
+  `/usr/local/sbin` by `oscar-autoheal-schedule.sh`), and Alloy reads the
   containers' json-file logs, whose lines name their container through the
   compose files' shared `logging` block (`x-logging`, one per file: **a new
   service names `logging: *logging`**). `docker-socket.test.js` and the CI
@@ -105,7 +131,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     a volume holding Alertmanager's own file and the guide's step.
 - **The alert chain is watched by rules of its own, and one alert that always
   fires is mailed once a week** (#1655, 1.11.657; VPS with the monitoring
-  overlay). Prometheus reads Alertmanager, Loki and Promtail too
+  overlay). Prometheus reads Alertmanager, Loki and Alloy too
   (`prometheus/prometheus.yml`: each job names a service of
   `docker-compose.metrics.yml` at the port its command or configuration
   file gives, on a network Prometheus is on), and the group
@@ -369,7 +395,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   waits** (a waiting run approved afterwards fails with GH013: releases
   2026.637 and 2026.638 were lost that way on 2026-11-29). Every `OSCAR_Deploy` image
   is pinned by digest (Dependabot `docker-compose`); the metrics overlay puts
-  Grafana, Loki and Promtail on a `monitoring` network the `oscar` container
+  Grafana, Loki and Alloy on a `monitoring` network the `oscar` container
   is not on.
   **Production runs the digest the promotion built** (#1428): the deploy
   step sends `steps.build.outputs.digest` to the forced command, which reads

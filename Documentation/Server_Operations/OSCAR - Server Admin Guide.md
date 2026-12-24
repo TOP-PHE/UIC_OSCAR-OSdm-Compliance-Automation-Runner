@@ -815,7 +815,7 @@ A change made here is sent by e-mail to the administrators, by the names of the 
 |---|---|---|
 | **Grafana** | grafana/grafana | Live operational dashboards — HTTP latency, run throughput, queue depth, process resources. Pre-provisioned **OSCAR · Overview** dashboard. |
 | **Prometheus** | prom/prometheus | Raw metrics database. Useful for ad-hoc PromQL, scrape-target health (`/prometheus/targets`), confirming alert state under `/prometheus/alerts`. On Kubernetes Prometheus's own page is not published: the tile reads *Prometheus, in Grafana* and opens Grafana → Explore, where the same queries run (#1187). |
-| **Logs (Loki)** | grafana/loki + grafana/promtail | Centralised log aggregation across OSCAR + Bruno workers. Pre-provisioned **OSCAR · Logs** dashboard with errors-only view, full live tail, per-container filter. *Errors* are OSCAR's lines at level error or fatal, and other lines holding error, fatal or panic as a word of their own (#1187). |
+| **Logs (Loki)** | grafana/loki + grafana/alloy | Centralised log aggregation across OSCAR + Bruno workers. Pre-provisioned **OSCAR · Logs** dashboard with errors-only view, full live tail, per-container filter. *Errors* are OSCAR's lines at level error or fatal, and other lines holding error, fatal or panic as a word of their own (#1187). |
 
 All three are gated by **OSCAR SSO** — your OSCAR admin login auto-signs you in. No separate Grafana/Prometheus passwords. Non-admin accounts see a 401 if they try to navigate there.
 
@@ -1003,7 +1003,7 @@ Every secret of the `.env` (`ENCRYPTION_KEY`, `SMTP_PASS`, `PLATFORM_BOOTSTRAP_T
 No container mounts the Docker socket: whoever reaches it is root on the host.
 
 - **Restarts.** A systemd timer of the host runs `oscar-autoheal` every 30 s. It restarts each container labelled `autoheal=true` (`oscar`, `oscar-runner`) that Docker reports `unhealthy`, as the `autoheal` container of earlier versions did. Its lines: `journalctl -t oscar-autoheal`. `scripts/oscar-autoheal-schedule.sh install` copies the script to `/usr/local/sbin/oscar-autoheal` (owned by root, outside the checkout) and starts the timer; `status` shows it, `remove` takes it away. Run `install` again after a release that changes `scripts/oscar-autoheal.sh`.
-- **Logs.** Promtail reads the log files Docker writes for each container (`/var/lib/docker/containers`, read-only). Each line names its container and compose service, because every service of the compose files has the same `logging` block (`x-logging`: Docker's json-file driver, `tag` and `labels`). That block also caps each container's log at five files of 50 MB: Docker sets no cap by default.
+- **Logs.** Alloy reads the log files Docker writes for each container (`/var/lib/docker/containers`, read-only). Each line names its container and compose service, because every service of the compose files has the same `logging` block (`x-logging`: Docker's json-file driver, `tag` and `labels`). That block also caps each container's log at five files of 50 MB: Docker sets no cap by default. Promtail read these files until #1698 (13.20).
 
 **Moving an installed server** (the VPS), once its checkout holds the release that brings this. As the deploy user.
 
@@ -1044,12 +1044,14 @@ sudo bash scripts/oscar-autoheal-schedule.sh install
 FILES=$(docker inspect oscar --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
 echo "$FILES"
 C="docker compose $(printf -- '-f %s ' ${FILES//,/ })"
-# 3. Promtail stopped first, everything else made again with the logging block
-#    (the old oscar-autoheal container is removed), then Promtail: it reads
-#    the new log files from their first line, so nothing is sent twice.
-sudo $C stop promtail
-sudo $C up -d --remove-orphans $(sudo $C config --services | grep -vx promtail)
-sudo $C up -d promtail
+# 3. The log reader of before stopped first (Promtail, which the compose
+#    files no longer name), everything else made again with the logging
+#    block (the old oscar-autoheal and oscar-promtail containers are
+#    removed), then Alloy: it reads the new log files from their first
+#    line, so nothing is sent twice.
+sudo docker stop oscar-promtail
+sudo $C up -d --remove-orphans $(sudo $C config --services | grep -vx alloy)
+sudo $C up -d alloy
 ```
 
 Without the monitoring stack (no `docker-compose.metrics.yml` in `$FILES`), step 3 is `sudo $C up -d --remove-orphans`.
@@ -1070,7 +1072,7 @@ What the first minutes can show, and that is not a fault:
 
 - Loki answers `503` at `http://127.0.0.1:3100/ready` for its first minutes, then `ready`.
 - *OSCAR · Logs* reads *No data* for `oscar` over the last hour when OSCAR wrote nothing in that hour: it keeps no access log, and an idle server is silent. Choose `oscar-grafana`, or a longer period.
-- Promtail's log has one `final error sending batch … timestamp too old` at its start when an old stopped container is still on the host: Loki refuses lines older than seven days. `docker ps -a` shows such a container.
+- Alloy's log has `final error sending batch` lines that name a timestamp too old at its start when an old stopped container is still on the host: Loki refuses lines older than seven days. `docker ps -a` shows such a container.
 - Grafana's log has `Database locked, sleeping then retrying` once at its first start (it goes on), and two `level=error` lines about `provisioning/plugins` and `provisioning/alerting`: folders the checkout does not have, since it provisions data sources and dashboards only.
 
 ### 13.9 Read-only containers (#1446)
@@ -1146,7 +1148,7 @@ Each promotion pulls the server image of its release by its digest, about 800 MB
 
 **What the deploy script does.** Once `oscar` is healthy on the new image, `refresh-collection.sh` removes the other images of `ghcr.io/top-phe/oscar-server`, except the one in service just before, which stays so that a way back downloads nothing (*auto-deploy-setup.md*, *Rolling back production*). It removes each by its digest and nothing else:
 
-- never an image of another repository: those of Grafana, Prometheus, Loki, Promtail and Alertmanager are not its business;
+- never an image of another repository: those of Grafana, Prometheus, Loki, Alloy and Alertmanager are not its business;
 - never a prune, and never a forced removal: Docker refuses an image a container uses, and the script then writes a `NOTE` line. The deploy is done by then and the promotion stays green;
 - nothing when a promotion is run again on the release in service, and nothing when the server did not become healthy.
 
@@ -1538,6 +1540,60 @@ sudo /usr/local/sbin/oscar-run-destinations remove
 - Only where the runs have a container of their own. With the runs started in the server's container, the server's own connections (the token addresses, the mail server) would be among them: the script refuses to install there. On a cluster the runs are pods, whose network a policy already bounds (*OSCAR - Kubernetes and OpenShift Deployment Guide*).
 - The rules read the runs' network. The server is on it too, to answer the runs, and leaves for anywhere else by its other network; on a host set up otherwise, `show` lists the server's destinations as `NOT KNOWN`.
 
+### 13.20 The containers' logs are sent by Alloy (#1698)
+
+On a Docker host with the monitoring stack, the containers' logs are read and sent to Loki by Grafana Alloy: service `alloy` of `docker-compose.metrics.yml`, container `oscar-alloy`, file `OSCAR_Deploy/alloy/config.alloy`. Promtail did this until then. It reached its end of life in March 2026 and gets no new image; a cluster already ran Alloy.
+
+**What stays as it was:**
+
+- What is read: the log files Docker writes for each container, read-only, with no Docker socket (13.8).
+- The labels of each line (`container`, `compose_service`, `compose_project`, `stream`), so *OSCAR · Logs* and every LogQL query.
+- Loki, its file and what it keeps.
+
+**What changes:**
+
+- Prometheus reads Alloy where it read Promtail (job `alloy`, at `alloy:12345` on the monitoring network), and the alert `OscarPromtailDown` is now `OscarAlloyDown` (14.8).
+- Alloy has a page of its own (its configuration, the files it reads). It answers on the monitoring network only: no port of the host is published.
+- Alloy sends no usage report to Grafana Labs (`--disable-reporting`), as Loki sends none.
+- The weekly image scan no longer accepts a finding for Promtail: no file pins its image.
+
+**Moving an installed server**, once its checkout holds the release that brings this. As the deploy user. A promotion does not do it: it makes `oscar` and `oscar-runner` again and leaves the monitoring as it runs. Until the move, Promtail goes on sending the logs, and the daily check of the host (13.15) says that a container differs from the compose files (`oscar-promtail`).
+
+```bash
+cd /opt/OSCAR/OSCAR_Deploy
+FILES=$(sudo docker inspect oscar --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
+C="docker compose $(printf -- '-f %s ' ${FILES//,/ })"
+# 1. Promtail stopped: it writes where it read each file up to.
+sudo docker stop oscar-promtail
+# 2. Alloy, alone. At its first start it takes Promtail's positions and goes
+#    on from there: no line is sent twice, none is lost. (Compose says that
+#    oscar-promtail is an orphan container: step 3 removes it.)
+sudo $C up -d --no-deps alloy
+# 3. Promtail's container removed. Its volume stays: Alloy's service mounts it.
+sudo docker rm oscar-promtail
+# 4. Prometheus reads Alloy where it read Promtail.
+sudo $C restart prometheus
+```
+
+**Then check**, a minute later:
+
+```bash
+sudo docker ps --filter name=oscar-alloy --format '{{.Names}}  {{.Image}}  ({{.Status}})' | sed 's/@sha256:[0-9a-f]*//'
+sudo docker exec oscar-prometheus promtool query instant http://localhost:9090 'up{job="alloy"}'
+curl -s -G http://127.0.0.1:3100/loki/api/v1/query --data-urlencode 'query=sum(count_over_time({container="oscar-prometheus"}[5m]))' | grep -o '"value":\[[^]]*\]'
+sudo /usr/local/sbin/oscar-host-check
+```
+
+- The first names `oscar-alloy`, its image and `Up`.
+- The second ends `=> 1 @[…]`. Nothing printed: Prometheus still has its earlier configuration. Make its container again, `sudo $C up -d --force-recreate prometheus`, then ask again.
+- The third prints a `value` with the number of lines Loki got from Prometheus's container in the last five minutes: the lines of its restart, which Alloy sent. Nothing printed: `sudo docker logs oscar-alloy --tail 50`.
+- The fourth is the daily check of the host, where it is installed (13.15): its `containers` line reads `ok` again.
+
+What to know:
+
+- **The volume `promtail-data` stays.** It holds the file where Promtail wrote its positions, which Alloy reads once, at its first start, while it has none of its own. A host installed since has an empty volume there, and Alloy reads each file from its first line.
+- Alloy runs as root in its container, as Promtail did: the log files Docker writes are root's alone. It mounts them read-only.
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.
@@ -1550,8 +1606,8 @@ OSCAR ships a self-healing + paging stack so production incidents get caught and
 | **Auto-restart** | `oscar-autoheal`, a systemd timer of the host (#1434) | Every 30 s, any container labelled `autoheal=true` that goes unhealthy is restarted (13.8). No container holds the Docker socket. No human action needed for transient hangs. |
 | **Metrics** | `prom/prometheus` (existing since v1.5) | Scrapes `/metrics` every 15 s. Evaluates the alert rules in `prometheus/alerts/oscar-alerts.yml`. |
 | **Routing + email** | `prom/alertmanager` (new in v1.8) | Receives firing alerts, dedupes, groups, and emails the OSCAR admin distribution list. Re-pages criticals every 1 h until acknowledged, warnings every 4 h. |
-| **Logs** | Loki + Promtail (since v1.7) | Centralised log aggregation — query via Grafana to triage what an alert actually meant. Promtail reads the containers' log files (13.8). |
-| **The alert chain** | Prometheus reads Alertmanager, Loki and Promtail too (server 1.11.657, #1655) | Alerts when an alert e-mail is not delivered, when Prometheus cannot hand its alerts to Alertmanager, when Alertmanager did not load its configuration, when a rule cannot be evaluated, and when Alertmanager, Loki or Promtail stops answering. A weekly test e-mail says that the whole chain works (14.8). |
+| **Logs** | Loki (since v1.7) + Alloy (#1698; Promtail until then) | Centralised log aggregation — query via Grafana to triage what an alert actually meant. Alloy reads the containers' log files (13.8, 13.20). |
+| **The alert chain** | Prometheus reads Alertmanager, Loki and Alloy too (server 1.11.657, #1655; Alloy since #1698) | Alerts when an alert e-mail is not delivered, when Prometheus cannot hand its alerts to Alertmanager, when Alertmanager did not load its configuration, when a rule cannot be evaluated, and when Alertmanager, Loki or Alloy stops answering. A weekly test e-mail says that the whole chain works (14.8). |
 
 ### 14.2 The default alert rules
 
@@ -1572,7 +1628,7 @@ OSCAR ships a self-healing + paging stack so production incidents get caught and
 | `OscarAlertRuleFailing` | warning | A rule fails at each evaluation, for 10 min | Its alerts cannot fire. Prometheus's Rules page shows the error (14.8). |
 | `OscarAlertmanagerDown` | critical | Alertmanager unscrapeable for 5 min | No alert is mailed. `docker logs oscar-alertmanager --tail 50` (14.8). |
 | `OscarLokiDown` | warning | Loki unscrapeable for 5 min | No new log line is stored. `docker logs oscar-loki --tail 50` (14.8). |
-| `OscarPromtailDown` | warning | Promtail unscrapeable for 5 min | No new log line is sent to Loki. `docker logs oscar-promtail --tail 50` (14.8). |
+| `OscarAlloyDown` | warning | Alloy unscrapeable for 5 min | No new log line is sent to Loki. `docker logs oscar-alloy --tail 50` (14.8). |
 | `OscarAuditTrailBroken` | critical | The last check of the audit trail found a place where it does not hold | A line of the audit log was removed, changed or added outside OSCAR. Admin Dashboard, card *Audit trail*, says where (13.14). |
 | `OscarAuditTrailShorter` | critical | The server started again with a trail that ends before the place it had reached in the last 30 min | Expected once after a restore from a backup. At any other time the last lines are gone: ask for a check (13.14). |
 | `OscarAuditTrailNotChecked` | warning | No check of the audit trail ended in two days, for 30 min | The check fails or does not end: the server's log says why (*the audit trail could not be checked*). Ask for a check on the Admin Dashboard (13.14). |
@@ -1748,12 +1804,12 @@ its volume holds, as before, and now mounts the volume read-only.
 
 An alert reaches a mailbox by a chain: Prometheus evaluates the rules and
 hands each firing alert to Alertmanager, and Alertmanager mails it through
-the mail server. Loki and Promtail stand beside it: they keep the logs an
+the mail server. Loki and Alloy stand beside it: they keep the logs an
 alert is read with. From server 1.11.657, on a Docker host with the
 monitoring stack:
 
-- **Prometheus reads Alertmanager, Loki and Promtail too** (jobs
-  `alertmanager`, `loki` and `promtail` of `prometheus/prometheus.yml`, next
+- **Prometheus reads Alertmanager, Loki and Alloy too** (jobs
+  `alertmanager`, `loki` and `alloy` of `prometheus/prometheus.yml`, next
   to `oscar-server`, `osdm-simulator` and `prometheus`).
 - **Seven alerts watch the chain** (group `oscar.alert-chain` of
   `prometheus/alerts/oscar-alerts.yml`): the table below.
@@ -1778,7 +1834,7 @@ without it says that something on the way is broken.
 | `OscarAlertRuleFailing` (warning) | For 10 minutes: a rule of the group the alert names (label `rule_group`: the rule file and the group) fails at each evaluation. The alerts of that rule cannot fire. | Prometheus's Rules page (`https://<your host>/prometheus/rules`) shows the rule and its error. Correct the rule file, then `docker exec oscar-prometheus kill -HUP 1`. |
 | `OscarAlertmanagerDown` (critical) | Prometheus has had no answer from Alertmanager for 5 minutes. No alert is mailed while it is down, this one included. | `docker ps -a --filter name=oscar-alertmanager`, `docker logs oscar-alertmanager --tail 50`. Alertmanager does not start without a configuration file it accepts: the **Alerting** section of Server Config says which file it has (14.7). |
 | `OscarLokiDown` (warning) | Prometheus has had no answer from Loki for 5 minutes. The containers' logs are not stored meanwhile, and *OSCAR · Logs* shows nothing new. Alerts and metrics go on. | `docker ps -a --filter name=oscar-loki`, `docker logs oscar-loki --tail 50`, `curl -s http://127.0.0.1:3100/ready`. |
-| `OscarPromtailDown` (warning) | Prometheus has had no answer from Promtail for 5 minutes. The containers' logs are not sent to Loki meanwhile. Once it runs again, Promtail sends what it missed from the log files Docker keeps. | `docker ps -a --filter name=oscar-promtail`, `docker logs oscar-promtail --tail 50`. |
+| `OscarAlloyDown` (warning) | Prometheus has had no answer from Alloy for 5 minutes. The containers' logs are not sent to Loki meanwhile. Once it runs again, Alloy sends what it missed from the log files Docker keeps. Promtail's alert, `OscarPromtailDown`, until #1698. | `docker ps -a --filter name=oscar-alloy`, `docker logs oscar-alloy --tail 50`. |
 
 A container made again (a move to new images, a restart) is away for less
 than these delays, and sets none of them off.
@@ -1842,13 +1898,13 @@ sudo $C restart prometheus
 **Check**, a minute later:
 
 ```bash
-sudo docker exec oscar-prometheus promtool query instant http://localhost:9090 'up{job=~"alertmanager|loki|promtail"}'
+sudo docker exec oscar-prometheus promtool query instant http://localhost:9090 'up{job=~"alertmanager|loki|alloy"}'
 sudo docker exec oscar-prometheus promtool query instant http://localhost:9090 'ALERTS{alertname="OscarAlertingHeartbeat"}'
 sudo docker exec oscar-alertmanager amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml --tree alertname=OscarAlertingHeartbeat severity=heartbeat
 ```
 
 - The first prints three lines, one for each of `alertmanager`, `loki` and
-  `promtail`, each ending `=> 1 @[…]`. Fewer than three: Prometheus still has
+  `alloy`, each ending `=> 1 @[…]`. Fewer than three: Prometheus still has
   its earlier configuration. Make its container again:
   `sudo $C up -d --force-recreate prometheus`, then ask again.
 - The second prints one line with `alertstate="firing"`.

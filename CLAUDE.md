@@ -377,6 +377,13 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
 - A secret may come from a file
 - The disaster-recovery status is read only
 - Text answers are compressed by the proxy, never by OSCAR
+- A Docker host's logs are sent to Loki by Alloy
+  - The proof is the CI job *Docker host
+  - Never `tail_from_end`
+  - A host moves from Promtail by its positions
+  - A stage's `source` may be a label of the entry
+  - Docker keeps the line break at the end of each line it logs
+  - A promotion does not make the monitoring again
 - No container mounts the Docker socket
 - The VPS's `oscar` and `oscar-runner` containers are read-only
 - The volume the server shares with Alertmanager is the server's to write; Alertmanager only reads it

@@ -7,7 +7,8 @@
 
 // Grafana Alloy: the logs of OSCAR's pods (namespace oscar: the server and
 // the run dispatcher) to Loki, read through Kubernetes (pods/log), so Alloy
-// needs no folder of the machine. On the VPS, Promtail reads Docker's.
+// needs no folder of the machine. On a Docker host, OSCAR_Deploy/alloy/config.alloy
+// reads the files Docker writes.
 //
 // Not the run pods' logs (namespace oscar-runs): a run's output is test data,
 // kept by OSCAR, encrypted, with the run; Loki has no access control.

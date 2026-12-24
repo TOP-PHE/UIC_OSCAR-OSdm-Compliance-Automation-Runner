@@ -13,9 +13,9 @@
 # chart's own TargetDown alert says so.
 #
 # Alertmanager and Prometheus need no file here: the chart reads their
-# figures itself, and brings its own rules for them. Alloy, which stands in
-# for the VPS's Promtail, is not read: its page listens on the pod's loopback
-# only. On a cluster with no Loki in monitoring, this selects nothing.
+# figures itself, and brings its own rules for them. Alloy, which a Docker
+# host's Prometheus reads, is not read here: its page listens on the pod's
+# loopback only. On a cluster with no Loki in monitoring, this selects nothing.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:

@@ -12,7 +12,7 @@
  *
  * On a Docker host with the monitoring stack, an alert reaches a mailbox by
  * Prometheus (the rules), Alertmanager (the e-mail) and the mail server; Loki
- * and Promtail keep the logs. This file holds together what makes the chain
+ * and Alloy keep the logs. This file holds together what makes the chain
  * watched:
  *  - the rules (OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml, group
  *    oscar.alert-chain): each alert, the figures it reads and the job that
@@ -80,7 +80,7 @@ const ALERTS = {
   OscarAlertRuleFailing: { severity: 'warning', for: '10m', reads: ['prometheus_rule_evaluation_failures_total{job="prometheus"}'] },
   OscarAlertmanagerDown: { severity: 'critical', for: '5m', reads: ['up{job="alertmanager"}'] },
   OscarLokiDown: { severity: 'warning', for: '5m', reads: ['up{job="loki"}'] },
-  OscarPromtailDown: { severity: 'warning', for: '5m', reads: ['up{job="promtail"}'] },
+  OscarAlloyDown: { severity: 'warning', for: '5m', reads: ['up{job="alloy"}'] },
 };
 const NAMES = Object.keys(ALERTS);
 // The labels a figure carries beyond its target's, as the pinned versions
@@ -93,7 +93,7 @@ const SUMMED = {
   prometheus_notifications_dropped_total: { over: 'alertmanager', fn: 'rate' },
 };
 // The jobs the chain adds, and where each service says it listens.
-const JOBS = { alertmanager: 9093, loki: 3100, promtail: 9080 };
+const JOBS = { alertmanager: 9093, loki: 3100, alloy: 12345 };
 
 const ruleOf = (name) => rules.find((r) => r.alert === name);
 const oneLine = (text) => String(text).split(/\s+/).filter(Boolean).join(' ');
@@ -191,7 +191,7 @@ describe('the rules (oscar-alerts.yml, group oscar.alert-chain)', () => {
       'prometheus_notifications_dropped_total{job="prometheus"}',
       'prometheus_notifications_alertmanagers_discovered{job="prometheus"}',
       'prometheus_rule_evaluation_failures_total{job="prometheus"}',
-      'up{job="alertmanager"}', 'up{job="loki"}', 'up{job="promtail"}',
+      'up{job="alertmanager"}', 'up{job="loki"}', 'up{job="alloy"}',
     ]));
   });
 
@@ -280,7 +280,7 @@ describe('the jobs Prometheus reads (prometheus.yml)', () => {
     return Array.isArray(networks) ? networks : Object.keys(networks || { default: null });
   };
 
-  test('Alertmanager, Loki and Promtail each have a job, read at /metrics under their service name', () => {
+  test('Alertmanager, Loki and Alloy each have a job, read at /metrics under their service name', () => {
     for (const [job, port] of Object.entries(JOBS)) {
       const scrape = jobOf(job);
       expect([job, scrape === undefined]).toEqual([job, false]);
@@ -291,7 +291,7 @@ describe('the jobs Prometheus reads (prometheus.yml)', () => {
     // The rules read Prometheus's own figures under the job it already had.
     expect(jobOf('prometheus').static_configs[0].targets).toEqual(['localhost:9090']);
     // The jobs of before are as they were.
-    expect(prometheus.scrape_configs.map((s) => s.job_name)).toEqual(['oscar-server', 'osdm-simulator', 'prometheus', 'alertmanager', 'loki', 'promtail']);
+    expect(prometheus.scrape_configs.map((s) => s.job_name)).toEqual(['oscar-server', 'osdm-simulator', 'prometheus', 'alertmanager', 'loki', 'alloy']);
   });
 
   test('each job names a service of the compose file, on a network Prometheus is on', () => {
@@ -307,12 +307,15 @@ describe('the jobs Prometheus reads (prometheus.yml)', () => {
     expect(compose.services.oscar.environment.ALERTMANAGER_RELOAD_URL).toBe(`http://alertmanager:${JOBS.alertmanager}/-/reload`);
     expect(prometheus.alerting.alertmanagers[0].static_configs[0].targets).toEqual([`alertmanager:${JOBS.alertmanager}`]);
     expect(compose.services.alertmanager.command.filter((arg) => arg.startsWith('--web.listen-address'))).toEqual([]);
-    // Loki and Promtail: their own configuration files.
+    // Loki: its own configuration file. Alloy (#1698): the address its
+    // command listens on, for the containers of its network, and Loki's
+    // address in its own file.
     const loki = yaml.load(read('OSCAR_Deploy/loki/loki-config.yaml'));
-    const promtail = yaml.load(read('OSCAR_Deploy/promtail/promtail-config.yaml'));
     expect(loki.server.http_listen_port).toBe(JOBS.loki);
-    expect(promtail.server.http_listen_port).toBe(JOBS.promtail);
-    expect(promtail.clients[0].url).toBe(`http://loki:${JOBS.loki}/loki/api/v1/push`);
+    expect(compose.services.alloy.command.filter((arg) => arg.startsWith('--server.http.listen-addr')))
+      .toEqual([`--server.http.listen-addr=0.0.0.0:${JOBS.alloy}`]);
+    expect(compose.services.alloy.ports).toBeUndefined();
+    expect(read('OSCAR_Deploy/alloy/config.alloy')).toContain(`url = "http://loki:${JOBS.loki}/loki/api/v1/push"`);
     // Loki answers /metrics to anyone on its network.
     expect(loki.auth_enabled).toBe(false);
   });
@@ -576,9 +579,9 @@ describe('on the tools themselves, in CI (ci/alert-rules.sh)', () => {
       'rm -f "$work/compose.json"',
       'start alertmanager "$am_image" 9093',
       'start loki "$loki_image" 3100 "${loki_mounts[@]}" -- "${loki_command[@]}"',
-      'start promtail "$promtail_image" 9080 "${promtail_mounts[@]}" -- "${promtail_command[@]}"',
+      'start alloy "$alloy_image" 12345 "${alloy_mounts[@]}" -- "${alloy_command[@]}"',
       'start prometheus "$prom_image" 9090 "${prom_mounts[@]}" -- "${prom_command[@]}"',
-      'for job in prometheus alertmanager loki promtail; do',
+      'for job in prometheus alertmanager loki alloy; do',
       'within 120 found "up{job=\\"$job\\"} == 1" || fail',
       'for figure in "${figures[@]}"; do',
       'within 60 found "$figure" || fail',
@@ -594,12 +597,12 @@ describe('on the tools themselves, in CI (ci/alert-rules.sh)', () => {
     }
     expect(script).toContain('labelled \'prometheus_rule_evaluation_failures_total{job="prometheus"}\' rule_group \\');
     // The ports are those of the jobs.
-    const image = { alertmanager: '"$am_image"', loki: '"$loki_image"', promtail: '"$promtail_image"' };
+    const image = { alertmanager: '"$am_image"', loki: '"$loki_image"', alloy: '"$alloy_image"' };
     for (const [job, port] of Object.entries(JOBS)) expect(script).toContain(`start ${job} ${image[job]} ${port} `);
   });
 
   test('the images are the compose file\'s, never written in the script', () => {
-    for (const service of ['prometheus', 'alertmanager', 'loki', 'promtail']) {
+    for (const service of ['prometheus', 'alertmanager', 'loki', 'alloy']) {
       expect(script).toContain(`pick '.services.${service}.image'`);
       const image = compose.services[service].image;
       expect([service, /@sha256:[0-9a-f]{64}$/.test(image)]).toEqual([service, true]);
@@ -705,7 +708,7 @@ describe('the guides', () => {
       + 'sudo $C restart prometheus\n');
     expect(step).toContain('The server writes Alertmanager\'s file at its\nown start');
     // The check asks Prometheus and Alertmanager themselves, with the tools their images hold.
-    expect(step).toContain("sudo docker exec oscar-prometheus promtool query instant http://localhost:9090 'up{job=~\"alertmanager|loki|promtail\"}'");
+    expect(step).toContain("sudo docker exec oscar-prometheus promtool query instant http://localhost:9090 'up{job=~\"alertmanager|loki|alloy\"}'");
     expect(step).toContain(`sudo docker exec oscar-prometheus promtool query instant http://localhost:9090 'ALERTS{alertname="${HEARTBEAT}"}'`);
     expect(step).toContain(`sudo docker exec oscar-alertmanager amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml --tree alertname=${HEARTBEAT} severity=heartbeat`);
     expect(step).toContain(`\`alertname=~"${am.WEEKLY_TEST.alerts.join('|')}"\``);
