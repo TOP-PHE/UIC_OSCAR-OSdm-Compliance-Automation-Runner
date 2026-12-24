@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.717",
+  "current_release": "2026.719",
   "releases": [
     {
       "release": "2026.719",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.671 (listed, current_release not moved): an administrator's sensitive actions ask for the authenticator code again (#1695). An action that gives access, takes a protection away, deletes data or changes where OSCAR sends something (nineteen routes: users, access requests, a company's deletion, the approval of an AI analysis access, Server Config, the alerting configuration, the session secret, and every change of the OSDM Simulator page) is refused with 403 and code \"mfa_code_needed\" unless a code was given in the last ten minutes in that session, at the sign-in or at POST /v1/me/mfa/code. The pages ask for the code in a window, then do the action. Reads, refusals, creating or renaming a company and the reset e-mail sent to an account's owner ask nothing; nothing more is asked of the other roles. What was given is kept in memory: after a restart the next sensitive action asks. No change to the collection or the simulator."
+        "Server 1.11.671: an administrator's sensitive actions ask for the authenticator code again (#1695). An action that gives access, takes a protection away, deletes data or changes where OSCAR sends something (nineteen routes: users, access requests, a company's deletion, the approval of an AI analysis access, Server Config, the alerting configuration, the session secret, and every change of the OSDM Simulator page) is refused with 403 and code \"mfa_code_needed\" unless a code was given in the last ten minutes in that session, at the sign-in or at POST /v1/me/mfa/code. The pages ask for the code in a window, then do the action. Reads, refusals, creating or renaming a company and the reset e-mail sent to an account's owner ask nothing; nothing more is asked of the other roles. What was given is kept in memory: after a restart the next sensitive action asks. No change to the collection or the simulator. Released as 2026.719, with 2026.718."
       ]
     },
     {
