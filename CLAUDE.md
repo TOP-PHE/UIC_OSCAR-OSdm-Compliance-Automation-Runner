@@ -382,7 +382,8 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - Never `tail_from_end`
   - A host moves from Promtail by its positions
   - A stage's `source` may be a label of the entry
-  - Docker keeps the line break at the end of each line it logs
+  - A list of settings that spans lines ends each line with a comma, the last one too
+  - A line read back from Loki is compared without a line break at its end
   - A promotion does not make the monitoring again
 - No container mounts the Docker socket
 - The VPS's `oscar` and `oscar-runner` containers are read-only

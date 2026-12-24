@@ -1072,7 +1072,7 @@ What the first minutes can show, and that is not a fault:
 
 - Loki answers `503` at `http://127.0.0.1:3100/ready` for its first minutes, then `ready`.
 - *OSCAR · Logs* reads *No data* for `oscar` over the last hour when OSCAR wrote nothing in that hour: it keeps no access log, and an idle server is silent. Choose `oscar-grafana`, or a longer period.
-- Alloy's log has `final error sending batch` lines that name a timestamp too old at its start when an old stopped container is still on the host: Loki refuses lines older than seven days. `docker ps -a` shows such a container.
+- Alloy's log can have error lines about a timestamp that is too old at its start, when an old stopped container is still on the host: Loki refuses lines older than seven days. `docker ps -a` shows such a container.
 - Grafana's log has `Database locked, sleeping then retrying` once at its first start (it goes on), and two `level=error` lines about `provisioning/plugins` and `provisioning/alerting`: folders the checkout does not have, since it provisions data sources and dashboards only.
 
 ### 13.9 Read-only containers (#1446)

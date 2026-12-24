@@ -76,9 +76,15 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     a file and asks that the line before it is not sent again. Both can go
     once no host runs Promtail.
   - **A stage's `source` may be a label of the entry** (`filename`), as with
-    Promtail: the CI's container without a name gets its id from it.
-  - **Docker keeps the line break at the end of each line it logs**, and it
-    reaches Loki: a check of a line read back from Loki strips it.
+    Promtail: the CI's container without a name gets its id from it
+    (Alloy's documentation does not say so).
+  - **A list of settings that spans lines ends each line with a comma, the
+    last one too**: Alloy refuses the file otherwise ("missing ',' in field
+    list"). The first CI run found it; a test holds it since.
+  - **A line read back from Loki is compared without a line break at its
+    end**: Docker's file keeps one in each line it logs, and the CI check
+    strips it in case it is sent on (whether Alloy sends it was not looked
+    at).
   - **A promotion does not make the monitoring again**: a change of a
     monitoring service needs its step in the guide (*Server Admin Guide*,
     13.20), and until then the daily host check says `differs`.
