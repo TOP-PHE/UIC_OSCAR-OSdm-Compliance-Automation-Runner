@@ -222,6 +222,11 @@ describe('Alloy', () => {
     expect(config).toMatch(/logging \{\n\s*level = "warn"\n\}/);
   });
 
+  test('git gives the file the line endings a Linux container reads, on any checkout', () => {
+    const rules = read('.gitattributes').split('\n').map((line) => line.trim());
+    expect(rules).toContain('*.alloy text eol=lf');
+  });
+
   test('the CI job "Docker host" starts Loki and Alloy from the compose files and asks Loki what it holds', () => {
     const workflow = yaml.load(read('.github/workflows/ci-kubernetes.yml'));
     const step = workflow.jobs['docker-host'].steps.find((s) => String(s.name).startsWith('Alloy reads the log files'));
