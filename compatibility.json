@@ -4,6 +4,17 @@
   "current_release": "2026.717",
   "releases": [
     {
+      "release": "2026.718",
+      "date": "2026-12-24",
+      "server": "1.11.670",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.670 (listed, current_release not moved): maintenance (#1691). axios 1.22.0 in the Bruno CLI's tree (floor ^1.22.0, one minor above what @usebruno/cli 4.4.0 asks; proxy-from-env leaves the tree, axios carries its own copy): the 224 OSDM 3.8 scenarios give the same recordings with the two trees (65,450 checks, 73 failed as expected, 244 warnings) and load the same 1,238 files of the tree. A unit test of the collection's library no longer depends on the machine's time zone. The Server Admin Guide, 13.19, says when the name lookups of the runs' container are noted and when they are not. No code of the server, of the collection or of the simulator changes."
+      ]
+    },
+    {
       "release": "2026.717",
       "date": "2026-12-24",
       "server": "1.11.669",

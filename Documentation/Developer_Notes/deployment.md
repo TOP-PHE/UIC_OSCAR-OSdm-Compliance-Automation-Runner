@@ -273,9 +273,12 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     and an installation ends with it. `nft -n -j` is read by `python3`, and an
     element the reader does not know fails the reading: a destination is
     never passed over.
-  - Docker asks a container's names of the host's resolvers **from the
-    container's network**, so they are among what is noted: port 53 of a
-    resolver of the host's resolv.conf files is expected (`resolvers()`).
+  - A container's name lookups go to Docker's own resolver. Where that one
+    asks the host's resolvers **from the container's network**, they are
+    among what is noted: port 53 of a resolver of the host's resolv.conf
+    files is expected (`resolvers()`). **On production it asks from the
+    host**, and no line of port 53 is noted (seen 2026-12-24, Docker 29,
+    systemd-resolved; #1691): never write that a resolver line must show.
 - **At each run the server compares the collection it copies with the
   manifest its release published; it tells, it refuses nothing** (#1671,
   1.11.665). `src/utils/collection-manifest.sha256` (the collection's version
