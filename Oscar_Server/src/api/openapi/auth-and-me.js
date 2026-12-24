@@ -97,6 +97,12 @@ module.exports = {
       requestBody: jsonBody('{ code }'),
       responses: { 200: { description: 'On; the new session' }, 400: { description: 'Not six digits' }, 401: { description: 'Not signed in' }, 403: { description: 'Wrong code' }, 409: { description: 'Already on, or nothing being set up' }, 429: MFA_429 } },
   },
+  '/v1/me/mfa/code': {
+    post: { tags: ['Auth'], summary: 'Give a code again, before a sensitive action', security: bearer,
+      description: `Body: { code }. An administrator's action that gives access, takes a protection away, deletes data or changes where OSCAR sends something answers 403 with code "mfa_code_needed" unless a code was given in the last ten minutes in that session: at the sign-in, or here (#1695). Answer: { good_for_seconds }. The code counts for the session that gave it only. ${MFA_CODES} ${ME_MFA_LIMIT}`,
+      requestBody: jsonBody('{ code }'),
+      responses: { 200: { description: '{ good_for_seconds }' }, 400: { description: 'A field refused' }, 401: { description: 'Not signed in' }, 403: { description: 'Wrong code' }, 409: { description: 'The second factor is not on, or the session cannot keep a code' }, 429: MFA_429 } },
+  },
   '/v1/auth/logout': {
     post: { tags: ['Auth'], summary: 'Sign out: the session token is revoked and the cookie cleared', security: bearer,
       description: 'The token (from the session cookie, else the Authorization header) is refused from then on, until it would have expired. Answer { logged_out: true }. At most 300 requests a minute per address, in a bucket of their own: a sign-out uses up no sign-in attempt.',

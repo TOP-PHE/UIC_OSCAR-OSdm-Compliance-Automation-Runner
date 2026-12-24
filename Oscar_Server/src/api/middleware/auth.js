@@ -145,6 +145,9 @@ function requireAuth(req, res, next) {
       return res.status(401).json({ status: 401, title: 'Unauthorized', detail: 'Session no longer valid. Please sign in again.' });
     }
     req.user = user;
+    // The session's own id (#1695): a code given again before a sensitive
+    // action is kept under it (utils/recentCode.js).
+    req.sessionJti = typeof payload.jti === 'string' ? payload.jti : null;
     next();
   } catch {
     // Fail closed: a bad signature, an expired token or a failed blacklist

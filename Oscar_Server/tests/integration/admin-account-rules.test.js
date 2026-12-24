@@ -37,6 +37,7 @@ const { randomUUID: uuidv4 } = require('node:crypto');
 const { run, get, all } = require('../../src/db/db');
 const { ensurePlatformCompany } = require('../../src/api/helpers/shared');
 const mailer = require('../../src/utils/mailer');
+const RecentCode = require('../../src/utils/recentCode');
 
 const app = express();
 app.use(express.json());
@@ -104,7 +105,10 @@ describe("an administrator's own account", () => {
   test('its second factor is another administrator\'s to reset: refused, the factor and the sessions kept', async () => {
     const self = addUser('administrator', PLAT);
     run(`UPDATE users SET mfa_enabled_at = datetime('now'), mfa_secret_enc = 'kept' WHERE id = ?`, [self.id]);
-    const token = jwt.sign({ sub: self.id, email: self.email, companyId: PLAT, role: 'administrator', mfa: true }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' });
+    // #1695: the reset asks for a code given in this session a moment ago; this session has one.
+    const jti = uuidv4();
+    RecentCode.note(jti, self.id);
+    const token = jwt.sign({ sub: self.id, email: self.email, companyId: PLAT, role: 'administrator', mfa: true, jti }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' });
     const res = await request(app).post(`/v1/admin/users/${self.id}/mfa/reset`).set('Authorization', `Bearer ${token}`).send({});
     expect(res.status).toBe(409);
     expect(res.body.detail).toMatch(/another administrator resets it/);

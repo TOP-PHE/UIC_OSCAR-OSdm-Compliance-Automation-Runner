@@ -20,6 +20,7 @@
 
 const pkg = require('../../package.json');
 const { mergePaths } = require('./openapi/common');
+const { withCodeAsked } = require('./openapi/code-asked');
 
 // The routes added to this document in one go, one module per area;
 // the entries above them stay here. tests/unit/openapi-coverage.test.js holds
@@ -126,7 +127,7 @@ module.exports = {
     { name: 'Certifier', description: 'What companies share with certifiers: published coverage reports (#972)' },
     { name: 'Internal', description: 'Not called by the pages: the Bruno runs on the server itself, monitoring, and this document' },
   ],
-  paths: mergePaths({
+  paths: withCodeAsked(mergePaths({
     '/health': {
       get: {
         tags: ['Health'],
@@ -874,5 +875,5 @@ module.exports = {
         },
       },
     },
-  }, ...PATH_MODULES),
+  }, ...PATH_MODULES)),
 };

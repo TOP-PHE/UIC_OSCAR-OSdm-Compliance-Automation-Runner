@@ -33,6 +33,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireRecentCode } = require('../middleware/recentCode');
 const { auditLog } = require('../helpers/shared');
 const { tellOfAction } = require('../helpers/adminNotices');
 const S = require('../../services/simulatorAdmin');
@@ -172,7 +173,7 @@ const tell = (req, subject, done) => tellOfAction(req, { subject, done, page: '/
 
 router.get('/config', (req, res) => res.json(S.configView()));
 
-router.put('/config', async (req, res) => {
+router.put('/config', requireRecentCode, async (req, res) => {
   const { url, key } = req.body || {};
   try {
     const view = await S.saveConfig({ url, key }, actorOf(req));
@@ -184,7 +185,7 @@ router.put('/config', async (req, res) => {
   }
 });
 
-router.delete('/config', (req, res) => {
+router.delete('/config', requireRecentCode, (req, res) => {
   S.removeConfig();
   auditLog(req.user.id, null, req.user.email, 'simulator_config_removed', req);
   tell(req, SETTINGS_CHANGED, "the address and the key of the OSDM simulator's administration were removed");
@@ -229,7 +230,7 @@ router.get('/accounts', async (req, res) => {
   }
 });
 
-router.post('/accounts/:provider', async (req, res) => {
+router.post('/accounts/:provider', requireRecentCode, async (req, res) => {
   const { provider } = req.params;
   const { clientId, kind } = req.body || {};
   try {
@@ -253,7 +254,7 @@ router.post('/accounts/:provider', async (req, res) => {
   }
 });
 
-router.delete('/accounts/:provider/:clientId', async (req, res) => {
+router.delete('/accounts/:provider/:clientId', requireRecentCode, async (req, res) => {
   const { provider, clientId } = req.params;
   try {
     checkProvider(provider);
@@ -267,7 +268,7 @@ router.delete('/accounts/:provider/:clientId', async (req, res) => {
   }
 });
 
-router.post('/accounts/:provider/:clientId/reset-secret', async (req, res) => {
+router.post('/accounts/:provider/:clientId/reset-secret', requireRecentCode, async (req, res) => {
   const { provider, clientId } = req.params;
   try {
     checkProvider(provider);
@@ -284,7 +285,7 @@ router.post('/accounts/:provider/:clientId/reset-secret', async (req, res) => {
 
 // #1631: an account's subscription key, beside its token or alone (the
 // *Subscription key only* mode of API Config); shown once, like a secret.
-router.post('/accounts/:provider/:clientId/subscription-key', async (req, res) => {
+router.post('/accounts/:provider/:clientId/subscription-key', requireRecentCode, async (req, res) => {
   const { provider, clientId } = req.params;
   const { alone = false } = req.body || {};
   try {
@@ -301,7 +302,7 @@ router.post('/accounts/:provider/:clientId/subscription-key', async (req, res) =
   }
 });
 
-router.delete('/accounts/:provider/:clientId/subscription-key', async (req, res) => {
+router.delete('/accounts/:provider/:clientId/subscription-key', requireRecentCode, async (req, res) => {
   const { provider, clientId } = req.params;
   try {
     checkProvider(provider);

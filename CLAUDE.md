@@ -71,6 +71,7 @@ this section until 2026-12-12; each was moved to its note as it was.
 
 How an account is made, signs in and keeps its session; two-factor authentication and the pauses of the sign-in; what an administrator may and may not do; the bootstrap route and the mail settings; and `canUserSeeRun()`, the one rule for reading a run. Code: `Oscar_Server/src/api/routes/auth.js` and `admin.js`, `Oscar_Server/src/api/middleware/auth.js`, `Oscar_Server/src/api/helpers/run-access.js`.
 
+- An administrator's sensitive action asks for a recent code
 - The administrators are told by e-mail of a sensitive administration action
 - An audit line says where it comes from
 - An export writes its audit line through `api/helpers/exports.js`

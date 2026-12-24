@@ -102,7 +102,11 @@ password reset does not lift that pause. Since server 1.11.634 wrong
 passwords and wrong codes typed a few at a time are counted as a series,
 which a right one ends: the owner is told by e-mail at the 20th, and a
 wrong one 3 hours after that e-mail, or later, pauses the count under the
-same rules (*Server Admin Guide*, 13.5 and 13.6).
+same rules (*Server Admin Guide*, 13.5 and 13.6). Since server 1.11.671
+(#1695) an administrator's action that gives access, takes a protection
+away, deletes data or changes where OSCAR sends something asks for a
+code of the second factor given in the last ten minutes in that session
+(*Server Admin Guide*, 13.5).
 
 ### 2.3 Tier C — UIC Certification Reviewer (certifier role)
 
