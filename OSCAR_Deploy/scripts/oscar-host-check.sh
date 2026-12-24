@@ -172,9 +172,13 @@ check_checkout() {
   if ! "${g[@]}" rev-parse --is-inside-work-tree > /dev/null 2>&1; then unknown not_a_checkout; return; fi
   tags=$("${g[@]}" tag --points-at HEAD 2>/dev/null | grep -E '^release-[0-9]{4}\.[0-9]{1,6}$' | sort -V)
   named=$(sed -n 's/^[[:space:]]*"current_release":[[:space:]]*"\([0-9]\{4\}\.[0-9]\{1,6\}\)".*/\1/p' "$REPO/compatibility.json" 2>/dev/null | head -n 1)
+  # A text is given to grep by a here-string, never by a pipe (#1701). grep -q
+  # leaves at its first match; a printf that still writes is then stopped, and
+  # under pipefail the pipe reads "not found": a wrong "differs", now and then
+  # with a short text, every time with a long one.
   if [ -z "$tags" ]; then
     differs no_release_tag_at_head
-  elif printf '%s\n' "$tags" | grep -qxF "release-$named"; then
+  elif grep -qxF "release-$named" <<< "$tags"; then
     RELEASE="release-$named"
   else
     differs release_named_is_not_the_tag
@@ -229,7 +233,7 @@ check_containers() {
     [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$ ]] || continue
     image=$(docker inspect "$name" --format '{{.Config.Image}}' 2>/dev/null) || continue
     found=$((found + 1))
-    printf '%s\n' "$wanted" | grep -qxF "$(plain_image "$image")" || { differs container_image_differs; named "$name"; }
+    grep -qxF "$(plain_image "$image")" <<< "$wanted" || { differs container_image_differs; named "$name"; }
   done
   [ "$found" -gt 0 ] || unknown containers_not_read
 }
@@ -320,8 +324,8 @@ check_ssh() {
 check_firewall() {
   local out
   if ! out=$(ufw status verbose 2>/dev/null) || [ -z "$out" ]; then unknown firewall_not_read; return; fi
-  if ! printf '%s\n' "$out" | grep -q '^Status: active'; then differs firewall_inactive; return; fi
-  printf '%s\n' "$out" | grep -Eq '^Default: (deny|reject) \(incoming\)' || differs incoming_not_denied
+  if ! grep -q '^Status: active' <<< "$out"; then differs firewall_inactive; return; fi
+  grep -Eq '^Default: (deny|reject) \(incoming\)' <<< "$out" || differs incoming_not_denied
 }
 
 # ── alerting ─────────────────────────────────────────────────────────────────
