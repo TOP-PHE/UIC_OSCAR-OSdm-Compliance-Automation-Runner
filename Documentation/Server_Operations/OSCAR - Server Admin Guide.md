@@ -1469,7 +1469,7 @@ sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
 **What is expected.** Two kinds of destination:
 
 - **A host name and port OSCAR knows**, over TCP: the endpoint and the token address each company or provider registered, the endpoints the runs of the last three days were sent to (an endpoint changed yesterday is still where yesterday's runs went), and OSCAR's own address. The server writes them every five minutes in `data/run-destinations.txt`, as host names and ports and nothing else of an address. The timer resolves the names every 15 minutes and remembers what each answered for three days.
-- **Port 53 of a resolver of this host**, since the names a run looks up are asked from the container's network: the resolvers of `/run/systemd/resolve/resolv.conf` and `/etc/resolv.conf`, and those of the container's own `dns` setting.
+- **Port 53 of a resolver of this host**, when the names a run looks up leave by the runs' network: the resolvers of `/run/systemd/resolve/resolv.conf` and `/etc/resolv.conf`, and those of the container's own `dns` setting. On many hosts they do not leave that way: Docker's own resolver asks the host's resolvers itself, from the host, and nothing is noted for a name lookup (seen on a host with Docker 29 and `systemd-resolved`: a run's destination was noted, and no line of port 53). Both are normal; a list without a resolver is not a sign that the noting misses something.
 
 Anything else is **NOT KNOWN**.
 
@@ -1522,6 +1522,7 @@ sudo /usr/local/sbin/oscar-run-destinations remove
 **Limits.**
 
 - IPv4, TCP and UDP. Not IPv6, not ICMP.
+- A name lookup is noted only where it leaves by the runs' network (above): on a host where Docker asks the resolvers itself, which names a run looked up is not known from this list. Where the run then connected to is.
 - What stays inside the runs' network is not noted: the server, which the runs call there, and the address this host has on that network (its gateway). A connection to this host by its public address is noted.
 - The kernel keeps what is noted in memory: a restart of the machine starts it again, and nothing is noted until the timer has put the rules back, two minutes after the start.
 - A name is known by the addresses it answered in the last three days, as this host resolves it.

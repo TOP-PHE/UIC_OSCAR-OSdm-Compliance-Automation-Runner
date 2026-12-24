@@ -242,10 +242,14 @@ describe('which scenario is loaded when OSCAR names none', () => {
   });
 
   test('the day a trip is dated by default is today plus departureDateFromToday days, 10 when unset', () => {
+    // No provider time zone is set here, so the library counts the days in UTC
+    // (#1625): the expected day is UTC's too, whatever this machine's clock says
+    // (#1691: counted on the machine's own date, the test failed during the hours
+    // when that date is not the UTC date).
     const dayAfter = (days) => {
       const d = new Date();
-      d.setDate(d.getDate() + days);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      d.setUTCDate(d.getUTCDate() + days);
+      return d.toISOString().slice(0, 10);
     };
     // A date of the scenario's own takes the place of the default: none here.
     const travelDay = (env) => {
