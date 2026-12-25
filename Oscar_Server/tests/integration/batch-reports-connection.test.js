@@ -191,6 +191,11 @@ describe('two requests written on one connection, through the route', () => {
 
 describe('an answer whose turn does not come', () => {
   const account = crypto.randomUUID();
+  // Places taken by the requests of this file's own routes. Counted, because
+  // the second answer gives its place back `idleMs` after it asked: the two
+  // are held together for that long only, which a slow machine can miss
+  // (#1710: CI failed once on "a place for each request").
+  let taken = 0;
   const idleMs = 60;
   let ended = 0;
   const mini = express();
@@ -199,6 +204,7 @@ describe('an answer whose turn does not come', () => {
   // route's own: nothing of a request sets it.
   const archive = (options) => async (req, res) => {
     const done = archivePlace(account);
+    if (done) taken += 1;
     try {
       await sendBatchReports(res, runs, batch, options);
     } finally {
@@ -217,7 +223,7 @@ describe('an answer whose turn does not come', () => {
     const client = await connectionWriting(server, [ask(), ask('/short')]);
     try {
       await until(() => reads.of(files.at(-1)) === 1, 'the first answer at its last report');
-      await until(() => placesLeft(account) === 0, 'a place for each request');
+      await until(() => taken === 2, 'a place for each request');
       // The second answer ends by itself: nothing closed, the first still under way.
       await until(() => placesLeft(account) === 1, 'the place of the answer that waited');
       expect(ended).toBe(1);
