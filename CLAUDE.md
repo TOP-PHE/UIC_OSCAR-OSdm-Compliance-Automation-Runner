@@ -575,6 +575,7 @@ The size of a body, the reading of another system's answer, the rate limit a rea
   - The journal is tied line to line, and the accounts are compared with it
   - `node --test` takes a glob, not a directory
   - A body over the limit is read to its end before the 413
+  - An answer whose head is sent is cut with `cut(res)`
   - `gamma` exchanges, and has a short-deadline stop place
   - Variants are chosen by a passenger's last name at booking
   - The replay is the before/after check for `library-bruno/`

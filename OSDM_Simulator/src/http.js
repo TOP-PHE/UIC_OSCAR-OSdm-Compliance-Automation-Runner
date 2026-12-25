@@ -102,4 +102,17 @@ function parseJsonObject(buffer) {
   return value;
 }
 
-module.exports = { HttpError, BASE_HEADERS, sendJson, sendProblem, readBody, parseJsonObject };
+/**
+ * Cuts an answer whose head is already sent: it is destroyed, and its
+ * connection with it. An answer that has not its connection yet (`socket` is
+ * null: another answer of the same connection goes first) closes it when its
+ * turn comes. Node gives a destroyed answer its connection all the same
+ * ('socket'), and since Node 24.16 no longer closes it there by itself: the
+ * caller would wait on a connection nothing answers on (#1714).
+ */
+function cut(res) {
+  if (res.socket === null) res.once('socket', (socket) => socket.destroy());
+  res.destroy();
+}
+
+module.exports = { HttpError, BASE_HEADERS, sendJson, sendProblem, readBody, parseJsonObject, cut };

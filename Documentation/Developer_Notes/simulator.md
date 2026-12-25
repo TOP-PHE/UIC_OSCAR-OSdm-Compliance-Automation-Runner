@@ -339,6 +339,18 @@
   - **A body over the limit is read to its end before the 413**, without being
     kept, up to a second limit. Answering while the caller is still sending
     closes the connection under its feet and it never sees the status.
+  - **An answer whose head is sent is cut with `cut(res)`** (`src/http.js`,
+    #1714, 0.91.0), never a bare `res.destroy()`. An answer destroyed before
+    its turn on its connection (another answer goes first: `res.socket` is
+    null) has no connection to close, and since Node 24.16 Node no longer
+    closes it when the turn comes: the caller waits on a connection nothing
+    answers on. `cut()` closes it at that moment ('socket'). The server's
+    twin is `cut(res)` in `helpers/batchReports.js` (#1703).
+    `tests/answer-cut.test.js` writes two requests on one connection (`net`),
+    with `startSimulator({ serve })` to do something around a request.
+    **Node 24.14 still closes that connection by itself**: on such a Node
+    only the stand-in tests tell the change apart; the test on a real
+    connection does on Node 24.16 and later (the CI's, the image's).
   - **`gamma` exchanges, and has a short-deadline stop place** (#611, 0.16.0).
     Exchange state is a hidden `Symbol` on the booking (never serialised);
     with an exchange pre-booked, `POST …/fulfillments` confirms the exchange,

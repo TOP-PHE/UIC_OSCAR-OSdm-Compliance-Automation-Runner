@@ -1680,6 +1680,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [simulator-0.91.0] — 2026-12-25
+
+Issue #1714. Simulator 0.91.0. Server and collection unchanged. An answer cut before its turn on its connection closes that connection itself.
+
+**What to do with this release.**
+- **The update:** *Simulator · update the installed simulator* (started by the merge) installs 0.91.0; the installed simulator then reports 0.91.0 on `/healthz`. Its restart clears every booking and token, as any update does: approve it when no campaign runs on the simulator.
+- **At the start:** no setting, nothing to change in OSCAR.
+
+### Simulator 0.91.0
+- **Found:** a request that fails after the head of its answer was sent gets no Problem: its answer is destroyed (`answerError()`, `app.js`). An answer destroyed before its turn on its connection (another answer of that connection goes first) has no connection yet to close.
+- **Cause:** until Node 24.15, Node closed the connection when such an answer's turn came. Since Node 24.16 it gives the answer its connection and leaves it open: the caller waits on a connection nothing answers on, until it gives up. The simulator runs on Node 24 since #1703.
+- **Now:** `cut(res)` (`src/http.js`): the answer is destroyed, and one that has not its connection yet closes it when it comes. The same closing as the server's archive of reports (1.11.673).
+- **How far it went:** nothing is known to have met it, and no test did. An installed simulator is reached through nginx, which writes one request at a time on a connection to it.
+- **Tests** (`tests/answer-cut.test.js`): `cut()` on stand-ins, with and without a connection; the error path on a stand-in answer that waits its turn; and on real connections: two requests written together, the second failing after its head (the first is answered whole, then the connection is closed), one such request alone (closed, no answer), and two requests both answered (both answers, the connection stays open).
+- **Without the change:** on Node 24.24.0 (the first CI run of this pull request, which held the tests alone) two of them fail: the error path on a stand-in answer, and the two requests on one connection, whose caller was still waiting after 3 seconds. The four others pass. On Node 24.14, which still closed the connection itself, only the first of the two fails.
+- **For the tests:** `startSimulator({ serve })` (`tests/helpers.js`) gives the function the HTTP server calls from the simulator's own, to do something around a request.
+- **Not changed:** the answer to any request that does not fail after its head.
+
+---
+
 ## [server-1.11.674] / [collection-OTST_V2.0.295] — 2026-12-25
 
 Release 2026.722 (`current_release`). Server 1.11.674, listed as 2026.722, is released with it. The collection stays OTST_V2.0.295 and the simulator 0.90.0.

@@ -22,7 +22,7 @@
 
 const crypto = require('node:crypto');
 const { performance } = require('node:perf_hooks');
-const { HttpError, BASE_HEADERS, sendJson, sendProblem, readBody, parseJsonObject } = require('./http');
+const { HttpError, BASE_HEADERS, sendJson, sendProblem, readBody, parseJsonObject, cut } = require('./http');
 const { clientMatches, subscriptionKeyMatches, keyOnlyAccount } = require('./config');
 const { charsOf } = require('./store');
 const { plainAddress, callerKey } = require('./addresses');
@@ -197,8 +197,10 @@ function answerError(req, res, error, asked, dated = {}) {
   // A request refused before its body was read must not be followed by
   // another on the same connection: the rest of that body is still coming.
   if (!req.complete) headers.Connection = 'close';
+  // The head is gone: no Problem can follow it. The answer is cut, and its
+  // connection with it, also when its turn on that connection has not come (#1714).
   if (res.headersSent) {
-    res.destroy();
+    cut(res);
     return res.statusCode;
   }
   if (!known) {
