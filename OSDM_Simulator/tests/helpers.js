@@ -90,7 +90,9 @@ function writeClientsFile(content = SECRETS) {
  * options of the store (its ceilings, #1464), `appOptions` more of the app
  * (trustProxy, adminAddresses, workClock).
  */
-async function startSimulator({ limits = {}, store: givenStore, storeOptions = {}, appOptions = {} } = {}) {
+// `serve` gives the function the HTTP server calls, from the simulator's own:
+// a test that needs something done around a request wraps it there (#1714).
+async function startSimulator({ limits = {}, store: givenStore, storeOptions = {}, appOptions = {}, serve = (app) => app } = {}) {
   const clock = { ms: Date.parse('2026-11-02T09:00:00Z') };
   const now = () => clock.ms;
   const providers = loadAllProviders();
@@ -112,7 +114,7 @@ async function startSimulator({ limits = {}, store: givenStore, storeOptions = {
     log: (entry) => logs.push(entry),
     ...appOptions,
   });
-  const server = http.createServer(app);
+  const server = http.createServer(serve(app));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   // A test that fails before closing its simulator must not hold the test
   // file open for ever (#833): the server and its connections do not keep
