@@ -166,6 +166,13 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     under 24.14.1; `batch-reports-stream.test.js` holds it under any Node (a
     stand-in answer is given its connection after the cut). No other code of
     the server destroys an answer; one that does calls `cut()`.
+  - **A test of an answer that gives up counts what was taken, it does not
+    wait to see it held** (#1710). `batch-reports-connection.test.js` waited
+    for the two places of an account to be held together, while the second
+    answer gives its place back `idleMs` (60 ms) after it asked: a machine
+    that reached the first answer's last report later than that never saw
+    it, and CI failed once. The routes of the test count the places they
+    take. A wait on a state that ends by itself is a race with the clock.
 - **A read of a run's requests names its columns, and none stored after the
   bodies unless it needs it** (#221 review, P9; 1.11.627). `run_requests`
   holds a request's two bodies, its two sets of headers and its context,
