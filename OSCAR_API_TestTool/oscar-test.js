@@ -12,7 +12,7 @@
  * oscar-test — ask OSCAR for conformance tests as a Company API account
  * (OSCAR #1342), wait for the verdict, report it, write JUnit XML.
  *
- * Node 22 or later, no dependency. `node oscar-test.js --help` for the options.
+ * Node 24 or later, no dependency. `node oscar-test.js --help` for the options.
  */
 
 const fs = require('node:fs');

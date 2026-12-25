@@ -13,7 +13,7 @@ scope `runs:read` only), and it cannot read request or response bodies or
 logs. With a key it sees the runs of the company or provider the key was made
 for; with an account, the runs and test requests that account launched.
 
-Node 22 or later. Nothing to install: it has no dependency.
+Node 24 or later. Nothing to install: it has no dependency.
 
 ## 1. Make a key
 

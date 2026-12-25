@@ -44,7 +44,7 @@ const list = (...images) => ({ about: 'test', images });
 describe('the name of an image', () => {
   test('without its tag and its digest; a registry\'s port is not a tag', () => {
     expect(C.nameOf(SAMPLE)).toBe('grafana/alloy');
-    expect(C.nameOf('node:22-slim@sha256:' + 'b'.repeat(64))).toBe('node');
+    expect(C.nameOf('node:24-slim@sha256:' + 'b'.repeat(64))).toBe('node');
     expect(C.nameOf('registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0')).toBe('registry.k8s.io/kube-state-metrics/kube-state-metrics');
     expect(C.nameOf('localhost:5000/team/tool:1.2')).toBe('localhost:5000/team/tool');
     expect(C.nameOf('quay.io/prometheus/node-exporter')).toBe('quay.io/prometheus/node-exporter');
@@ -161,8 +161,8 @@ describe('the list itself', () => {
   });
 
   test('an entry for an image that is not scanned fails', () => {
-    expect(C.notScanned(list(entry()), [SAMPLE, 'node:22-slim'])).toEqual([]);
-    expect(C.notScanned(list(entry()), ['node:22-slim'])).toEqual(['accepted.json accepts CVE-2026-0001 for grafana/alloy, an image the scan does not read: remove the entry']);
+    expect(C.notScanned(list(entry()), [SAMPLE, 'node:24-slim'])).toEqual([]);
+    expect(C.notScanned(list(entry()), ['node:24-slim'])).toEqual(['accepted.json accepts CVE-2026-0001 for grafana/alloy, an image the scan does not read: remove the entry']);
   });
 });
 
@@ -181,10 +181,18 @@ describe('the repository\'s own list', () => {
     expect(C.notScanned(accepted, I.pinnedImages())).toEqual([]);
   });
 
-  test('the pin a finding was accepted for is still the one in the files', () => {
-    // The reasons name versions: moving a pin means reading them again.
-    const reasons = accepted.images.map((e) => `${e.image}: ${e.reason}`).join('\n');
-    expect(reasons).toMatch(/node: [^\n]*cross-spawn 7\.0\.6/);
+  test('nothing is accepted since the base image moved to Node 24, whose npm holds no cross-spawn (#1703)', () => {
+    // The last entry was for `node`: cross-spawn 7.0.6 in the npm 10 that
+    // Node 22 bundles. The base image is still pinned, so still scanned,
+    // and by one reference in every file that names it (its Node version is
+    // held to .nvmrc by dev-tooling.test.js). An entry added later names
+    // versions in its reason: moving a pin means reading it again, and a
+    // test here should then hold the two together.
+    expect(accepted.images).toEqual([]);
+    const base = I.pinnedImages().filter((image) => C.nameOf(image) === 'node');
+    expect(base.length).toBeGreaterThan(0);
+    expect(new Set(base).size).toBe(1);
+    expect(base[0]).toMatch(/^node:\d+-slim@sha256:[0-9a-f]{64}$/);
   });
 
   test('Promtail is pinned by no deployment file, and the list no longer names it (#1698)', () => {
@@ -192,7 +200,7 @@ describe('the repository\'s own list', () => {
     // gets no new image, and its entry here ended with it.
     const named = (text) => text.toLowerCase().includes('promtail');
     expect(I.pinnedImages().filter(named)).toEqual([]);
-    expect(accepted.images.map((e) => e.image)).toEqual(['node']);
+    expect(accepted.images.filter((e) => named(e.image))).toEqual([]);
     expect(I.pinnedImages().filter((image) => C.nameOf(image) === 'grafana/alloy').length).toBeGreaterThan(0);
   });
 });
@@ -227,7 +235,7 @@ describe('main()', () => {
 
   test('image: a list that is wrong fails every image', () => {
     const clean = file('clean.json', report());
-    const result = run(['image', 'node:22-slim', clean], list(entry({ reason: 'short' })));
+    const result = run(['image', 'node:24-slim', clean], list(entry({ reason: 'short' })));
     expect(result.code).toBe(1);
     expect(result.lines).toContainEqual(expect.stringMatching(/gives no reason/));
   });
@@ -239,7 +247,7 @@ describe('main()', () => {
   });
 
   test('listed: 0 when every entry names a scanned image, 1 otherwise', () => {
-    const images = file('images.txt', `${SAMPLE}\r\nnode:22-slim\n\n`);
+    const images = file('images.txt', `${SAMPLE}\r\nnode:24-slim\n\n`);
     const ok = run(['listed', images], list(entry()));
     expect(ok.code).toBe(0);
     expect(ok.lines).toEqual(['accepted until 2027-03-31: CVE-2026-0001 in example.org/lib, image grafana/alloy', 'accepted.json: 1 accepted, 0 to look at']);

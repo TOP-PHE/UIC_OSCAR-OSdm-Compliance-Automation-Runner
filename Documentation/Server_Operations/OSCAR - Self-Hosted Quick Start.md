@@ -21,7 +21,7 @@ differs from this guide.
 
 After ~15 minutes you'll have:
 
-- **OSCAR server** (Node 22, SQLite, Bruno CLI baked in) — the prebuilt
+- **OSCAR server** (Node 24, SQLite, Bruno CLI baked in) — the prebuilt
   `ghcr.io/top-phe/oscar-server` image of the release you choose, named by
   its digest, auto-restarting via Docker. You move to a new release when you
   choose (Step 9)

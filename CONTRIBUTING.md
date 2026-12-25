@@ -61,7 +61,7 @@ npm run dev            # node --watch src/server.js
 The dev server listens on `http://localhost:3001`. Open the same URL in a
 browser to reach the admin UI.
 
-Node 22 or later. The repository says so once, in `.nvmrc`: `nvm use` (or
+Node 24 or later. The repository says so once, in `.nvmrc`: `nvm use` (or
 `fnm use`) in the checkout takes that version. The workflows, the images and
 each package's `engines` name the same one, and a test holds them together.
 
@@ -104,7 +104,7 @@ and stops on a finding. Nothing sets this up for you, and `git push
 
 ## Coding conventions
 
-- **Language**: JavaScript (Node 22+). Files use CommonJS `require`.
+- **Language**: JavaScript (Node 24+). Files use CommonJS `require`.
 - **Style**: enforced by ESLint (`npm run lint`). LF line endings (see
   `.gitattributes`); spaces, two a level, and a newline at the end of a
   file: `.editorconfig` says so to an editor that reads it. `npm run lint` reads the server and the pages with the
@@ -167,15 +167,18 @@ npm ls axios form-data nanoid @faker-js/faker js-yaml rimraf minimatch --all   #
 ### Base image
 
 Both `FROM` lines of `Oscar_Server/Dockerfile` carry the tag and the digest
-(`node:22-slim@sha256:…`). Docker uses the digest; the tag is there for people
+(`node:24-slim@sha256:…`). Docker uses the digest; the tag is there for people
 and for Dependabot. To move to the image the tag points at today:
 
 ```bash
-docker buildx imagetools inspect node:22-slim   # "Digest:" of the index, not of one platform
+docker buildx imagetools inspect node:24-slim   # "Digest:" of the index, not of one platform
 ```
 
 Put that digest on both lines and say in the pull request where it was read.
-A new Node major (`node:24-slim`) is a deliberate migration, not an update.
+A new Node major (`node:26-slim`) is a deliberate migration, not an update:
+`.nvmrc`, the workflows, each package's `engines`, the image lines and the
+guides move in one pull request (developer note *CI, GitHub settings and
+dependencies*, on the pinned base image).
 
 ## Release process
 

@@ -16,7 +16,7 @@ Automation API Guide*, § 10
 ([Documentation/User_Guides](../Documentation/User_Guides/OSCAR%20-%20Test%20Automation%20API%20Guide.md)).
 Copy this folder anywhere: it needs nothing else from the repository.
 
-- **Node 22 or later. No dependency:** nothing to install.
+- **Node 24 or later. No dependency:** nothing to install.
 - **Signs in with OAuth 2.0 client credentials and `private_key_jwt`**
   (RFC 7523). The private key stays on your PC; OSCAR holds only the public key.
 - **Reads results only**, as the API gives them. Logs and message content stay

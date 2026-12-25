@@ -20,7 +20,7 @@ Before starting the server, verify the following are in place:
 
 | Item | Expected value / location |
 |---|---|
-| Node.js | v22.5 or higher (v24 recommended). Run `node -v` to check. |
+| Node.js | v24 or higher. Run `node -v` to check. |
 | Bruno CLI | `C:\Users\patri\AppData\Roaming\npm\bru.cmd` |
 | OTST Collection | `C:\Users\patri\OneDrive\...\OTST_V2.0.1` |
 | Server folder | `C:\Users\patri\OneDrive\...\UIC-OSCAR\oscar-server` |
@@ -423,7 +423,7 @@ Check the server logs for `[runner] No reportGenerator HTML found`. This means `
 ExperimentalWarning: SQLite is an experimental feature and might change at any time
 ```
 
-This is expected on Node.js 22/24. The built-in `node:sqlite` module is stable enough for MVP use. Suppress it with:
+Node.js 22 prints it, and Node.js 24 before 24.15. Since Node.js 24.15 the built-in `node:sqlite` module is a release candidate and prints nothing: the server image (Node.js 24.24) starts without this line. On an earlier Node.js, suppress it with:
 
 ```powershell
 node --no-warnings src/server.js

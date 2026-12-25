@@ -178,7 +178,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     `hasInstallScript` to the lockfile, read that script before deciding;
     a missing native build fails at `bru --version` in the image build.
   - **Both `FROM` lines carry a digest.** Docker Hub rate-limits shared IPs
-    (429); `mirror.gcr.io/v2/library/node/manifests/22-slim` and
+    (429); `mirror.gcr.io/v2/library/node/manifests/24-slim` and
     `public.ecr.aws` give the same index digest without an account. Read the
     index digest, not one platform's. **The simulator's
     `deploy/docker-compose.yml` names the same digest** (pinned by
@@ -187,13 +187,44 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     (#969, 1.11.403). `OSCAR_Deploy/kubernetes/Dockerfile.run` names it
     too (`kubernetes-manifests.test.js`). **The scan of the raw image is
     red for as long as the npm it ships has a CRITICAL finding, whatever
-    the digest**: `cross-spawn` 7.0.6 in npm 10.9.9 since 2026-12-07, and
-    Node 22.24.0 ships the same npm (`nodejs.org/dist/index.json` gives
-    the npm of each release). OSCAR's images remove npm; the simulator's
-    container runs the image as it is and never starts npm. A digest is
-    moved for what Node and Debian fixed (#1651, 1.11.656: 22.23.4 to
-    22.24.0), and the simulator's host then needs `docker compose up -d`:
-    its automatic update only restarts the container.
+    the digest** (`nodejs.org/dist/index.json` gives the npm of each
+    release): `cross-spawn` 7.0.6 in the npm 10.9.9 of every Node 22 from
+    2026-12-07, accepted in the weekly scan's list until the base image
+    moved to Node 24, whose npm 11.21.3 holds no `cross-spawn` (#1703).
+    OSCAR's images remove npm; the simulator's container runs the image as
+    it is and never starts npm. A digest is moved for what Node and Debian
+    fixed (#1651, 1.11.656: 22.23.4 to 22.24.0), and the simulator's host
+    then needs `docker compose up -d`: its automatic update only restarts
+    the container.
+  - **A new Node major is one pull request that moves every place naming
+    it** (#1703, 1.11.673: Node 22 to Node 24, before Node 22's end of life
+    on 2027-04-30). The places: `.nvmrc`, each workflow's `node-version`,
+    the three image lines, the four packages' `engines` and the root entry
+    of the server's lockfile (`dev-tooling.test.js` and
+    `OSDM_Simulator/tests/deploy.test.js` hold them together), then
+    Dependabot's comment, `CONTRIBUTING.md` and the guides. Read four
+    things before choosing the major. The Debian of its `-slim` tag, in
+    `library/node` of `docker-library/official-images`: `24-slim` is
+    bookworm as `22-slim` was, `26-slim` is trixie, a second move in the
+    same step. The history of `node:sqlite` in the target's
+    `doc/api/sqlite.md`: from 24.14 a database opens with SQLite's
+    defensive flag (no `PRAGMA writable_schema`, no `journal_mode = OFF`,
+    no write to a shadow table; OSCAR does none of them), from 24.15 the
+    module is a release candidate and no longer prints its
+    `ExperimentalWarning` when the server starts, and from 24.21
+    `prepare()` throws on a text that holds no statement. The `engines`
+    of the Bruno CLI's tree: `@usebruno/*` 4.4.0 declare none, and the
+    narrowest of the tree, `@faker-js/faker` 10, takes 24 and later. The
+    npm the image bundles, which needs no scanner and no Docker: an
+    image's layers are tar files a registry serves, and
+    `usr/local/lib/node_modules/npm/node_modules/*/package.json` names
+    each package. The proof is the Bruno upgrade's: the suites under the
+    new Node, and the replay of the `_38` scenarios with the old and the
+    new Node running the same `bru.js`. An installed server takes the new
+    Node with its release's image. **The simulator's host needs `docker
+    compose up -d`**, as for a digest, and the simulator's version does
+    not move for it: a version change only restarts the container, on the
+    image it already had.
   - A new Bruno version is a server release (bump + `compatibility.json`),
     even though no server code changes: it is the engine of every run.
     **Prove it with the replay first**: record the `_38` scenarios with the
@@ -315,7 +346,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   remove the entry), on a finding past its entry's day (look for a fixed
   version before giving a new day) and on an entry for one of OSCAR's own
   images. The reasons name versions: read them again when a pin moves
-  (`image-scan-accepted.test.js` holds node's). **To know whether a
+  (`image-scan-accepted.test.js`; the list is empty since #1703). **To know whether a
   newer image fixes a Go finding without a scanner, read the `go.mod` of
   its tag**; for npm inside `node`, `deps/npm/node_modules/<package>/package.json`
   of the Node tag. **A chart's image is overridden in its values by tag

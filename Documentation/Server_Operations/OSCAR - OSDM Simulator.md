@@ -78,7 +78,7 @@ Generate the clients file, with random secrets. It is written as
 existing file is never replaced.
 
 ```bash
-docker run --rm -v /opt/osdm-simulator/OSDM_Simulator:/simulator -w /simulator node:22-slim \
+docker run --rm -v /opt/osdm-simulator/OSDM_Simulator:/simulator -w /simulator node:24-slim \
   node scripts/make-clients.js deploy
 chown 1000:1000 /opt/osdm-simulator/OSDM_Simulator/deploy/clients.json
 ```
@@ -568,7 +568,7 @@ clients file, so the old one is put aside first:
 cd /opt/osdm-simulator/OSDM_Simulator/deploy
 git -C /opt/osdm-simulator pull
 mv clients.json clients.json.old
-docker run --rm -v /opt/osdm-simulator/OSDM_Simulator:/simulator -w /simulator node:22-slim \
+docker run --rm -v /opt/osdm-simulator/OSDM_Simulator:/simulator -w /simulator node:24-slim \
   node scripts/make-clients.js deploy
 chown 1000:1000 clients.json
 docker compose restart

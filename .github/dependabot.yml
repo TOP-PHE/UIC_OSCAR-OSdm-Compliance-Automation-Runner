@@ -116,7 +116,7 @@ updates:
       prefix: "chore(deps)"
       include: scope
 
-  # ── docker: base image (node:22-slim) ──────────────────────────────────────
+  # ── docker: base image (node:24-slim) ──────────────────────────────────────
   - package-ecosystem: docker
     directory: /Oscar_Server
     schedule:
@@ -131,9 +131,9 @@ updates:
       prefix: "chore(deps)"
       include: scope
     ignore:
-      # node base image: the runtime targets node:22-slim (current LTS line) and
-      # the codebase is validated on Node 22. A major image bump (e.g. 26-slim,
-      # PR #112) is a deliberate runtime migration, not a weekly auto-PR.
+      # node base image: the runtime targets node:24-slim (an LTS line, #1703)
+      # and the codebase is validated on Node 24. A major image bump (e.g.
+      # 26-slim, PR #112) is a deliberate runtime migration, not a weekly auto-PR.
       - dependency-name: node
         update-types:
           - version-update:semver-major
