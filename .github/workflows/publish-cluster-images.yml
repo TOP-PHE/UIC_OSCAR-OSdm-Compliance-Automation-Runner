@@ -59,7 +59,7 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ]; then TAG="$INPUT_TAG"; else TAG="${GITHUB_REF#refs/tags/}"; fi
           # release-YYYY.NNN only: nothing else is a release, and the name
           # becomes an image tag below.
-          if ! printf '%s' "$TAG" | grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$'; then
+          if ! grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$' <<< "$TAG"; then
             echo "::error::Not a release tag: refused."
             exit 1
           fi

@@ -41,6 +41,43 @@ describe('every workflow', () => {
       .map((step) => step.name || step.id || '(a step without a name)');
     expect(written).toEqual([]);
   });
+
+  // #1713, after #1701: under pipefail, `printf … | grep -q` reads "not found"
+  // when grep leaves at its first match while printf still writes (the
+  // shell's printf writes a text line by line). A script gives the text by a
+  // here-string, so that the status is grep's alone.
+  const pipedIntoGrep = (line) => /\b(?:printf|echo)\b[^|]*\|\s*grep\s+-\w*q/.test(line);
+
+  test('the form looked for is recognised, and its replacement is not', () => {
+    expect(pipedIntoGrep(String.raw`if printf '%s\n' "$OUT" | grep -Fq "deployed"; then`)).toBe(true);
+    expect(pipedIntoGrep(String.raw`if ! printf '%s' "$TAG" | grep -Eq '^release-[0-9]{4}$'; then`)).toBe(true);
+    expect(pipedIntoGrep('echo "$page" | grep -q nginx')).toBe(true);
+    expect(pipedIntoGrep('if grep -Fq "deployed" <<< "$OUT"; then')).toBe(false);
+    expect(pipedIntoGrep('docker ps --format x | grep -qx oscar')).toBe(false);
+    expect(pipedIntoGrep(String.raw`printf '%s\n' "$OUT" | grep -c deployed`)).toBe(false);
+  });
+
+  test.each(FILES)('%s: no script pipes printf or echo into a grep that leaves at its first match', (name) => {
+    const found = stepsOf(workflow(name))
+      .filter((step) => typeof step.run === 'string')
+      .flatMap((step) => step.run.split('\n')
+        .filter((line) => !line.trim().startsWith('#') && pipedIntoGrep(line))
+        .map((line) => `${step.name || step.id || '(a step without a name)'}: ${line.trim()}`));
+    expect(found).toEqual([]);
+  });
+});
+
+describe('promote-release.yml', () => {
+  const deploy = stepsOf(workflow('promote-release.yml')).find((step) => step.name === 'Refresh host repo and start the image on VPS');
+
+  test('the deploy step reads the script\'s output and its two values without a pipe (#1713)', () => {
+    for (const line of [
+      String.raw`if ! grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$' <<< "$TAG"; then`,
+      String.raw`if ! grep -Eq '^sha256:[0-9a-f]{64}$' <<< "$DIGEST"; then`,
+      'if grep -Fq "the request is not an image digest" <<< "$OUT"; then',
+      'if grep -Fq "deployed ghcr.io/top-phe/oscar-server@$DIGEST" <<< "$OUT"; then',
+    ]) expect(deploy.run).toContain(line);
+  });
 });
 
 describe('auto-tag-on-release.yml', () => {

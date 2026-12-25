@@ -85,6 +85,8 @@ spec:
             - --storage.path=/var/lib/alloy
             # Its own page (configuration, targets) stays in the pod.
             - --server.http.listen-addr=127.0.0.1:12345
+            # No usage statistics to Grafana Labs, as on a Docker host (#1713).
+            - --disable-reporting
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

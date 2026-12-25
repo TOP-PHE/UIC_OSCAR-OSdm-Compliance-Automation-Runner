@@ -56,7 +56,7 @@ jobs:
           TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
-          if ! printf '%s' "$TAG" | grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$'; then
+          if ! grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$' <<< "$TAG"; then
             echo "::error::Not a release tag: refused."
             exit 1
           fi

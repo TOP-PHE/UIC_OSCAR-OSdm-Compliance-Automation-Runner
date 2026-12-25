@@ -383,7 +383,8 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
 - Under `pipefail`, a text is given to `grep -q` by a here-string, never by a pipe
   - It gave the daily host check a wrong `differs`
   - A test of such a line gives it a long text
-  - `promote-release.yml` still pipes the deploy script's output to `grep -Fq` twice
+  - The workflows follow the same rule
+  - The cluster's Alloy has `--disable-reporting` too
 - A Docker host's logs are sent to Loki by Alloy
   - The proof is the CI job *Docker host
   - Never `tail_from_end`

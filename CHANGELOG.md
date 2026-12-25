@@ -911,6 +911,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The workflows read a text without a pipe too, and the cluster's Alloy sends no usage statistics** (#1713; workflows, a cluster's deployment file, tests, a developer note: no version).
+  - **After #1701:** under `pipefail`, `printf … | grep -q` reads "not found" when `grep` leaves at its first match while `printf` still writes. Ten lines of five workflows had the form, in steps whose own script sets `pipefail`.
+  - **Where it mattered:** in `promote-release.yml` the deploy script's output was looked through that way for its `deployed …` line: a wrong "not found" would have failed a promotion that had deployed. In `ci-kubernetes.yml` an error page of nginx was looked through for its version: a wrong "not found" there is a check that passes for nothing. Neither is known to have happened.
+  - **The other lines** give one short value (a tag, a digest, a release): one write, so never a wrong answer; changed with the rest so that one rule holds.
+  - **Now** each is `grep -q… <<< "$text"`. The old and the new form answer the same on 43 values tried (valid, invalid, empty, with a line break), and each of the 63 scripts of the five workflows still parses.
+  - **Tests:** `workflow-scripts.test.js` refuses `printf` or `echo` piped into a `grep -q` in any workflow's script, and holds the four lines of the promotion's deploy step. With one old line put back, both fail.
+  - **The cluster's Alloy** is started with `--disable-reporting`, as a Docker host's since #1698: no usage statistics leave the cluster. Applied with the monitoring stack at a cluster's next update.
+  - **Not changed:** what each step checks, its messages and its exit codes. The mount of Promtail's positions and `legacy_positions_file` on a Docker host stay: a host that moves from Promtail at a later release still needs them. The simulator's own case of an answer destroyed before its turn is kept for its next version (#1714).
 - **The daily check of a Docker host no longer says `differs` for nothing** (#1701; scripts of the host and of the CI, tests, a developer note: no version).
   - **Seen:** the required job failed once on a pull request that changed version numbers only. In its test, the daily check said `differs` for the firewall, which was as expected; the same job passed when run again.
   - **Cause:** `oscar-host-check.sh` runs with `pipefail` and gave a text to `grep -q` through a pipe, at four places. `grep -q` leaves at its first match; a `printf` that still writes is then stopped by a signal, and the pipe reads "not found". With a short text it depends on timing; with a long one it happens every time.
