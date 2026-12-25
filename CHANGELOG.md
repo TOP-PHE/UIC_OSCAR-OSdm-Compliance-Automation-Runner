@@ -1672,6 +1672,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.674] / [collection-OTST_V2.0.295] — 2026-12-25
+
+Release 2026.722 (`current_release`). Server 1.11.674, listed as 2026.722, is released with it. The collection stays OTST_V2.0.295 and the simulator 0.90.0.
+
+**Release 2026.722 (`current_release`)**, with what was merged since 2026.721:
+- Server 1.11.674 (PR #1711, issue #1710): maintenance, four updates Dependabot proposed and what each needs beside it. nodemailer 10.6.10 in the server (two security releases of its address parser). Grafana 13.4.1 on a Docker host and in the cluster's chart (a security release upstream). Grafana Alloy 1.23.0 on a Docker host and on a cluster. Three GitHub actions. One test of the archive of a batch's reports no longer depends on timing. No code of the server, of the collection or of the simulator changes.
+
+Its entry is under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Tags:** `server-v1.11.674` waits for the approval of *Release · auto-tag on merge* run #783: approve it before this PR is merged.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.722`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The server is made again with nodemailer 10.6.10; the collection does not move.
+- **At the start:** no migration, no setting to change.
+- **After it, on the VPS, once:** make the Grafana and Alloy containers again, so that they run the images the compose file now names (13.4.1 and v1.23.0): `sudo $C up -d --no-deps grafana alloy`, `$C` being the compose command of the host's own files as the *Server Admin Guide*, 13.8, builds it. Grafana is away for less than a minute and keeps its users and dashboards (its volume); Alloy goes on where it stopped (its positions are in its volume). A promotion makes the server again, not the monitoring.
+- **Between the promotion and that step:** the daily check of the host says that `oscar-grafana` and `oscar-alloy` differ from the compose files, and `OscarHostCheckDiffers` (warning) can be mailed: it stops with the step.
+- **On k3s:** the monitoring stack is applied again at the next update of the cluster (*OSCAR - k3s on one VPS*, 8a); Grafana then runs 13.4.1 and Alloy 1.23.0.
+- **The simulator's host:** nothing to do.
+- **For the users:** nothing changes, and there is no news entry.
+
+---
+
 ## [server-1.11.673] / [collection-OTST_V2.0.295] — 2026-12-25
 
 Release 2026.721 (`current_release`). Server 1.11.673, listed as 2026.721, is released with it. The collection stays OTST_V2.0.295 and the simulator 0.90.0.

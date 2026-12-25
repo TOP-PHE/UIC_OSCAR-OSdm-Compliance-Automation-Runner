@@ -1,7 +1,7 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.721",
+  "current_release": "2026.722",
   "releases": [
     {
       "release": "2026.722",
@@ -11,7 +11,7 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.674 (listed, current_release not moved): maintenance (#1710), four updates Dependabot proposed, with what each needs beside it. No code of the server, the collection or the simulator changes. nodemailer 10.6.10 (two security releases of its address parser, 10.6.9 and 10.6.10: an address that readers and validators read one way could be delivered to another domain; such an entry now names no mailbox and the send fails). Grafana 13.4.1 on a Docker host (a security release upstream), and the same version in the cluster's chart (13.4.1-distroless, by digest). Grafana Alloy 1.23.0 on a Docker host and on a cluster (the same image, by digest). Three GitHub actions: actions/create-github-app-token 3.5.0, github/codeql-action 4.39.7, SonarSource/sonarqube-scan-action 9.0.0. One test of the archive of a batch's reports no longer depends on a window of 60 ms. After the release that carries this version, on a Docker host: the Grafana and Alloy containers are made again (Server Admin Guide, 13.8), since a promotion makes the server again and not the monitoring."
+        "Server 1.11.674: maintenance (#1710), four updates Dependabot proposed, with what each needs beside it. No code of the server, the collection or the simulator changes. nodemailer 10.6.10 (two security releases of its address parser, 10.6.9 and 10.6.10: an address that readers and validators read one way could be delivered to another domain; such an entry now names no mailbox and the send fails). Grafana 13.4.1 on a Docker host (a security release upstream), and the same version in the cluster's chart (13.4.1-distroless, by digest). Grafana Alloy 1.23.0 on a Docker host and on a cluster (the same image, by digest). Three GitHub actions: actions/create-github-app-token 3.5.0, github/codeql-action 4.39.7, SonarSource/sonarqube-scan-action 9.0.0. One test of the archive of a batch's reports no longer depends on a window of 60 ms. After the release that carries this version, on a Docker host: the Grafana and Alloy containers are made again (Server Admin Guide, 13.8), since a promotion makes the server again and not the monitoring. Released as 2026.722."
       ]
     },
     {
