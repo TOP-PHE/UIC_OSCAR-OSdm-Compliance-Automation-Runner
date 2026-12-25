@@ -879,7 +879,33 @@ describe('every wait ends', () => {
     expect(warn.mock.calls[0]).toEqual([{ idleMs }, 'a batch\'s reports archive was cut: its turn on its connection did not come']);
     await pause(3 * idleMs);
     expect(res.log).toEqual(['destroy']);
-    expect(res.listenerCount('socket') + res.listenerCount('close')).toBe(0);
+    // Nothing waits any more: what is left on the answer closes its connection when its turn comes.
+    expect(res.listenerCount('close')).toBe(0);
+    expect(res.listenerCount('socket')).toBe(1);
+  });
+
+  // #1703: Node up to 24.15 closed the connection of an answer destroyed
+  // before its turn, when the turn came. Node since 24.16 gives it its
+  // connection and sends nothing: the connection stayed open on a request
+  // nothing answered.
+  test('an answer cut before its turn closes its connection when the turn comes, once', async () => {
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = silentWhenDestroyed(fakeAnswer());
+    res.socket = null;
+    await sendBatchReports(res, runs, batch, { idleMs });
+    const connection = { destroy: jest.fn() };
+    res.emit('socket', connection);
+    expect(connection.destroy).toHaveBeenCalledTimes(1);
+    expect(res.listenerCount('socket')).toBe(0);
+  });
+
+  test('an answer cut while it has its connection leaves nothing on itself: destroying it closes the connection', async () => {
+    jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const res = silentWhenDestroyed(fakeAnswer({ takes: () => false }));
+    res.socket = {};
+    await sendBatchReports(res, runs, batch, { idleMs });
+    expect(res.log.at(-1)).toBe('destroy');
+    expect(res.listenerCount('socket') + res.listenerCount('close') + res.listenerCount('drain')).toBe(0);
   });
 
   // In the two tests below the look is not to come before the wait ends: it

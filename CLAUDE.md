@@ -355,6 +355,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A batch's reports are sent as the archive is made
   - An answer that lasts as long as its reader asks again what its route checked, cuts a reader that takes nothing, and is counted per account
   - Every wait of such an answer ends, and it reads nothing before it has its connection
+  - Such an answer is cut through `cut(res)`, which closes the connection of one cut before its turn
 - A read of a run's requests names its columns, and none stored after the bodies unless it needs it
 - Versioned SQLite migrations
 - An index a migration makes is counted in the same step when the database holds statistics

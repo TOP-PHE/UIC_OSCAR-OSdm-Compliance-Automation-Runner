@@ -151,6 +151,21 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     own minute and checks `clearInterval`. Not reached through
     `OSCAR_Deploy/nginx/oscar.conf.example` as written (one connection to
     OSCAR a request), reached by a client that speaks to Node itself.
+  - **Such an answer is cut through `cut(res)`, which closes the connection
+    of one cut before its turn** (#1703, 1.11.673;
+    `helpers/batchReports.js`). An answer destroyed while it has no socket
+    has nothing to close. Up to Node 24.15, Node closed the connection
+    itself when the answer's turn came (`socketDestroyOnConnect`, in
+    `OutgoingMessage.destroy()`). From 24.16 the answer says `close` at the
+    next tick, is still given its connection once the answer before it has
+    ended (`'socket'`), and nothing is sent on it: the connection stays open
+    on a request nothing answers, until its client gives up. `cut()` asks
+    the closing itself on `'socket'`, whatever the Node, and adds nothing to
+    an answer that has its connection. Found by
+    `batch-reports-connection.test.js` under Node 24.24.0, which passed
+    under 24.14.1; `batch-reports-stream.test.js` holds it under any Node (a
+    stand-in answer is given its connection after the cut). No other code of
+    the server destroys an answer; one that does calls `cut()`.
 - **A read of a run's requests names its columns, and none stored after the
   bodies unless it needs it** (#221 review, P9; 1.11.627). `run_requests`
   holds a request's two bodies, its two sets of headers and its context,

@@ -212,8 +212,15 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     no write to a shadow table; OSCAR does none of them), from 24.15 the
     module is a release candidate and no longer prints its
     `ExperimentalWarning` when the server starts, and from 24.21
-    `prepare()` throws on a text that holds no statement. The `engines`
-    of the Bruno CLI's tree: `@usebruno/*` 4.4.0 declare none, and the
+    `prepare()` throws on a text that holds no statement. The HTTP server
+    changes inside a major too: from 24.16 an answer destroyed before its
+    turn on its connection no longer closes that connection
+    (`database-and-performance.md`, `cut(res)`). **So the suites are run
+    under the version the image holds, not only the developer's**: 24.14.1
+    passed where the image's 24.24.0 failed a test. A `node.exe` of
+    `nodejs.org/dist/v<version>/win-x64/`, checked against the published
+    `SHASUMS256.txt`, runs Jest and `bru.js` with nothing installed. The
+    `engines` of the Bruno CLI's tree: `@usebruno/*` 4.4.0 declare none, and the
     narrowest of the tree, `@faker-js/faker` 10, takes 24 and later. The
     npm the image bundles, which needs no scanner and no Docker: an
     image's layers are tar files a registry serves, and
