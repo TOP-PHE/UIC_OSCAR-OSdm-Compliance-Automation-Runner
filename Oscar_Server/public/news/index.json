@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-25-node-24",
+    "date": "December 25, 2026",
+    "tag": "Changed",
+    "title": "Platform update: Node 24",
+    "summary": "OSCAR, its test engine and the OSDM simulator now run on Node 24 in place of Node 22.",
+    "content": "OSCAR, the engine that sends each scenario's requests and the OSDM simulator move from Node 22, which is maintained until April 2027, to Node 24, maintained until April 2028. Every simulator scenario of OSDM 3.8 was run with the test engine under the old and the new Node and gave the same results.\n\nNo action is required of testers and Test Managers. A self-hosted OSCAR takes the new Node with the image of its release. If you run the API test tool or the MCP server on a machine of your own, use Node 24 or later: they are tested under it from now on."
+  },
+  {
     "id": "2026-12-24-code-asked-before-sensitive-admin-action",
     "date": "December 24, 2026",
     "tag": "Security",
