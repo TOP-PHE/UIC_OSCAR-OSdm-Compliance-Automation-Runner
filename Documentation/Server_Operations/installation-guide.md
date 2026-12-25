@@ -366,7 +366,7 @@ Expected:
     "queue":     { "ok": true, "depth": 0, "running": 0 },
     "data_dir":  { "ok": true, "status": "writable" },
     "disk":      { "ok": true, "free_mb": 12345 },
-    "process":   { "ok": true, "uptime_seconds": 42, "memory_mb": 80, "node_version": "v22.x" }
+    "process":   { "ok": true, "uptime_seconds": 42, "memory_mb": 80, "node_version": "v24.x" }
   }
 }
 ```

@@ -21,7 +21,7 @@ Installing it on a host and pointing a company at it:
 
 ## Run it locally
 
-Node 22 or later. There is nothing to install: the simulator has no dependency.
+Node 24 or later. There is nothing to install: the simulator has no dependency.
 
 ```bash
 node scripts/make-clients.js     # writes clients.json with random secrets (git-ignored)

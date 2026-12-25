@@ -12,7 +12,7 @@
 # tag moves, the digest does not, so two builds of the same commit start from
 # the same image. Dependabot (docker ecosystem) proposes the new digest when
 # the tag moves. To update by hand, see CONTRIBUTING.md.
-FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS builder
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS builder
 
 # Build deps for bcrypt native compilation
 RUN apt-get update && \
@@ -33,19 +33,19 @@ RUN npm ci --omit=dev
 #   2. Shrink the runtime image by ~50 MB.
 # OSCAR never invokes npm at runtime — node_modules is already in place
 # (copied from the builder stage below).
-FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 
 WORKDIR /app
 
 # Pull Debian security updates for OS-level packages (libc-bin, libcap2,
-# libsystemd0, …). The node:22-slim tag is rebuilt periodically but tagged
+# libsystemd0, …). The node:24-slim tag is rebuilt periodically but tagged
 # releases can lag Debian's security tracker by days or weeks. Running
 # apt-get upgrade on every image build clears HIGH/CRITICAL CVEs that Trivy
 # would otherwise flag against the base layer
 # (e.g. CVE-2026-0861 glibc memalign, CVE-2026-4878 libcap TOCTOU,
 # CVE-2026-29111 systemd code exec — all fixed in deb12u14 / u3 / u2 point
 # releases that ship in newer base-image rebuilds).
-# ca-certificates: node:22-slim ships WITHOUT the system CA store, so
+# ca-certificates: node:24-slim ships WITHOUT the system CA store, so
 # /etc/ssl/certs does not exist. Every Bruno child process then printed
 # "Cannot open directory /etc/ssl/certs to load OpenSSL certificates."
 # to stderr at startup — harmless (Node verifies TLS against its bundled

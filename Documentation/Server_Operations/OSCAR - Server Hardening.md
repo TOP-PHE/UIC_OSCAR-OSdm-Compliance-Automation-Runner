@@ -206,7 +206,7 @@ deploy key without `command=`.
 | Processes | at most 2048 (`pids_limit`) | at most 64; 256 MB of memory |
 | Root file system | writable (Bruno and the server write outside `/app/data`) | read-only |
 | Port | `127.0.0.1:3001` | `127.0.0.1:3002` |
-| Image | `ghcr.io/top-phe/oscar-server` by the digest the promotion built (`OSCAR_IMAGE_DIGEST` in `.env`), itself built from a base image named by digest | `node:22-slim` by digest, the same as OSCAR's Dockerfile |
+| Image | `ghcr.io/top-phe/oscar-server` by the digest the promotion built (`OSCAR_IMAGE_DIGEST` in `.env`), itself built from a base image named by digest | `node:24-slim` by digest, the same as OSCAR's Dockerfile |
 
 The OSCAR settings were checked with the real server and the real Bruno CLI
 under those limits: `/health` answers 200, and two complete scenarios against

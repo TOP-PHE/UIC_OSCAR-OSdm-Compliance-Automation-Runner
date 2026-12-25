@@ -1,12 +1,4 @@
 {
   "about": "What the weekly image scan accepts (scan-images.yml, check-image.js beside this file): a finding of a third-party image that no published version of the image fixes. An entry names the image (its name alone), the advisory, the package, a reason and the day it ends, six months ahead at most. An entry that matches no finding fails the scan, a finding past its entry's day fails again, and OSCAR's own images are never here.",
-  "images": [
-    {
-      "image": "node",
-      "id": "CVE-2026-137199",
-      "package": "cross-spawn",
-      "until": "2027-03-31",
-      "reason": "Node 22.24.0, the latest Node 22, bundles npm 10.9.9 with cross-spawn 7.0.6: no node:22-slim carries 7.1.0. The advisory is a command injection on Windows when a batch file is started; these images run on Linux. OSCAR's own images remove npm (the required job scans them without this list), and the simulator's container starts node server.js, never npm."
-    }
-  ]
+  "images": []
 }

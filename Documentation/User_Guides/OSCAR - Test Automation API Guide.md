@@ -123,7 +123,7 @@ openssl ecparam -name prime256v1 -genkey -noout -out oscar-ci.key
 openssl ec -in oscar-ci.key -pubout -out oscar-ci.pub
 ```
 
-Without OpenSSL (Windows has none by default), Node 22 or later makes the
+Without OpenSSL (Windows has none by default), Node 24 or later makes the
 same pair. In PowerShell:
 
 ```powershell
@@ -403,7 +403,7 @@ waits for the verdict, prints where each run failed and writes JUnit XML.
 - **For integrators,** it is an example: `src/oscar.js` signs in, `src/run.js`
   asks, waits and reports.
 
-It needs Node 22 or later and nothing else: copy the folder anywhere. Its
+It needs Node 24 or later and nothing else: copy the folder anywhere. Its
 `README.md` lists every option.
 
 ### 10.1 Settings

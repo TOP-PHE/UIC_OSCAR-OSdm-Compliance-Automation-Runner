@@ -49,6 +49,12 @@
  * most. A file that started and was not closed as a whole archive is cut,
  * whatever ended it: the caller's `finally` is always reached, and nothing
  * of a report stays held for a reader.
+ *
+ * An answer is cut through cut(res) (#1703). One cut before its turn has no
+ * connection to close: its connection is closed when its turn comes, after
+ * the answers before it. Node did that by itself up to 24.15; since 24.16 a
+ * destroyed answer is given its connection and nothing is sent on it, which
+ * leaves the connection open on a request nothing answers.
  */
 
 const fs = require('node:fs');
@@ -162,10 +168,22 @@ const connectionOf = (res) => res.req?.socket || null;
 const gone = (res) => Boolean(res.destroyed || connectionOf(res)?.destroyed);
 
 /**
+ * Cuts the answer: it is destroyed, and its connection with it. An answer
+ * that has not its connection yet (`socket` is null) closes it when its turn
+ * comes: Node gives a destroyed answer its connection all the same ('socket'),
+ * and since Node 24.16 no longer closes it there by itself.
+ */
+function cut(res) {
+  if (res.socket === null) res.once('socket', (socket) => socket.destroy());
+  res.destroy();
+}
+
+/**
  * Resolves once the answer says `event`, is destroyed, or its request's
  * connection has closed. Every `idleMs`, `tookNothing()` is asked: true cuts
  * the connection and ends the wait there, since an answer that has not its
- * connection yet says nothing when it is destroyed.
+ * connection yet says nothing when it is destroyed (Node up to 24.15), or
+ * says it a turn later (Node since 24.16).
  */
 function waitOn(res, event, idleMs, tookNothing) {
   return new Promise((resolve) => {
@@ -184,7 +202,7 @@ function waitOn(res, event, idleMs, tookNothing) {
     }
     timer = setInterval(() => {
       if (!tookNothing()) return;
-      res.destroy();
+      cut(res);
       done();
     }, idleMs);
     res.once(event, done);
@@ -253,7 +271,7 @@ async function addEntry(res, zip, name, data, { fileName, about, idleMs, begin }
       refuse(res, 500, 'Zip failed', 'Could not build the report archive.');
     } else {
       logger.warn({ err: err.message, entries: zip.entries }, 'a batch\'s reports archive was cut: the format cannot hold it');
-      res.destroy();
+      cut(res);
     }
     return false;
   }
@@ -276,7 +294,7 @@ function stillRead(res, run, mayRead) {
   if (mayRead(run)) return true;
   if (res.headersSent) {
     logger.warn({ runId: run.id }, 'a batch\'s reports archive was cut: a run of it is no longer the caller\'s to read');
-    res.destroy();
+    cut(res);
   }
   return false;
 }
@@ -317,7 +335,7 @@ async function sendBatchReports(res, runs, batchId, { mayRead = () => true, idle
   } finally {
     // Whatever ended it, an error too: a file that started and was not closed
     // as a whole archive is cut, and nothing of it waits for a reader.
-    if (res.headersSent && !res.writableEnded && !res.destroyed) res.destroy();
+    if (res.headersSent && !res.writableEnded && !res.destroyed) cut(res);
   }
 }
 

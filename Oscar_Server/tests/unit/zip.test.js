@@ -207,7 +207,7 @@ describe('CRC-32', () => {
 
   test("zlib's is the one taken where this Node has it", () => {
     const zlib = require('node:zlib');
-    // Node 22.2 and later; the image and CI run a later 22.
+    // Node 22.2 and later; the image and CI run Node 24.
     expect(typeof zlib.crc32).toBe('function');
     const spy = jest.spyOn(zlib, 'crc32');
     try {

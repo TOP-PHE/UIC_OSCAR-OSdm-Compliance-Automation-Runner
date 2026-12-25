@@ -18,8 +18,12 @@ const path = require('node:path');
 const COMPOSE = fs.readFileSync(path.join(__dirname, '..', 'deploy', 'docker-compose.yml'), 'utf8');
 const DOCKERFILE = fs.readFileSync(path.join(__dirname, '..', '..', 'Oscar_Server', 'Dockerfile'), 'utf8');
 
-const IMAGE_LINE = /^\s*image:\s*(node:22-slim@sha256:[0-9a-f]{64})\s*$/gm;
-const FROM_LINE = /^FROM\s+(node:22-slim@sha256:[0-9a-f]{64})\b/gm;
+const PACKAGE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+
+// The tag is part of what is compared: a new Node major moves the compose
+// file and the Dockerfile in one pull request (#1703).
+const IMAGE_LINE = /^\s*image:\s*(node:\d+-slim@sha256:[0-9a-f]{64})\s*$/gm;
+const FROM_LINE = /^FROM\s+(node:\d+-slim@sha256:[0-9a-f]{64})\b/gm;
 const digestsOf = (text, line) => [...text.matchAll(line)].map(m => m[1]);
 
 test('the image is named by digest, the digest of OSCAR\'s Dockerfile', () => {
@@ -28,6 +32,12 @@ test('the image is named by digest, the digest of OSCAR\'s Dockerfile', () => {
   assert.equal(simulator.length, 1, 'one image line with a digest');
   assert.equal(oscar.size, 1, 'both FROM lines of the Dockerfile name one digest');
   assert.equal(simulator[0], [...oscar][0]);
+});
+
+test('the image\'s Node is the one the package asks for (#1703)', () => {
+  const [image] = digestsOf(COMPOSE, IMAGE_LINE);
+  const major = /^node:(\d+)-slim@/.exec(image)[1];
+  assert.deepEqual(PACKAGE.engines, { node: `>=${major}` });
 });
 
 test('the container runs unprivileged, read-only, on the loopback port only', () => {

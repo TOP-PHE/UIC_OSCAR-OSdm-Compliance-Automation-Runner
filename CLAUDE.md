@@ -42,7 +42,7 @@ turns that off); an OSCAR **administrator** manages tenants, not test content.
   `library-bruno/` (shared JS validators executed *inside* Bruno's sandbox).
   They version independently (see §4) but are released as tested-together
   pairs recorded in `compatibility.json`.
-- **Stack:** Node 22+, built-in `node:sqlite` (no native compile step),
+- **Stack:** Node 24+, built-in `node:sqlite` (no native compile step),
   **Express 5** (since 2026-09-05, #492 — see the Express 5 entry of `ci-and-dependencies.md`),
   `@usebruno/cli` as the actual HTTP-execution engine (spawned as a child
   process by `worker/runner.js`). Vanilla JS + template-literal HTML on the
@@ -173,6 +173,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   - `domutils` ^4.1.0 is a third such floor, and `axios` ^1.21.0 a plain one
   - `--ignore-scripts`
   - Both `FROM` lines carry a digest.
+  - A new Node major is one pull request that moves every place naming it
 - Several Dependabot npm PRs open at once: combine them
 - SonarQube Cloud GitHub App is installed
 - SonarCloud type-checks our JavaScript, and one type can cost 20 minutes
@@ -354,6 +355,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A batch's reports are sent as the archive is made
   - An answer that lasts as long as its reader asks again what its route checked, cuts a reader that takes nothing, and is counted per account
   - Every wait of such an answer ends, and it reads nothing before it has its connection
+  - Such an answer is cut through `cut(res)`, which closes the connection of one cut before its turn
 - A read of a run's requests names its columns, and none stored after the bodies unless it needs it
 - Versioned SQLite migrations
 - An index a migration makes is counted in the same step when the database holds statistics
@@ -658,7 +660,7 @@ npm run lint       # eslint on src/, public/, tests/, scripts/ and the Bruno lib
 npm test           # jest (tests/unit + tests/integration)
 npm run check      # what the required CI job "Lint, audit, test" runs (-- --list, --only lint, --skip audit)
 ```
-Node 22+ required (built-in `node:sqlite`).
+Node 24+ required (built-in `node:sqlite`).
 
 **The developer's tools** (#221 review; tooling, no version):
 - **`npm run check` reads its steps from `ci-server.yml`** (job `lint-and-test`;
