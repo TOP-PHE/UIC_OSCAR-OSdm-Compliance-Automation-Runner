@@ -1664,6 +1664,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.673] / [collection-OTST_V2.0.295] — 2026-12-25
+
+Release 2026.721 (`current_release`). Server 1.11.673, listed as 2026.721, is released with it. The collection stays OTST_V2.0.295 and the simulator 0.90.0.
+
+**Release 2026.721 (`current_release`)**, with what was merged since 2026.720:
+- Without version (PR #1702, issue #1701): the daily check of a Docker host no longer says `differs` for nothing. Its script gave a text to `grep -q` through a pipe under `pipefail`, which could read "not found" for a line that was there; it now reads the text without a pipe. The same form is changed in the restore script and in two scripts of the CI.
+- Server 1.11.673 (PR #1704, issue #1703): the Node that runs OSCAR moves from Node 22 to Node 24. The server's image, the run image and the simulator's compose file name `node:24-slim` (Node 24.24.0, Debian 12 as before); CI, `.nvmrc` and the packages' `engines` say 24. One function of the server changes: the archive of a batch's reports closes itself the connection of an answer cut before its turn, which Node no longer does from 24.16. The weekly image scan has no accepted entry left. Checked with the simulator replay: the same recording of the 224 OSDM 3.8 scenarios and the same exit statuses under Node 22.24.0, 24.14.1 and 24.24.0.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Tags:** `server-v1.11.673` waits for the approval of *Release · auto-tag on merge* run #781: approve it before this PR is merged.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.721`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The server and the runs' container are made again from an image built on Node 24; the collection does not move.
+- **At the start:** no migration, no setting to change. The line `ExperimentalWarning: SQLite is an experimental feature` no longer appears in the server's log.
+- **After it, to read once:** `/health` answers `"node_version": "v24.24.0"` under `checks.process`.
+- **After it, on the VPS, once:** install the daily check of the host again (`sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install`, *Server Admin Guide*, 13.15): its script changed (#1701). Until then its `scripts` line says that the installed copy differs from the checkout's, and `OscarHostCheckDiffers` (warning) can be mailed.
+- **After it, on the simulator's host, once, outside a test campaign:** the simulator's version does not move, so nothing is deployed by itself. Bring the checkout to `main` (`git pull --ff-only`), then `docker compose up -d` in the deployment folder (`/opt/osdm-simulator/OSDM_Simulator/deploy`): the container is made again on `node:24-slim`, and bookings and tokens are lost, as at any restart. Until then the simulator goes on under Node 22, with the same answers.
+- **On k3s:** nothing more than the usual update of a cluster to the release's images (*OSCAR - k3s on one VPS*), which are built on Node 24.
+- **The weekly image scan:** no accepted entry is left (`OSCAR_Deploy/scans/accepted.json` holds an empty list).
+- **A developer's machine** needs Node 24 (`nvm use`).
+- **For the users:** the news say that OSCAR, its test engine and the simulator run on Node 24. Nothing changes in the pages or in a test's results.
+
+---
+
 ## [server-1.11.672] / [collection-OTST_V2.0.295] — 2026-12-24
 
 Release 2026.720 (`current_release`). Server 1.11.672 holds no change of the server's code: the release carries the change of a Docker host's monitoring merged since 2026.719. The collection stays OTST_V2.0.295 and the simulator 0.90.0.
