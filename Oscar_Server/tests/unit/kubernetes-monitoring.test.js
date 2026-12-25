@@ -335,6 +335,8 @@ describe('the logs: Loki and Alloy', () => {
     expect(deployment.spec.replicas).toBe(1);
     expect(deployment.spec.template.spec.containers[0].image).toMatch(/^grafana\/alloy:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
     expect(deployment.spec.template.spec.containers[0].args).toContain('--server.http.listen-addr=127.0.0.1:12345');
+    // No usage statistics leave the cluster, as on a Docker host (#1713).
+    expect(deployment.spec.template.spec.containers[0].args).toContain('--disable-reporting');
     const config = deployment.spec.template.spec.volumes.find(v => v.name === 'config').configMap.name;
     expect(stack.configMapGenerator).toEqual([{ name: config, namespace: 'monitoring', files: ['config.alloy'] }]);
   });

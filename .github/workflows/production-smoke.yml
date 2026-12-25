@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           WANT="${TAG#release-}"
-          if ! printf '%s' "$WANT" | grep -Eq '^[0-9]{4}\.[0-9]{1,6}$'; then
+          if ! grep -Eq '^[0-9]{4}\.[0-9]{1,6}$' <<< "$WANT"; then
             echo "Not a release tag: waiting six minutes, then testing what runs."
             sleep 360
             exit 0

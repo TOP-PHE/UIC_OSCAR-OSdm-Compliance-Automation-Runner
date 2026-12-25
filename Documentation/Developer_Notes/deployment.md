@@ -72,9 +72,17 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     pipefail.
   - A writer that is another program writing once (`docker ps … | grep -q`)
     and a `printf '%s'` of one line are left as they are.
-  - **`promote-release.yml` still pipes the deploy script's output to
-    `grep -Fq` twice** (the "deployed …" line): to change in a PR of its own,
-    merged while no release waits.
+  - **The workflows follow the same rule** (#1713). A step that names no
+    shell runs under `bash -e`, without pipefail; the steps that looked
+    through a text this way all set it themselves (`set -euo pipefail`).
+    In `promote-release.yml` a wrong "not found" for the `deployed …` line
+    would have failed a promotion that deployed; in `ci-kubernetes.yml` the
+    look for nginx's version in an error page would have passed for
+    nothing. `workflow-scripts.test.js` refuses `printf` or `echo` piped
+    into a `grep -q` in any workflow's script, one short value included
+    (one write, so never wrong, but one rule is easier to hold).
+  - **The cluster's Alloy has `--disable-reporting` too** (#1713), as a
+    Docker host's.
 - **A Docker host's logs are sent to Loki by Alloy** (#1698; Promtail until
   then, which gets no new image). `OSCAR_Deploy/alloy/config.alloy`, service
   `alloy` of the metrics overlay: root, for the log files Docker writes; on

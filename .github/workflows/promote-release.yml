@@ -64,7 +64,7 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ]; then TAG="$INPUT_TAG"; else TAG="${GITHUB_REF#refs/tags/}"; fi
           # release-YYYY.NNN only: nothing else is a release, and the name
           # becomes an image tag below.
-          if ! printf '%s' "$TAG" | grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$'; then
+          if ! grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$' <<< "$TAG"; then
             echo "::error::Not a release tag: refused."
             exit 1
           fi
@@ -148,11 +148,11 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          if ! printf '%s' "$TAG" | grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$'; then
+          if ! grep -Eq '^release-[0-9]{4}\.[0-9]{1,6}$' <<< "$TAG"; then
             echo "::error::Not a release tag: nothing deployed."
             exit 1
           fi
-          if ! printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+          if ! grep -Eq '^sha256:[0-9a-f]{64}$' <<< "$DIGEST"; then
             echo "::error::The build gave no image digest: nothing deployed."
             exit 1
           fi
@@ -162,14 +162,14 @@ jobs:
           if [ "$CODE" -ne 0 ]; then
             # The script installed before #1510 takes a digest only, and
             # refuses a request that starts with the release's name.
-            if printf '%s\n' "$OUT" | grep -Fq "the request is not an image digest"; then
+            if grep -Fq "the request is not an image digest" <<< "$OUT"; then
               echo "::error::The script installed on the VPS is older than this workflow: install the new oscar-refresh-collection there (auto-deploy-setup.md, step 4, the update), then run this promotion again."
             fi
             echo "::error::The VPS did not deploy $TAG, $DIGEST (exit $CODE): its lines are above, and in journalctl -t oscar-deploy there."
             exit "$CODE"
           fi
           # Said by the script once the server is healthy on the image.
-          if printf '%s\n' "$OUT" | grep -Fq "deployed ghcr.io/top-phe/oscar-server@$DIGEST"; then
+          if grep -Fq "deployed ghcr.io/top-phe/oscar-server@$DIGEST" <<< "$OUT"; then
             echo "started=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::The VPS did not say it started this image: install the new oscar-refresh-collection there (auto-deploy-setup.md, step 4)."
