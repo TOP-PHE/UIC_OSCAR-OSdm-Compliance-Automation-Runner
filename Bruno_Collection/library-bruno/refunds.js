@@ -15,7 +15,6 @@ const { providerNowMs } = require('./providerClock.js');
 module.exports = {
   postPatchRefundOfferResponse,
   validateRefundOfferResponse,
-  validateRefundFee: validateRefundFeeLocal,
   validateRefundableAmount: validateRefundableAmountLocal,
   validateRefundAppliedOverruleCode,
   refundScope,
@@ -828,15 +827,6 @@ function validateRefundOfferResponse(refundOffer, index, expectedRefundOperation
   // The fulfilments the offer lists: what OSDM requires of them is checked,
   // the rest is a WARNING that says what it rests on (offerFulfillments.js).
   require('./offerFulfillments.js').checkOfferFulfillments(`Refund offer[${index}]`, refundOffer.fulfillments, expectedFulfillmentStatus);
-}
-
-// Exported as validateRefundFee.
-function validateRefundFeeLocal(refundFee) {
-  validationLogger(`[DEBUG] Validating refund fee: ${refundFee.amount} ${refundFee.currency}`);
-  test(`Refund fee is valid and non-negative`, () => {
-    expect(refundFee.amount).to.be.at.least(0);
-    validationLogger(`[DEBUG] Refund fee amount: ${refundFee.amount} (non-negative)`);
-  });
 }
 
 // Exported as validateRefundableAmount.

@@ -117,7 +117,6 @@ describe('the access request form, with no mail server', () => {
 describe('the mailer, with no mail server', () => {
   const senders = [
     ['a confirmation', () => mailer.sendVerificationEmail({ to: 'a@developer-links.example', verificationUrl: 'https://oscar.example.org/verify?token=abc' })],
-    ['a request to approve', () => mailer.sendPendingApprovalEmail({ to: ['a@developer-links.example'], applicantEmail: 'b@developer-links.example', companyName: 'A company', reviewUrl: 'https://oscar.example.org/admin.html' })],
     ['a password reset', () => mailer.sendPasswordResetEmail({ to: 'a@developer-links.example', resetUrl: 'https://oscar.example.org/reset-password.html?token=abc' })],
     ['a notice', () => mailer.sendAccountNotice({ to: 'a@developer-links.example', subject: 'S', heading: 'H', lines: ['L'] })],
   ];

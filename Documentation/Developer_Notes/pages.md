@@ -81,9 +81,10 @@
   live `value` / `checked` of every field beside the HTML.
 - **An input in Test Config is looked up in a table too: no delegate of the
   page is a switch any more** (#1405, 1.11.575; M2, fifth function).
-  `INPUT_ACTIONS` (29 actions), 17 functions `input<Action>`, and
-  `INPUT_GROUPS`, the 7 handlers tried first, two of them the change's own
-  (`changeExchange`, `changeNonTrip`). **Four actions share one function**
+  `INPUT_ACTIONS`, the functions `input<Action>`, and `INPUT_GROUPS`, the
+  handlers tried first, two of them the change's own (`changeExchange`,
+  `changeNonTrip`). How many there are is read in the tables: a number
+  written here is behind at the next action. **Four actions share one function**
   (`inputSetScenarioExpiryMaxWait`, the maximum waits of four expiry tests),
   which reads which action it is run for: **the input delegate calls
   `act(el, e, action)`**, the two others `act(el, e)`. `set-pax-input` is in

@@ -445,6 +445,24 @@ function _dayPatternLabel(days) {
   return d.map(x => _DAY_SHORT[x] || x).join(',');
 }
 
+// #717: an existing set of the group's route and product category, with no
+// operating days, holding one of `services`, not already taken by another
+// pattern of the same route (the first pattern takes it).
+function _uncalendaredTwin(existing, g, services, taken) {
+  const keys = new Set(services.map(serviceKey));
+  return (existing || []).find(r => {
+    if (!r || r.resource_type !== 'TRAIN') return false;
+    const d = r.data || {};
+    if (d.originURN !== g.originURN || d.destinationURN !== g.destinationURN) return false;
+    if ((d.productCategoryRef || '') !== (g.productCategoryRef || '')) return false;
+    if (Array.isArray(d.daysOfWeek) && d.daysOfWeek.length) return false;
+    if (taken.has(r.id)) return false;
+    const hit = (Array.isArray(d.services) ? d.services : []).some(s => keys.has(serviceKey(s)));
+    if (hit) taken.add(r.id);
+    return hit;
+  }) || null;
+}
+
 /**
  * Group harvested service records into desired train sets, then reconcile
  * against the company's existing TRAIN resources.
@@ -468,24 +486,6 @@ function _dayPatternLabel(days) {
  *   summary: object
  * }}
  */
-// #717: an existing set of the group's route and product category, with no
-// operating days, holding one of `services`, not already taken by another
-// pattern of the same route (the first pattern takes it).
-function _uncalendaredTwin(existing, g, services, taken) {
-  const keys = new Set(services.map(serviceKey));
-  return (existing || []).find(r => {
-    if (!r || r.resource_type !== 'TRAIN') return false;
-    const d = r.data || {};
-    if (d.originURN !== g.originURN || d.destinationURN !== g.destinationURN) return false;
-    if ((d.productCategoryRef || '') !== (g.productCategoryRef || '')) return false;
-    if (Array.isArray(d.daysOfWeek) && d.daysOfWeek.length) return false;
-    if (taken.has(r.id)) return false;
-    const hit = (Array.isArray(d.services) ? d.services : []).some(s => keys.has(serviceKey(s)));
-    if (hit) taken.add(r.id);
-    return hit;
-  }) || null;
-}
-
 function groupAndMerge(harvested, existing, catalog) {
   catalog = catalog || {};
   const catTravel  = Array.isArray(catalog.travelClasses)  ? catalog.travelClasses  : [];

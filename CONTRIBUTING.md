@@ -185,14 +185,17 @@ dependencies*, on the pinned base image).
 OSCAR ships independently versioned subsystems with a central compatibility
 matrix. Maintainers tag releases:
 
-- `server-vX.Y.Z` — server-only (an image tagged with that version;
-  production changes only with a release tag)
-- `collection-v...` — Bruno collection change (no image rebuild)
-- `release-YYYY.MM` — combined known-good combination
+- `server-vX.Y.Z` — the server's version (an image tagged with that
+  version; production changes only with a release tag)
+- `release-YYYY.NNN` — a server and a collection tested together, named by
+  `current_release` in `compatibility.json`
+- `simulator-X.Y.Z` — the simulator's version
 
-The auto-tag workflow detects version bumps in `Oscar_Server/package.json`
-or in `compatibility.json` and creates the matching Git tag automatically.
-Contributors don't need to tag anything manually.
+A workflow sees a version move on `main` (`Oscar_Server/package.json`,
+`current_release` in `compatibility.json`, `OSDM_Simulator/package.json`) and
+creates the matching Git tag. A change of the collection alone has no tag of
+its own: it is released with the next release. Contributors don't need to
+tag anything manually.
 
 ## Pinned GitHub Actions
 

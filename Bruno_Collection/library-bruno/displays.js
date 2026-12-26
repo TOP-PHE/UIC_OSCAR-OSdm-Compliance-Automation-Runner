@@ -2,13 +2,12 @@
  * displays.js — reporting/console output helpers shared across the collection.
  *
  * `validationLogger(msg)` is the env-scoped logger every step uses (its lines are
- * captured into the HTML report); the display* functions pretty-print the offer /
- * booking / fulfilled-booking responses for the console + report.
+ * captured into the HTML report); the display* functions pretty-print the offer
+ * and fulfilled-booking responses for the console + report.
  */
 module.exports = {
   validationLogger,
   displayOfferResponse,
-  displayBookingResponse,
   displayFulFilledBooking,
   logStepStart
 };
@@ -279,68 +278,6 @@ function displayOfferResponse(response) {
     });
   } catch (error) {
     validationLogger(`[FULL] Error processing the offer response: ${error.message}`);
-  }
-}
-
-function displayBookingResponse(response) {
-  try {
-    const booking = response?.booking;
-    if (!booking) { validationLogger("[FULL] displayBookingResponse: no booking in response"); return; }
-
-    validationLogger(`[FULL] Booking ID: ${booking.id ?? "N/A"}`);
-    validationLogger(`[FULL] Booking Code: ${booking.bookingCode ?? "N/A"}`);
-    validationLogger(`[FULL] External Reference: ${booking.externalRef ?? "N/A"}`);
-    validationLogger(`[FULL] Created On: ${booking.createdOn ?? "N/A"}`);
-    validationLogger(`[FULL] Provisional Price: ${booking.provisionalPrice?.amount ?? "N/A"} ${booking.provisionalPrice?.currency ?? ""}`);
-    validationLogger(`[FULL] Number of Passengers: ${booking.passengers?.length ?? 0}`);
-
-    (booking.passengers || []).forEach((passenger, passengerIndex) => {
-      validationLogger(`[FULL] Passenger ${passengerIndex + 1} Details:`);
-      validationLogger(`[FULL]   Passenger ID: ${passenger?.id ?? "N/A"}`);
-      validationLogger(`[FULL]   Type: ${passenger?.type ?? "N/A"}`);
-      validationLogger(`[FULL]   Date of Birth: ${passenger?.dateOfBirth ?? "N/A"}`);
-      validationLogger(`[FULL]   Cards: ${passenger?.cards ? cardCodes(passenger.cards) : "None"}`);
-    });
-
-    (booking.trips || []).forEach((trip, tripIndex) => {
-      validationLogger(`[FULL] Trip ${tripIndex + 1} Summary: ${trip?.summary ?? "N/A"}`);
-      validationLogger(`[FULL]   Trip ID: ${trip?.id ?? "N/A"}`);
-      validationLogger(`[FULL]   Direction: ${trip?.direction ?? "N/A"}`);
-      validationLogger(`[FULL]   Start Time: ${trip?.startTime ?? "N/A"}`);
-      validationLogger(`[FULL]   End Time: ${trip?.endTime ?? "N/A"}`);
-      validationLogger(`[FULL]   Duration: ${trip?.duration ?? "N/A"}`);
-      validationLogger(`[FULL]   Distance: ${trip?.distance ?? "N/A"} meters`);
-
-      (trip?.legs || []).forEach((leg, legIndex) => {
-        validationLogger(`[FULL]     Leg ${legIndex + 1} Details:`);
-        validationLogger(`[FULL]       Leg ID: ${leg?.id ?? "N/A"}`);
-        validationLogger(`[FULL]       Start Stop Place Name: ${leg?.timedLeg?.start?.stopPlaceName ?? "N/A"}`);
-        validationLogger(`[FULL]       End Stop Place Name: ${leg?.timedLeg?.end?.stopPlaceName ?? "N/A"}`);
-        validationLogger(`[FULL]       Start Time: ${leg?.timedLeg?.start?.serviceDeparture?.timetabledTime ?? "N/A"}`);
-        validationLogger(`[FULL]       End Time: ${leg?.timedLeg?.end?.serviceArrival?.timetabledTime ?? "N/A"}`);
-        validationLogger(`[FULL]       Vehicle Numbers: ${leg?.timedLeg?.service?.vehicleNumbers?.join(", ") ?? "None"}`);
-        validationLogger(`[FULL]       Line Numbers: ${leg?.timedLeg?.service?.lineNumbers?.join(", ") ?? "None"}`);
-      });
-    });
-
-    (booking.bookedOffers || []).forEach((offer, offerIndex) => {
-      validationLogger(`[FULL] Offer ${offerIndex + 1} Details:`);
-      validationLogger(`[FULL]   Offer ID: ${offer?.offerId ?? "N/A"}`);
-      validationLogger(`[FULL]   Reservations: ${offer?.reservations?.length ?? 0} reservation(s)`);
-
-      (offer?.reservations || []).forEach((reservation, reservationIndex) => {
-        validationLogger(`[FULL]     Reservation ${reservationIndex + 1} Details:`);
-        validationLogger(`[FULL]       Object Type: ${reservation?.objectType ?? "N/A"}`);
-        validationLogger(`[FULL]       Status: ${reservation?.status ?? "N/A"}`);
-        validationLogger(`[FULL]       Valid From: ${reservation?.validFrom ?? "N/A"}`);
-        validationLogger(`[FULL]       Valid Until: ${reservation?.validUntil ?? "N/A"}`);
-        validationLogger(`[FULL]       Price: ${reservation?.price?.amount ?? "N/A"} ${reservation?.price?.currency ?? ""}`);
-        validationLogger(`[FULL]       Refundable: ${reservation?.refundable ?? "N/A"}`);
-        validationLogger(`[FULL]       Exchangeable: ${reservation?.exchangeable ?? "N/A"}`);
-      });
-    });
-  } catch (error) {
-    validationLogger(`[FULL] Error in displayBookingResponse: ${error.message}`);
   }
 }
 

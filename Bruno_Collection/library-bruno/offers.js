@@ -562,6 +562,8 @@ function searchTripOffers(body, { log = false } = {}) {
   return offers;
 }
 
+// ── The offer a sale goes on with ────────────────────────────────────
+
 function validateSelectedOfferAdmission(selOffer, scenarioTypeStr, overallFlexibility) {
   if (!selOffer?.admissionOfferParts) return;
 

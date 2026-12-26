@@ -8,17 +8,24 @@
 'use strict';
 
 /**
- * runner.js — Bruno execution worker
+ * runner.js — the worker that carries out one run
  *
- * For each run job this module:
- *  1. Loads and decrypts company credentials from DB
- *  2. Fetches OAuth2 token if auth_mode = 'oauth2'
- *  3. Generates an ephemeral Bruno environment .yml file
- *  4. Spawns bru.cmd via child_process (cwd = collection dir)
- *  5. Streams stdout/stderr to run_events table in real-time
- *  6. Invokes mergeReport.js to produce the HTML report
- *  7. Links produced artifacts to run_artifacts table
- *  8. Updates run status and cleans up temp env file
+ * For each run this module (runSteps(), stage by stage):
+ *  1. reads the run, its company and the person it runs for, and refuses
+ *     what may not start (the data file, the Test Framework, the endpoint);
+ *  2. takes the tester's OSDM credentials for that company, and an access
+ *     token when they need one (worker/access-token.js);
+ *  3. writes the run's Bruno environment file, in a folder of the run's own
+ *     (a copy of the collection) when runs go in parallel or are isolated;
+ *  4. starts the Bruno CLI through worker/launcher.js: a child process, the
+ *     runner container's agent or a pod of the run's own, by RUN_ISOLATION;
+ *  5. logs the run's output line by line, written with the others
+ *     (worker/runLog.js), under the run's time limits;
+ *  6. has the collection's mergeReport.js make the HTML report, and records
+ *     the files produced in run_artifacts;
+ *  7. removes the environment file, and the run's folder when it has one;
+ *  8. stores the results (reports/structureResults.js) and sets the run's
+ *     status.
  */
 
 const path        = require('node:path');

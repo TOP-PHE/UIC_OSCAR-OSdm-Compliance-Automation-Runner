@@ -493,9 +493,6 @@ function openDeleteModal() {
 function closeDeleteModal() {
   document.getElementById('delete-modal').style.display = 'none';
 }
-function closeModalOnOverlay(e) {
-  if (e.target === document.getElementById('delete-modal')) closeDeleteModal();
-}
 
 async function confirmDelete() {
   closeDeleteModal();

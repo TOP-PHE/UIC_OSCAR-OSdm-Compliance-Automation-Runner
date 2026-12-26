@@ -7,18 +7,23 @@ http://www.apache.org/licenses/LICENSE-2.0
 /**
  * osdmSchemas.js — compact, version-matched OSDM System-Information schemas
  * ========================================================================
- * GENERATED FILE — do not hand-edit. Compact JSON-Schema-style descriptors for
- * the System-Information response components, one set per published OSDM
- * version (v3.4-v3.8). Used by osdmSchema.js for Layer-2 (deep, version-matched)
- * compliance validation, selected via getComplianceVersion().
+ * Compact JSON-Schema-style descriptors for the System-Information response
+ * components, one set per published OSDM version (v3.4-v3.8). Used by
+ * osdmSchema.js for Layer-2 (deep, version-matched) compliance validation,
+ * selected via getComplianceVersion().
  *
- * Generation (from https://github.com/UnionInternationalCheminsdeFer/OSDM
+ * The descriptors were made once, in May 2026 (#105 Stage 3), by a script
+ * that is not in the repository, and have not changed since. No generator
+ * of the repository writes this file: generate-osdm-request-schemas.js
+ * writes osdmRequestSchemas.js, and generate-osdm-response-schemas.js the
+ * simulator's test fixture. A descriptor for another OSDM version is written
+ * here by hand, by the rules the first ones were made with (from
+ * https://github.com/UnionInternationalCheminsdeFer/OSDM
  *   gh-pages/specification/v<X>/OSDM-online-api-v<X>.0.yml):
  *   - resolve $ref; bound depth to 2 levels (top + one nested level);
  *   - x-extensible-enum -> plain string (OSDM permits values beyond the list);
  *   - oneOf/anyOf (polymorphic) -> relaxed to { type: 'object' };
  *   - allOf -> merged; circular refs -> relaxed to { type: 'object' }.
- * To regenerate after a spec bump, re-run the generator (see #105 Stage 3).
  */
 
 'use strict';

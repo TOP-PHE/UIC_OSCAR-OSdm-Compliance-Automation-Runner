@@ -66,23 +66,22 @@ function runSecret({ runId, envName, envYml, env, resultsUrl }) {
   };
 }
 
-/**
- * The Job of one run.
- * @param {object} run       { runId, deadlineSeconds }
- * @param {object} settings  { image, serviceAccount, cpuRequest, cpuLimit,
- *                             memoryRequest, memoryLimit, runtimeClass? }
- */
 // The emptyDir of one of a run pod's two folders. On disk, as before #1307:
 // no size of its own, the node's disk is the limit.
 function folderOf(name, where) {
   return where === 'disk' ? {} : { medium: 'Memory', sizeLimit: FOLDER_SIZES[name] };
 }
 
+/**
+ * The Job of one run.
+ * @param {object} run       { runId, deadlineSeconds }
+ * @param {object} settings  { image, serviceAccount, cpuRequest, cpuLimit,
+ *                             memoryRequest, memoryLimit, runtimeClass? }
+ */
 function runJob({ runId, deadlineSeconds }, settings) {
   return jobOf(jobNameOf(runId), { ...LABELS, [RUN_ID_LABEL]: runId }, deadlineSeconds, settings);
 }
 
-// The Job of a run, or of a kept pod: one pod spec for both.
 // RUN_POD_USER, "uid:group", both above 0 (#1438): the run pods' user and
 // group, named in their pod (a scanner cannot see the image's). Empty: the
 // platform's own (OpenShift chooses them, and refuses a fixed uid).
@@ -94,6 +93,7 @@ function podUserOf(value) {
   return { runAsUser, runAsGroup };
 }
 
+// The Job of a run, or of a kept pod: one pod spec for both.
 function jobOf(name, labels, deadlineSeconds, settings) {
   const podSpec = {
     restartPolicy: 'Never',

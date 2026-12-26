@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.732",
+      "date": "2026-12-26",
+      "server": "1.11.683",
+      "collection": "OTST_V2.0.297",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Comments only, and unused code removed (#1724): no behaviour changes. Section banners head the code they name (offers.js, scenarioParser.js, bookings.js, server.js, routes/admin.js); doc blocks are back above their function (jobSpec.js, requestedInformation.js, auth.js, timetable-discovery.js, access-token.js); the headers of worker/runner.js, of the schema route and of osdmSchemas.js say today's code. Removed, called by no code: validateRefundFee(), displayBookingResponse(), sendPendingApprovalEmail() with its tests, the stubs of the former wizard in scenarios.js, closeModalOnOverlay(), addWarn(). Notes, CLAUDE.md, README.md and CONTRIBUTING.md: counts and statements that had moved. Collection OTST_V2.0.297: comments, and the two unused functions."
+      ]
+    },
+    {
       "release": "2026.731",
       "date": "2026-12-26",
       "server": "1.11.682",

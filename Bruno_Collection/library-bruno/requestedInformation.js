@@ -455,12 +455,6 @@ function buildPurchaserModelFromAdditionalData(purchaserAdditional, purchaserSpe
 // is reported as an unknown path (S3 — WARN, allow-list may be incomplete).
 const KNOWN_LAST_SEGMENTS = new Set(Object.keys(SCENARIO_FIELDS));
 
-/**
- * Static issues for a parsed expression's leaves.
- * @param {object} ast              parsed AST
- * @param {number} [passengerCount] number of passengers in the request (for index range)
- * @returns {{ indexErrors:Array, unknownPaths:string[] }}
- */
 // How a check message names an out-of-range index and an unmet attribute.
 /** @returns {string} */
 function indexErrorText(e) {
@@ -472,6 +466,12 @@ function unmetText(u) {
   return `${u.scenarioField}@${u.passengerRef}`;
 }
 
+/**
+ * Static issues for a parsed expression's leaves.
+ * @param {object} ast              parsed AST
+ * @param {number} [passengerCount] number of passengers in the request (for index range)
+ * @returns {{ indexErrors:Array, unknownPaths:string[], unknownRoots:string[] }}
+ */
 function staticIssues(ast, passengerCount) {
   const leaves = ast ? collectLeaves(ast) : [];
   const indexErrors = [];
