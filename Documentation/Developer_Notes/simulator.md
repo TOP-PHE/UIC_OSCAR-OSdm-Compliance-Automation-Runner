@@ -332,6 +332,26 @@
     `ACCOUNT_KINDS`; the three alerts to their promtool cases by
     `simulator-journal-alerts.test.js`. An OSCAR test that builds a
     simulator calls `metrics.watchJournal()` as `server.js` does.
+    **#1723 (simulator 0.92.0): the journal is the administrators' actions,
+    read a piece at a time.** `walkFile()` reads the file in pieces of
+    `PIECE_BYTES` through a `StringDecoder` and hands each line to
+    `createWalk()`, which keeps where the tied part ends, the counts and the
+    first `MAX_BREAKS_LISTED` breaks, nothing else: **`check()` no longer
+    answers `entries`; who compares with them passes `onEntry`**, as
+    `accounts.check()` does with `journalStates().take`. A line over
+    `MAX_LINE_CHARS` is dropped as it comes and counts as one that does not
+    read. There is no size past which a journal is not read; the walk is
+    synchronous, about 9 ms a megabyte (110 MB in 1 s, measured), at a start,
+    daily and at each `GET /admin/api/audit`. `scan(text)` is the same walk
+    over a text in hand, with every break and the entries, for the tests.
+    **At a start, one line past the end written down is the process stopped
+    between its two writes; more is a break** (`end_added`, written as
+    `journal_break_found`). **A refused key writes no line of its own**: the
+    first of a window does (`createFailureCounter().written()`, with
+    `until`), each one is a line of the process's log (`refusedKeyLine()`,
+    printable) and a count of the snapshot (`adminKeys`), which OSCAR's
+    relay does not write out. The action `admin_key_refusals_not_written` is
+    no longer written; journals of before hold it.
   - **`node --test` takes a glob, not a directory**, on Node 22 and later
     (`node --test "tests/*.test.js"`), and its lcov reporter does not create the
     destination directory. Sonar's coverage run starts from the repository root

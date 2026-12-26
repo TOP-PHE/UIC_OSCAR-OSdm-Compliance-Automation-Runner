@@ -50,8 +50,17 @@ function journalLine(entry) {
   return true;
 }
 
+// #1723: a key the administration API refused: where it came from, and how
+// many that address has in the window. The journal keeps one line a window.
+function refusedKeyLine(entry) {
+  if (!entry.adminKeyRefused) return false;
+  const { address, count } = entry.adminKeyRefused;
+  console.log(`${new Date().toISOString()} admin key refused address=${printable(address)} count=${Number(count)}`);
+  return true;
+}
+
 function logLine(entry) {
-  if (journalLine(entry)) return;
+  if (journalLine(entry) || refusedKeyLine(entry)) return;
   const parts = [new Date().toISOString(), printable(entry.method), printable(entry.path), entry.status, `${entry.ms}ms`];
   if (entry.provider) parts.push(`provider=${printable(entry.provider)}`);
   if (entry.client) parts.push(`client=${printable(entry.client)}`);
@@ -88,7 +97,7 @@ function accountsOf(settings, providers, metrics = null) {
   }
   return {
     clients: accounts.clients, subscriptionKeys: accounts.subscriptionKeys, keyOnly: accounts.keyOnly, accounts,
-    admin: createAdmin({ keySha256: settings.adminKeySha256, accounts, stats, metrics }), stats,
+    admin: createAdmin({ keySha256: settings.adminKeySha256, accounts, stats, metrics, log: logLine }), stats,
   };
 }
 

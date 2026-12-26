@@ -35,8 +35,6 @@ const KEY_HEADER_PATTERN = /^bearer +(\S{1,512})$/i;
 const ACTOR = /^[\x21-\x7E][\x20-\x7E]{0,119}$/;
 const WINDOW_MS = 15 * 60 * 1000;
 const FAILURES_PER_ADDRESS = 10;
-// #1464: the refused keys written to the audit in one window, every address together.
-const REFUSAL_LINES_PER_WINDOW = 200;
 const MAX_ACCOUNT_BODY = 1024;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -53,16 +51,16 @@ function requireMethod(req, ...allowed) {
 // The table cannot grow without end: when it is full, the address first seen
 // leaves it. #1464: an address is never blocked because the table is full,
 // only for its own failures.
-function createFailureCounter(limit, now, maxLines = REFUSAL_LINES_PER_WINDOW) {
+function createFailureCounter(limit, now) {
   const MAX_TRACKED = 10000;
   let windowStart = now();
   let counts = new Map();
-  let lines = 0;
+  let lineWritten = false;
   const turn = () => {
     if (now() - windowStart >= WINDOW_MS) {
       windowStart = now();
       counts = new Map();
-      lines = 0;
+      lineWritten = false;
     }
   };
   return {
@@ -80,14 +78,15 @@ function createFailureCounter(limit, now, maxLines = REFUSAL_LINES_PER_WINDOW) {
       return n;
     },
     /**
-     * Whether a failure, the nth of its address, is written to the audit:
-     * the first of an address and the one that blocks it, up to `maxLines` a
-     * window. 'last' for the line after which no more is written.
+     * #1723: whether a failure is written to the journal: the first of a
+     * window, every address together, and no other. Answers when the window
+     * ends (ms), or null for a failure that is not written.
      */
-    written(n) {
-      if ((n !== 1 && n !== limit) || lines >= maxLines) return null;
-      lines += 1;
-      return lines === maxLines ? 'last' : 'line';
+    written() {
+      turn();
+      if (lineWritten) return null;
+      lineWritten = true;
+      return windowStart + WINDOW_MS;
     },
   };
 }
@@ -108,22 +107,28 @@ const isKeyDigest = (value) => typeof value === 'string' && SHA256_HEX.test(valu
  * `keySha256`: the hex SHA-256 of the key. `accounts`: the data folder's
  * accounts (accounts.js).
  */
-function createAdmin({ keySha256, accounts, stats = null, metrics = null, now = Date.now }) {
+function createAdmin({ keySha256, accounts, stats = null, metrics = null, now = Date.now, log = () => {} }) {
   if (!isKeyDigest(keySha256)) throw new Error('createAdmin needs the SHA-256 of the key, in hex');
   const expected = Buffer.from(keySha256, 'hex');
   const failures = createFailureCounter(FAILURES_PER_ADDRESS, now);
 
   // The refusal of a key that is missing or wrong. Past the limit of its
-  // address it is 429, and neither counted nor written.
+  // address it is 429, and not counted for that address.
+  //
+  // #1723: the journal is the administrators' own actions. Of the keys
+  // refused it keeps one line a window, the first, which says until when no
+  // other is written. Each refusal is a line of the process's log, with its
+  // address, and is counted in the metrics.
   function keyRefusal(address) {
     if (failures.blocked(address)) {
+      metrics?.adminKeyRefused(true);
       return new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Too many refused keys', 'Wait 15 minutes, or send the right key.', { 'Retry-After': String(WINDOW_MS / 1000) });
     }
-    // #1464: not one audit line per refused key, which any caller could
-    // write without end.
-    const written = failures.written(failures.fail(address));
-    if (written) accounts.audit({ by: '?', action: 'admin_key_refused', address });
-    if (written === 'last') accounts.audit({ by: 'system', action: 'admin_key_refusals_not_written', until: new Date(now() + WINDOW_MS).toISOString() });
+    const count = failures.fail(address);
+    metrics?.adminKeyRefused(false);
+    log({ adminKeyRefused: { address, count } });
+    const until = failures.written();
+    if (until !== null) accounts.audit({ by: '?', action: 'admin_key_refused', address, until: new Date(until).toISOString() });
     return new HttpError(401, 'ADMIN_KEY_REFUSED', 'The administration key is missing or wrong', undefined, { 'WWW-Authenticate': 'Bearer' });
   }
 
@@ -232,4 +237,4 @@ function createAdmin({ keySha256, accounts, stats = null, metrics = null, now = 
   return { handle };
 }
 
-module.exports = { createAdmin, isKeyDigest, createFailureCounter, REFUSAL_LINES_PER_WINDOW };
+module.exports = { createAdmin, isKeyDigest, createFailureCounter, WINDOW_MS };

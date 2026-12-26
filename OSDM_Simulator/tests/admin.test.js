@@ -19,10 +19,11 @@ const path = require('node:path');
 const { SECRETS, REAL_SECRETS, PROVIDERS_DIR, tempDir, writeClientsFile, basic, call, offerRequest, bookingRequest } = require('./helpers');
 const { ConfigError, loadProviders, loadSettings } = require('../src/config');
 const { createAccounts, ACCOUNTS_FILE, AUDIT_FILE } = require('../src/accounts');
-const { createAdmin, createFailureCounter, REFUSAL_LINES_PER_WINDOW } = require('../src/admin');
+const { createAdmin, createFailureCounter, WINDOW_MS } = require('../src/admin');
 const { createTokenService } = require('../src/tokens');
 const { createStore } = require('../src/store');
 const { createApp } = require('../src/app');
+const { createMetrics } = require('../src/metrics');
 const { start } = require('../server');
 
 const providers = loadProviders(PROVIDERS_DIR);
@@ -42,7 +43,7 @@ function modeAndText(file) {
 }
 
 // A simulator on a data folder with the administration key, and its clock.
-async function startWithData({ dataDir = tempDir(), clientsFile = writeClientsFile(REAL_SECRETS), appOptions = {} } = {}) {
+async function startWithData({ dataDir = tempDir(), clientsFile = writeClientsFile(REAL_SECRETS), appOptions = {}, adminOptions = {} } = {}) {
   const clock = { ms: Date.parse('2026-11-02T09:00:00Z') };
   const now = () => clock.ms;
   const accounts = createAccounts({ dataDir, providers, clientsFile, now });
@@ -53,7 +54,7 @@ async function startWithData({ dataDir = tempDir(), clientsFile = writeClientsFi
     subscriptionKeys: accounts.subscriptionKeys,
     keyOnly: accounts.keyOnly,
     accounts,
-    admin: createAdmin({ keySha256: KEY_SHA256, accounts, now }),
+    admin: createAdmin({ keySha256: KEY_SHA256, accounts, now, ...adminOptions }),
     tokens: createTokenService({ now }),
     store: createStore({ limits: { offer: 50, trip: 50, booking: 5, fulfillment: 50, idempotency: 50 }, ttlMs: 3600000, now }),
     limits,
@@ -479,24 +480,73 @@ test('refused keys: an address is blocked for its own failures only, and the tab
   assert.equal(failures.blocked('2001:db8:1:2::ffff'), false, 'the window turned');
 });
 
-test('refused keys: the audit takes the first of an address and the one that blocks it, a bounded number a window', async () => {
-  const lines = createFailureCounter(10, () => 0, 4);
-  // The 1st and the 10th failure of an address are written, the others not.
-  assert.deepEqual([1, 2, 5, 9, 10, 11].map((n) => lines.written(n)), ['line', null, null, null, 'line', null]);
-  // The fourth line of the window is the last; nothing after it.
-  assert.deepEqual([1, 1, 1].map((n) => lines.written(n)), ['line', 'last', null]);
-  assert.ok(REFUSAL_LINES_PER_WINDOW >= 100);
+test('refused keys: the journal takes one line a window, the first, whatever the address', () => {
+  const clock = { ms: 1000 };
+  const lines = createFailureCounter(10, () => clock.ms);
+  // The first of the window is written, and says when the window ends; no other is.
+  assert.equal(lines.written(), 1000 + WINDOW_MS);
+  assert.deepEqual([1, 2, 3].map(() => lines.written()), [null, null, null]);
+  clock.ms = 1000 + WINDOW_MS - 1;
+  assert.equal(lines.written(), null, 'the window has not turned');
+  // A new window: one line again, the first.
+  clock.ms = 1000 + WINDOW_MS;
+  assert.equal(lines.written(), 1000 + 2 * WINDOW_MS);
+  assert.equal(lines.written(), null);
+  assert.equal(WINDOW_MS, 15 * 60 * 1000);
+  // A first refused key that comes in the middle of a window: no other until that window ends.
+  const late = createFailureCounter(10, () => clock.ms);
+  const opened = clock.ms;
+  clock.ms += 5 * 60 * 1000;
+  assert.equal(late.written(), opened + WINDOW_MS);
+});
 
+test('refused keys: one line of the journal a window; each is a line of the log and is counted', async () => {
+  const logged = [];
+  const metrics = createMetrics({ version: 'test' });
+  const sim = await startWithData({ appOptions: { trustProxy: true }, adminOptions: { log: (entry) => logged.push(entry), metrics } });
+  const from = (address, key = 'wrong') => request(sim.base, 'GET', '/admin/api/accounts', { key, headers: { 'X-Forwarded-For': address } });
+  const refusals = () => sim.accounts.auditTail().filter((e) => e.action === 'admin_key_refused');
+  try {
+    for (let i = 0; i < 12; i += 1) await from('198.51.100.7');
+    // Twelve refused keys of an address: one line, of the first, which says until when no other is written.
+    assert.deepEqual(refusals().map((e) => [e.by, e.address, e.until]), [['?', '198.51.100.7', new Date(sim.clock.ms + WINDOW_MS).toISOString()]]);
+    // Other addresses in the same window: no line more.
+    for (const address of ['203.0.113.10', '203.0.113.11', '2001:db8::5']) assert.equal((await from(address)).status, 401);
+    assert.equal(refusals().length, 1);
+    assert.equal(sim.accounts.auditTail().some((e) => e.action === 'admin_key_refusals_not_written'), false);
+    // The log has each refusal with its address and its count for that address; a caller past its limit is not counted for it.
+    assert.deepEqual(logged.map((entry) => [entry.adminKeyRefused.address, entry.adminKeyRefused.count]), [
+      ...Array.from({ length: 10 }, (_, i) => ['198.51.100.7', i + 1]),
+      ['203.0.113.10', 1], ['203.0.113.11', 1], ['2001:db8::5', 1],
+    ]);
+    assert.deepEqual(metrics.snapshot().adminKeys, { refused: 13, blocked: 2 });
+    // Blocked as before: a wrong key gets 429 from that address.
+    assert.equal((await from('198.51.100.7')).status, 429);
+    assert.deepEqual(metrics.snapshot().adminKeys, { refused: 13, blocked: 3 });
+    // The right key from it is answered, and leaves no line of a refusal, nor a count.
+    assert.equal((await from('198.51.100.7', KEY)).status, 200);
+    assert.equal(refusals().length, 1);
+    assert.equal(logged.length, 13);
+    assert.deepEqual(metrics.snapshot().adminKeys, { refused: 13, blocked: 3 });
+    // The journal holds: the line is tied like any other.
+    assert.equal(sim.accounts.check().journal.state, 'whole');
+    // The next window: its first refused key is written, one line again.
+    sim.clock.ms += WINDOW_MS;
+    assert.equal((await from('203.0.113.99')).status, 401);
+    assert.equal((await from('198.51.100.7')).status, 401, 'the window turned for that address too');
+    assert.deepEqual(refusals().map((e) => e.address), ['203.0.113.99', '198.51.100.7']);
+    assert.equal(refusals()[0].until, new Date(sim.clock.ms + WINDOW_MS).toISOString());
+  } finally {
+    await sim.close();
+  }
+});
+
+test('refused keys: without a log or the metrics, the refusal is answered the same', async () => {
   const sim = await startWithData();
   try {
-    for (let i = 0; i < 12; i += 1) await request(sim.base, 'GET', '/admin/api/accounts', { key: 'wrong' });
-    const refusals = sim.accounts.auditTail().filter((e) => e.action === 'admin_key_refused');
-    assert.equal(refusals.length, 2, 'twelve refused keys, two lines');
-    // Blocked as before: a wrong key gets 429 from that address.
+    for (let i = 0; i < 10; i += 1) assert.equal((await request(sim.base, 'GET', '/admin/api/accounts', { key: 'wrong' })).status, 401);
     assert.equal((await request(sim.base, 'GET', '/admin/api/accounts', { key: 'wrong' })).status, 429);
-    // The right key from it is answered, and leaves no line of a refusal.
-    assert.equal((await request(sim.base, 'GET', '/admin/api/accounts')).status, 200);
-    assert.equal(sim.accounts.auditTail().filter((e) => e.action === 'admin_key_refused').length, 2);
+    assert.equal(sim.accounts.auditTail().filter((e) => e.action === 'admin_key_refused').length, 1);
   } finally {
     await sim.close();
   }
@@ -647,6 +697,13 @@ test('the server checks the journal at its start, gives the result with its metr
     const added = await (await fetch(`${base}/admin/api/accounts/beta`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: 'beta.logged' }) })).json();
     assert.ok(lines.some((l) => /^\S+ journal seq=2 action=account_added tie=[0-9a-f]{64}$/.test(l)), lines.join('\n'));
     assert.equal(lines.some((l) => String(l).includes(added.clientSecret)), false);
+    // #1723: a refused key is a line of the log and a count of the metrics; the journal takes the first of the window.
+    for (let i = 0; i < 3; i += 1) assert.equal((await fetch(`${base}/admin/api/accounts`, { headers: { Authorization: 'Bearer wrong' } })).status, 401);
+    assert.deepEqual(lines.filter((l) => / admin key refused /.test(l)).map((l) => l.replace(/^\S+ /, '')), [1, 2, 3].map((n) => `admin key refused address=127.0.0.1 count=${n}`));
+    assert.equal(lines.filter((l) => / journal seq=\d+ action=admin_key_refused /.test(l)).length, 1);
+    const after = await (await fetch(`${base}/admin/api/metrics`, { headers })).json();
+    assert.deepEqual(after.adminKeys, { refused: 3, blocked: 0 });
+    assert.equal(after.journal.state, 'whole');
   } finally {
     server.close();
   }

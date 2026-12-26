@@ -21,9 +21,17 @@
  * `<data>/audit.head` for the next start. A journal that ends before the place
  * the simulator last wrote had lines removed at its end, and a journal with
  * tied lines whose end was not written down, or does not read, had that file
- * removed or changed (`end_unknown`). What a start finds that way is written
- * in the journal itself (`journal_break_found`), so that it is still said
- * after the next start.
+ * removed or changed (`end_unknown`). A journal that goes one line further
+ * than the end written down is taken as it is: the process stopped between
+ * its two writes. One that goes further than that had lines added
+ * (`end_added`, #1723). What a start finds that way is written in the journal
+ * itself (`journal_break_found`), so that it is still said after the next
+ * start.
+ *
+ * #1723: the journal is read a piece at a time, at a start and at a check,
+ * so its size is no limit: nothing is kept of a line once it is walked but
+ * where the tied part ends, the first breaks and what the caller asks to be
+ * handed (`onEntry`).
  *
  * What this does not do: the tie holds no secret, so whoever can write the
  * data folder can write a journal that holds. Each line's place and tie also
@@ -32,11 +40,16 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const { StringDecoder } = require('node:string_decoder');
 
 const TIE_START = 'osdm-simulator-journal-v1';
 const HEAD_FORMAT = 1;
-// A journal past this size is not read whole for a check.
-const MAX_CHECK_BYTES = 32 * 1024 * 1024;
+// #1723: the journal is read in pieces of this size.
+const PIECE_BYTES = 1024 * 1024;
+// A line the simulator writes is a few hundred characters, and the longest,
+// the states of every account, about 150 an account. One longer than this is
+// not kept to be read: it counts as a line that does not read.
+const MAX_LINE_CHARS = 8 * 1024 * 1024;
 const MAX_BREAKS_LISTED = 20;
 const TIED = /^(.*),"tie":"([0-9a-f]{64})"\}$/;
 // What a break is, in one word.
@@ -86,41 +99,70 @@ function tieBreakOf(last, read) {
 }
 
 /**
- * Walks the journal's text. Answers its tied entries in order (`entries`), the
- * breaks met (`breaks`: { line, kind }, the line counted from 1), how many
- * lines came before the tie started (`before`) and where the tied part ends
- * (`last`: { seq, tie }, null when no line is tied). A break an earlier start
- * found and wrote down is a break of this walk too.
+ * Walks the journal a line at a time: `line(text)` for each line in order (an
+ * empty one counts for its place only), `unreadable()` for a line that was not
+ * kept to be read, then `found()`. It answers how many lines there are
+ * (`total`), how many came before the tie started (`before`), how many are
+ * tied (`tied`), the breaks met (`breakCount`, and the first `maxBreaks` of
+ * them in `breaks`: { line, kind }, the line counted from 1) and where the
+ * tied part ends (`last`: { seq, tie }, null when no line is tied). A break
+ * an earlier start found and wrote down is a break of this walk too. A tied
+ * entry is handed to `onEntry` and not kept.
  */
-function scan(text) {
-  const lines = String(text).split('\n');
+function createWalk({ onEntry = () => {}, maxBreaks = MAX_BREAKS_LISTED } = {}) {
   const breaks = [];
-  const entries = [];
+  let breakCount = 0;
   let before = 0;
   let total = 0;
+  let tied = 0;
+  let at = 0;
   let last = null;
-  lines.forEach((line, i) => {
-    if (line === '') return;
+  const broken = (kind) => {
+    breakCount += 1;
+    if (breaks.length < maxBreaks) breaks.push({ line: at, kind });
+  };
+  function unreadable() {
+    at += 1;
     total += 1;
-    const read = readLine(line);
-    const at = i + 1;
-    if (read === null) {
-      breaks.push({ line: at, kind: 'unreadable' });
+    broken('unreadable');
+  }
+  function line(text) {
+    if (text === '') {
+      at += 1;
       return;
     }
+    const read = readLine(text);
+    if (read === null) {
+      unreadable();
+      return;
+    }
+    at += 1;
+    total += 1;
     if (read.tie === undefined) {
       if (last === null) before += 1;
-      else breaks.push({ line: at, kind: 'untied' });
+      else broken('untied');
       return;
     }
     const kind = tieBreakOf(last, read);
-    if (kind !== null) breaks.push({ line: at, kind });
+    if (kind !== null) broken(kind);
     // The walk goes on from what the line says of itself: one break is one line of the report.
     last = { seq: read.entry.seq, tie: read.tie };
-    entries.push(read.entry);
-    if (read.entry.action === BREAK_FOUND) breaks.push({ line: at, kind: KINDS.includes(read.entry.kind) ? read.entry.kind : 'changed' });
-  });
-  return { total, before, entries, breaks, last };
+    tied += 1;
+    onEntry(read.entry);
+    if (read.entry.action === BREAK_FOUND) broken(KINDS.includes(read.entry.kind) ? read.entry.kind : 'changed');
+  }
+  return { line, unreadable, found: () => ({ total, before, tied, breaks, breakCount, last }) };
+}
+
+/**
+ * Walks the journal's text, whole. Answers what createWalk() finds, with
+ * every break and the tied entries in order (`entries`).
+ */
+function scan(text) {
+  const entries = [];
+  const walk = createWalk({ onEntry: (entry) => entries.push(entry), maxBreaks: Infinity });
+  for (const line of String(text).split('\n')) walk.line(line);
+  return { ...walk.found(), entries };
 }
 
 /** The journal's end against the end the simulator knows: a break, or null. */
@@ -133,26 +175,63 @@ function endBreak(last, head, total) {
   return null;
 }
 
-// The journal's text, read through one open file: its size is the size of what
-// is read, whatever is written to it meanwhile.
-function readText(file, maxBytes) {
+// Cuts what is read into lines for a walk. A character cut by the end of a
+// piece is read once whole. Of a line longer than MAX_LINE_CHARS nothing is
+// kept: it is told to the walk as one line that does not read.
+function lineFeeder(walk) {
+  const decoder = new StringDecoder('utf8');
+  // The line being read; null once it is longer than a line may be.
+  let pending = '';
+  const keep = (part) => {
+    if (pending === null) return;
+    pending = pending.length + part.length > MAX_LINE_CHARS ? null : pending + part;
+  };
+  function take(text) {
+    let from = 0;
+    for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', from)) {
+      keep(text.slice(from, end));
+      if (pending === null) walk.unreadable();
+      else walk.line(pending);
+      pending = '';
+      from = end + 1;
+    }
+    keep(text.slice(from));
+  }
+  return {
+    bytes: (bytes) => take(decoder.write(bytes)),
+    // What follows the last line break is a line too.
+    end() {
+      take(decoder.end());
+      if (pending === null) walk.unreadable();
+      else if (pending !== '') walk.line(pending);
+    },
+  };
+}
+
+// The journal, walked through one open file a piece at a time: what is read
+// is the file as it was when it was opened, whatever is written to it
+// meanwhile. { found } or { error }; a journal that is not there yet is an
+// empty one.
+function walkFile(file, { onEntry, pieceBytes = PIECE_BYTES } = {}) {
+  const walk = createWalk({ onEntry });
   let fd;
   try {
     fd = fs.openSync(file, 'r');
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) return { error: 'ENOTFILE' };
-    const { size } = stat;
-    if (size > maxBytes) return { tooLarge: true };
-    const bytes = Buffer.alloc(size);
-    let read = 0;
-    while (read < size) {
-      const got = fs.readSync(fd, bytes, read, size - read, read);
+    const feed = lineFeeder(walk);
+    const piece = Buffer.alloc(Math.max(1, Math.min(pieceBytes, stat.size)));
+    let at = 0;
+    while (at < stat.size) {
+      const got = fs.readSync(fd, piece, 0, Math.min(piece.length, stat.size - at), at);
       if (got === 0) break;
-      read += got;
+      feed.bytes(piece.subarray(0, got));
+      at += got;
     }
-    return { text: bytes.toString('utf8', 0, read) };
+    feed.end();
+    return { found: walk.found() };
   } catch (error) {
-    if (error.code === 'ENOENT') return { text: '' };
+    if (error.code === 'ENOENT') return { found: walk.found() };
     return { error: error.code || 'unreadable' };
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
@@ -173,23 +252,23 @@ function readHead(headFile) {
  * The journal of a data folder. `write(file, text)` replaces a file as a whole
  * (accounts.js writeAtomically); `log` takes what goes to the process's log.
  */
-function createJournal({ file, headFile, write, now = Date.now, log = () => {}, maxBytes = MAX_CHECK_BYTES }) {
+function createJournal({ file, headFile, write, now = Date.now, log = () => {}, pieceBytes = PIECE_BYTES }) {
   // Where the tied part ends, as this process knows it.
   let head = null;
 
   // The journal as the start finds it, against the end the last process wrote
-  // down. A journal that goes further is taken as it is (the process stopped
-  // between its two writes); one that ends before, or whose last line is
-  // another, is written down as a break.
+  // down. A journal that goes one line further is taken as it is (the process
+  // stopped between its two writes); one that ends before, whose last line is
+  // another, or that goes further than one line, is written down as a break.
   function start() {
-    const read = readText(file, maxBytes);
+    const read = walkFile(file, { pieceBytes });
     const kept = readHead(headFile);
-    if (read.text === undefined) {
+    if (!read.found) {
       // The journal does not read (the check says so): the lines go on from the end written down.
       head = kept;
       return;
     }
-    const found = scan(read.text);
+    const { found } = read;
     head = found.last;
     if (!kept) {
       // Tied lines, and no end written down for them: that file was removed or changed.
@@ -199,6 +278,9 @@ function createJournal({ file, headFile, write, now = Date.now, log = () => {}, 
     const seq = found.last ? found.last.seq : 0;
     if (seq < kept.seq) append({ by: 'system', action: BREAK_FOUND, kind: 'end_removed', from: seq + 1, to: kept.seq });
     else if (seq === kept.seq && found.last && found.last.tie !== kept.tie) append({ by: 'system', action: BREAK_FOUND, kind: 'changed', from: seq, to: seq });
+    // #1723: the process writes a line, then its end. One line past the end
+    // written down is that; more were not written by it.
+    else if (seq > kept.seq + 1) append({ by: 'system', action: BREAK_FOUND, kind: 'end_added', from: kept.seq + 1, to: seq });
   }
 
   /** Whether a line was ever tied here: before that, the accounts have nothing to be compared with. */
@@ -221,24 +303,32 @@ function createJournal({ file, headFile, write, now = Date.now, log = () => {}, 
     return { seq, tie: line.tie };
   }
 
-  /** The journal as it is now: its state, its breaks, and its tied entries for who compares with them. */
-  function check() {
-    const read = readText(file, maxBytes);
+  /**
+   * The journal as it is now: its state and its breaks. Its tied entries are
+   * handed in their order to `onEntry`, for who compares with them, and are
+   * not kept here. When the journal does not read, what was handed before
+   * that is of no use: the state says so.
+   */
+  function check({ onEntry } = {}) {
+    const read = walkFile(file, { onEntry, pieceBytes });
     const checkedAt = now();
-    if (read.text === undefined) {
-      return { state: 'unreadable', lines: 0, before: 0, tied: 0, breaks: 1, first: null, listed: [], entries: [], checkedAt };
+    if (!read.found) {
+      return { state: 'unreadable', lines: 0, before: 0, tied: 0, breaks: 1, first: null, listed: [], checkedAt };
     }
-    const found = scan(read.text);
-    const breaks = [...found.breaks];
+    const { found } = read;
+    const listed = [...found.breaks];
+    let breaks = found.breakCount;
     const end = endBreak(found.last, head, found.total);
-    if (end) breaks.push(end);
+    if (end) {
+      breaks += 1;
+      if (listed.length < MAX_BREAKS_LISTED) listed.push(end);
+    }
     let state = 'whole';
-    if (breaks.length > 0) state = 'broken';
+    if (breaks > 0) state = 'broken';
     else if (found.last === null) state = 'not_started';
     return {
-      state, lines: found.total, before: found.before, tied: found.entries.length,
-      breaks: breaks.length, first: breaks[0] || null, listed: breaks.slice(0, MAX_BREAKS_LISTED),
-      entries: found.entries, checkedAt,
+      state, lines: found.total, before: found.before, tied: found.tied,
+      breaks, first: listed[0] || null, listed, checkedAt,
     };
   }
 
@@ -246,4 +336,4 @@ function createJournal({ file, headFile, write, now = Date.now, log = () => {}, 
   return { append, check, started };
 }
 
-module.exports = { createJournal, scan, tiedLine, tieOf, readLine, TIE_START, KINDS, BREAK_FOUND, MAX_BREAKS_LISTED, MAX_CHECK_BYTES };
+module.exports = { createJournal, scan, tiedLine, tieOf, readLine, TIE_START, KINDS, BREAK_FOUND, MAX_BREAKS_LISTED, PIECE_BYTES, MAX_LINE_CHARS };

@@ -77,6 +77,17 @@ test('a log line stays one line of printable text, whatever the request held', (
   assert.equal(/[^\x20-\x7E]/.test(lines[0]), false);
 });
 
+test('#1723: a refused administration key is one printable line of the log, with its address and its count', (t) => {
+  const lines = [];
+  t.mock.method(console, 'log', (line) => lines.push(line));
+  logLine({ adminKeyRefused: { address: '198.51.100.7', count: 3 } });
+  logLine({ adminKeyRefused: { address: '203.0.113.9\r\n2026-01-01T00:00:00.000Z journal seq=1', count: '7 x' } });
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^\d{4}-\d\d-\d\dT[\d:.]+Z admin key refused address=198\.51\.100\.7 count=3$/);
+  assert.ok(lines[1].endsWith(' admin key refused address=203.0.113.9 2026-01-01T00:00:00.000Z journal seq=1 count=NaN'), lines[1]);
+  assert.equal(/[^\x20-\x7E]/.test(lines[1]), false);
+});
+
 test('an error that is a bug answers 500 with no detail, and is logged', async (t) => {
   const providers = loadProviders(PROVIDERS_DIR);
   const logs = [];
