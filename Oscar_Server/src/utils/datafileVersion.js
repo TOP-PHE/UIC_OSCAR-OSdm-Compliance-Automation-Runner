@@ -44,7 +44,18 @@ function datafileVersion(plaintext, viewer) {
   try { df = JSON.parse(Buffer.isBuffer(plaintext) ? plaintext.toString('utf8') : String(plaintext)); } catch { /* bytes below */ }
   if (!isObj(df)) return sha256(plaintext);
   if (viewer?.role === 'company_user') df = viewForTester(df, viewer.email, viewer.selection ?? null);
-  const rest = { ...df };
+  return versionOfParsed(plaintext, df, df);
+}
+
+/**
+ * The same, for a caller that has parsed the file already (#1726): `parsed`
+ * is what JSON.parse gave of `plaintext` (anything but an object when the
+ * file is not one), `view` what the person sees of it (a tester's view, else
+ * `parsed` itself), before any annotation.
+ */
+function versionOfParsed(plaintext, parsed, view) {
+  if (!isObj(parsed)) return sha256(plaintext);
+  const rest = { ...view };
   delete rest.knownDeviations;
   return sha256(JSON.stringify(rest));
 }
@@ -88,4 +99,4 @@ function staleSaveRefusal({ ifMatch, ifNoneMatch }, current) {
   return 'The data file has changed since this page loaded it (another tab or another person saved). Nothing was saved: reload the page to see the current version, then make your change again.';
 }
 
-module.exports = { datafileVersion, etag, parseTags, staleSaveRefusal };
+module.exports = { datafileVersion, versionOfParsed, etag, parseTags, staleSaveRefusal };

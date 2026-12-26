@@ -1428,6 +1428,74 @@ describe('executeRun — a Test Framework holding "{{"', () => {
   });
 });
 
+// #1726: a run's start reads the Test Framework three times (the template
+// check, the OSDM version, the trace settings and time zone): one decryption
+// per stored version of it, shared by the runs of the company.
+describe('executeRun — the Test Framework is decrypted once per stored version', () => {
+  const SF = require('../../src/utils/storedFramework');
+  async function startedRun(companyId, userId) {
+    const runId = seedRun(companyId, userId);
+    resolveAccessToken.mockResolvedValueOnce('tok-abc');
+    const fakeProc = makeFakeProc();
+    spawn.mockReturnValueOnce(fakeProc);
+    const before = spawn.mock.calls.length;
+    const p = executeRun({ runId, companyId, userId });
+    await waitForSpawnCalls(before + 1);
+    const { readEnvYml, valueIn } = require('../helpers/env-yml');
+    const envFile = fs.readdirSync(ENVS_DIR).find(f => f.includes(runId.slice(0, 8)));
+    const file = readEnvYml(fs.readFileSync(path.join(ENVS_DIR, envFile), 'utf8'));
+    fakeProc.emit('close', 0);
+    await p;
+    return { trace: JSON.parse(valueIn(file, '__traceContext')) };
+  }
+  const store = (companyId, framework) => {
+    run('DELETE FROM test_frameworks WHERE company_id = ?', [companyId]);
+    run('INSERT INTO test_frameworks (id, company_id, config) VALUES (?, ?, ?)',
+      [require('node:crypto').randomUUID(), companyId, colEncrypt(JSON.stringify(framework))]);
+  };
+
+  test('one decryption for a run, none for the next ones; a save is read once more, and its settings reach the run', async () => {
+    const { companyId, userId } = seedCompanyUser();
+    store(companyId, { osdmVersion: '3.8', traceContext: { sampled: false } });
+    SF.forgetAll();
+    spawn.mockClear();
+    expect((await startedRun(companyId, userId)).trace.flags).toBe('00');
+    // This run has no data file: the template check reads the row, the run's settings what is kept.
+    expect(SF.stats()).toMatchObject({ row: 1, memory: 1 });
+    for (let i = 0; i < 2; i++) expect((await startedRun(companyId, userId)).trace.flags).toBe('00');
+    expect(SF.stats()).toMatchObject({ row: 1, memory: 5 });
+    store(companyId, { osdmVersion: '3.8', traceContext: { sampled: true } });
+    expect((await startedRun(companyId, userId)).trace.flags).toBe('01');
+    expect(SF.stats()).toMatchObject({ row: 2, memory: 6 });
+  });
+
+  test('a framework saved with "{{" after clean runs refuses the next run: what was kept is not answered for the new text', async () => {
+    const { companyId, userId } = seedCompanyUser();
+    store(companyId, { osdmVersion: '3.8' });
+    SF.forgetAll();
+    spawn.mockClear();
+    await startedRun(companyId, userId);
+    store(companyId, { osdmVersion: '3.8', products: [{ code: '{{access_token}}' }] });
+    const runId = seedRun(companyId, userId);
+    spawn.mockClear();
+    const out = await executeRun({ runId, companyId, userId });
+    expect(out.exitCode).toBe(1);
+    expect(out.error).toContain('Test Framework holds text that contains "{{"');
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  test('a framework that cannot be read refuses the run, as before', async () => {
+    const { companyId, userId } = seedCompanyUser();
+    run('INSERT INTO test_frameworks (id, company_id, config) VALUES (?, ?, ?)', [require('node:crypto').randomUUID(), companyId, 'not json']);
+    const runId = seedRun(companyId, userId);
+    spawn.mockClear();
+    const out = await executeRun({ runId, companyId, userId });
+    expect(out.exitCode).toBe(1);
+    expect(out.error).toContain('The Test Framework could not be read, so it could not be checked and the run was not started.');
+    expect(spawn).not.toHaveBeenCalled();
+  });
+});
+
 // 1.11.478: an intrusion line is acted on only with the run's own tag, which
 // the runner wrote in the environment file; a line a scenario prints is not.
 describe('executeRun — intrusion lines carry the run\'s tag', () => {
@@ -2443,6 +2511,22 @@ describe('executeRun — PR-03: child processes and the environment file', () =>
       expect([out.row.status, out.started, out.tokenAsked]).toEqual(['FAILED', 0, 0]);
       df.scenarios[0].osdmVersion = '3.0.5';
       expectStarted(await attempt(df));
+    });
+
+    // #1726: the Test Framework's version is the one of a scenario that names none.
+    test('a scenario that names no OSDM version is checked with the Test Framework\'s', async () => {
+      const withFramework = (osdmVersion) => (email) => {
+        // The framework of the company the attempt made, stored before its run starts.
+        const { company_id: companyId } = get('SELECT company_id FROM users WHERE email = ?', [email]);
+        run('INSERT INTO test_frameworks (id, company_id, config) VALUES (?, ?, ?)',
+          [require('node:crypto').randomUUID(), companyId, colEncrypt(JSON.stringify({ osdmVersion }))]);
+        return datafileFor(CODE);
+      };
+      const out = await attempt(withFramework('3..0.5'));
+      expect(out.result.error).toContain('The OSDM version "3..0.5" is not a version');
+      expect(out.result.error).toContain('the Test Framework (OSDM Version)');
+      expect([out.row.status, out.started, out.tokenAsked]).toEqual(['FAILED', 0, 0]);
+      expectStarted(await attempt(withFramework('3.0.5')));
     });
 
     test('in the scenario being run', async () => {

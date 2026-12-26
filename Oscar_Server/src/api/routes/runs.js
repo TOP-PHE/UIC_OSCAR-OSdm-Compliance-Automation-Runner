@@ -39,6 +39,7 @@ const path    = require('node:path');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = require('express-rate-limit');
 const { get, all, run: dbRun, transaction, colDecrypt } = require('../../db/db');
+const { storedFramework } = require('../../utils/storedFramework');
 const { requireAuth, isPlatformRole, userFromRequest } = require('../middleware/auth');
 const { enforceTenant, scopedCompanyId } = require('../middleware/tenant');
 const { auditLog } = require('../helpers/shared');
@@ -786,13 +787,14 @@ router.get('/queue-status', (req, res) => {
   }
   const companyId = scopedCompanyId(req);
 
-  // Get concurrent limit from test framework config
-  const tfRow = get('SELECT config FROM test_frameworks WHERE company_id = ?', [companyId]);
+  // The concurrent limit, from the Test Framework. The panel asks every few
+  // seconds: the framework is the one kept while its stored text is the same
+  // (#1726, utils/storedFramework.js), so a poll decrypts nothing.
   let concurrentLimit = 1;
-  if (tfRow) {
-    // config is encrypted at rest — decrypt before parsing (see POST / above).
-    try { concurrentLimit = JSON.parse(colDecrypt(tfRow.config)).concurrentSessionLimit || 1; } catch (_) {}
-  }
+  try {
+    const framework = storedFramework(companyId);
+    if (framework.found) concurrentLimit = framework.value.concurrentSessionLimit || 1;
+  } catch (_) { /* a framework that cannot be read: one run at a time */ }
 
   // Get all QUEUED + RUNNING runs for this company
   const runs = all(`

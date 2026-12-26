@@ -91,6 +91,40 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     launch, of a preview and of a test request. **Measure the whole route
     before sizing a gain**: the read was a tenth of a preview (110 to 150 ms
     on 1,541 scenarios, the facets of `runFilters.js`; P8, open).
+  - **A read made at each run, each poll or each load is made once per stored
+    version of what it reads** (#1726, 1.11.680). Four of them:
+    - *The Test Framework* of a launch (`concurrentLimitOf()`), of a run's
+      start (the template check, the OSDM version, the trace settings and
+      time zone) and of the queue panel (`GET /v1/runs/queue-status`, asked
+      every few seconds) is `storedFramework(companyId)`
+      (`utils/storedFramework.js`). The column is encrypted afresh at each
+      save, so the stored text is the version: while the row holds the same
+      text, the framework parsed from it is answered, **frozen**, from
+      memory (64 companies, 16 MB of text, the least recently read dropped
+      first; never across companies). It throws what the decryption or the
+      parse throws and keeps nothing then: each caller keeps its own answer
+      for a framework that cannot be read. **A reader that changes the
+      framework asks `frameworkConfigOf()`**, which parses a copy.
+    - *The template check of a run's start* is `runRefusalFor(datafile,
+      runner)` (`utils/datafileTemplates.js`): its answer is kept with the
+      frozen data file the runs of a batch share, per person (a Test Manager,
+      or a tester's address: a tester is told of their own scenarios only).
+    - *`GET /v1/company/datafile`* parses the stored file once, for the
+      tester's view, the version (`versionOfParsed()` in
+      `utils/datafileVersion.js`) and the annotation. The version is taken
+      before the annotation writes in what was parsed.
+    - *The facets of a preview* work out a scenario's capability once
+      (`groupOfCapability()`, `groupsOfCapability()` in `utils/runFilters.js`).
+    Measured on the simulator's data file: the framework
+    0.128 ms a read before, 0.012 ms from memory; the template check 9.6 ms
+    (a Test Manager) or 28 ms (a tester) at each run before, once per person
+    and version of the file now; `GET /v1/company/datafile` 27.4 to 14.9 ms
+    for a Test Manager and 43.8 to 31.6 ms for a tester; the facets 59.7 to
+    25.5 ms. The answers are those of before: the old and the new facets
+    were compared on 29,720 of them, and each test of a kept value asks the
+    code of before for the same input. Left as they are: the welcome page's
+    news index, the 3 s poll of the queue panel itself, and the reads of the
+    collection inside a run.
   - **A batch's reports are sent as the archive is made** (#221 review, P6;
     1.11.629; `helpers/batchReports.js`). `GET
     /v1/runs/batch/:batchId/reports.zip` read and decrypted every report on

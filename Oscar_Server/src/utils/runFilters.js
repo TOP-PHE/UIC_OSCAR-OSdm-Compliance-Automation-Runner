@@ -110,17 +110,27 @@ function capabilityOf(scenario, datafile, entries) {
   return K.CAPABILITY.has(entry?.capability) ? entry.capability : K.derivedCapability(scenario, datafile);
 }
 
+// The group of a capability, as the coverage report reads it.
+function groupOfCapability(capability) {
+  const group = K.CAPABILITY.get(capability)?.group;
+  return K.GROUPS.includes(group) ? group : 'Sale';
+}
+
+// #1045: every group whose box keeps a capability at launch: its own, then those it is also in.
+function groupsOfCapability(capability) {
+  const main = groupOfCapability(capability);
+  const also = arr(ALSO_IN[capability]).filter((g) => g !== main && K.GROUPS.includes(g));
+  return [main, ...also];
+}
+
 /** The group of the scenario's main capability, as the coverage report reads it. */
 function groupOf(scenario, datafile, entries) {
-  const group = K.CAPABILITY.get(capabilityOf(scenario, datafile, entries))?.group;
-  return K.GROUPS.includes(group) ? group : 'Sale';
+  return groupOfCapability(capabilityOf(scenario, datafile, entries));
 }
 
 /** #1045: every group whose box keeps the scenario at launch: its own, then those its capability is also in. */
 function groupsOf(scenario, datafile, entries) {
-  const main = groupOf(scenario, datafile, entries);
-  const also = arr(ALSO_IN[capabilityOf(scenario, datafile, entries)]).filter((g) => g !== main && K.GROUPS.includes(g));
-  return [main, ...also];
+  return groupsOfCapability(capabilityOf(scenario, datafile, entries));
 }
 
 // A facet's groups; one made before `groups` existed has its group only.
@@ -162,9 +172,11 @@ function facetsOf(codes, { datafile, entries = [], runs = {}, collectionVersion 
   const byCode = new Map(arr(datafile?.scenarios).filter((s) => isObj(s) && typeof s.code === 'string').map((s) => [s.code, s]));
   return arr(codes).filter((code) => byCode.has(code)).map((code) => {
     const scenario = byCode.get(code);
+    // #1726: the capability is worked out once; its group and its groups are read from it.
+    const groups = groupsOfCapability(capabilityOf(scenario, datafile, entries));
     return {
-      code, category: categoryOf(scenario), modes: modesOf(scenario, datafile), group: groupOf(scenario, datafile, entries),
-      groups: groupsOf(scenario, datafile, entries),
+      code, category: categoryOf(scenario), modes: modesOf(scenario, datafile), group: groups[0],
+      groups,
       form: formOf(scenario, datafile),
       ...lastRunOf(runs?.[code], scenario, collectionVersion),
     };

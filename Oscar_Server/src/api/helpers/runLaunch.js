@@ -29,12 +29,13 @@
 
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
-const { get, all, run: dbRun, transaction, colDecrypt, getConfig } = require('../../db/db');
+const { get, all, run: dbRun, transaction, getConfig } = require('../../db/db');
 const queue = require('../../worker/queue');
 const { credentialsFor } = require('../../utils/testerCredentials');
 const { endpointSuspension } = require('../../utils/intrusion');
 const RF = require('../../utils/runFilters');
 const runDatafile = require('../../utils/runDatafile');
+const { storedFramework } = require('../../utils/storedFramework');
 const metrics = require('../../utils/metrics');
 
 const SUSPENDED_ENDPOINT = Object.freeze({ status: 409, title: 'Conflict', endpoint_suspended: true,
@@ -138,14 +139,15 @@ function missingOAuth2(c) {
 }
 
 // The company's limit of runs at once, from its Test Framework. The config
-// column is encrypted at rest (issue #60): it MUST be colDecrypt()'d before
-// JSON.parse, or the limit silently falls back to 1 (the concurrency bug).
+// column is encrypted at rest (issue #60): storedFramework() decrypts it
+// before it parses it, or the limit would silently fall back to 1.
 function concurrentLimitOf(companyId) {
-  const tfRow = get('SELECT config FROM test_frameworks WHERE company_id = ?', [companyId]);
   let fwConfig = {};
-  if (tfRow) {
-    try { fwConfig = JSON.parse(colDecrypt(tfRow.config)); } catch { fwConfig = {}; }
-  }
+  // #1726: the framework kept for its stored text (utils/storedFramework.js), read and never changed.
+  try {
+    const framework = storedFramework(companyId);
+    if (framework.found) fwConfig = framework.value;
+  } catch { fwConfig = {}; }
   // Handle double-nested config (legacy: { config: { concurrentSessionLimit: N } })
   if (fwConfig.config && typeof fwConfig.config === 'object' && !Array.isArray(fwConfig.config)) {
     fwConfig = fwConfig.config;
