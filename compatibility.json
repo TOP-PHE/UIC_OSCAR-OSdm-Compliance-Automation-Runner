@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.726",
+      "date": "2026-12-26",
+      "server": "1.11.677",
+      "collection": "OTST_V2.0.296",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.677 (#1242): a configured report reads 50 runs at most. POST /v1/reports/configured builds its report in one piece on the server's thread (measured: 1.1 s of the thread for 300 runs, and 0.7 s to write the answer); run_ids now names 50 runs at most, and one more is answered 400 with max_run_ids before any run is looked up. The Report Builder asks for one run and is unchanged; a report over more runs is asked in several calls. Every other heavy read was checked and is already bounded or cut in turns, so no read is moved to a worker thread. Tests: 4 more in reports-routes.test.js; 16 faults tried one at a time, 16 caught. Collection unchanged (OTST_V2.0.296); no code of the simulator changes."
+      ]
+    },
+    {
       "release": "2026.725",
       "date": "2026-12-26",
       "server": "1.11.676",

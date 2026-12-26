@@ -629,6 +629,43 @@ describe('reports — POST /configured', () => {
     expect(res.status).toBe(400);
   });
 
+  // #1242: the report is built in one piece, so the number of runs it reads is stated.
+  describe('a report reads a stated number of runs (#1242)', () => {
+    const { MAX_CONFIGURED_RUNS } = require('../../src/api/routes/reports');
+    const ask = run_ids => request(app).post('/v1/reports/configured')
+      .set('Authorization', `Bearer ${makeToken('company_user')}`).send({ run_ids });
+
+    test('the maximum is 50, and the OpenAPI document gives it', () => {
+      expect(MAX_CONFIGURED_RUNS).toBe(50);
+      const route = require('../../src/api/openapi').paths['/v1/reports/configured'].post;
+      expect(route.description).toContain(`run_ids names ${MAX_CONFIGURED_RUNS} runs at most`);
+      expect(route.responses[400].description).toContain(`more than ${MAX_CONFIGURED_RUNS} of them`);
+    });
+
+    test('one run more than the maximum is 400, and the answer names the maximum', async () => {
+      const res = await ask(new Array(MAX_CONFIGURED_RUNS + 1).fill(runA));
+      expect(res.status).toBe(400);
+      expect(res.body.status).toBe(400);
+      expect(res.body.detail).toBe(`run_ids names ${MAX_CONFIGURED_RUNS + 1} runs: a report reads ${MAX_CONFIGURED_RUNS} at most.`);
+      expect(res.body.max_run_ids).toBe(MAX_CONFIGURED_RUNS);
+      expect(res.body.assertions).toBeUndefined();
+    });
+
+    test('the maximum is refused before any run is looked up', async () => {
+      // Runs of another company would answer 403 with their ids: over the maximum, none is read.
+      const res = await ask(new Array(MAX_CONFIGURED_RUNS + 1).fill(runForeign));
+      expect(res.status).toBe(400);
+      expect(res.body.foreign_run_ids).toBeUndefined();
+    });
+
+    test('the maximum itself is answered', async () => {
+      const res = await ask(new Array(MAX_CONFIGURED_RUNS).fill(runA));
+      expect(res.status).toBe(200);
+      expect(res.body.run_ids).toHaveLength(MAX_CONFIGURED_RUNS);
+      expect(res.body.summary.total).toBe(2);
+    });
+  });
+
   test('403 when a run_id belongs to another company (non-platform)', async () => {
     const res = await request(app).post('/v1/reports/configured')
       .set('Authorization', `Bearer ${makeToken('company_user')}`)

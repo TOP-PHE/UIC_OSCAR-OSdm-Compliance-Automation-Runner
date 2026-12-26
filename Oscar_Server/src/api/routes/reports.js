@@ -209,6 +209,11 @@ router.get('/comparisons/:id', (req, res) => {
   });
 });
 
+// The runs one configured report reads (#1242). The report is built in one
+// piece on the server's thread, so its size is stated: the Report Builder
+// asks for one run, and a report over more is asked in several calls.
+const MAX_CONFIGURED_RUNS = 50;
+
 // ── POST /v1/reports/configured ───────────────────────────────────────────────
 // Generates a filtered assertion report for selected runs.
 // Available to all authenticated users; certifiers use it for formal reports.
@@ -217,6 +222,14 @@ router.post('/configured', (req, res) => {
 
   if (!Array.isArray(run_ids) || run_ids.length === 0) {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'run_ids array is required.' });
+  }
+  if (run_ids.length > MAX_CONFIGURED_RUNS) {
+    return res.status(400).json({
+      status: 400,
+      title: 'Bad Request',
+      detail: `run_ids names ${run_ids.length} runs: a report reads ${MAX_CONFIGURED_RUNS} at most.`,
+      max_run_ids: MAX_CONFIGURED_RUNS
+    });
   }
 
   // S4: run scope. This check previously ran only for non-platform callers, so
@@ -666,3 +679,4 @@ router.get('/trends', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.MAX_CONFIGURED_RUNS = MAX_CONFIGURED_RUNS;

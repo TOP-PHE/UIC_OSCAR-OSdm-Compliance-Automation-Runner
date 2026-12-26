@@ -359,6 +359,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A queued run's place is found once for the list
   - A launch reads its data file through `launchDatafile()`
   - A batch's reports are sent as the archive is made
+  - A configured report reads 50 runs at most
   - An answer that lasts as long as its reader asks again what its route checked, cuts a reader that takes nothing, and is counted per account
   - Every wait of such an answer ends, and it reads nothing before it has its connection
   - Such an answer is cut through `cut(res)`, which closes the connection of one cut before its turn

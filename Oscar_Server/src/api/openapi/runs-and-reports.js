@@ -153,9 +153,9 @@ module.exports = {
   },
   '/v1/reports/configured': {
     post: { tags: reports, summary: 'A filtered report over several runs (Report Builder)', security: bearer,
-      description: 'Body: { run_ids, filters: { status: passed | failed, categories, domains, severities }, title }. Every run must be one the caller may see. Answer: { title, generated_at, filters, run_ids, summary, by_domain, by_category, suites, events, capability_matrix, offer_options, assertions }.',
+      description: 'Body: { run_ids, filters: { status: passed | failed, categories, domains, severities }, title }. run_ids names 50 runs at most (#1242); a report over more runs is asked in several calls. Every run must be one the caller may see. Answer: { title, generated_at, filters, run_ids, summary, by_domain, by_category, suites, events, capability_matrix, offer_options, assertions }.',
       requestBody: jsonBody('{ run_ids, filters?, title? }'),
-      responses: { ...ok('The report'), 400: { description: 'No run_ids' }, 403: { description: 'A run the caller may not see: foreign_run_ids' } } },
+      responses: { ...ok('The report'), 400: { description: 'No run_ids, or more than 50 of them (max_run_ids gives the maximum)' }, 403: { description: 'A run the caller may not see: foreign_run_ids' } } },
   },
   '/v1/reports/requests/{id}/messages': {
     get: { tags: reports, summary: 'The HTTP exchange of one request of a run, with its neighbours', security: bearer,

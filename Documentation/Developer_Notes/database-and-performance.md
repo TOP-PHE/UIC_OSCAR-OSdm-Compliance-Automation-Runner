@@ -114,6 +114,16 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     lint's record one short: `npm run lint:baseline`. Since 1.11.631 the
     answer says about how large the file will be
     (`X-Archive-Size-Estimate`), for the page that receives it: `pages.md`.
+  - **A configured report reads 50 runs at most** (#1242, 1.11.677;
+    `MAX_CONFIGURED_RUNS` in `routes/reports.js`). `POST
+    /v1/reports/configured` builds its answer in one piece on the thread:
+    1.1 s of thread for 300 runs, and 0.7 s to write the answer, measured.
+    The Report Builder asks for one run. One run more than the maximum is
+    400 with `max_run_ids`, before any run is looked up; a report over more
+    runs is asked in several calls. A new route that takes a list of runs
+    states its maximum the same way. When this was checked every other
+    heavy read was bounded or cut in turns, so no read is moved to a
+    read-only connection in a worker thread (#1242, closed).
   - **An answer that lasts as long as its reader asks again what its route
     checked, cuts a reader that takes nothing, and is counted per account**
     (#221 review, 1.11.639; `helpers/batchReports.js`). The archive of a
