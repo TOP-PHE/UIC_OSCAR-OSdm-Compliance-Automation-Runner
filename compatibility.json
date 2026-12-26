@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.724",
+      "date": "2026-12-26",
+      "server": "1.11.675",
+      "collection": "OTST_V2.0.296",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Collection OTST_V2.0.296 (#1718): the look at a provider's answer takes time in proportion to the answer's size. The look for markup in an answer (scriptReason() in library-bruno/answerThreats.js) looks for the \">\" of a tag within the tag's first 1,000 characters, which is all it ever read of a tag, so each character of an answer is read a fixed number of times whatever the answer holds: under 12 characters read per character of the text on nine kinds of text, the same at 2,000, 8,000 and 32,000 characters. What the look finds is unchanged: the function of before and the new one give the same answer on 800,000 drawn texts, and the replay of the 224 scenarios of OSDM 3.8 on the simulator records the same checks before and after. Tests: 26 more in bruno-answer-threats.test.js, which count the characters read, not the time. Not released on its own: current_release is not moved. Server unchanged (1.11.675); no code of the simulator changes."
+      ]
+    },
+    {
       "release": "2026.723",
       "date": "2026-12-26",
       "server": "1.11.675",

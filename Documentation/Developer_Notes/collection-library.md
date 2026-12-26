@@ -78,6 +78,19 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
     - Template text is looked for in every header's name and value. **Markup
       is looked for in the body only**: a `Link` header holds angle
       brackets, and a false positive suspends a provider's endpoint.
+    - **A tag is its first `MAX_TAG` characters at most, and its `>` is
+      looked for there only** (#1718, OTST_V2.0.296; `tagAt()`). A tag ends
+      at its `>`, at the next `<` or after `MAX_TAG` characters, whichever
+      comes first, so every character of a text is read a fixed number of
+      times, whatever the text holds. **A search made at each `<` stays
+      within the tag**: one that goes on to the end of the text is made once
+      per `<`. `bruno-answer-threats.test.js` counts the characters the look
+      passes over in its searches and copies (through `String.prototype`,
+      put back before any `expect`) on nine shapes of text at three sizes,
+      and holds the function to the one of before
+      (`tests/helpers/script-reason-reference.js`) on 30,000 drawn texts.
+      **A test of "linear" counts the work done**; a clock beside it is a
+      second opinion, and fails on a loaded machine first.
     - **An answer that cannot be read, or a look that fails, is refused**
       (kind `template`, "the answer could not be read"). `threatOf()`
       throws when the look fails; the three callers go through
