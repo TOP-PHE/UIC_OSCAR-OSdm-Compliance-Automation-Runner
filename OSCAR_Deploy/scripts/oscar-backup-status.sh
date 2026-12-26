@@ -111,7 +111,17 @@ dt(){ case "$1" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0
 num(){ local d; d="$(digits "$1")"; if [ -n "$d" ]; then printf '%s' "$d"; else printf 'null'; fi; }
 bool(){ case "$1" in true|false) printf '%s' "$1";; *) printf 'null';; esac; }
 
-TMP="$(mktemp "$DATA_DIR/.backup-status.XXXXXX")"
+# The data folder is the server's. The file is made, and given its mode, in a
+# folder this script alone writes (#1721): under /run where the caller may
+# write there, else the temporary folder, and mktemp makes it for the caller
+# only. It is then moved to the data folder under a name of its own (mv
+# renames it or, from another file system, makes a new file under a name that
+# must not exist) and renamed: the status file's name holds a whole file at
+# every moment, and nothing is written through a name of the data folder.
+work_parent(){ if [ -d /run ] && [ -w /run ]; then printf /run; else printf '%s' "${TMPDIR:-/tmp}"; fi; }
+WORK="$(mktemp -d "$(work_parent)/oscar-backup-status.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+NEW="$DATA_DIR/.backup-status.$$"
 {
   printf '{\n'
   printf '  "format": 1,\n'
@@ -127,6 +137,7 @@ TMP="$(mktemp "$DATA_DIR/.backup-status.XXXXXX")"
   printf '  "last_failure_at": %s,\n' "$(dt "$last_failure_at")"
   printf '  "last_restore_drill_at": %s\n' "$(dt "$last_drill_at")"
   printf '}\n'
-} > "$TMP"
-chmod 644 "$TMP"
-mv -f "$TMP" "$STATUS"
+} > "$WORK/status"
+chmod 644 "$WORK/status"
+mv -fT "$WORK/status" "$NEW"
+mv -fT "$NEW" "$STATUS" || { rm -f "$NEW"; exit 1; }
