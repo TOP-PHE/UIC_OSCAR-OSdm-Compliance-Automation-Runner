@@ -535,6 +535,22 @@ function withListedSystemInfo(plaintext, companyId) {
   return Buffer.from(JSON.stringify(datafile), 'utf8');
 }
 
+// #1717: knownDeviations is the one part of the data file the "{{" rule does
+// not read: the server writes it from the findings, and an upload is stored as
+// it is. A run reads the whole file as a template, so its copy carries that
+// part with "{{" broken up, whatever the stored file holds. The stored file is
+// not changed. A file with no "{{" at all, the usual case, is not parsed here.
+function withPlainKnownDeviations(plaintext) {
+  if (!plaintext.includes('{'.repeat(2))) return plaintext;
+  let datafile;
+  try { datafile = JSON.parse(plaintext.toString('utf8')); } catch { return plaintext; }
+  if (!datafile || typeof datafile !== 'object' || Array.isArray(datafile) || !Object.hasOwn(datafile, 'knownDeviations')) return plaintext;
+  const plain = require('./utils/knownDeviationProjection').plainDeviations(datafile.knownDeviations);
+  if (plain === datafile.knownDeviations) return plaintext;
+  datafile.knownDeviations = plain;
+  return Buffer.from(JSON.stringify(datafile), 'utf8');
+}
+
 // #717: each trip requirement learns the days its Test Data trains run, so
 // the run can choose a date they all run on, and the notes it should log.
 // Like the framework warnings, the run's copy only; never the stored file.
@@ -626,7 +642,7 @@ function runCopyAnswer(company, filePath, decryptFromFile) {
   let kept;
   try {
     kept = metrics.timeRunWork('datafile_copy', () => runDatafile.runCopy(company.id, runCopyVersion(company.id, filePath), () => {
-      const body = withTripCalendars(withFrameworkWarnings(withListedSystemInfo(decryptFromFile(filePath), company.id), company.id), company.id);
+      const body = withTripCalendars(withFrameworkWarnings(withPlainKnownDeviations(withListedSystemInfo(decryptFromFile(filePath), company.id)), company.id), company.id);
       return { body, holdsTemplates: runCopyHoldsTemplates(body) };
     }, (copy) => copy.body.length));
   } catch (err) {

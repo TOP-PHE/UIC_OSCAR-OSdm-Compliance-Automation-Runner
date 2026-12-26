@@ -57,7 +57,9 @@ const { viewForTester } = require('./datafileOwnership');
 
 const OPEN = '{'.repeat(2);
 const SEP = String.fromCodePoint(0);            // between a place and a text, in a map key
-// knownDeviations is the server's own projection of the findings. (Until
+// knownDeviations is the server's own projection of the findings: its text is
+// made plain where it is projected and where a run's copy is made
+// (knownDeviationProjection.js, #1717), so this rule need not read it. (Until
 // 1.11.591 systemInfoParameters was left out too: its values become
 // variables of every run, so they are held to the rule like any other text.)
 const TEST_MANAGER_ROOT_KEYS = Object.freeze(['knownDeviations']);

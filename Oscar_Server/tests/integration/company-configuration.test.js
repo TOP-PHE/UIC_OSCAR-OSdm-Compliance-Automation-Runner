@@ -249,6 +249,29 @@ describe('refusals change nothing', () => {
     expectProviderUnchanged();
   });
 
+  test('a data file past its bounds of nesting or of stored size stops everything (#1717)', async () => {
+    const nested = (levels, inner) => { let v = inner; for (let i = 0; i < levels; i++) v = [v]; return v; };
+    const deep = structuredClone(bundle);
+    deep.datafile.scenarios[0].extra = nested(30, [1]);
+    // Refused before the import makes the indented text of the file.
+    const written = jest.spyOn(JSON, 'stringify');
+    const first = await importInto(TM, deep, ALL_IN);
+    const indented = written.mock.calls.filter((args) => args[2] === 4).length;
+    written.mockRestore();
+    expect(indented).toBe(0);
+    expect(first.status).toBe(400);
+    expect(first.body.detail).toContain('The configuration\'s data file');
+    expect(first.body.detail).toContain('nested more than');
+    expectProviderUnchanged();
+
+    const wide = structuredClone(bundle);
+    wide.datafile.scenarios[0].extra = nested(16, new Array(300000).fill(1));
+    const second = await importInto(TM, wide, ALL_IN);
+    expect(second.status).toBe(400);
+    expect(second.body.detail).toContain('larger than 20 MB');
+    expectProviderUnchanged();
+  });
+
   test('a framework whose OSDM version is not one', async () => {
     const bad = { ...bundle, framework: { ...SOURCE_FRAMEWORK, osdmVersion: '3..8' } };
     const res = await importInto(TM, bad, ALL_IN);

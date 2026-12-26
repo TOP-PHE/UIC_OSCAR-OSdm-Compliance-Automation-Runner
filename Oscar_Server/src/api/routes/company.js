@@ -46,6 +46,7 @@ const { auditLog, resolveCompanyScope, requireTestManager, denyAdminAndCertifier
 const { viewForTester, mergeTesterSave } = require('../../utils/datafileOwnership');
 const { frameworkTemplateProblem } = require('../../utils/datafileTemplates');
 const { saveChecksRefusal } = require('../../utils/datafileSaveChecks');
+const { sizeRefusal } = require('../../utils/datafileSize');
 const { frameworkCodesProblem } = require('../../utils/datafileIdentifiers');
 const { storedUrlRefusal } = require('../../utils/urlPolicy');
 const { getRunSelection, setRunSelection } = require('../../utils/runSelections');
@@ -781,6 +782,10 @@ async function applyConfiguration(company, configuration, choices, datafileBytes
 function datafilePartRefusal(datafile, companyId) {
   const marked = notTheCompanyFile(datafile);
   if (marked) return { status: 400, detail: `The configuration's data file: ${marked}` };
+  // Before the text of the file is made (the import indents it below, ahead of
+  // storeUpload's checks): its nesting and its stored size (#1717).
+  const tooLarge = sizeRefusal(datafile);
+  if (tooLarge) return { status: 400, detail: `The configuration's data file: ${tooLarge}` };
   let schema;
   try {
     schema = loadDatafileSchema();

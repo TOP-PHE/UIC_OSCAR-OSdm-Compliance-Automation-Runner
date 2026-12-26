@@ -36,7 +36,31 @@ const crypto = require('node:crypto');
 const { get, all, run } = require('../db/db');
 const { decryptFromFileAsync, encryptToFileAsync } = require('./at-rest');
 const { withDatafileLock } = require('./datafileLock');
+const { sizeProblem } = require('./datafileSize');
 const log = require('./logger').child({ module: 'known-deviation-projection' });
+
+// A known deviation reaches a run inside the data file, which the run reads as
+// a template, and it is the one part of the file the "{{" rule does not read
+// (datafileTemplates.js). So its text never carries "{{" (#1717): broken up
+// here when the projection is made, and in plainDeviations() for the copy a
+// run is served. Every brace that is followed by its like gets a space after
+// it, so no two are left together, however many came in a row.
+const OPEN = '{'.repeat(2);
+const plain = (text) => String(text).replaceAll(/\{(?=\{)/g, '{ ').replaceAll(/\}(?=\})/g, '} ');
+
+/**
+ * `knownDeviations` as a run may read it: the value itself when none of its
+ * texts or names holds "{{", else a copy with "{{" and "}}" broken up in all
+ * of them. In compact JSON "{{" is only ever inside a text or a name, and a
+ * space between two closing braces changes nothing, so the copy is made on the
+ * text. A value that cannot be written as JSON is no list a run can use: [].
+ */
+function plainDeviations(value) {
+  let text;
+  try { text = JSON.stringify(value); } catch { return []; }
+  if (typeof text !== 'string' || !text.includes(OPEN)) return value;
+  return JSON.parse(plain(text));
+}
 
 /**
  * Build the knownDeviations[] array for a company from its findings table.
@@ -64,9 +88,9 @@ function buildProjection(companyId) {
     return [];
   }
   return rows.map(r => ({
-    step:           String(r.step).trim(),
+    step:           plain(String(r.step).trim()),
     expectedStatus: r.expected_status,
-    note:           (String(r.title || '').trim() || 'documented in the Test Findings register'),
+    note:           plain(String(r.title || '').trim() || 'documented in the Test Findings register'),
     active:         true
   }));
 }
@@ -104,6 +128,12 @@ async function _reprojectDatafile(companyId) {
   }
 
   df.knownDeviations = buildProjection(companyId);
+  // The text below is made by indenting: a stored file past its bounds is not
+  // written again larger still (#1717). No writer stores one.
+  if (sizeProblem(df)) {
+    log.warn({ companyId }, 'reproject: the stored datafile is past its size bounds — skipping');
+    return false;
+  }
   const content = JSON.stringify(df, null, 4);
 
   try {
@@ -124,4 +154,4 @@ async function _reprojectDatafile(companyId) {
   return true;
 }
 
-module.exports = { buildProjection, reprojectDatafile };
+module.exports = { buildProjection, reprojectDatafile, plainDeviations };

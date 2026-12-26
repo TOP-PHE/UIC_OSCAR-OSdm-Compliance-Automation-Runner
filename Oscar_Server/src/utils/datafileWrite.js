@@ -14,6 +14,9 @@
  * scenario copy between providers (#540). The caller holds
  * withDatafileLock(company.id) and has already applied the template rule
  * (utils/datafileTemplates); this writes what it is given:
+ *   - a data file past its nesting or stored size bound is not written
+ *     (datafileSize.js): the routes refuse it first, with a sentence; this
+ *     is the same rule where the text is made, whatever the caller;
  *   - knownDeviations is the server's projection of the company's findings,
  *     never the caller's (a failure there is logged and the save goes on);
  *   - the file is written encrypted, atomically (temp + rename);
@@ -26,6 +29,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { run } = require('../db/db');
 const { encryptToFileAsync } = require('./at-rest');
+const { sizeProblem, DatafileSizeError } = require('./datafileSize');
 const log = require('./logger').child({ module: 'datafile-write' });
 
 // One live file per company, data/datafiles/{slug}-datafile.json. The slug
@@ -58,6 +62,8 @@ function previousDatafilePath(slug) {
  * Returns { hash, filePath }. Throws when the file cannot be written.
  */
 async function writeDatafile(company, datafile) {
+  const over = sizeProblem(datafile);
+  if (over) throw new DatafileSizeError(over);
   try {
     const { buildProjection } = require('./knownDeviationProjection');
     datafile.knownDeviations = buildProjection(company.id);

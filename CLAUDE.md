@@ -338,6 +338,12 @@ A company's data file: who may save or upload it, what a tester sees and may cha
   - The page never writes the framework or test data on upload.
   - The JSON body parser's refusals are the client's too
   - Copy scenarios shows its message where it is seen
+- A data file is stored within a stated nesting and size
+  - It is a rule on the file to store, not on what a save adds
+  - `writeDatafile()` holds the same rule
+  - A new place that makes the indented text of a data file calls `sizeProblem()` first.
+  - A known deviation's text carries no `{{`.
+  - A test app made by `buildAppWithRoute()` reads a JSON body of 100 KB at most
 - `mergeTesterSave()` is split by stage
 
 ### `database-and-performance.md`: The database and the server's one thread
