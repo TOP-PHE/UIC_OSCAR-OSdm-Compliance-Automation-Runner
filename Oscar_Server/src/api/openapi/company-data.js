@@ -77,7 +77,7 @@ module.exports = {
       SCOPED),
     post: op('Upload a data file, replacing the stored one (#549)',
       `${TM_DATAFILE} Multipart, field "datafile", JSON, 5 MB at most. Refused unless it passes the collection's schema check, is not a download marked as not the stored file (a tester's view, unsaved edits, a full configuration) and adds no template. Stored byte for byte; the file it replaces becomes the previous file. Not checked against If-Match. Answer: { filename, size, hash, uploaded_at, scenarios_count, previous }.`,
-      { 200: { description: 'Stored' }, 400: { description: 'No file, not JSON, not the company\'s file, schema problems (listed) or a template' }, 403: TM_ONLY, 413: { description: 'Larger than 5 MB' }, 429: TOO_MANY_WRITES, 503: { description: 'The schema could not be read; nothing changed' } },
+      { 200: { description: 'Stored' }, 400: { description: 'No file, not JSON, not the company\'s file, schema problems (listed), a template, or a file nested more than 24 levels deep or stored as more than 20 MB' }, 403: TM_ONLY, 413: { description: 'Larger than 5 MB' }, 429: TOO_MANY_WRITES, 503: { description: 'The schema could not be read; nothing changed' } },
       { parameters: [PROVIDER], requestBody: fileBody('datafile', 'The data file (JSON)') }),
     delete: op('Delete the data file and the previous file',
       `${TM_DATAFILE} Cannot be undone. Answer: { deleted, message }.`,
@@ -87,7 +87,7 @@ module.exports = {
   '/v1/company/datafile/json': {
     put: op('Save the data file from Test Config (Save & Apply)',
       'Testers and Test Managers. Body: the data file, with scenarios and scenariosToRun arrays. A Test Manager replaces the whole file. A tester\'s save is merged: only their own scenarios change, every other scenario and company-level key is kept, and what they tick becomes their personal run list. A save that adds a template is refused; knownDeviations is the server\'s. Answer: { filename, hash, version, saved_at, scenarios_count, to_run_count, to_run } and, for a tester, { read_only_ignored, renamed, resources_copied, run_list_saved }; ETag of the new version.',
-      { 200: { description: 'Saved' }, 400: { description: 'Not a data file, or a template added' }, 403: { description: 'Administrators, certifiers, or an account that no longer exists' }, 404: NO_PROVIDER, 409: { description: 'Tester save: the stored file cannot be read' }, 412: { description: 'The file changed since it was loaded' }, 429: TOO_MANY_WRITES },
+      { 200: { description: 'Saved' }, 400: { description: 'Not a data file, a template added, or a file nested more than 24 levels deep or stored as more than 20 MB' }, 403: { description: 'Administrators, certifiers, or an account that no longer exists' }, 404: NO_PROVIDER, 409: { description: 'Tester save: the stored file cannot be read' }, 412: { description: 'The file changed since it was loaded' }, 429: TOO_MANY_WRITES },
       { parameters: [PROVIDER, IF_MATCH, IF_NONE_MATCH], requestBody: jsonBody('The data file') }),
   },
   '/v1/company/datafile/download': {
@@ -105,7 +105,7 @@ module.exports = {
   '/v1/company/datafile/previous/restore': {
     post: op('Put the previous data file back (#549)',
       `${TM_DATAFILE} Swaps the two files, so a restore can itself be undone; the template rule applies. Answer: { restored, hash, scenarios_count, previous_kept }.`,
-      { 200: { description: 'Restored' }, 400: { description: 'It would add a template' }, 403: TM_ONLY, 404: { description: 'No previous file, or a provider the caller may not use' }, 409: { description: 'The previous file is not a JSON object' }, 429: TOO_MANY_WRITES },
+      { 200: { description: 'Restored' }, 400: { description: 'It would add a template, or the file is past the bounds of nesting or of stored size' }, 403: TM_ONLY, 404: { description: 'No previous file, or a provider the caller may not use' }, 409: { description: 'The previous file is not a JSON object' }, 429: TOO_MANY_WRITES },
       SCOPED),
   },
   '/v1/company/test-framework': {

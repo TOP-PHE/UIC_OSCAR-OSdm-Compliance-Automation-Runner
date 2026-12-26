@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.723",
+      "date": "2026-12-26",
+      "server": "1.11.675",
+      "collection": "OTST_V2.0.295",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.675: a data file is stored within a stated nesting and size, and a known deviation's text reaches a run as plain text (#1717). No code of the collection or of the simulator changes. The stored data file is indented, so its size depends on its nesting as well as on the size of what came in; a writer bounded what it received (5 MB), not what it stored. Now every writer (Save & Apply by a tester or a Test Manager, upload, restore, scenario copy, the scenarios of a checklist, configuration import) refuses a data file nested more than 24 levels deep or whose stored text would be larger than 20 MB: a 400 that names the bound, nothing changed. The function that writes the stored file holds the same rule whatever calls it, and the rewrite after a finding changes leaves a stored file past the bounds as it is. The data files in use have six levels at most and the largest is stored as 2.7 MB: none is near either bound. The step and the title of a finding kept as a known deviation are written into the data file with \"{{\" and \"}}\" broken up, as a Test Data note's already is, and the copy of the data file a run is served carries the stored list the same way, whatever the stored file holds. Not changed: a data file within the bounds; the \"{{\" rule for the rest of the file; what a known deviation does in a run. Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.722",
       "date": "2026-12-25",
       "server": "1.11.674",

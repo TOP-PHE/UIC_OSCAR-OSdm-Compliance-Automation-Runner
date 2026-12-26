@@ -161,7 +161,9 @@ A company's data file: who may save or upload it, what a tester sees and may cha
     refuses a run whose framework holds one (`frameworkRunRefusal()`), and
     `/data` answers 409 when the run's copy holds one.
   - **Left alone on purpose:** dedicated headers (templates are their
-    documented use) and `knownDeviations`, which the server writes itself.
+    documented use) and `knownDeviations`, which the server writes itself
+    (and whose text carries no `{{` since #1717: the bullet on the stored
+    size, below).
     `systemInfoParameters` is held to the rule since 1.11.591 (next bullet).
   - **Every writer of a data file calls `saveChecksRefusal(stored, next)`**
     (`utils/datafileSaveChecks.js`, #1458, 1.11.591 / OTST_V2.0.275), never
@@ -244,6 +246,42 @@ A company's data file: who may save or upload it, what a tester sees and may cha
     an edited page with no file could neither save nor copy, and the refusal
     sat screens above the Copy button. `scenario-copy-page.test.js` lifts both
     helpers out of the IIFE by text.
+- **A data file is stored within a stated nesting and size** (#1717,
+  1.11.675). The stored file is JSON indented by four spaces
+  (`datafileWrite.js`): each value on a line of its own, behind four spaces
+  per level. So what is stored depends on the nesting of what came in, not
+  only on its size. `utils/datafileSize.js` (pure): `MAX_LEVELS`, 24 levels
+  under the root (the data files in use have six), and `MAX_STORED_CHARS`,
+  20 MB of stored text (four times the largest body a writer receives; the
+  files in use are stored as 1.5 to 2 times their compact text).
+  `storedSize()` counts both without building the text, without recursion,
+  one frame a level, and stops at the first bound passed.
+  `datafile-size.test.js` holds its count to
+  `JSON.stringify(value, null, 4).length` on 3,000 drawn values and on every
+  data file of the repository.
+  - **It is a rule on the file to store, not on what a save adds**, unlike
+    the three other save checks: `saveChecksRefusal()` calls
+    `sizeRefusal(next)` first, whatever the stored file holds. The 400 names
+    the bound and nothing of the file.
+  - **`writeDatafile()` holds the same rule** (`DatafileSizeError`, before
+    the projection is put in and the text is made), so a caller that left
+    the checks out writes nothing. The configuration import looks before its
+    own indenting (`datafilePartRefusal()` in `company.js`), and
+    `reprojectDatafile()` leaves a stored file past its bounds as it is.
+  - **A new place that makes the indented text of a data file calls
+    `sizeProblem()` first.**
+  - **A known deviation's text carries no `{{`.** `knownDeviations` is the
+    one key the `{{` rule does not read, and a run reads the whole file as a
+    template. `buildProjection()` breaks up `{{` and `}}` in `step` and
+    `note` (`plain()`: a space after every brace followed by its like), and
+    the run's copy passes the stored list through `plainDeviations()`
+    (`withPlainKnownDeviations()` in `server.js`), since an upload stores the
+    file's own list as it is. The stored file is not changed, and a file
+    holding no `{{` at all is not parsed there.
+  - **A test app made by `buildAppWithRoute()` reads a JSON body of 100 KB
+    at most** (its own `express.json()`): a save larger than that is sent to
+    the server itself, loaded by `loadServer()` and closed by
+    `closeLoadedServers()` in `afterAll` (`company-datafile-size.test.js`).
 - **`mergeTesterSave()` is split by stage** (#1408, 1.11.576; M2, seventh
   and last function). `storedByOwner()`, `sortSentScenarios()` (the tester's
   own scenarios as they will be stored, the codes renamed, the read-only ones
