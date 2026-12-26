@@ -508,6 +508,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
 - A change in Test Config is looked up in a table too
 - An input in Test Config is looked up in a table too: no delegate of the page is a switch any more
 - A page carries no script of its own
+- A value a page did not write itself is drawn through the page's escaper, also when OSCAR made it
 - Every image a page shows is served by OSCAR
 - A download the page receives itself says how far it is, gives up when nothing arrives, and saves nothing that is not whole
   - A proxy closes a download its client stopped reading, and the browser does not always see it

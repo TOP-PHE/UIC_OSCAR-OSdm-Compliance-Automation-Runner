@@ -503,21 +503,21 @@ async function loadArtifacts() {
       : null;
     const label    = a.type === 'html_report' ? `📊 ${scenarioLabel}` : '📄 JSON Results';
     if (a.type === 'html_report') {
-      const href = `/artifacts/${encodeURIComponent(runId)}/${a.filename}`;
+      const href = `/artifacts/${encodeURIComponent(runId)}/${encodeURIComponent(a.filename)}`;
       return `
       <div class="artifact-row">
-        <span style="flex:1;font-weight:600">${label}</span>
-        <span style="color:#90a4ae;font-size:12px">${a.filename}</span>
-        <a href="${href}" target="_blank" class="btn btn-dl">🔍 Open Report</a>
+        <span style="flex:1;font-weight:600">${esc(label)}</span>
+        <span style="color:#90a4ae;font-size:12px">${esc(a.filename)}</span>
+        <a href="${esc(href)}" target="_blank" class="btn btn-dl">🔍 Open Report</a>
       </div>`;
     }
     const _ext    = (a.filename.match(/\.([A-Za-z0-9]+)$/) || [])[1] || 'json';
     const _dlName = `${friendlyArtifactBase()}.${_ext}`;
     return `
     <div class="artifact-row">
-      <span style="flex:1;font-weight:600">${label}</span>
-      <span style="color:#90a4ae;font-size:12px" title="stored as ${a.filename}">${_dlName}</span>
-      <button class="btn btn-dl" data-action="download-artifact" data-artifact-id="${a.id}" data-filename="${_dlName}">⬇ Download</button>
+      <span style="flex:1;font-weight:600">${esc(label)}</span>
+      <span style="color:#90a4ae;font-size:12px" title="stored as ${esc(a.filename)}">${esc(_dlName)}</span>
+      <button class="btn btn-dl" data-action="download-artifact" data-artifact-id="${esc(a.id)}" data-filename="${esc(_dlName)}">⬇ Download</button>
     </div>`;
   }).join('');
 }

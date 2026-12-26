@@ -33,4 +33,17 @@ function fileNameFor(name, rest) {
   return prefix ? `${prefix}-${rest}` : rest;
 }
 
-module.exports = { fileNamePrefix, fileNameFor, MAX_PREFIX };
+/**
+ * A file name as it stands between the quotes of a Content-Disposition
+ * header (#1722): printable ASCII without the quote and the backslash, any
+ * other character an underscore, 200 characters at most; "download" when
+ * nothing is left. A name made by fileNameFor() and a stored file's name are
+ * unchanged by it.
+ */
+const MAX_QUOTED = 200;
+function quotedFileName(name) {
+  const plain = String(name ?? '').replaceAll(/[^\x20-\x7E]|["\\]/g, '_').trim().slice(0, MAX_QUOTED);
+  return plain || 'download';
+}
+
+module.exports = { fileNamePrefix, fileNameFor, quotedFileName, MAX_PREFIX, MAX_QUOTED };

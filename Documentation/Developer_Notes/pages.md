@@ -118,6 +118,15 @@
   and taint rules** (it skipped them inside HTML): 109 findings in #1424, all
   fixed there. A page's `const esc = window.esc` must come before any code
   run at load that uses it (TDZ; only a browser shows it).
+- **A value a page did not write itself is drawn through the page's escaper,
+  also when OSCAR made it** (#1722, 1.11.679). A file's name, an id, a
+  request's method or status: `esc()` (`escHtml` in the Report Builder) where
+  it becomes markup or an attribute, and `encodeURIComponent()` first where
+  it becomes a part of an address. `esc()` itself is not changed.
+  `page-escaping.test.js` draws the real functions with a small fake page
+  (`loadFunction()` lifts a top-level function, `async` ones too) and looks
+  at the markup made: add the function there when a list is drawn from what
+  the server answers.
 - **Every image a page shows is served by OSCAR** (#805, 1.11.319). The
   banner's UIC and OSDM logos were loaded from uic.org and broke on every page
   when uic.org stopped serving them. They are `public/uic-logo.png` and

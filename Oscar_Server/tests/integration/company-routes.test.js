@@ -595,6 +595,23 @@ describe('GET /v1/company/datafile', () => {
     expect(res.status).toBe(200);
     expect(res.body.scenarios).toBeDefined();
   });
+
+  // #1722: the download's name is in the quoted form of its header.
+  test('the download is named after the company, in the quoted form of the header', async () => {
+    const token = makeToken('test_manager');
+    const res = await request(app).get('/v1/company/datafile').set('Authorization', `Bearer ${token}`);
+    expect(res.headers['content-disposition']).toBe('attachment; filename="company-route-test-datafile.json"');
+    // A short name holding characters the quoted form does not: each is an underscore.
+    run('UPDATE companies SET slug = ? WHERE id = ?', ['co"mp\\any\r\nx-é', companyId]);
+    try {
+      const odd = await request(app).get('/v1/company/datafile').set('Authorization', `Bearer ${token}`);
+      expect(odd.status).toBe(200);
+      expect(odd.body.scenarios).toBeDefined();
+      expect(odd.headers['content-disposition']).toBe('attachment; filename="co_mp_any__x-_-datafile.json"');
+    } finally {
+      run('UPDATE companies SET slug = ? WHERE id = ?', ['company-route-test', companyId]);
+    }
+  });
 });
 
 // ── Cleanup ───────────────────────────────────────────────────────────────────

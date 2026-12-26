@@ -120,6 +120,25 @@ Known deviations and the findings suggested from runs; the AI analysis of result
   Markdown (`issueText()`, page only). The commitment text went to
   version 2 with it: what is sent changed, so every Test Manager accepts
   again (no new approval).
+  **#1722 (1.11.679): three more things the mask knows.** A Problem is
+  known by its code beside a title or a detail (`problemOf()` answers
+  `'whole'`: both masked, whatever they hold) or, without a code that is a
+  text, by a code, a status or a type beside a title or a detail **that is
+  a text** (`'texts'`: the texts are masked; one that is an object is read
+  like any member, since a passenger has a type and a detail too, and its
+  detail is an object). A card of a passenger (`cards[]`) keeps its type
+  and issuer, not its `number`: `CARD_LISTS` names the lists and
+  `CARD_MEMBERS` what is masked in their items only, so a `number`
+  elsewhere (a coach, a seat) is still sent. `subscriptionKey`,
+  `Ocp-Apim-Subscription-Key` and `x-api-key` are connection keys as members
+  of a body, like the others (`norm()` drops `-` and `_`). **A new member to
+  mask in one kind of object only goes through `also`**, the set
+  `maskValue()` hands down to a list's items, never in `PERSONAL`, which
+  masks the name everywhere. The same change (other notes name it): a
+  download's name in the quoted form (`access-and-sessions.md`), two values
+  escaped in the pages (`pages.md`), and `POST` / `PATCH
+  /v1/admin/companies` answer 400 (`slug must be a text.`) for a slug that
+  is not one.
   **#831 (1.11.330): models, cost, spend.** `utils/aiModels.js` (pure)
   holds the Anthropic models and their list prices ($/M tokens; Haiku 5.5's
   second rate above 100K input), `costOf()`, `spendOf()` and the suggested

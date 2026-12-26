@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.728",
+      "date": "2026-12-26",
+      "server": "1.11.679",
+      "collection": "OTST_V2.0.296",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.679 (#1722): what is sent for the AI analysis masks three more things, and four places are held to the form of what they write. In the AI analysis's sample, a Problem's title and detail are masked also when the provider gives the Problem without its code (a status or a type beside a title or a detail that is a text), a passenger's card keeps its type and issuer but not its number, and subscriptionKey, Ocp-Apim-Subscription-Key and x-api-key are masked as members of a body. The Report Builder writes a request's method, status and time as text; Run detail writes a file's label, names and id as text and encodes the name in the link to a report. A download's name is written in the quoted form of its header (quotedFileName() in utils/fileNames.js; a name OSCAR makes today is unchanged). POST and PATCH /v1/admin/companies answer 400 for a slug that is not a text. Not changed: esc() itself, what else of a sample is sent, who may read or download what. Tests in ai-mask, page-escaping, file-names, export-audit, company-routes and admin-routes; 54 faults tried one at a time, 54 caught (2 by a test added for them). Collection unchanged (OTST_V2.0.296); no code of the simulator changes."
+      ]
+    },
+    {
       "release": "2026.727",
       "date": "2026-12-26",
       "server": "1.11.678",

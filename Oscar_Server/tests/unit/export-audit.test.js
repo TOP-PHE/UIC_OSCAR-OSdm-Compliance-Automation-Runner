@@ -183,6 +183,16 @@ describe('asDownload: the line, then the name of the file', () => {
     expect(events()).toEqual(['coverage_downloaded', 'run_report_downloaded:run-1:html']);
   });
 
+  // #1722: whatever name a route gives, the header holds it in the quoted form.
+  test('the name is written in the quoted form: no quote, backslash or line end of the name reaches the header', () => {
+    const res = answer();
+    asDownload(from('203.0.113.7'), res, 'runReport', { companyId: 'company-1', what: 'run-1:html', filename: 'report_"A"\\B\r\nX: y.html', inline: true });
+    expect(res.headers['Content-Disposition']).toBe('inline; filename="report__A__B__X: y.html"');
+    const none = answer();
+    asDownload(from('203.0.113.7'), none, 'coverage', { companyId: 'company-1' });
+    expect(none.headers['Content-Disposition']).toBe('attachment; filename="download"');
+  });
+
   test('the account is the request\'s, or the one the route names; named as nobody, it is nobody', () => {
     const req = from('203.0.113.7');
     asDownload(req, answer(), 'coverage', { companyId: 'company-1', filename: 'a.xlsx' });

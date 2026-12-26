@@ -289,6 +289,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **What is sent for the AI analysis masks three more things, and four places are held to the form of what they write** (#1722; server 1.11.679, listed as 2026.728 without moving `current_release`).
+  - **The AI analysis's sample** (`utils/aiMask.js`), a request and its answer per failing group:
+    - a Problem's title and detail are masked when the provider gives the Problem without its `code`, with a `status` or a `type` beside a title or a detail that is a text. With a `code` that is a text nothing changes: both are masked, whatever they hold;
+    - a passenger's card (`cards[]`) keeps its type and its issuer, not its `number`. A `number` elsewhere (a coach, a seat) is sent as before;
+    - `subscriptionKey`, `Ocp-Apim-Subscription-Key` and `x-api-key` are masked as members of a body, like the other connection keys. Headers were never read.
+  - **Report Builder:** a request's method, status and time are written as text in the list of checks, like the values beside them.
+  - **Run detail:** a file's label, its stored name, its download name and its id are written as text, and the link to a report encodes the file's name. The names OSCAR gives are drawn as before.
+  - **A download's name** is written in the quoted form of its header: printable ASCII without the quote and the backslash, any other character an underscore, 200 characters at most (`quotedFileName()` in `utils/fileNames.js`, used by every download and by `GET /v1/company/datafile`). A name OSCAR makes today is unchanged by it.
+  - **`POST` and `PATCH /v1/admin/companies`** answer 400 (`slug must be a text.`) for a `slug` that is not a text, and change nothing.
+  - **Not changed:** `esc()` itself; what else of a sample is sent (the maintainer's rule: everything else a run sends or receives is test data), so no Test Manager is asked to accept again; who may read a run or download a file; the audit line of an export.
+  - **Tests:** `ai-mask.test.js` (a Problem in each form, a passenger whose detail is an object left as it is, a card in each place, the three key names), `page-escaping.test.js` (the run's files drawn by the page's own function with a small fake page; the Report Builder's line), `file-names.test.js` and `export-audit.test.js` (the quoted form), `company-routes.test.js` (the data file's download name), `admin-routes.test.js` (each kind of slug that is not a text, on both routes).
+  - **One fault at a time in the new code**, with a control run before and after: 54 tried, 52 caught at first. The two others are caught by a test added for them (a Problem with its code, whose title or detail stands alone and is not a text).
+  - **Documentation:** *Security Operations Policy* (what is masked in the samples); developer notes *The coverage report, test findings and the AI analysis*, *Accounts, sessions and who may read what* and *The pages*.
 - **The two host scripts that leave a file beside the database make it in a folder of their own, and the daily check reads the checkout as its owner** (#1721; scripts of the host, tests, a developer note, a guide: no version).
   - **Before:** `oscar-host-check.sh` and `oscar-backup-status.sh`, which root runs, made their temporary file in OSCAR's data folder, which is the server's user's, wrote it and gave it its mode there. The daily check ran git as root in the checkout, which is the deploy user's.
   - **Now** each script makes its file in a folder it alone writes (under `/run`, else the temporary folder), gives it its mode there, moves it into the data folder under a name of its own, then renames it to the result's name. That name holds a whole result at every moment, and nothing is written, and no mode is changed, through a name of the data folder.

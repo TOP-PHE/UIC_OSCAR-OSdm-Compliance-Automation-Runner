@@ -562,10 +562,14 @@ OSCAR chooses. Before anything is sent:
 **What is masked in those request and answer samples**
 (`utils/aiMask.js`):
 - personal data of passengers and purchasers: names, birth date, gender,
-  contact, address, cards, identity documents;
-- connection data: tokens, client ids, secrets, requestor;
+  contact, address, cards, identity documents. A passenger's card
+  (`cards[]`) keeps its type and its issuer, not its number (#1722);
+- connection data: tokens, client ids, secrets, requestor, and the key of a
+  gateway in front of a provider (`subscriptionKey`,
+  `Ocp-Apim-Subscription-Key`, `x-api-key`) when a body holds one (#1722);
 - web addresses, replaced by `<url>`;
-- a Problem's title and detail.
+- a Problem's title and detail, with its `code` or, when the provider gives
+  none, with a `status` or a `type` beside them (#1722).
 
 **Never sent:** headers.
 

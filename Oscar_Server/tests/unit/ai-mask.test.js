@@ -43,6 +43,82 @@ describe('#827 masking', () => {
     expect(out).toEqual({ problems: [{ code: 'MISSING_INFORMATION', title: '<masked>', detail: '<masked>', pointers: ['/purchaser'] }], product: { title: 'Flexi ticket' } });
   });
 
+  test('with its code, a Problem\'s title or detail is masked alone too, whatever it holds', () => {
+    expect(body({ code: 'X', detail: { passenger: 'Jane Doe' } })).toEqual({ code: 'X', detail: '<masked>' });
+    expect(body({ code: 'X', detail: ['Jane', 'Doe'] })).toEqual({ code: 'X', detail: '<masked>' });
+    expect(body({ code: 'X', title: { text: 'Jane Doe' } })).toEqual({ code: 'X', title: '<masked>' });
+    expect(body({ code: 'X', title: 7 })).toEqual({ code: 'X', title: '<masked>' });
+  });
+
+  // #1722
+  test('a Problem given without its code is known by a status or a type beside a title or a detail that is a text', () => {
+    const out = body({
+      byStatus: { status: 404, title: 'Booking of Jane Doe not found', detail: 'jane@x' },
+      byType: { type: 'about:blank', detail: 'Jane Doe' },
+      textStatus: { status: '422', title: 'Jane Doe' },
+      numberCode: { code: 4041, title: 'Jane Doe' },
+      list: [{ status: 400, title: 'Jane Doe', instance: '/bookings/1' }],
+    });
+    expect(out).toEqual({
+      byStatus: { status: 404, title: '<masked>', detail: '<masked>' },
+      byType: { type: 'about:blank', detail: '<masked>' },
+      textStatus: { status: '422', title: '<masked>' },
+      numberCode: { code: 4041, title: '<masked>' },
+      list: [{ status: 400, title: '<masked>', instance: '/bookings/1' }],
+    });
+    expect(JSON.stringify(out)).not.toContain('Jane');
+  });
+
+  test('a title or a detail alone, or beside a mark that is neither a text nor a number, is test data', () => {
+    const value = { a: { title: 'Flexi ticket' }, b: { detail: 'Second class' }, c: { title: 'Flexi', status: null }, d: { detail: 'x', type: { id: 1 } },
+      e: { title: 'Flexi', code: true }, f: { status: 404, name: 'no title here' }, g: { title: 'Flexi', status: false, type: null } };
+    expect(body(value)).toEqual(value);
+  });
+
+  test('a passenger has a type and a detail too: its detail is an object, read member by member', () => {
+    const out = body({
+      passenger: { id: 'P1', type: 'ADULT', detail: { firstName: 'Jane', preferredLanguage: 'fr' } },
+      withoutCode: { status: 400, title: 'Jane Doe', detail: { reason: 'MISSING', lastName: 'Doe' } },
+      withCode: { code: 'X', title: { text: 'kept as before: masked whole' }, detail: { reason: 'MISSING' } },
+    });
+    expect(out).toEqual({
+      passenger: { id: 'P1', type: 'ADULT', detail: { firstName: '<masked>', preferredLanguage: 'fr' } },
+      withoutCode: { status: 400, title: '<masked>', detail: { reason: 'MISSING', lastName: '<masked>' } },
+      withCode: { code: 'X', title: '<masked>', detail: '<masked>' },
+    });
+  });
+
+  test('a passenger\'s card keeps its type and issuer, not its number; a number elsewhere is test data', () => {
+    const out = body({
+      passengers: [{ id: 'P1', cards: [{ number: '7081 4411 0000 1234', code: 'BC50', issuer: 'urn:x_swe:carrier:74', type: { code: 'REDUCTION' } }, { Number: 'ABC-99' }] }],
+      card_s: { number: 'N-1' },
+      Cards: { number: 'N-2', issuer: 'x' },
+      cards: [[{ number: 'N-3' }], 'N-4', 12, null],
+      coach: { number: '12' }, number: 7,
+      nested: { cards: [{ holder: { number: 'kept: not the card itself' } }] },
+    });
+    expect(out.passengers[0].cards).toEqual([{ number: '<masked>', code: 'BC50', issuer: 'urn:x_swe:carrier:74', type: { code: 'REDUCTION' } }, { Number: '<masked>' }]);
+    expect(out.card_s).toEqual({ number: '<masked>' });
+    expect(out.Cards).toEqual({ number: '<masked>', issuer: 'x' });
+    expect(out.cards).toEqual([[{ number: '<masked>' }], 'N-4', 12, '<1 more>']);
+    expect(out.coach).toEqual({ number: '12' });
+    expect(out.number).toBe(7);
+    expect(out.nested).toEqual({ cards: [{ holder: { number: 'kept: not the card itself' } }] });
+    for (const secret of ['7081', 'ABC-99', 'N-1', 'N-2', 'N-3']) expect(JSON.stringify(out)).not.toContain(secret);
+  });
+
+  test('a card\'s number that is null stays null, and a long list of cards is cut like any list', () => {
+    const out = body({ cards: [{ number: null }, { number: 'a' }, { number: 'b' }, { number: 'c' }, { number: 'd' }] });
+    expect(out.cards).toEqual([{ number: null }, { number: '<masked>' }, { number: '<masked>' }, '<2 more>']);
+  });
+
+  test('the key of a gateway never appears, under the names gateways give it', () => {
+    const out = body({ subscriptionKey: 'k1', 'x-api-key': 'k2', 'Ocp-Apim-Subscription-Key': 'k3', subscription_key: 'k4', X_API_KEY: 'k5', keyName: 'not a key' });
+    expect(out).toEqual({ subscriptionKey: '<masked>', 'x-api-key': '<masked>', 'Ocp-Apim-Subscription-Key': '<masked>', subscription_key: '<masked>', X_API_KEY: '<masked>',
+      keyName: 'not a key' });
+    for (const name of ['subscriptionkey', 'ocpapimsubscriptionkey', 'xapikey']) expect(M.CONNECTION.has(name)).toBe(true);
+  });
+
   test('long text, long lists and deep values are cut; a null stays null', () => {
     const out = body({ content: 'A'.repeat(5000), items: [1, 2, 3, 4, 5, 6], firstName: null, deep: { a: { b: { c: { d: { e: { f: { g: { h: { i: { j: { k: 1 } } } } } } } } } } } });
     expect(out.content).toBe('<5000 characters>');

@@ -948,6 +948,7 @@ router.post('/companies', (req, res) => {
   if (!name || !slug) {
     return res.status(400).json({ status: 400, title: 'Bad Request', detail: 'name and slug are required.' });
   }
+  if (typeof slug !== 'string') return res.status(400).json(SLUG_NOT_TEXT);
   const cleanSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, '-');
   const existing = get('SELECT id FROM companies WHERE slug = ?', [cleanSlug]);
   if (existing) {
@@ -1004,8 +1005,12 @@ function nameTaken(name, exceptId) {
     [String(name).trim().toLowerCase(), exceptId]));
 }
 
+// #1722: a company's short name is a text; anything else is said to the caller.
+const SLUG_NOT_TEXT = { status: 400, title: 'Bad Request', detail: 'slug must be a text.' };
+
 // The SET clauses of a company update, or the refusal to send.
 function companyUpdates(companyId, name, slug) {
+  if (slug && typeof slug !== 'string') return { refusal: SLUG_NOT_TEXT };
   const newSlug = slug ? freeSlug(slug, companyId) : null;
   if (newSlug === false) return { refusal: { status: 409, title: 'Conflict', detail: 'Company slug already in use.' } };
   const updates = [];

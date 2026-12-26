@@ -746,7 +746,7 @@ function renderAssertions(suites) {
       }
       html += '<div class="req-header">' + statusBadge + ' <span>' + escHtml(rname) + '</span>' + iterSuffix
         + '<span style="color:#90a4ae;font-size:11px;margin-left:auto">'
-        + (req.http_method || '') + ' ' + (req.http_status || '') + ' -- ' + (req.duration_ms || 0) + 'ms</span></div>';
+        + escHtml(req.http_method || '') + ' ' + escHtml(req.http_status || '') + ' -- ' + escHtml(req.duration_ms || 0) + 'ms</span></div>';
 
       (req.assertions || []).forEach(function(a) {
         var icon = a.passed ? '<span class="a-pass">&#10003;</span>' : '<span class="a-fail">&#10007;</span>';

@@ -22,8 +22,13 @@
  *    passwords, the requestor, authorisation; headers are never read at all;
  *    and an address of the web (http…) is replaced, since it names the
  *    provider's host;
- *  - a Problem's title and detail are masked, its code kept: they are free
- *    text and often quote a passenger's name;
+ *  - a Problem's title and detail are masked, its code, status and type
+ *    kept: they are free text and often quote a passenger's name. A Problem
+ *    is known by its code beside a title or a detail, or, since a provider
+ *    may give it without its code (#1722), by a status or a type beside a
+ *    title or a detail that is a text;
+ *  - a passenger's card (OSDM `cards`) keeps its type and issuer, not its
+ *    number (#1722);
  *  - long text (a document's content, base64) is replaced by its length.
  * Lists are cut to a few items and the whole is cut to a size: the model
  * needs the shape and the values that matter, not every offer.
@@ -50,13 +55,34 @@ const PERSONAL = new Set([
 const CONNECTION = new Set([
   'token', 'accesstoken', 'refreshtoken', 'idtoken', 'bearer', 'authorization', 'auth', 'apikey', 'key', 'secret',
   'clientid', 'clientsecret', 'password', 'passwd', 'pwd', 'requestor', 'requestorid', 'session', 'sessionid', 'cookie',
+  // #1722: the names a gateway in front of a provider gives its key, as a member of a body.
+  'subscriptionkey', 'ocpapimsubscriptionkey', 'xapikey',
 ]);
 const PROBLEM_TEXT = new Set(['title', 'detail']);
+// What stands beside a Problem's title or detail (RFC 9457, and OSDM's code).
+const PROBLEM_MARKS = ['code', 'status', 'type'];
+// #1722: the members that hold a passenger's cards, and what of a card is the person's.
+const CARD_LISTS = new Set(['cards']);
+const CARD_MEMBERS = new Set(['number']);
+const NO_MORE = new Set();
 
 const norm = (k) => String(k).toLowerCase().replaceAll(/[_-]/g, '');
 
-// A Problem (RFC 9457) as OSDM gives it: a code and a title or detail.
-const isProblem = (o) => typeof o.code === 'string' && (Object.hasOwn(o, 'title') || Object.hasOwn(o, 'detail'));
+// A Problem (RFC 9457) as OSDM gives it, and how much of it is masked.
+//  - 'whole': a code that is a text beside a title or a detail. Both are
+//    masked, whatever they hold.
+//  - 'texts' (#1722): no such code, but a code, a status or a type (a text
+//    or a number) beside a title or a detail that is a text. The texts are
+//    masked; a title or a detail that is an object is read like any member:
+//    a passenger has a type and a detail too, and its detail is an object.
+const isMark = (v) => typeof v === 'string' || typeof v === 'number';
+const isText = (v) => typeof v === 'string';
+function problemOf(o) {
+  if (isText(o.code) && (Object.hasOwn(o, 'title') || Object.hasOwn(o, 'detail'))) return 'whole';
+  if ((isText(o.title) || isText(o.detail)) && PROBLEM_MARKS.some((k) => isMark(o[k]))) return 'texts';
+  return '';
+}
+const problemText = (problem, n, v) => PROBLEM_TEXT.has(n) && (problem === 'whole' || (problem === 'texts' && isText(v)));
 
 function maskString(s) {
   if (/^https?:\/\//i.test(s.trim())) return '<url>';
@@ -64,32 +90,34 @@ function maskString(s) {
   return s;
 }
 
-// A list: its first items, masked, and how many more there were.
-function maskList(list, depth) {
-  const shown = list.slice(0, MAX_ITEMS).map((v) => maskValue(v, depth + 1));
+// A list: its first items, masked, and how many more there were. `also`
+// names members to mask in the items that are objects.
+function maskList(list, depth, also) {
+  const shown = list.slice(0, MAX_ITEMS).map((v) => maskValue(v, depth + 1, also));
   if (list.length > MAX_ITEMS) shown.push(`<${list.length - MAX_ITEMS} more>`);
   return shown;
 }
 
-// An object: each member masked by its name, or by what it holds.
-function maskObject(object, depth) {
-  const problem = isProblem(object);
+// An object: each member masked by its name, or by what it holds. `also`
+// names members masked in this object beside those masked everywhere.
+function maskObject(object, depth, also) {
+  const problem = problemOf(object);
   const out = {};
   for (const [k, v] of Object.entries(object)) {
     const n = norm(k);
-    const hidden = PERSONAL.has(n) || CONNECTION.has(n) || (problem && PROBLEM_TEXT.has(n));
-    if (!hidden) out[k] = maskValue(v, depth + 1);
-    else out[k] = v === null ? null : MASK;
+    const hidden = PERSONAL.has(n) || CONNECTION.has(n) || also.has(n) || problemText(problem, n, v);
+    if (hidden) out[k] = v === null ? null : MASK;
+    else out[k] = maskValue(v, depth + 1, CARD_LISTS.has(n) ? CARD_MEMBERS : NO_MORE);
   }
   return out;
 }
 
-function maskValue(value, depth) {
+function maskValue(value, depth, also = NO_MORE) {
   if (depth > MAX_DEPTH) return '<…>';
   if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
   if (typeof value === 'string') return maskString(value);
-  if (Array.isArray(value)) return maskList(value, depth);
-  if (typeof value === 'object') return maskObject(value, depth);
+  if (Array.isArray(value)) return maskList(value, depth, also);
+  if (typeof value === 'object') return maskObject(value, depth, also);
   return null;
 }
 

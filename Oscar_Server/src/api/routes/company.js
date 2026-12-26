@@ -55,6 +55,7 @@ const { datafileJsonParser } = require('../../utils/bodyLimits');
 const { datafileVersion, etag, staleSaveRefusal } = require('../../utils/datafileVersion');
 const { schemaProblems, loadDatafileSchema } = require('../../utils/datafileSchema');
 const { isOsdmVersion } = require('../../utils/osdmVersion');
+const { quotedFileName } = require('../../utils/fileNames');
 const { distributionModesProblem } = require('../../utils/distributionModes');
 const { fareDeclarationsProblem } = require('../../utils/fareDeclarations');
 const { directBookingProblem } = require('../../utils/directBooking');
@@ -1260,7 +1261,7 @@ router.get('/datafile', datafileReadLimiter, async (req, res) => {
   // #540: the version a save from this load names (If-Match). Taken from the
   // stored file before annotation, as this person sees it.
   res.setHeader('ETag', etag(datafileVersion(plaintext, viewerOf(req, targetCompanyId))));
-  res.setHeader('Content-Disposition', `attachment; filename="${company.slug}-datafile.json"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${quotedFileName(`${company.slug}-datafile.json`)}"`);
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Content-Length', String(serveBytes.length));
   return res.end(serveBytes);
