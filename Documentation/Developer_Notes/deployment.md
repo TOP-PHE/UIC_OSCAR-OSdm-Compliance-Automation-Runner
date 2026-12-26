@@ -395,6 +395,47 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     again only when the file's dates were two seconds old when it was read
     (`SETTLED_MS`), as git does for its index. Tests give the check a clock
     ten seconds ahead (`{ nowMs }`) when they need a hash to be kept.
+- **The server's process names its heap with its memory limit, its thread
+  pool, and the time its public listener keeps a connection** (#1719,
+  1.11.676). None of the three is left to Node's defaults.
+  - **The heap's ceiling is written beside the memory limit, in the same
+    file**: `NODE_OPTIONS=--max-old-space-size=512` under `limits.memory:
+    1Gi` (`base/deployment.yaml`), 1536 under k3s's 3 GiB
+    (`overlays/k3s/server-memory.yaml`): half of the limit, which is what
+    Node 24 took from it when nothing was named (measured under a memory
+    cgroup: 1 GiB gives a ceiling of 560 MB, 512 of old space and its young
+    generation; 3 GiB gives 1728). **A patch that changes the limit changes
+    both**; `kubernetes-manifests.test.js` holds the two together and keeps
+    384 MB outside the heap (SQLite's 64 MB of cache and 256 MB of memory
+    map, and as much again as the cache).
+  - **On a Docker host the `oscar` container has no memory limit, and gets
+    none here** (not measured: the maintainer's call). Its ceiling is
+    `OSCAR_HEAP_MB` (2048, what Node takes on a machine of less than 15 GB),
+    which `docker-compose.yml` turns into `NODE_OPTIONS`.
+  - **`UV_THREADPOOL_SIZE=16`** is in the container's environment
+    (`settings.env`, `docker-compose.yml`): libuv reads it before any of the
+    server's code runs, so setting it from the server would be too late.
+  - **`KEEP_ALIVE_TIMEOUT_MS` (95000) and `HEADERS_TIMEOUT_MS` (100000)**
+    are the public listener's (`utils/processSettings.js`, pure). The first
+    is longer than the 90 s Traefik keeps an idle connection: the proxy
+    closes it first. The second is longer than the first, as Node asks. A
+    value that cannot be used is replaced by the default and said at the
+    start: the server does not stay down for it.
+  - **The internal listener keeps Node's own**: its callers are the runs'
+    processes, which connect without a proxy and follow the time the server
+    announces on each answer.
+  - **The start says what the process was given**, in one line (`Process
+    settings`): `heapLimitMb` is V8's own ceiling, not the number named.
+  - **A run's processes get none of these**: `childBaseEnv()` hands neither
+    `NODE_OPTIONS` nor `UV_THREADPOOL_SIZE` on (`process-settings.test.js`
+    holds it), and the runner container names neither.
+  - **This development machine sets `NODE_OPTIONS` itself**
+    (`--max-old-space-size=8192`): measure a default with `NODE_OPTIONS=`
+    in front of the command.
+  - `server.js` keeps the text `httpServers.push(app.listen(PORT`, which two
+    tests cut the file at; the time-outs are set on the line after the call.
+  - Not measured: Traefik's `502`s over a batch, before and after (the k3s
+    test machine was off).
 - **Both images say `NODE_ENV=production`** (#221, 1.11.635), as the
   compose file and the manifests already did for the containers they start.
   What a developer's server alone does, and why a container started by hand

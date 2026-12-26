@@ -65,6 +65,15 @@ services:
       TZ: ${OSCAR_TZ:-Europe/Paris}
       # The root file system is read-only (#1446): HOME is the tmpfs below.
       HOME: /tmp
+      # ── The server's process (#1719) ──────────────────────────────────────
+      # The heap's ceiling, in MB of old space (OSCAR_HEAP_MB in .env). This
+      # container has no memory limit, so Node would take its ceiling from the
+      # machine's memory: 2048 is what it takes on a machine of less than
+      # 15 GB. The runs' processes do not inherit it.
+      NODE_OPTIONS: --max-old-space-size=${OSCAR_HEAP_MB:-2048}
+      # The threads Node reads files, resolves names, derives keys and
+      # compresses with: four when not named.
+      UV_THREADPOOL_SIZE: ${UV_THREADPOOL_SIZE:-16}
     ports:
       # Bind to localhost only — front with nginx for HTTPS termination.
       - "127.0.0.1:3001:3001"

@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.725",
+      "date": "2026-12-26",
+      "server": "1.11.676",
+      "collection": "OTST_V2.0.296",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.676 (#1719): the server's process names its heap, its thread pool and the time its public listener keeps a connection. The public listener keeps an idle connection 95 s and waits 100 s for a request's headers (KEEP_ALIVE_TIMEOUT_MS, HEADERS_TIMEOUT_MS; a value that cannot be used is replaced by the default and said at the start), so the proxy in front, which keeps one 90 s, is the one that closes it. The heap's ceiling is written beside the memory limit: --max-old-space-size=512 under the Deployment's 1 GiB, 1536 under k3s's 3 GiB, OSCAR_HEAP_MB (2048) on a Docker host, whose oscar container keeps no memory limit. UV_THREADPOOL_SIZE=16 is in the container's environment in each deployment. The start says the four figures in one line (Process settings). Not changed: the internal listener, the runs' processes (they inherit none of these), every memory limit. To do after the release: read the start's line once; a Docker host with a compose file of its own adds the two lines. Tests: 28 (process-settings, server-listener-timeouts, kubernetes-manifests); 58 faults tried one at a time, 58 caught. Not measured: the proxy's 502s on a cluster. Collection unchanged (OTST_V2.0.296); no code of the simulator changes."
+      ]
+    },
+    {
       "release": "2026.724",
       "date": "2026-12-26",
       "server": "1.11.675",

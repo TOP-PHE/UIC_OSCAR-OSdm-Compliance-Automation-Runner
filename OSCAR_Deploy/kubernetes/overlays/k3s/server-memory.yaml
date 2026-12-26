@@ -10,7 +10,10 @@
 # container's memory. With the base's 1 GiB, a database moved from the VPS
 # (10 GB on the test machine) stayed mostly on disk: storing a run's results
 # took 2.5 to 3 s at the start of a batch, 1.1 s with 3 GiB. The request and
-# the CPU stay the base's. Node sizes its heap from this limit (about 1.5 GB).
+# the CPU stay the base's. The heap's ceiling is named with the limit (#1719):
+# 1536 MB of old space, which is what Node took from 3 GiB when nothing was
+# named; the other half stays for the kernel's cache of the database, SQLite's
+# own cache and memory map, and Node itself.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -20,6 +23,9 @@ spec:
     spec:
       containers:
         - name: oscar
+          env:
+            - name: NODE_OPTIONS
+              value: --max-old-space-size=1536
           resources:
             limits:
               memory: 3Gi

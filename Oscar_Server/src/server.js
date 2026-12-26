@@ -1273,9 +1273,20 @@ const PORT = Number.parseInt(process.env.PORT || '3001', 10);
 // What listen() gives is kept for the tests alone (the end of this file): a
 // real server closes nothing, it listens until its process ends.
 const httpServers = [];
+// #1719: the public listener keeps an idle connection longer than the proxy
+// in front of it does, so that the proxy is the one that closes it
+// (utils/processSettings.js). The internal listener below keeps Node's own
+// time-outs: its callers are the runs' processes, which connect to it without
+// a proxy and follow the time the server announces on each answer.
+const processSettings = require('./utils/processSettings');
+const listenerTimeouts = processSettings.listenerTimeouts();
 httpServers.push(app.listen(PORT, () => {
   log.info({ port: PORT, collection: process.env.COLLECTION_PATH, bru: process.env.BRU_CMD, dataDir: DATAFILES_DIR },
     'OSCAR — OSDM Conformance Automation Runner started');
+  // What the process was started with: the listener's time-outs, the heap's
+  // ceiling and the thread pool, which the deployment files name.
+  for (const notice of listenerTimeouts.notices) log.warn(notice);
+  log.info(processSettings.startSettings(), 'Process settings');
 
   // ── Alertmanager's file, written at the start (v1.9.0, #1649) ────────────
   // With the volume shared with Alertmanager (env var present), the file is
@@ -1289,6 +1300,7 @@ httpServers.push(app.listen(PORT, () => {
     void require('./utils/alertmanagerConfig').seedAtStart(log);
   }
 }));
+processSettings.applyListenerTimeouts(httpServers[0], listenerTimeouts);
 
 // The internal port (#1130): only when INTERNAL_PORT names one.
 if (process.env.INTERNAL_PORT !== undefined && process.env.INTERNAL_PORT !== '') {

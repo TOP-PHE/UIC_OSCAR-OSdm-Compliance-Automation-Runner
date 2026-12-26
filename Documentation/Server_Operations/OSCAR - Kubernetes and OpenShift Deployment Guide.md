@@ -193,6 +193,20 @@ change one, add it to the overlay's `configMapGenerator` literals
 | `TZ` | Europe/Paris | the time zone of logs and e-mails |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` | none | to send registration, approval and password-reset e-mails |
 | `ALLOW_PRIVATE_TARGETS` | not set | section 7 |
+| `UV_THREADPOOL_SIZE` | 16 | the threads Node reads files, resolves names, derives keys and compresses with (Node's own default is 4). Read by Node before the server's code runs |
+| `KEEP_ALIVE_TIMEOUT_MS`, `HEADERS_TIMEOUT_MS` | 95000, 100000 (not set in the file) | only for a router or ingress controller that keeps an idle connection to OSCAR longer than 90 s: the first must be longer than the proxy's, the second longer than the first |
+
+**The heap goes with the memory limit** (#1719). The server's container names
+its heap's ceiling beside its memory limit, in
+[`base/deployment.yaml`](../../OSCAR_Deploy/kubernetes/base/deployment.yaml):
+`NODE_OPTIONS=--max-old-space-size=512` under `limits.memory: 1Gi`. A patch
+that changes the limit names both, as
+[`overlays/k3s/server-memory.yaml`](../../OSCAR_Deploy/kubernetes/overlays/k3s/server-memory.yaml)
+does (1536 under 3 GiB): half of the limit for the heap, the rest for what is
+not in it (SQLite's page cache and memory map, the kernel's cache of the
+database, the files being read). The server says what it was given at its
+start, in the line `Process settings`; the *Server Admin Guide*, section 7,
+says how to read it.
 
 `MAX_CONCURRENT_RUNS` is read once, at the first start, into Admin → *Server
 Config*; from then on that page's value counts, and a change in `settings.env`
