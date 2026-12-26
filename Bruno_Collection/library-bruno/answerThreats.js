@@ -213,16 +213,23 @@ function scriptReason(text) {
   let at = lower.indexOf('<');
   while (at >= 0) {
     const next = lower.indexOf('<', at + 1);
-    if (isLetter(lower[at + 1])) {
-      const close = lower.indexOf('>', at + 1);
-      let end = Math.min(at + MAX_TAG, lower.length);
-      if (close >= 0) end = Math.min(end, close);
-      if (next >= 0) end = Math.min(end, next);
-      if (tagHasHandler(lower.slice(at, end))) return 'an event handler attribute in a tag';
-    }
+    if (isLetter(lower[at + 1]) && tagHasHandler(tagAt(lower, at, next))) return 'an event handler attribute in a tag';
     at = next;
   }
   return '';
+}
+
+// The text of the tag that starts at a "<": up to its ">", to the next "<"
+// (-1 when the text holds no other) or to MAX_TAG characters, whichever comes
+// first. The ">" is looked for within those characters only: one further away
+// ends no tag here, and so each character of the text is read a fixed number
+// of times, whatever the text holds (#1718).
+function tagAt(lower, at, next) {
+  let end = Math.min(at + MAX_TAG, lower.length);
+  if (next >= 0) end = Math.min(end, next);
+  const tag = lower.slice(at, end);
+  const close = tag.indexOf('>');
+  return close < 0 ? tag : tag.slice(0, close);
 }
 
 /** True when the answer body holds markup meant to run in a browser. */

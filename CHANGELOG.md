@@ -289,6 +289,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The look at a provider's answer takes time in proportion to the answer's size** (#1718; collection OTST_V2.0.296, listed as 2026.724 without moving `current_release`; server unchanged).
+  - **Before:** the look for markup in an answer (`scriptReason()` in `library-bruno/answerThreats.js`) read a tag up to its `>` wherever that was in the answer, so the time of the look depended on what the answer held as well as on its size.
+  - **Now** the `>` of a tag is looked for within the tag's first 1,000 characters (`MAX_TAG`), which is all the look ever read of a tag: each character of an answer is read a fixed number of times, whatever the answer holds. Counted on nine kinds of text at 2,000, 8,000 and 32,000 characters: under 12 characters read per character of the text, the same at every size.
+  - **Not changed:** what the look finds and what a run says of it. The function of before and the new one give the same answer on 800,000 drawn texts (closed and unclosed tags, scripts, attributes, long runs of `<`), and the replay of the 224 scenarios of OSDM 3.8 on the simulator records the same checks before and after (65,450 checks, 73 failed as 41 scenarios expect, 244 warnings; the two recordings are the same text). A tag longer than 1,000 characters was already read as its first 1,000.
+  - **Tests:** 26 more in `bruno-answer-threats.test.js`: the edge of a tag's length, where its `>` and the next `<` are, the characters read counted on each kind of text, and the same answer as the function of before (kept in `tests/helpers/script-reason-reference.js`) on 30,000 drawn texts. They count the work done, not the time: the count is the same on any machine.
+  - **Documentation:** `collection-library.md`.
+
 - **A data file is stored within a stated nesting and size, and a known deviation's text reaches a run as plain text** (#1717; server 1.11.675, listed as 2026.723 without moving `current_release`).
   - **Before:** a writer of a data file bounded what it received (5 MB for a save or an upload). The stored file is indented, four spaces a level, so its size depends on its nesting as well as on the size of what came in, and what was stored had no bound of its own.
   - **Now** every writer refuses a data file nested more than 24 levels deep, or whose stored text would be larger than 20 MB: Save & Apply by a tester or a Test Manager, the upload, the restore of the previous file, the scenario copy, the scenarios of a checklist and the configuration import. The answer is a 400 that names which bound and says that nothing was changed; it repeats nothing of the file.

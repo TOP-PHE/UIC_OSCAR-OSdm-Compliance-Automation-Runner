@@ -19,6 +19,7 @@ const vm = require('node:vm');
 
 const LIB = path.join(__dirname, '../../../Bruno_Collection/library-bruno');
 const T = require(path.join(LIB, 'answerThreats.js'));
+const { referenceScriptReason } = require('../helpers/script-reason-reference');
 
 const OPEN = '{' + '{';
 const HANDLER = 'an event handler attribute in a tag';
@@ -95,6 +96,168 @@ describe('scriptReason(): markup meant to run in a browser', () => {
     const started = Date.now();
     for (const text of inputs) expect(T.scriptReason(text)).toBe('');
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+// #1718: a tag is its first MAX_TAG characters at most, and its ">" is looked
+// for there only.
+describe('scriptReason(): a tag is read within its own length (#1718)', () => {
+  const MAX_TAG = 1000;
+  // "<a", spaces, then a handler whose "=" is the character number `at` of the tag.
+  const handlerEndingAt = (at) => `<a${' '.repeat(at - 5)}onx=`;
+
+  test('the helper puts the "=" where it says', () => {
+    expect(handlerEndingAt(40).indexOf('=')).toBe(40);
+    expect(handlerEndingAt(40)).toHaveLength(41);
+  });
+
+  test.each([
+    ['its last character', MAX_TAG - 1, HANDLER],
+    ['the character after its last', MAX_TAG, ''],
+    ['well inside it', 500, HANDLER],
+    ['well past it', 5000, ''],
+  ])('a handler whose "=" is %s', (_where, at, reason) => {
+    expect(T.scriptReason(handlerEndingAt(at))).toBe(reason);
+    expect(T.scriptReason(`text ${handlerEndingAt(at)} more text>`)).toBe(reason);
+    expect(T.scriptReason(handlerEndingAt(at))).toBe(referenceScriptReason(handlerEndingAt(at)));
+  });
+
+  test.each([
+    ['a ">" before the handler ends the tag', '<a > onx=1', ''],
+    ['a ">" after the handler does not', '<a onx=1 >', HANDLER],
+    ['a "<" before the handler ends the tag', '<a < onx=1>', ''],
+    ['the tag after an ended one is read', '<a > onx=1 <b onx=1>', HANDLER],
+    ['a ">" far past the tag\'s length ends nothing', `<a onx=1${' '.repeat(3000)}>`, HANDLER],
+    ['a ">" far past the tag\'s length, the handler past it too', `<a${' '.repeat(2000)}onx=1${' '.repeat(2000)}>`, ''],
+    ['a ">" as the tag\'s last character', `<a${' '.repeat(MAX_TAG - 3)}> onx=1`, ''],
+    ['a ">" as the character after its last', `<a${' '.repeat(MAX_TAG - 6)}onx=>`, HANDLER],
+    ['no tag at all before a ">"', 'onx=1 >', ''],
+  ])('%s', (_what, text, reason) => {
+    expect(T.scriptReason(text)).toBe(reason);
+    expect(referenceScriptReason(text)).toBe(reason);
+  });
+
+  // What the look passes over in its searches and copies, in characters: the
+  // work it does, whatever the machine does beside.
+  function charactersLookedAt(text) {
+    const proto = String.prototype;
+    const { indexOf, lastIndexOf, includes, slice, substring } = proto;
+    let looked = 0;
+    const from0 = (from, length) => Math.min(Math.max(Number(from) || 0, 0), length);
+    proto.indexOf = function countedIndexOf(needle, from) {
+      const at = indexOf.call(this, needle, from);
+      looked += (at < 0 ? this.length : at + String(needle).length) - from0(from, this.length);
+      return at;
+    };
+    proto.lastIndexOf = function countedLastIndexOf(...args) {
+      looked += this.length;
+      return lastIndexOf.apply(this, args);
+    };
+    proto.includes = function countedIncludes(needle, from) {
+      const at = indexOf.call(this, needle, from);
+      looked += (at < 0 ? this.length : at + String(needle).length) - from0(from, this.length);
+      return at >= 0;
+    };
+    proto.slice = function countedSlice(...args) {
+      const part = slice.apply(this, args);
+      looked += part.length;
+      return part;
+    };
+    proto.substring = function countedSubstring(...args) {
+      const part = substring.apply(this, args);
+      looked += part.length;
+      return part;
+    };
+    let reason;
+    try {
+      reason = T.scriptReason(text);
+    } finally {
+      Object.assign(proto, { indexOf, lastIndexOf, includes, slice, substring });
+    }
+    return { looked, reason };
+  }
+
+  test('the count sees a search and a copy', () => {
+    // Six searches for an element or a scheme over the 10 characters, one for
+    // "<" and one for the next; the tag's length copied, its ">" looked for,
+    // the tag up to it copied, and "on" looked for in that.
+    const { looked, reason } = charactersLookedAt('<a href=x>');
+    expect(reason).toBe('');
+    expect(looked).toBe(6 * 10 + 1 + 9 + 10 + 10 + 9 + 9);
+    expect('<a href=x>'.indexOf('h')).toBe(3);
+  });
+
+  // Texts with nothing to report, so that the look reads them to their end,
+  // each made of `n` repeats.
+  const SHAPES = {
+    'unclosed tags': (n) => '<a'.repeat(n),
+    'unclosed tags and one ">" at the very end': (n) => `${'<a'.repeat(n)}>`,
+    'unclosed tags of the full length': (n) => `<a${' '.repeat(1200)}`.repeat(Math.ceil(n / 600)),
+    'closed tags': (n) => '<a href="x">'.repeat(n),
+    '"<" alone': (n) => '<'.repeat(n),
+    'tags of "on" without "="': (n) => '<a on'.repeat(n),
+    'one tag and "on" to the end': (n) => `<a ${'on'.repeat(n)}`,
+    'handlers named without "=" past a ">"': (n) => `<a> ${' onx '.repeat(n)}`,
+    'ordinary text': (n) => 'Paris <-> Lyon, a > b. '.repeat(n),
+  };
+
+  test.each(Object.keys(SHAPES))('the work grows as the text: %s', (shape) => {
+    const perCharacter = [];
+    for (const n of [2000, 8000, 32000]) {
+      const text = SHAPES[shape](n);
+      const { looked, reason } = charactersLookedAt(text);
+      expect(reason).toBe('');
+      perCharacter.push(looked / text.length);
+    }
+    // Six searches over the whole text, then each character passed over a few
+    // times at most; the same at every size.
+    for (const each of perCharacter) expect(each).toBeLessThan(12);
+    expect(perCharacter[2]).toBeLessThan(perCharacter[0] * 1.1 + 0.1);
+  });
+
+  test('the former function looked at far more of such a text: the count tells them apart', () => {
+    const text = '<a'.repeat(8000);
+    const proto = String.prototype;
+    const { indexOf } = proto;
+    let looked = 0;
+    proto.indexOf = function countedIndexOf(needle, from) {
+      const at = indexOf.call(this, needle, from);
+      looked += (at < 0 ? this.length : at + 1) - (from || 0);
+      return at;
+    };
+    try { referenceScriptReason(text); } finally { proto.indexOf = indexOf; }
+    expect(looked / text.length).toBeGreaterThan(1000);
+  });
+
+  // The same answers as the function of before, on texts drawn from the
+  // pieces that make a tag, a handler, an element or an address, and around
+  // the tag's length.
+  test('the same answer as the former function on 30,000 drawn texts', () => {
+    let seed = 1718;
+    const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const below = (n) => Math.floor(random() * n);
+    const pick = (list) => list[below(list.length)];
+    const PIECES = ['<', '>', '<a', '<A', '<b ', '<img', '<svg/', ' on', 'on', 'ON', 'onx', 'onerror', '=', ' = ', '"', '\'', '/', ' ', '\t', '\n', '\f', 'a', 'x1', '<1', '<->', '</a>', '<a>', '<scr', 'ipt', 'javasc', 'ript:', 'é', 'İ', ' onx=', '"onx ="', '/ona\t=', ' onon=', '>on'];
+    const RUNS = [() => 'a'.repeat(below(1200)), () => ' '.repeat(below(1200)), () => '<'.repeat(below(40)), () => '<a'.repeat(below(40)), () => ' '.repeat(990 + below(20)), () => ' onx'.repeat(below(300))];
+    const drawn = () => {
+      const parts = [];
+      for (let i = 1 + below(pick([3, 8, 20, 60])); i > 0; i--) parts.push(random() < 0.15 ? pick(RUNS)() : pick(PIECES));
+      return parts.join('');
+    };
+    const answers = {};
+    const different = [];
+    for (let i = 0; i < 30000; i++) {
+      const text = drawn();
+      const reason = T.scriptReason(text);
+      answers[reason] = (answers[reason] || 0) + 1;
+      if (reason !== referenceScriptReason(text)) different.push(text.slice(0, 120));
+    }
+    expect(different).toEqual([]);
+    // The draw reaches each answer it can give.
+    expect(answers[HANDLER]).toBeGreaterThan(1000);
+    expect(answers['']).toBeGreaterThan(10000);
+    expect(answers['a script element']).toBeGreaterThan(10);
+    expect(answers['a javascript: address']).toBeGreaterThan(10);
   });
 });
 
