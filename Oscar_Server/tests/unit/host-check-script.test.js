@@ -94,10 +94,22 @@ describe('oscar-host-check.sh, as written', () => {
   });
 
   test('git is asked to read only, and told to write nothing in the checkout', () => {
-    expect(code).toContain('local g=(git -c "safe.directory=$REPO" --no-optional-locks -C "$REPO")');
+    expect(code).toContain('local g=(git --no-optional-locks -C "$REPO")');
     expect(code.match(/\bgit\b/g)).toHaveLength(1);
     const asked = [...code.matchAll(/"\$\{g\[@\]\}" ([a-z-]+)/g)].map((m) => m[1]);
     expect([...new Set(asked)].sort()).toEqual(['rev-parse', 'status', 'tag']);
+  });
+
+  // #1721: the checkout is its owner's, and git reads it as that user.
+  test('git is run as the checkout\'s owner, with none of the caller\'s own git settings', () => {
+    const body = bodyOf('checkout');
+    expect(body).toContain('owner=$(stat -c \'%u:%g\' "$REPO" 2>/dev/null || true)');
+    expect(body).toContain('if ! [[ "$owner" =~ ^[0-9]+:[0-9]+$ ]]; then unknown not_a_checkout; return; fi');
+    expect(body).toContain('if [ "$(id -u)" != "${owner%%:*}" ]; then');
+    expect(body).toContain('g=(setpriv --reuid "${owner%%:*}" --regid "${owner##*:}" --clear-groups env HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent GIT_CONFIG_GLOBAL=/dev/null "${g[@]}")');
+    // No folder is declared expected to git: it reads a checkout as the user it belongs to.
+    expect(code).not.toContain('safe.directory');
+    expect(code.match(/\bsetpriv\b/g)).toHaveLength(1);
   });
 
   test('nothing in it changes the machine: its own result is the one file it writes', () => {
@@ -105,10 +117,14 @@ describe('oscar-host-check.sh, as written', () => {
       /\bufw (enable|disable|allow|deny|delete|reload|reset)\b/, /\bdocker (restart|stop|start|rm|pull|exec|run|kill|cp)\b/, />>/]) {
       expect([String(word), word.test(code)]).toEqual([String(word), false]);
     }
-    expect(code.match(/\bchmod\b[^\n]*/g)).toEqual(['chmod 644 "$TMP"']);
-    expect(code.match(/\brm\b[^\n]*/g)).toEqual(['rm -f "$TMP"']);
-    expect(code.match(/\bmv\b[^\n;]*/g)).toEqual(['mv -f "$TMP" "$STATUS"']);
-    expect(code.match(/\bmktemp\b[^\n)]*/g)).toEqual(['mktemp "$DATA_DIR/.host-check.XXXXXX"']);
+    // #1721: the result is made in a folder of the pass's own, then moved into the data folder.
+    expect(code.match(/\bchmod\b[^\n]*/g)).toEqual(['chmod 644 "$WORK/result"']);
+    expect(code.match(/\brm\b[^\n]*/g)).toEqual(['rm -rf "$WORK"\' EXIT', 'rm -f "$NEW"']);
+    expect(code.match(/\bmv\b[^\n;]*/g)).toEqual(['mv -fT "$WORK/result" "$NEW" || not_written', 'mv -fT "$NEW" "$STATUS"']);
+    expect(code.match(/\bmktemp\b[^\n)]*/g)).toEqual(['mktemp -d "$(work_parent']);
+    expect(code).toContain('WORK=$(mktemp -d "$(work_parent)/oscar-host-check.XXXXXX") || not_written');
+    expect(code).toContain('work_parent() { if [ -d /run ] && [ -w /run ]; then printf /run; else printf \'%s\' "${TMPDIR:-/tmp}"; fi; }');
+    expect(code).toContain('NEW="$DATA_DIR/.host-check.$$"');
     // The one program in another language, which compares numbers with ">":
     // it reads its input and prints two numbers, nothing else.
     const from = code.indexOf("awk -v port=\"$APP_PORT\" '");
@@ -121,7 +137,7 @@ describe('oscar-host-check.sh, as written', () => {
     // Every redirection to a file: the temporary result, or nowhere.
     const shell = code.slice(0, from) + code.slice(to);
     const targets = [...shell.matchAll(/(?<![0-9&<])>\s*("?[^\s;|)&]+)/g)].map((m) => m[1]);
-    expect([...new Set(targets)].sort()).toEqual(['"$TMP"', '/dev/null']);
+    expect([...new Set(targets)].sort()).toEqual(['"$WORK/result"', '/dev/null']);
   });
 
   test('the words of the commands it reads are asked for in one language', () => {
@@ -607,6 +623,134 @@ describe('oscar-host-check.sh, run', () => {
     const r = check({ GIT_CEILING_DIRECTORIES: sh(root) });
     expect(r.lines.checkout).toMatchObject({ state: 'unknown', codes: ['not_a_checkout'] });
     expect(r.result.release).toBeNull();
+  });
+
+  // ── #1721: git reads the checkout as its owner ────────────────────────────
+  // Stand-ins for a pass made by another user than the checkout's owner: id
+  // says who makes the pass, setpriv notes what it is asked and runs the rest.
+  function asAnotherUser({ setprivFails = false } = {}) {
+    const bin = path.join(root, 'bin');
+    put(path.join(bin, 'id'), '#!/usr/bin/env bash\n[ "$*" = "-u" ] || exit 1\necho 4242424242\n');
+    put(path.join(bin, 'setpriv'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "$STUB_DIR/setpriv.log"\n${setprivFails ? 'exit 1\n' : ''}while [ $# -gt 0 ] && [ "$1" != env ]; do shift; done\nexec "$@"\n`);
+    for (const name of ['id', 'setpriv']) fs.chmodSync(path.join(bin, name), 0o755);
+  }
+  const ownerOf = (dir) => spawnSync('bash', ['-c', 'stat -c %u:%g "$1"', 'bash', sh(dir)], { encoding: 'utf8' }).stdout.trim().split(':');
+
+  bashTest('checkout: a pass made by another user than its owner reads it with git run as the owner', () => {
+    asAnotherUser();
+    const [uid, gid] = ownerOf(repo);
+    const r = check();
+    expect(stateOf(r)).toEqual(ALL_OK);
+    expect(r.result.release).toBe('release-2026.700');
+    const asOwner = `--reuid ${uid} --regid ${gid} --clear-groups env HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent GIT_CONFIG_GLOBAL=/dev/null git --no-optional-locks -C ${sh(repo)} `;
+    expect(log('setpriv.log').map((call) => (call.startsWith(asOwner) ? call.slice(asOwner.length) : call)))
+      .toEqual(['rev-parse --is-inside-work-tree', 'tag --points-at HEAD', 'status --porcelain --untracked-files=all']);
+  });
+
+  bashTest('checkout: read as its owner, a changed file still counts', () => {
+    asAnotherUser();
+    fs.appendFileSync(path.join(repo, 'compatibility.json'), '\n');
+    const r = check();
+    expect(r.lines.checkout).toMatchObject({ state: 'differs', codes: ['files_changed'], count: 1 });
+    expect(log('setpriv.log')).toHaveLength(3);
+  });
+
+  bashTest('checkout: a pass made by its owner runs git as it is', () => {
+    const r = check();
+    expect(stateOf(r)).toEqual(ALL_OK);
+    expect(log('setpriv.log')).toEqual([]);
+  });
+
+  bashTest('checkout: where git cannot be run as the owner, the line is "unknown", never "ok"', () => {
+    asAnotherUser({ setprivFails: true });
+    const r = check();
+    expect(r.lines.checkout).toMatchObject({ state: 'unknown', codes: ['not_a_checkout'] });
+    expect(r.result.release).toBeNull();
+    expect(log('setpriv.log')).toHaveLength(1);
+  });
+
+  // The same with nothing standing in for setpriv or id, where the tests are
+  // root's: git itself notes who runs it.
+  const rootWithSetpriv = hasBash && process.platform === 'linux' && process.getuid() === 0
+    && spawnSync('bash', ['-c', 'command -v setpriv'], { encoding: 'utf8' }).status === 0;
+  (rootWithSetpriv ? test : test.skip)('checkout: a pass made by root on a checkout of another user runs git as that user (run where the tests are root\'s)', () => {
+    const OWNER = 54321;
+    const realGit = spawnSync('bash', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+    const noted = path.join(root, 'git-users.log');
+    put(noted, '');
+    fs.chmodSync(noted, 0o666);
+    put(path.join(root, 'bin', 'git'), `#!/usr/bin/env bash\nid -u >> "${sh(noted)}"\nexec "${realGit}" "$@"\n`);
+    fs.chmodSync(path.join(root, 'bin', 'git'), 0o755);
+    fs.chmodSync(root, 0o755);
+    execFileSync('chown', ['-R', `${OWNER}:${OWNER}`, repo]);
+    const r = check();
+    expect(r.lines.checkout).toEqual({ id: 'checkout', state: 'ok', codes: [], names: [], count: null });
+    expect(r.result.release).toBe('release-2026.700');
+    expect(fs.readFileSync(noted, 'utf8').trim().split('\n')).toEqual([String(OWNER), String(OWNER), String(OWNER)]);
+    // The result is root's own file, in a data folder that is the other user's.
+    const written = fs.statSync(resultFile());
+    expect([written.uid, written.mode & 0o777]).toEqual([0, 0o644]);
+    expect(fs.readdirSync(dataDir)).toEqual(['host-check.json']);
+  });
+
+  // ── #1721: the result is made in a folder of the pass's own ──────────────
+  // mktemp and mv as they are, noting what they are asked.
+  function notingFileCommands() {
+    for (const name of ['mktemp', 'mv']) {
+      const real = spawnSync('bash', ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim();
+      put(path.join(root, 'bin', name), `#!/usr/bin/env bash\nprintf '%s\\n' "${name} $*" >> "$STUB_DIR/files.log"\nexec "${real}" "$@"\n`);
+      fs.chmodSync(path.join(root, 'bin', name), 0o755);
+    }
+  }
+  // Where the pass makes its folder: /run where the caller may write there, else the temporary folder.
+  const workParent = () => spawnSync('bash', ['-c', 'if [ -d /run ] && [ -w /run ]; then printf /run; else printf %s "${TMPDIR:-/tmp}"; fi'], { encoding: 'utf8', env: envOf() }).stdout;
+  const asPattern = (words) => words.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const gone = (place) => spawnSync('bash', ['-c', '[ -e "$1" ]', 'bash', place]).status === 1;
+
+  bashTest('the result is made in a folder of the pass\'s own, outside the data folder, then moved into place and renamed', () => {
+    notingFileCommands();
+    const r = check();
+    expect(r.code).toBe(0);
+    const [made, moved, renamed, ...more] = log('files.log');
+    expect(more).toEqual([]);
+    const parent = workParent();
+    expect(made).toBe(`mktemp -d ${parent}/oscar-host-check.XXXXXX`);
+    expect(parent.startsWith(sh(repo))).toBe(false);
+    if (process.platform === 'linux') expect(parent).toBe(process.getuid() === 0 ? '/run' : (process.env.TMPDIR || '/tmp'));
+    const move = /^mv -fT (\S+)\/result (\S+)$/.exec(moved);
+    expect([moved, Boolean(move)]).toEqual([moved, true]);
+    const [, work, staged] = move;
+    expect(work).toMatch(new RegExp(String.raw`^${asPattern(parent)}/oscar-host-check\.[A-Za-z0-9]{6}$`));
+    expect(staged).toMatch(new RegExp(String.raw`^${asPattern(sh(dataDir))}/\.host-check\.[0-9]+$`));
+    expect(renamed).toBe(`mv -fT ${staged} ${sh(resultFile())}`);
+    // Nothing of the pass is left but its result.
+    expect(fs.readdirSync(dataDir)).toEqual(['host-check.json']);
+    expect(gone(work)).toBe(true);
+    expect(r.result.lines.map((l) => l.id)).toEqual([...H.LINES]);
+  });
+
+  bashTest('a link under the result\'s name is replaced by the result; what it named is left as it was', () => {
+    const elsewhere = path.join(root, 'elsewhere.json');
+    put(elsewhere, 'kept\n');
+    fs.symlinkSync(elsewhere, resultFile());
+    const r = check();
+    expect(r.code).toBe(0);
+    expect(fs.lstatSync(resultFile()).isFile()).toBe(true);
+    expect(fs.readFileSync(elsewhere, 'utf8')).toBe('kept\n');
+    expect(stateOf(r)).toEqual(ALL_OK);
+    expect(fs.readdirSync(dataDir)).toEqual(['host-check.json']);
+  });
+
+  bashTest('a result that cannot be put in place is said, and nothing of the pass is left', () => {
+    notingFileCommands();
+    put(path.join(resultFile(), 'kept'), 'a folder under the result\'s name\n');
+    const r = spawnSync('bash', [sh(SCRIPT)], { encoding: 'utf8', env: envOf() });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('oscar-host-check: the result could not be written');
+    expect(fs.readdirSync(dataDir)).toEqual(['host-check.json']);
+    expect(fs.readdirSync(resultFile())).toEqual(['kept']);
+    const work = /^mv -fT (\S+)\/result /.exec(log('files.log')[1])[1];
+    expect(gone(work)).toBe(true);
   });
 
   // ── scripts ───────────────────────────────────────────────────────────────

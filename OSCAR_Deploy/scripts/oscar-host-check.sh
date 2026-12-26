@@ -166,9 +166,16 @@ check_image() {
 
 # ── checkout ─────────────────────────────────────────────────────────────────
 check_checkout() {
-  # Read as root in a checkout that is another user's: git is told the folder
-  # is expected, and writes nothing there (no index refresh).
-  local g=(git -c "safe.directory=$REPO" --no-optional-locks -C "$REPO") tags named changed
+  # The checkout is its owner's: git reads it as that user (#1721), with none
+  # of the caller's own git settings, and writes nothing there (no index
+  # refresh). Run by the owner, or in a checkout of root's own, git is run as
+  # it is.
+  local g=(git --no-optional-locks -C "$REPO") owner tags named changed
+  owner=$(stat -c '%u:%g' "$REPO" 2>/dev/null || true)
+  if ! [[ "$owner" =~ ^[0-9]+:[0-9]+$ ]]; then unknown not_a_checkout; return; fi
+  if [ "$(id -u)" != "${owner%%:*}" ]; then
+    g=(setpriv --reuid "${owner%%:*}" --regid "${owner##*:}" --clear-groups env HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent GIT_CONFIG_GLOBAL=/dev/null "${g[@]}")
+  fi
   if ! "${g[@]}" rev-parse --is-inside-work-tree > /dev/null 2>&1; then unknown not_a_checkout; return; fi
   tags=$("${g[@]}" tag --points-at HEAD 2>/dev/null | grep -E '^release-[0-9]{4}\.[0-9]{1,6}$' | sort -V)
   named=$(sed -n 's/^[[:space:]]*"current_release":[[:space:]]*"\([0-9]\{4\}\.[0-9]\{1,6\}\)".*/\1/p' "$REPO/compatibility.json" 2>/dev/null | head -n 1)
@@ -391,10 +398,19 @@ if [ -z "$STATUS" ]; then
 fi
 
 words() { local out="" word; for word in $1; do out="$out${out:+, }\"$word\""; done; printf '[%s]' "$out"; }
-if ! TMP=$(mktemp "$DATA_DIR/.host-check.XXXXXX"); then
-  echo "oscar-host-check: the result could not be written" >&2
-  exit 1
-fi
+
+# The data folder is the server's. The result is made, and given its mode, in
+# a folder this pass alone writes (#1721): under /run where the caller may
+# write there, else the temporary folder, and mktemp makes it for the caller
+# only. It is then moved to the data folder under a name of its own (mv
+# renames it or, from another file system, makes a new file under a name that
+# must not exist) and renamed: the result's name holds a whole result at
+# every moment, and nothing is written through a name of the data folder.
+not_written() { echo "oscar-host-check: the result could not be written" >&2; exit 1; }
+work_parent() { if [ -d /run ] && [ -w /run ]; then printf /run; else printf '%s' "${TMPDIR:-/tmp}"; fi; }
+WORK=$(mktemp -d "$(work_parent)/oscar-host-check.XXXXXX") || not_written
+trap 'rm -rf "$WORK"' EXIT
+NEW="$DATA_DIR/.host-check.$$"
 {
   printf '{\n'
   printf '  "format": 2,\n'
@@ -409,11 +425,11 @@ fi
   done
   printf '  ]\n'
   printf '}\n'
-} > "$TMP"
-chmod 644 "$TMP"
-if ! mv -f "$TMP" "$STATUS"; then
-  rm -f "$TMP"
-  echo "oscar-host-check: the result could not be written" >&2
-  exit 1
+} > "$WORK/result"
+chmod 644 "$WORK/result"
+mv -fT "$WORK/result" "$NEW" || not_written
+if ! mv -fT "$NEW" "$STATUS"; then
+  rm -f "$NEW"
+  not_written
 fi
 exit 0

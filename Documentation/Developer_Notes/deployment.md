@@ -247,9 +247,32 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     that read or describe it.
   - **The script changes nothing but its own result.** It asks docker for
     `inspect`, `ps` and `compose … config --images` only, and git through
-    `--no-optional-locks` (root reads a checkout that is another user's, and
-    must not write its index). `host-check-script.test.js` reads the script
-    for anything else.
+    `--no-optional-locks` (it must not write the checkout's index).
+    `host-check-script.test.js` reads the script for anything else.
+  - **git reads the checkout as the checkout's owner** (#1721). The checkout
+    is the deploy user's and the check is root's: `check_checkout()` reads
+    the folder's owner (`stat -c '%u:%g'`) and, when the caller is another
+    user, runs git through `setpriv --reuid … --regid … --clear-groups` with
+    an environment that names no git settings of the caller's (`HOME` and
+    `XDG_CONFIG_HOME` that do not exist, `GIT_CONFIG_GLOBAL=/dev/null`). No
+    `safe.directory` is given any more: the owner reads its own checkout.
+    Run by the owner, or in a checkout of root's own, git is run as it is.
+    `setpriv` is util-linux's; where it cannot be run the line is `unknown`
+    (`not_a_checkout`). The tests of that pass need root and another user's
+    checkout: they run where the tests are root's, and are skipped in CI.
+  - **A result is made in a folder the script alone writes, given its mode
+    there, then moved into the data folder** (#1721;
+    `oscar-host-check.sh` and `oscar-backup-status.sh`). The data folder is
+    the server's user's. The file is written under `mktemp -d` in `/run`
+    (where the caller may write there, else the temporary folder), `chmod
+    644` there, moved to the data folder under a name of its own (`mv -fT`:
+    a rename, or from another file system a new file under a name that must
+    not exist), then renamed to the result's name: that name holds a whole
+    result at every moment, and nothing is written, and no mode is changed,
+    through a name of the data folder. **A new script of root's that leaves
+    a file in `data/` does the same**; `host-check-script.test.js` and
+    `backup-status.test.js` read the two scripts for a redirection or a
+    `chmod` that names the data folder.
   - **A new line of the check** is its `check_<line>()` in the script and
     its id in the script's `CHECK_LINES`, its id in `LINES` and its words in
     `CODES` of `utils/hostCheck.js`, its label and sentences in the card,

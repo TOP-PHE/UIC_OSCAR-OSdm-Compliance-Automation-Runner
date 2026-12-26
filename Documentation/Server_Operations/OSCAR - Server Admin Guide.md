@@ -1348,6 +1348,8 @@ sudo journalctl -t oscar-host-check -n 8 --no-pager -o cat
 | `alerting` | The file Alertmanager reads starts as the one OSCAR writes, and OSCAR's user can write it. | 14.7. Until then the alerts go where the other file says, or nowhere. |
 | `destinations` | The runs' container connected to nothing but what OSCAR knows: the endpoints registered and this host's resolver. Only where the noting is installed (13.19); elsewhere the line is skipped. | 13.19 says what each word of the line means, and what to do when a destination is not known. |
 
+**A check installed before #1721** is installed again once (the line above): the check now reads the checkout through git as the checkout's owner, with `setpriv` (util-linux, which Ubuntu and Debian have), and makes its result in a folder of root's before it moves it beside the database. Until then its `scripts` line says that the installed copy differs from the checkout's. Where `setpriv` cannot be run, the `checkout` line reads unknown.
+
 **A check installed before server 1.11.669** has eight lines. Until it is installed again, the card shows the ninth as left out, with the word to install the check again, and the line `scripts` of its next pass says that the installed check is not the checkout's.
 
 **A line this host does not have.** A host behind another proxy, or behind a firewall of its provider, names the lines to leave out in `/etc/default/oscar-host-check`, which root writes and no script of OSCAR's touches:

@@ -142,6 +142,80 @@ describe('the host scripts write it', () => {
     expect((fs.statSync(path.join(data, 'backup-status.json')).mode & 0o777).toString(8)).toBe('644');
   });
 
+  // ── #1721: the status file is made in a folder of the script's own ────────
+  test('as written: the file is made outside the data folder, given its mode there, then moved in and renamed', () => {
+    const code = fs.readFileSync(STATUS_SH, 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    expect(code.match(/\bmktemp\b[^\n)]*/g)).toEqual(['mktemp -d "$(work_parent']);
+    expect(code).toContain('WORK="$(mktemp -d "$(work_parent)/oscar-backup-status.XXXXXX")"');
+    expect(code).toContain('work_parent(){ if [ -d /run ] && [ -w /run ]; then printf /run; else printf \'%s\' "${TMPDIR:-/tmp}"; fi; }');
+    expect(code).toContain('trap \'rm -rf "$WORK"\' EXIT');
+    expect(code).toContain('NEW="$DATA_DIR/.backup-status.$$"');
+    expect(code.match(/\bchmod\b[^\n]*/g)).toEqual(['chmod 644 "$WORK/status"']);
+    expect(code.match(/\bmv\b[^\n;|]*/g).map((l) => l.trim())).toEqual(['mv -fT "$WORK/status" "$NEW"', 'mv -fT "$NEW" "$STATUS"']);
+    // The one redirection to a file is to the folder of the script's own.
+    const targets = [...code.matchAll(/(?<=[\s}])>\s*("[^"]*"|[^\s;|)&"]+)/g)].map((m) => m[1]);
+    expect([...new Set(targets)].sort()).toEqual(['"$WORK/status"', '/dev/null']);
+  });
+
+  // mktemp and mv as they are, noting what they are asked.
+  function notingFileCommands() {
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(bin);
+    for (const name of ['mktemp', 'mv']) {
+      const real = spawnSync('bash', ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim();
+      fs.writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\nprintf '%s\\n' "${name} $*" >> "${path.join(root, 'files.log')}"\nexec "${real}" "$@"\n`);
+      fs.chmodSync(path.join(bin, name), 0o755);
+    }
+    return { ...env(), PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  }
+  const fileCommands = () => fs.readFileSync(path.join(root, 'files.log'), 'utf8').trim().split('\n');
+  const asPattern = (words) => words.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+
+  bashTest('the file is made in a folder of the script\'s own, outside the data folder, then moved in and renamed', () => {
+    const noting = notingFileCommands();
+    execFileSync('bash', [STATUS_SH, 'backup-failed'], { env: noting, encoding: 'utf8' });
+    const parent = spawnSync('bash', ['-c', 'if [ -d /run ] && [ -w /run ]; then printf /run; else printf %s "${TMPDIR:-/tmp}"; fi'], { encoding: 'utf8', env: noting }).stdout;
+    const [made, moved, renamed, ...more] = fileCommands();
+    expect(more).toEqual([]);
+    expect(made).toBe(`mktemp -d ${parent}/oscar-backup-status.XXXXXX`);
+    expect(parent.startsWith(data)).toBe(false);
+    expect(parent).toBe(process.getuid() === 0 ? '/run' : (process.env.TMPDIR || '/tmp'));
+    const move = /^mv -fT (\S+)\/status (\S+)$/.exec(moved);
+    expect([moved, Boolean(move)]).toEqual([moved, true]);
+    const [, work, staged] = move;
+    expect(work).toMatch(new RegExp(String.raw`^${asPattern(parent)}/oscar-backup-status\.[A-Za-z0-9]{6}$`));
+    expect(staged).toMatch(new RegExp(String.raw`^${asPattern(data)}/\.backup-status\.[0-9]+$`));
+    expect(renamed).toBe(`mv -fT ${staged} ${path.join(data, 'backup-status.json')}`);
+    // Nothing of the script is left but its file, which everyone may read and its owner alone writes.
+    expect(fs.readdirSync(data)).toEqual(['backup-status.json']);
+    expect(fs.existsSync(work)).toBe(false);
+    expect(stored()).toMatchObject({ format: 1, last_backup_ok: false });
+    expect(fs.statSync(path.join(data, 'backup-status.json')).mode & 0o777).toBe(0o644);
+  });
+
+  bashTest('a link under the file\'s name is replaced by the file; what it named is left as it was', () => {
+    const elsewhere = path.join(root, 'elsewhere.json');
+    fs.writeFileSync(elsewhere, 'kept\n');
+    fs.symlinkSync(elsewhere, path.join(data, 'backup-status.json'));
+    status('backup-failed');
+    expect(fs.lstatSync(path.join(data, 'backup-status.json')).isFile()).toBe(true);
+    expect(fs.readFileSync(elsewhere, 'utf8')).toBe('kept\n');
+    expect(stored()).toMatchObject({ format: 1, last_backup_ok: false });
+    expect(fs.readdirSync(data)).toEqual(['backup-status.json']);
+  });
+
+  bashTest('a file that cannot be put in place fails the command, and nothing of the script is left', () => {
+    const noting = notingFileCommands();
+    fs.mkdirSync(path.join(data, 'backup-status.json'));
+    fs.writeFileSync(path.join(data, 'backup-status.json', 'kept'), 'a folder under the file\'s name\n');
+    const r = spawnSync('bash', [STATUS_SH, 'backup-failed'], { env: noting, encoding: 'utf8' });
+    expect(r.status).not.toBe(0);
+    expect(fs.readdirSync(data)).toEqual(['backup-status.json']);
+    expect(fs.readdirSync(path.join(data, 'backup-status.json'))).toEqual(['kept']);
+    const work = /^mv -fT (\S+)\/status /.exec(fileCommands()[1])[1];
+    expect(fs.existsSync(work)).toBe(false);
+  });
+
   bashTest('a bad drill date or command changes nothing', () => {
     expect(spawnSync('bash', [STATUS_SH, 'drill', 'yesterday'], { env: env() }).status).toBe(2);
     expect(spawnSync('bash', [STATUS_SH, 'download'], { env: env() }).status).toBe(2);

@@ -414,6 +414,8 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
 - On a Docker host, the machine itself checks once a day that what runs is what the release published; the server only reads the result
   - Never add a route that starts the check or changes what it looks at
   - The script changes nothing but its own result.
+  - git reads the checkout as the checkout's owner
+  - A result is made in a folder the script alone writes, given its mode there, then moved into the data folder
   - A new line of the check
   - A shell script names none of its variables like one bash writes by itself
   - What cannot be read is `unknown`, never `ok`
