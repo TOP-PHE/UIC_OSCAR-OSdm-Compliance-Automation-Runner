@@ -432,6 +432,15 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - A new folder or file a run copies
   - On a development set-up
   - A file system dates a file to a few milliseconds
+- The server's process names its heap with its memory limit, its thread pool, and the time its public listener keeps a connection
+  - The heap's ceiling is written beside the memory limit, in the same file
+  - On a Docker host the `oscar` container has no memory limit, and gets none here
+  - `UV_THREADPOOL_SIZE=16`
+  - `KEEP_ALIVE_TIMEOUT_MS` (95000) and `HEADERS_TIMEOUT_MS` (100000)
+  - The internal listener keeps Node's own
+  - The start says what the process was given
+  - A run's processes get none of these
+  - This development machine sets `NODE_OPTIONS` itself
 - Both images say `NODE_ENV=production`
 - Deploy:
 - The deploy script removes the server images of earlier releases itself: by digest, after the `deployed` line, and nothing in it fails a deploy

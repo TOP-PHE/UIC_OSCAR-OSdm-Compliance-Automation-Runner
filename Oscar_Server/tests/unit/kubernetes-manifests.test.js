@@ -17,6 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const yaml = require('js-yaml');
 const { trustProxyHops } = require('../../src/utils/clusterSettings');
+const processSettings = require('../../src/utils/processSettings');
 
 const REPO = path.resolve(__dirname, '../../..');
 const K8S = path.join(REPO, 'OSCAR_Deploy/kubernetes');
@@ -46,6 +47,23 @@ function literalsOf(kustomization) {
 const deployment = load('base/deployment.yaml');
 const pod = deployment.spec.template.spec;
 const container = pod.containers[0];
+
+// #1719. The heap's ceiling a container names, in MB of old space.
+function heapOf(c) {
+  const options = (c.env || []).find(e => e.name === 'NODE_OPTIONS');
+  const named = /^--max-old-space-size=(\d+)$/.exec(options ? options.value : '');
+  return named ? Number(named[1]) : null;
+}
+// A memory quantity of a manifest (Mi or Gi), in MiB.
+function mebibytes(quantity) {
+  const [, number, unit] = /^(\d+)(Mi|Gi)$/.exec(quantity);
+  return Number(number) * (unit === 'Gi' ? 1024 : 1);
+}
+// What the server holds outside its heap: SQLite's page cache and memory map
+// (db.js: 64 MB and 256 MB), and as much again as the cache for the rest.
+const ROOM_OUTSIDE_HEAP_MB = 64 + 256 + 64;
+// How long Traefik keeps a connection to the server that nothing is sent on.
+const TRAEFIK_IDLE_MS = 90000;
 const settings = envOf(read('base/settings.env'));
 const secretKeys = Object.keys(envOf(read('base/secrets.env.example')));
 const dockerfile = fs.readFileSync(path.join(REPO, 'Oscar_Server/Dockerfile'), 'utf8');
@@ -153,6 +171,8 @@ describe('the pod', () => {
   test('settings and secrets reach the server, and the runner\'s key comes from a Secret of its own', () => {
     expect(container.env).toEqual([
       { name: 'RUN_AGENT_TOKEN', valueFrom: { secretKeyRef: { name: 'oscar-runner', key: 'RUN_AGENT_TOKEN' } } },
+      // #1719: the heap's ceiling, beside the memory limit it goes with.
+      { name: 'NODE_OPTIONS', value: '--max-old-space-size=512' },
     ]);
   });
 
@@ -317,7 +337,7 @@ describe('settings and secrets', () => {
     for (const k of required) expect(k in settings || secretKeys.includes(k)).toBe(true);
   });
 
-  test('every setting is a variable OSCAR reads (or Node, for HOME and TZ)', () => {
+  test('every setting is a variable OSCAR reads (or Node, for HOME, TZ and its thread pool)', () => {
     const src = [];
     (function walk(dir) {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -328,8 +348,57 @@ describe('settings and secrets', () => {
     })(path.join(REPO, 'Oscar_Server/src'));
     const used = new Set(src.join('\n').match(/process\.env\.[A-Z_]+/g).map(s => s.slice('process.env.'.length)));
     for (const k of Object.keys(settings)) {
-      expect(['HOME', 'TZ'].includes(k) || used.has(k) ? k : `${k} is read by nothing`).toBe(k);
+      expect(['HOME', 'TZ', 'UV_THREADPOOL_SIZE'].includes(k) || used.has(k) ? k : `${k} is read by nothing`).toBe(k);
     }
+  });
+
+  // #1719. Node reads the thread pool and the heap's ceiling before the
+  // server's code runs: they are in the container's environment, and the
+  // server says at its start what it was given (utils/processSettings.js).
+  test('the thread pool is named, in the server\'s environment before Node starts', () => {
+    expect(settings.UV_THREADPOOL_SIZE).toBe('16');
+    expect(processSettings.threadPoolSize(settings)).toBe(16);
+    expect(container.envFrom).toEqual(expect.arrayContaining([{ configMapRef: { name: 'oscar-settings' } }]));
+  });
+
+  test('the listener\'s time-outs are the server\'s defaults: the file shows them, and sets neither', () => {
+    expect(settings).not.toHaveProperty('KEEP_ALIVE_TIMEOUT_MS');
+    expect(settings).not.toHaveProperty('HEADERS_TIMEOUT_MS');
+    const shown = read('base/settings.env');
+    expect(shown).toContain(`# KEEP_ALIVE_TIMEOUT_MS=${processSettings.DEFAULT_KEEP_ALIVE_MS}\n`);
+    expect(shown).toContain(`# HEADERS_TIMEOUT_MS=${processSettings.DEFAULT_HEADERS_MS}\n`);
+    // Longer than Traefik keeps an idle connection to the server.
+    expect(processSettings.DEFAULT_KEEP_ALIVE_MS).toBeGreaterThan(TRAEFIK_IDLE_MS);
+    expect(processSettings.listenerTimeouts(settings).notices).toEqual([]);
+  });
+
+  test('the heap\'s ceiling is named with the memory limit, and leaves room outside the heap', () => {
+    expect(heapOf(container)).toBe(512);
+    expect(mebibytes(container.resources.limits.memory)).toBe(1024);
+    expect(mebibytes(container.resources.limits.memory) - heapOf(container)).toBeGreaterThanOrEqual(ROOM_OUTSIDE_HEAP_MB);
+    // In the Deployment, beside the limit: the settings do not carry it, and
+    // no other variable of the container is Node's to read.
+    expect(settings).not.toHaveProperty('NODE_OPTIONS');
+    expect(container.env.map(e => e.name)).toEqual(['RUN_AGENT_TOKEN', 'NODE_OPTIONS']);
+    // The runner starts the runs: the server's ceiling is not its own.
+    const runner = pod.containers.find(c => c.name === 'runner');
+    expect(runner.env.map(e => e.name)).not.toContain('NODE_OPTIONS');
+    expect(runner.env.map(e => e.name)).not.toContain('UV_THREADPOOL_SIZE');
+  });
+
+  test('the Docker host names the same two: a ceiling of 2048 MB without a memory limit, 16 threads', () => {
+    const compose = yaml.load(fs.readFileSync(path.join(REPO, 'OSCAR_Deploy/docker-compose.yml'), 'utf8'));
+    const server = compose.services.oscar;
+    expect(server.environment.NODE_OPTIONS).toBe('--max-old-space-size=${OSCAR_HEAP_MB:-2048}');
+    expect(server.environment.UV_THREADPOOL_SIZE).toBe('${UV_THREADPOOL_SIZE:-16}');
+    // No memory limit on the server there: a ceiling of the heap is not one.
+    expect(server).not.toHaveProperty('mem_limit');
+    expect(server).not.toHaveProperty('deploy');
+    // The runner container starts the runs: neither of the two is its own.
+    expect(Object.keys(compose.services['oscar-runner'].environment)).toEqual(
+      ['RUN_AGENT_TOKEN', 'RUN_AGENT_HOST', 'RUN_WORKSPACES_DIR', 'BRU_CMD', 'NODE_ENV', 'TZ', 'HOME']);
+    const example = fs.readFileSync(path.join(REPO, 'OSCAR_Deploy/.env.example'), 'utf8');
+    for (const line of ['# OSCAR_HEAP_MB=2048', '# UV_THREADPOOL_SIZE=16', '# KEEP_ALIVE_TIMEOUT_MS=95000', '# HEADERS_TIMEOUT_MS=100000']) expect(example).toContain(`${line}\n`);
   });
 
   test('the hop count is one the server accepts, and outbound addresses stay checked', () => {
@@ -862,10 +931,21 @@ describe('k3s on one machine (overlays/k3s, k3s/)', () => {
     const patch = load('overlays/k3s/server-memory.yaml');
     expect(patch.kind).toBe('Deployment');
     expect(patch.metadata).toEqual({ name: 'oscar' });
-    // The memory limit alone: the request and the CPU stay the base's.
+    // The memory limit, and the heap's ceiling that goes with it (#1719): the
+    // request and the CPU stay the base's.
     expect(container.name).toBe('oscar');
-    expect(patch.spec.template.spec.containers).toEqual([{ name: container.name, resources: { limits: { memory: '3Gi' } } }]);
+    expect(patch.spec.template.spec.containers).toEqual([{
+      name: container.name,
+      env: [{ name: 'NODE_OPTIONS', value: '--max-old-space-size=1536' }],
+      resources: { limits: { memory: '3Gi' } },
+    }]);
     expect(container.resources.limits.memory).toBe('1Gi');
+    const [patched] = patch.spec.template.spec.containers;
+    expect(mebibytes(patched.resources.limits.memory) - heapOf(patched)).toBeGreaterThanOrEqual(ROOM_OUTSIDE_HEAP_MB);
+    // Half of the limit, as in the base: the kernel's cache of the database
+    // is counted in the container's memory.
+    expect(heapOf(patched) * 2).toBe(mebibytes(patched.resources.limits.memory));
+    expect(heapOf(container) * 2).toBe(mebibytes(container.resources.limits.memory));
     // Nothing in it that the guide's sed and grep of section 9 would meet.
     expect(read('overlays/k3s/server-memory.yaml')).not.toMatch(/release-|example\.org/);
     expect(doc).toContain('`server-memory.yaml`');

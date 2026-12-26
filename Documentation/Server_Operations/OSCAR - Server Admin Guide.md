@@ -265,6 +265,40 @@ MAX_CONCURRENT_RUNS=1
 | `NODE_ENV` | (unset; `production` in the container images since server 1.11.635) | `production` on a server people use: HTTPS redirect, secure cookies, JSON logs. `development` on a developer's machine only: without a mail server, links are answered and logged instead of sent, and built from the request's address when `APP_URL` is not set (section 3.2). Not set, or any other word: neither of the two, with a line saying so at each start |
 | `PLATFORM_BOOTSTRAP_TOKEN` | (unset) | Token for creating the first administrator. The route creates no other account once one exists (server 1.11.566); remove the token afterwards. While it is still set, the server says so at each start and *Server Config* shows it |
 
+#### The server's process (server 1.11.676, #1719)
+
+Three things of the Node process that runs the server are named, not left to
+Node's defaults. The server says what it was given in one line at its start,
+`Process settings`, with `keepAliveTimeoutMs`, `headersTimeoutMs`,
+`heapLimitMb` and `threadPoolSize`.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `KEEP_ALIVE_TIMEOUT_MS` | `95000` | How long the server keeps a connection nothing is sent on (1000 to 600000). Longer than the proxy in front keeps one (Traefik: 90 s), so that the proxy is the one that closes it. Name it only for a proxy that keeps a connection longer than 90 s |
+| `HEADERS_TIMEOUT_MS` | `100000` | How long the server waits for a request's headers (1000 to 600000). Longer than the keep-alive: named no longer, or not named beside a longer keep-alive, it is the keep-alive and five seconds |
+| `OSCAR_HEAP_MB` | `2048` | **Docker host only** (`OSCAR_Deploy/.env`). The heap's ceiling, in MB of old space: `docker-compose.yml` starts Node with `--max-old-space-size` of that value. On a cluster the ceiling is in the Deployment, beside the memory limit (512 under 1 GiB, 1536 under k3s's 3 GiB) |
+| `UV_THREADPOOL_SIZE` | `16` in the deployment files (`4` when not named) | The threads Node reads files, resolves names, derives keys and compresses with. Node reads it before the server's code runs: it is in the container's environment, never read from a file by the server |
+
+- **A value that cannot be used does not keep the server down.** The default
+  is taken and a line of the start says which value and which default.
+- **`heapLimitMb` is the ceiling V8 holds**: the old space named, and its
+  young generation (560 for 512, 1728 for 1536, 2240 for 2048 on Node 24).
+- **The heap's ceiling is not a memory limit.** On a Docker host the `oscar`
+  container has no memory limit and gets none here; the ceiling is what Node
+  took by itself on a machine of less than 15 GB.
+- **The runs' processes get none of these**: a run's Bruno process starts
+  from its own short list of variables.
+- **Reading the proxy's `502`s.** A request the proxy sends on a connection
+  the server has just closed never reaches the server: the proxy answers
+  `502 Bad Gateway` itself, OSCAR's log has no line for it and
+  `oscar_http_request_duration_seconds` does not count it. With the server
+  keeping its idle connections longer than the proxy, the proxy closes them
+  first and that case does not arise. To compare before and after on a
+  cluster, count Traefik's own `502`s over a batch
+  (`traefik_service_requests_total{code="502"}` where Traefik's metrics are
+  scraped, or its access log where it is switched on). nginx as
+  `oscar.conf.example` configures it keeps no idle connection to the server.
+
 #### SMTP (required for invitations, password resets and alerts)
 
 | Variable | Default | Description |

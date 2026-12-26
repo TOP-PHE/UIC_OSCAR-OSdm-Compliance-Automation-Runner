@@ -76,6 +76,20 @@ block sets them again, because a value is lost when the SSH session ends.
   SQLite's page cache (64 MB) and its memory map (256 MB, pages of that same
   kernel cache), from server 1.11.517 (#1237): keep at least 1 GiB above
   them. The monitoring takes about 1.5 GB more (section 8a).
+- **The server's heap is named with those 3 GiB** (server 1.11.676, #1719):
+  `server-memory.yaml` starts Node with `--max-old-space-size=1536`, half of
+  the limit, which is what Node took from it when nothing was named. A limit
+  changed there changes the two lines. The server's start says what it was
+  given (`Process settings`: `heapLimitMb` 1728, the old space and its young
+  generation; `threadPoolSize` 16).
+- **The server keeps an idle connection 95 s, longer than Traefik's 90 s**
+  (same version): Traefik closes it first, so no request is sent on a
+  connection the server has just closed, which Traefik answered itself with
+  `502 Bad Gateway`. Such an answer is in neither OSCAR's log nor its
+  metrics. To compare before and after, count Traefik's `502`s over a batch:
+  `traefik_service_requests_total{code="502"}` where its metrics are
+  scraped, or its access log where it is switched on. Not measured on a
+  cluster yet.
 - **A disk that writes quickly to the end** (SSD or NVMe). k3s keeps the
   cluster's state in etcd, which waits for each of its writes to reach the
   disk. Section 3 checks the disk before k3s is installed.

@@ -71,6 +71,14 @@ spec:
                 secretKeyRef:
                   name: oscar-runner
                   key: RUN_AGENT_TOKEN
+            # The heap's ceiling, named with the memory limit below (#1719):
+            # 512 MB of old space under 1 GiB, which is what Node takes from
+            # that limit when nothing is named. The rest is for what is not
+            # in the heap: SQLite's page cache and memory map (64 MB and
+            # 256 MB), the files and bodies being read, Node itself. An
+            # overlay that changes the limit names both (overlays/k3s).
+            - name: NODE_OPTIONS
+              value: --max-old-space-size=512
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -125,7 +133,9 @@ spec:
           # The server alone: the runs are the runner container's, or pods of
           # their own. A whole CPU requested keeps the server its share when
           # the runs fill the machine (the kernel shares a full CPU by what
-          # each container requests); it uses about 0.25 at rest.
+          # each container requests); it uses about 0.25 at rest. The memory
+          # limit goes with the heap's ceiling (NODE_OPTIONS above): change
+          # the two together.
           resources:
             requests:
               cpu: "1"
