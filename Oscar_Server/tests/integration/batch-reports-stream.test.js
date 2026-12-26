@@ -16,9 +16,11 @@
  * block. A report is now read off the thread, put in the archive and sent
  * before the next is read. Held here:
  *
- *   - the file is the one of before, byte for byte (the former writer is kept
- *     as tests/helpers/zip-reference.js), under the name and type of before,
- *     and without a Content-Length;
+ *   - the file holds the files of before, byte for byte once extracted (the
+ *     former writer is kept as tests/helpers/zip-reference.js), under the
+ *     name and type of before, and without a Content-Length;
+ *   - each report is compressed in it, off the thread (#1596), and one that
+ *     compression does not make smaller is held as it is;
  *   - what is skipped is what was skipped, and no report is 404 as before;
  *   - nothing of a report is read on the thread;
  *   - one report at a time: a report is sent before the next is read, the
@@ -26,8 +28,9 @@
  *     went away;
  *   - an archive the format cannot hold is 500 when nothing was sent, and
  *     cuts the connection once the file has started.
- *   - the answer says about how large the file will be, for a page's label:
- *     what its reports take where they are kept, asked off the thread.
+ *   - the answer says how many files the file will hold at most, for a
+ *     page's label: the reports that are where they are kept, asked off the
+ *     thread.
  *   - every wait ends (#1614): when the answer is destroyed, whether or not
  *     it says so, and when its request's connection closes; an answer that
  *     has not its connection yet reads nothing until its turn comes; a file
@@ -43,6 +46,7 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
 const { buildAppWithRoute } = require('../helpers/test-app');
@@ -51,7 +55,7 @@ const { run } = require('../../src/db/db');
 const atRest = require('../../src/utils/at-rest');
 const zipFile = require('../../src/utils/zip');
 const logger = require('../../src/utils/logger');
-const { sendBatchReports: sendArchive, archivePlace, archiveName, entryName, SIZE_HEADER, IDLE_MS, ARCHIVES_AT_ONCE } = require('../../src/api/helpers/batchReports');
+const { sendBatchReports: sendArchive, archivePlace, archiveName, entryName, ENTRIES_HEADER, IDLE_MS, ARCHIVES_AT_ONCE } = require('../../src/api/helpers/batchReports');
 // The route names the file and notes the export (begin, #1682); these tests
 // call the helper themselves, and name the file as the answer carried it.
 const named = (res) => (fileName) => res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
@@ -123,6 +127,15 @@ function namesOf(zip) {
   return out;
 }
 
+/** The files of an archive, extracted: [{ name, data }], in its order. */
+const extracted = (zip) => zipFile.centralEntries(zip).map((e) => ({ name: e.name, data: zipFile.readZipEntry(zip, e.name, { maxBytes: 64 * 1024 * 1024 }) }));
+/** How each entry is held: [{ name, method, compressedSize, size }]. */
+const heldAs = (zip) => zipFile.centralEntries(zip).map(({ name, method, compressedSize, size }) => ({ name, method, compressedSize, size }));
+/** Whether two lists of files are the same names and the same bytes, in the same order. */
+const sameFiles = (a, b) => a.length === b.length && a.every((f, i) => f.name === b[i].name && f.data.equals(b[i].data));
+// A report of text, as a run's are: it compresses well.
+const reportText = (i, lines = 4000) => `<html><body>${Array.from({ length: lines }, (_, n) => `<tr><td>step ${n % 9}</td><td>check ${n} of run ${i}</td><td class="pass">PASS</td></tr>`).join('\n')}</body></html>`;
+
 beforeAll(() => {
   run(`INSERT INTO companies (id, name, slug) VALUES (?, 'BRS Co', ?)`, [companyId, `brs-${tag}`]);
   run(`INSERT INTO users (id, company_id, email, password_hash, role) VALUES (?, ?, ?, 'x', 'test_manager')`, [tmId, companyId, `tm-${tag}@brs.test`]);
@@ -170,10 +183,27 @@ describe('the file a download gives', () => {
     res = await download(batch);
   });
 
-  test('is the archive of before, byte for byte', () => {
+  test('holds the files of before, under the names of before, byte for byte once extracted', () => {
     expect(res.status).toBe(200);
     expect(namesOf(res.body)).toEqual(expected.map((e) => ({ name: e.name, size: e.data.length })));
-    expect(res.body.equals(referenceZip(expected))).toBe(true);
+    expect(sameFiles(extracted(res.body), expected)).toBe(true);
+    // The archive of before, written with each entry as it is, holds the same files.
+    expect(sameFiles(extracted(res.body), extracted(referenceZip(expected)))).toBe(true);
+  });
+
+  test('an entry that compression makes smaller is compressed, any other is held as it is', () => {
+    const held = heldAs(res.body);
+    const of = (name) => held.find((e) => e.name === name);
+    // Three megabytes of random bytes, and an empty file: as they are.
+    expect(of('OTST_SALE_B.html')).toEqual({ name: 'OTST_SALE_B.html', method: 0, compressedSize: 3 * 1024 * 1024, size: 3 * 1024 * 1024 });
+    expect(of('Sale-1ADT.json')).toEqual({ name: 'Sale-1ADT.json', method: 0, compressedSize: 0, size: 0 });
+    for (const e of held) {
+      expect([0, 8]).toContain(e.method);
+      if (e.method === 0) expect(e.compressedSize).toBe(e.size);
+      else expect(e.compressedSize).toBeLessThan(e.size);
+    }
+    // Never larger than the archive of before.
+    expect(res.body.length).toBeLessThanOrEqual(referenceZip(expected).length);
   });
 
   test('has the type and the name of before, and no length', () => {
@@ -242,7 +272,7 @@ describe('what is skipped', () => {
     const res = await download(batch);
     expect(res.status).toBe(200);
     // A name is taken by a report that is read, never by one left out.
-    expect(res.body.equals(referenceZip([{ name: 'OTST_SKIP.json', data: kept.data }, { name: 'OTST_SKIP.html', data: html.data }]))).toBe(true);
+    expect(sameFiles(extracted(res.body), [{ name: 'OTST_SKIP.json', data: kept.data }, { name: 'OTST_SKIP.html', data: html.data }])).toBe(true);
     // What is outside the artifacts folder is not opened at all.
     expect(read.mock.calls.map(([file]) => file)).not.toContain(outside);
   });
@@ -263,24 +293,83 @@ describe('what is skipped', () => {
   });
 });
 
-describe('about how large the file will be', () => {
-  const storedSize = (file) => fs.statSync(file).size;
+// #1596: the reports are text, and compressed as they are put in the archive.
+describe('the reports of a batch are compressed in its archive', () => {
+  const batch = newBatch();
+  const expected = [];
+  let res;
 
-  test('the answer says what its reports take where they are kept: close to the file, and not its length', async () => {
+  beforeAll(async () => {
+    for (let i = 0; i < 6; i += 1) {
+      const r = makeRun(batch, `OTST_PACK_${i}`);
+      expected.push({ name: `OTST_PACK_${i}.json`, data: makeArtifact(r.id, 'json_results', '.bru_results.json', JSON.stringify({ run: i, results: Array.from({ length: 800 }, (_, n) => ({ test: `check ${n}`, status: 'pass' })) })).data });
+      expected.push({ name: `OTST_PACK_${i}.html`, data: makeArtifact(r.id, 'html_report', 'report.html', reportText(i)).data });
+    }
+    res = await download(batch);
+  });
+
+  test('every report is compressed, and the file is a fraction of what its reports take', () => {
+    expect(res.status).toBe(200);
+    const held = heldAs(res.body);
+    expect(held.map((e) => e.name)).toEqual(expected.map((e) => e.name));
+    expect(held.every((e) => e.method === 8 && e.compressedSize < e.size / 5)).toBe(true);
+    const plain = expected.reduce((sum, e) => sum + e.data.length, 0);
+    expect(held.reduce((sum, e) => sum + e.size, 0)).toBe(plain);
+    expect(res.body.length).toBeLessThan(plain / 5);
+  });
+
+  test('extracted, each report is the report: the same bytes, the same checksum, whoever inflates it', () => {
+    expect(sameFiles(extracted(res.body), expected)).toBe(true);
+    // Read without the server's own reader: the entry's bytes inflated by zlib, its CRC-32 as the directory gives it.
+    const zip = res.body;
+    const end = zip.length - 22;
+    let at = zip.readUInt32LE(end + 16);
+    for (const want of expected) {
+      const nameLength = zip.readUInt16LE(at + 28);
+      const local = zip.readUInt32LE(at + 42);
+      const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+      const data = zlib.inflateRawSync(zip.subarray(start, start + zip.readUInt32LE(at + 20)));
+      expect(data.equals(want.data)).toBe(true);
+      expect(zip.readUInt32LE(at + 16)).toBe(zlib.crc32(want.data));
+      // The entry's own header says the same as the directory.
+      expect([zip.readUInt16LE(local + 8), zip.readUInt32LE(local + 14), zip.readUInt32LE(local + 18), zip.readUInt32LE(local + 22)])
+        .toEqual([zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 16), zip.readUInt32LE(at + 20), zip.readUInt32LE(at + 24)]);
+      at += 46 + nameLength;
+    }
+  });
+
+  test('the file ends as a whole archive, and is the same asked again', async () => {
+    const zip = res.body;
+    const end = zip.length - 22;
+    expect(zip.readUInt32LE(end)).toBe(0x06054b50);
+    expect(zip.readUInt32LE(end + 12) + zip.readUInt32LE(end + 16) + 22).toBe(zip.length);
+    expect((await download(batch)).body.equals(zip)).toBe(true);
+  });
+
+  test('a report is compressed off the thread: zlib\'s asynchronous call, once per report, never its synchronous one', async () => {
+    const off = jest.spyOn(zlib, 'deflateRaw');
+    const on = [jest.spyOn(zlib, 'deflateRawSync'), jest.spyOn(zlib, 'deflateSync'), jest.spyOn(zlib, 'gzipSync')];
+    await download(batch);
+    expect(off).toHaveBeenCalledTimes(expected.length);
+    expect(off.mock.calls.every(([, options]) => options.level === zipFile.DEFLATE_LEVEL)).toBe(true);
+    expect(zipFile.DEFLATE_LEVEL).toBe(1);
+    for (const spy of on) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('how many files the file will hold', () => {
+  test('the answer says how many reports are where they are kept, and nothing of a size', async () => {
     const batch = newBatch();
-    const files = [];
     for (let i = 0; i < 5; i += 1) {
       const r = makeRun(batch, `OTST_ABOUT_${i}`);
-      files.push(makeArtifact(r.id, 'html_report', 'report.html', crypto.randomBytes(20000 + 777 * i)).file);
-      files.push(makeArtifact(r.id, 'json_results', '.bru_results.json', JSON.stringify({ i, pad: 'x'.repeat(5000) })).file);
+      makeArtifact(r.id, 'html_report', 'report.html', crypto.randomBytes(20000 + 777 * i));
+      makeArtifact(r.id, 'json_results', '.bru_results.json', JSON.stringify({ i, pad: 'x'.repeat(5000) }));
     }
     const res = await download(batch);
     expect(res.status).toBe(200);
-    const about = Number(res.headers[SIZE_HEADER.toLowerCase()]);
-    expect(res.headers[SIZE_HEADER.toLowerCase()]).toBe(String(files.reduce((sum, file) => sum + storedSize(file), 0)));
-    // Not the file's length (an entry adds its name twice and two records), and within a little of it.
-    expect(about).not.toBe(res.body.length);
-    expect(Math.abs(res.body.length - about)).toBeLessThan(200 * files.length);
+    expect(res.headers[ENTRIES_HEADER.toLowerCase()]).toBe('10');
+    expect(zipFile.centralEntries(res.body)).toHaveLength(10);
+    expect(res.headers['x-archive-size-estimate']).toBeUndefined();
     expect(res.headers['content-length']).toBeUndefined();
   });
 
@@ -305,7 +394,8 @@ describe('about how large the file will be', () => {
     expect(res.status).toBe(200);
     // A report that is there and cannot be read is counted and left out of the
     // file; one that is not there counts nothing.
-    expect(res.headers[SIZE_HEADER.toLowerCase()]).toBe(String(storedSize(kept.file) + storedSize(damaged.file)));
+    expect(res.headers[ENTRIES_HEADER.toLowerCase()]).toBe('2');
+    expect(zipFile.centralEntries(res.body).map((e) => e.name)).toEqual(['OTST_ABOUT_WHAT.html']);
     expect(asked.filter((file) => artifactPaths.has(file)).sort()).toEqual([kept.file, damaged.file, missing.file].sort());
     expect(asked).not.toContain(outside);
     expect(asked).not.toContain(path.resolve(''));
@@ -315,12 +405,15 @@ describe('about how large the file will be', () => {
 
   test('the API\'s description names the header the answer carries', () => {
     const described = require('../../src/api/openapi').paths['/v1/runs/batch/{batchId}/reports.zip'].get.responses['200'].headers;
-    expect(Object.keys(described)).toEqual([SIZE_HEADER]);
-    expect(described[SIZE_HEADER].schema).toEqual({ type: 'integer' });
-    expect(described[SIZE_HEADER].description).toMatch(/Not the length of the file/);
+    expect(Object.keys(described)).toEqual([ENTRIES_HEADER]);
+    expect(described[ENTRIES_HEADER].schema).toEqual({ type: 'integer' });
+    expect(described[ENTRIES_HEADER].description).toMatch(/at most/);
+    expect(described[ENTRIES_HEADER].description).toMatch(/decide nothing on it/);
+    const said = require('../../src/api/openapi').paths['/v1/runs/batch/{batchId}/reports.zip'].get.description;
+    expect(said).toMatch(/compressed \(DEFLATE/);
   });
 
-  test('an answer that is not the file says nothing of a size', async () => {
+  test('an answer that is not the file says nothing of a number of files', async () => {
     // A report that is there and cannot be read: something to count, and no file to send.
     const batch = newBatch();
     const a = makeRun(batch, 'OTST_ABOUT_NONE');
@@ -329,10 +422,10 @@ describe('about how large the file will be', () => {
     fs.writeFileSync(damaged.file, whole.subarray(0, whole.length - 5));
     const res = await request(app).get(`/v1/runs/batch/${batch}/reports.zip`).set('Authorization', auth);
     expect(res.status).toBe(404);
-    expect(res.headers[SIZE_HEADER.toLowerCase()]).toBeUndefined();
+    expect(res.headers[ENTRIES_HEADER.toLowerCase()]).toBeUndefined();
   });
 
-  test('reports that take nothing where they are kept: the file, and no size', async () => {
+  test('reports that take nothing where they are kept: the file, and no number', async () => {
     const res = fakeAnswer();
     const batch = newBatch();
     const r = makeRun(batch, 'OTST_ABOUT_ZERO');
@@ -393,9 +486,10 @@ describe('one report at a time', () => {
     for (let i = 0; i < 4; i += 1) {
       const r = makeRun(batch, `OTST_ORDER_${i}`);
       runs.push({ id: r.id, scenario_code: r.scenario_code, env_name_used: 'OTST_brs_Env', queued_at: null, started_at: '2026-06-02 10:00:00' });
+      // Random bytes: compression does not make them smaller, so each is held as it is.
       const made = makeArtifact(r.id, 'html_report', 'report.html', crypto.randomBytes(1000 + i));
       sizes.push(made.data.length);
-      kept += fs.statSync(made.file).size;
+      kept += 1;
     }
   });
 
@@ -415,7 +509,7 @@ describe('one report at a time', () => {
     const entry = (i) => ['read', 'write 30', `write ${'OTST_ORDER_0.html'.length}`, `write ${sizes[i]}`];
     expect(res.log).toEqual([...entry(0), ...entry(1), ...entry(2), ...entry(3), `end ${4 * (46 + 'OTST_ORDER_0.html'.length) + 22}`]);
     expect(res.code).toBe(200);
-    expect(res.headers).toEqual({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="brs_2026-06-02_batch-${batch.slice(0, 8)}.zip"`, [SIZE_HEADER]: String(kept) });
+    expect(res.headers).toEqual({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="brs_2026-06-02_batch-${batch.slice(0, 8)}.zip"`, [ENTRIES_HEADER]: String(kept) });
   });
 
   test('a client that reads slowly: nothing more is read until it has taken what was sent', async () => {
@@ -496,9 +590,9 @@ describe('one report at a time', () => {
     return jest.spyOn(zipFile, 'zipWriter').mockImplementation(() => {
       const writer = real();
       return {
-        entry(name, data) {
+        async deflatedEntry(name, data) {
           if (writer.entries + 1 === refusedAt) throw new RangeError('a ZIP holds 4 GB at most');
-          return writer.entry(name, data);
+          return writer.deflatedEntry(name, data);
         },
         end: () => writer.end(),
         get entries() { return writer.entries; },

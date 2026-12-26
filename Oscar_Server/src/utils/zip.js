@@ -8,22 +8,25 @@
 'use strict';
 
 /**
- * zip.js — a minimal, dependency-free ZIP writer (STORE mode, no compression).
+ * zip.js — a minimal, dependency-free ZIP writer.
  *
  * In keeping with this codebase's hand-rolled-over-dependency convention
  * (cf. utils/at-rest.js for the AES envelope, the cookie parser in auth.js),
  * we don't pull in `archiver` just to bundle a handful of text artifacts —
- * HTML reports + JSON results for one run-batch. STORE mode keeps the format
- * trivially valid: each entry is its bytes verbatim, preceded by a local
+ * HTML reports + JSON results for one run-batch. An entry is its bytes as
+ * they are (STORE) or compressed (DEFLATE, #1596), preceded by a local
  * header, followed by a central directory and an end-of-central-directory
  * record. No ZIP64: 65,535 entries and 4 GB at most.
  *
- *   buildZip([{ name, data }, ...]) -> Buffer   (a complete .zip)
- *   zipWriter() -> { entry(name, data), end(), entries }
+ *   buildZip([{ name, data }, ...]) -> Buffer   (a complete .zip, stored)
+ *   zipWriter() -> { entry(name, data), deflatedEntry(name, data), end(), entries }
  *       the same archive written entry by entry: entry() gives the bytes of
  *       one entry to send now, end() the directory that closes the archive.
  *       A batch's reports are sent this way (#221 review, P6): one report in
  *       memory at a time, where the whole archive was held twice.
+ *       deflatedEntry() gives the same of an entry compressed off the
+ *       caller's thread (zlib's asynchronous call, level 1): a batch's
+ *       reports are text, and take about an eighth of their size that way.
  *
  * `name` is the in-archive path (forward slashes), `data` a Buffer or string.
  */
@@ -62,6 +65,25 @@ const DOS_DATE = 0x0021;   // 1980-01-01 (the DOS epoch); day/month must be >= 1
 const MAX_ENTRIES = 0xFFFF;
 const MAX_BYTES = 0xFFFFFFFF;
 
+const METHOD_STORE = 0;
+const METHOD_DEFLATE = 8;
+// #1596: level 1 already takes a report to about an eighth of its size, in
+// under half the time of the default level.
+const DEFLATE_LEVEL = 1;
+
+/**
+ * `data` (a Buffer) as raw DEFLATE, compressed off the caller's thread:
+ * zlib's asynchronous call does the work in the thread pool. Rejects as zlib
+ * does.
+ */
+function deflated(data) {
+  return new Promise((resolve, reject) => {
+    zlib.deflateRaw(data, { level: DEFLATE_LEVEL }, (err, out) => (err ? reject(err) : resolve(out)));
+  });
+}
+
+const bufferOf = (content) => (Buffer.isBuffer(content) ? content : Buffer.from(String(content ?? ''), 'utf8'));
+
 /**
  * An archive written entry by entry. `entry(name, data)` gives the buffers of
  * one entry, to send or keep in that order: its local header, its name, its
@@ -69,9 +91,16 @@ const MAX_BYTES = 0xFFFFFFFF;
  * directory and the end record, and closes the writer. Of an entry the writer
  * keeps its directory record only (46 bytes and the name).
  *
+ * `deflatedEntry(name, data)` resolves to the same three buffers of an entry
+ * compressed off the caller's thread; the third is then the compressed data.
+ * An entry that compression does not make smaller is stored as it is. One at
+ * a time: an entry takes its place in the archive when its compression ends,
+ * and its buffers are sent before the next is asked.
+ *
  * entry() throws a RangeError, before anything is counted, for an entry the
- * format cannot hold: the 65,536th, a name over 65,535 bytes, or one that
- * would end past 4 GB. What was written until then is still closed by end().
+ * format cannot hold: the 65,536th, a name over 65,535 bytes, one of more
+ * than 4 GB, or one that would end past 4 GB. deflatedEntry() rejects with
+ * the same. What was written until then is still closed by end().
  * `maxBytes` lowers the size an archive may reach (never raises it).
  */
 function zipWriter({ maxBytes = MAX_BYTES } = {}) {
@@ -81,26 +110,31 @@ function zipWriter({ maxBytes = MAX_BYTES } = {}) {
   let count = 0;
   let closed = false;
 
-  function entry(name, content) {
+  // One entry: `data` is what it holds, `packed` those bytes as raw DEFLATE
+  // when they are put in compressed.
+  function put(name, data, packed) {
     if (closed) throw new Error('the archive is closed');
     const nameBuf = Buffer.from(String(name), 'utf8');
-    const data    = Buffer.isBuffer(content) ? content : Buffer.from(String(content ?? ''), 'utf8');
     const size    = data.length;
+    const body    = packed || data;
+    const method  = packed ? METHOD_DEFLATE : METHOD_STORE;
     if (count >= MAX_ENTRIES) throw new RangeError(`a ZIP holds ${MAX_ENTRIES} entries at most`);
     if (nameBuf.length > 0xFFFF) throw new RangeError('entry name too long for a ZIP');
-    // The directory that follows must start within 4 GB too.
-    if (offset + 30 + nameBuf.length + size > room) throw new RangeError('a ZIP holds 4 GB at most');
+    // The directory that follows must start within 4 GB too. An entry's own
+    // size is written on 32 bits: a stored one is refused here by what it
+    // takes, and deflatedEntry() compresses none that is longer.
+    if (offset + 30 + nameBuf.length + body.length > room) throw new RangeError('a ZIP holds 4 GB at most');
     const crc = crc32(data);
 
     const local = Buffer.alloc(30);
     local.writeUInt32LE(SIG_LOCAL, 0);
     local.writeUInt16LE(20, 4);            // version needed to extract (2.0)
     local.writeUInt16LE(0x0800, 6);        // general-purpose flags: bit 11 = UTF-8 names
-    local.writeUInt16LE(0, 8);             // compression method: 0 = store
+    local.writeUInt16LE(method, 8);        // compression method: 0 = store, 8 = deflate
     local.writeUInt16LE(DOS_TIME, 10);
     local.writeUInt16LE(DOS_DATE, 12);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(size, 18);         // compressed size (== size in store mode)
+    local.writeUInt32LE(crc, 14);          // of the entry's own bytes
+    local.writeUInt32LE(body.length, 18);  // compressed size (the size itself when stored)
     local.writeUInt32LE(size, 22);         // uncompressed size
     local.writeUInt16LE(nameBuf.length, 26);
     local.writeUInt16LE(0, 28);            // extra-field length
@@ -110,11 +144,11 @@ function zipWriter({ maxBytes = MAX_BYTES } = {}) {
     cd.writeUInt16LE(20, 4);               // version made by
     cd.writeUInt16LE(20, 6);               // version needed
     cd.writeUInt16LE(0x0800, 8);           // flags (UTF-8)
-    cd.writeUInt16LE(0, 10);               // method: store
+    cd.writeUInt16LE(method, 10);
     cd.writeUInt16LE(DOS_TIME, 12);
     cd.writeUInt16LE(DOS_DATE, 14);
     cd.writeUInt32LE(crc, 16);
-    cd.writeUInt32LE(size, 20);
+    cd.writeUInt32LE(body.length, 20);
     cd.writeUInt32LE(size, 24);
     cd.writeUInt16LE(nameBuf.length, 28);
     cd.writeUInt16LE(0, 30);               // extra-field length
@@ -125,9 +159,19 @@ function zipWriter({ maxBytes = MAX_BYTES } = {}) {
     cd.writeUInt32LE(offset, 42);          // relative offset of local header
     central.push(cd, nameBuf);
 
-    offset += local.length + nameBuf.length + size;
+    offset += local.length + nameBuf.length + body.length;
     count += 1;
-    return [local, nameBuf, data];
+    return [local, nameBuf, body];
+  }
+
+  const entry = (name, content) => put(name, bufferOf(content), null);
+
+  async function deflatedEntry(name, content) {
+    if (closed) throw new Error('the archive is closed');
+    const data = bufferOf(content);
+    // Over 4 GB: refused by put() as it is, nothing is compressed for it.
+    const packed = data.length > MAX_BYTES ? null : await deflated(data);
+    return put(name, data, packed !== null && packed.length < data.length ? packed : null);
   }
 
   function end() {
@@ -146,7 +190,7 @@ function zipWriter({ maxBytes = MAX_BYTES } = {}) {
     return Buffer.concat([centralBuf, record]);
   }
 
-  return { entry, end, get entries() { return count; } };
+  return { entry, deflatedEntry, end, get entries() { return count; } };
 }
 
 function buildZip(entries) {
@@ -166,8 +210,6 @@ function buildZip(entries) {
 
 class ZipError extends Error {}
 
-const METHOD_STORE = 0;
-const METHOD_DEFLATE = 8;
 const END_MIN = 22;
 const COMMENT_MAX = 0xFFFF;
 
@@ -223,4 +265,4 @@ function readZipEntry(buf, name, { maxBytes = 10 * 1024 * 1024 } = {}) {
   }
 }
 
-module.exports = { buildZip, zipWriter, readZipEntry, ZipError, crc32, tableCrc32, MAX_ENTRIES };
+module.exports = { buildZip, zipWriter, readZipEntry, centralEntries, ZipError, crc32, tableCrc32, MAX_ENTRIES, DEFLATE_LEVEL };

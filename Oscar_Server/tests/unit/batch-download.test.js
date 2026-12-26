@@ -14,7 +14,8 @@
  * The file comes without a Content-Length and can take minutes on a slow
  * link. Held here, without a browser (Node's own Response, Blob and streams):
  *
- *   - the label says how much has arrived, of about how much;
+ *   - the label says how much has arrived, and how many of the archive's
+ *     files out of how many (#1596);
  *   - a download from which nothing arrives any more is given up, and one
  *     that is slow but alive is not;
  *   - nothing is handed over that is not a whole archive, whether the cut was
@@ -26,15 +27,26 @@
 const { ReadableStream } = require('node:stream/web');
 const D = require('../../public/js/batch-download');
 const zipFile = require('../../src/utils/zip');
-const { SIZE_HEADER } = require('../../src/api/helpers/batchReports');
+const { ENTRIES_HEADER } = require('../../src/api/helpers/batchReports');
 
 const MB = 1024 * 1024;
 
-/** A real archive of `n` reports of `size` bytes, as the server writes it. */
+/** A real archive of `n` reports of `size` bytes, each stored as it is. */
 function archive(n = 3, size = 2000) {
   const zip = zipFile.zipWriter();
   const parts = [];
   for (let i = 0; i < n; i += 1) parts.push(...zip.entry(`OTST_DL_${i}.html`, Buffer.alloc(size, 65 + (i % 26))));
+  parts.push(zip.end());
+  return Buffer.concat(parts);
+}
+/** The same of reports of text, compressed as the server sends a batch's (#1596). */
+async function compressedArchive(n = 3, size = 20000) {
+  const zip = zipFile.zipWriter();
+  const parts = [];
+  for (let i = 0; i < n; i += 1) {
+    const text = `<html><body>${`<p>step ${i}: a line of a report, said again</p>`.repeat(Math.ceil(size / 45))}</body></html>`;
+    parts.push(...await zip.deflatedEntry(`OTST_DL_${i}.html`, text));
+  }
   parts.push(zip.end());
   return Buffer.concat(parts);
 }
@@ -52,25 +64,26 @@ describe('what the label says', () => {
     expect(D.megabytes('junk')).toBe('0.0');
   });
 
-  test('how far: of about how much when that is known, alone when it is not or is passed', () => {
-    expect(D.progressText(12 * MB, 98 * MB)).toBe('12 / 98 MB');
-    expect(D.progressText(98 * MB, 98 * MB)).toBe('98 / 98 MB');
-    expect(D.progressText(12 * MB, 0)).toBe('12 MB');
-    expect(D.progressText(99 * MB, 98 * MB)).toBe('99 MB');
-    expect(D.progressText(0, 5 * MB)).toBe('0.0 / 5.0 MB');
-    expect(D.progressText(0, 0)).toBe('0.0 MB');                    // nothing yet, of a size not known
+  test('how far: the files begun out of the files to come when that is known, the size alone when it is not or is passed', () => {
+    expect(D.progressText(12 * MB, 120, 478)).toBe('120 of 478 files, 12 MB');
+    expect(D.progressText(14 * MB, 478, 478)).toBe('478 of 478 files, 14 MB');
+    expect(D.progressText(12 * MB, 120, 0)).toBe('12 MB');
+    expect(D.progressText(12 * MB, 479, 478)).toBe('12 MB');
+    expect(D.progressText(0, 0, 478)).toBe('0 of 478 files, 0.0 MB');
+    expect(D.progressText(0, 0, 0)).toBe('0.0 MB');                 // nothing yet, of a number not known
   });
 
   test('the button: preparing until the answer begins, then how far', () => {
-    expect(D.progressLabel(0, 0, false)).toBe('⏳ Preparing…');
-    expect(D.progressLabel(5 * MB, 98 * MB, false)).toBe('⏳ Preparing…');
-    expect(D.progressLabel(0, 98 * MB, true)).toBe('⏳ 0.0 / 98 MB');
-    expect(D.progressLabel(12 * MB, 0, true)).toBe('⏳ 12 MB');
-    expect(D.progressLabel(0, 0, true)).toBe('⏳ 0.0 MB');
+    expect(D.progressLabel(0, 0, 0, false)).toBe('⏳ Preparing…');
+    expect(D.progressLabel(5 * MB, 12, 478, false)).toBe('⏳ Preparing…');
+    expect(D.progressLabel(0, 0, 478, true)).toBe('⏳ 0 of 478 files, 0.0 MB');
+    expect(D.progressLabel(12 * MB, 120, 478, true)).toBe('⏳ 120 of 478 files, 12 MB');
+    expect(D.progressLabel(12 * MB, 120, 0, true)).toBe('⏳ 12 MB');
+    expect(D.progressLabel(0, 0, 0, true)).toBe('⏳ 0.0 MB');
   });
 });
 
-describe('about how large the file will be', () => {
+describe('how many files the archive will hold', () => {
   const headers = (h) => new Headers(h);
 
   test('a count of bytes is a whole number above zero', () => {
@@ -80,18 +93,137 @@ describe('about how large the file will be', () => {
     for (const not of ['', null, undefined, '0', '-5', '1.5', '1e9', '12abc', 'abc', '0x10', '1'.repeat(16), {}, []]) expect(D.byteCount(not)).toBe(0);
   });
 
-  test('the server\'s estimate first, else a Content-Length, else not known', () => {
-    expect(D.expectedBytes(headers({ [D.SIZE_HEADER]: '5000', 'Content-Length': '7000' }))).toBe(5000);
-    expect(D.expectedBytes(headers({ 'Content-Length': '7000' }))).toBe(7000);
-    expect(D.expectedBytes(headers({ [D.SIZE_HEADER]: 'junk', 'Content-Length': '7000' }))).toBe(7000);
-    expect(D.expectedBytes(headers({}))).toBe(0);
-    expect(D.expectedBytes(null)).toBe(0);
-    expect(D.expectedBytes({})).toBe(0);
+  test('the server\'s count, else not known: a length of the answer is not a number of files', () => {
+    expect(D.expectedFiles(headers({ [D.ENTRIES_HEADER]: '478', 'Content-Length': '7000' }))).toBe(478);
+    expect(D.expectedFiles(headers({ 'Content-Length': '7000' }))).toBe(0);
+    expect(D.expectedFiles(headers({ [D.ENTRIES_HEADER]: 'junk' }))).toBe(0);
+    expect(D.expectedFiles(headers({ 'X-Archive-Size-Estimate': '5000' }))).toBe(0);
+    expect(D.expectedFiles(headers({}))).toBe(0);
+    expect(D.expectedFiles(null)).toBe(0);
+    expect(D.expectedFiles({})).toBe(0);
   });
 
   test('the page reads the header the server writes', () => {
-    expect(D.SIZE_HEADER).toBe(SIZE_HEADER);
-    expect(D.SIZE_HEADER).toBe('X-Archive-Size-Estimate');
+    expect(D.ENTRIES_HEADER).toBe(ENTRIES_HEADER);
+    expect(D.ENTRIES_HEADER).toBe('X-Archive-Entries');
+    expect(D.SIZE_HEADER).toBeUndefined();
+  });
+});
+
+// #1596: the files of an archive counted as its bytes arrive.
+describe('the files counted as the archive arrives', () => {
+  // The count after each part of `zip` cut at `cuts`.
+  function counts(zip, cuts) {
+    const take = D.entryCounter();
+    const edges = [0, ...cuts, zip.length];
+    return edges.slice(1).map((end, i) => take(new Uint8Array(zip.subarray(edges[i], end))));
+  }
+  // Where each entry's header ends in `zip`, from its directory.
+  const headerEnds = (zip) => zipFile.centralEntries(zip).map((e) => e.localOffset + 30);
+
+  test('a stored archive in one part, and a compressed one: every file', async () => {
+    expect(counts(archive(4, 3000), [])).toEqual([4]);
+    const zip = await compressedArchive(7);
+    expect(zipFile.centralEntries(zip).every((e) => e.method === 8 && e.compressedSize < e.size)).toBe(true);
+    expect(counts(zip, [])).toEqual([7]);
+    expect(counts(archive(0), [])).toEqual([0]);
+  });
+
+  test('a file is counted when its header has arrived whole, not a byte before', async () => {
+    for (const zip of [archive(4, 3000), await compressedArchive(5)]) {
+      const ends = headerEnds(zip);
+      for (const [i, end] of ends.entries()) {
+        expect(counts(zip, [end - 1])[0]).toBe(i);
+        expect(counts(zip, [end])[0]).toBe(i + 1);
+      }
+      expect(counts(zip, ends)).toEqual([...ends.map((_, i) => i + 1), ends.length]);
+    }
+  });
+
+  test('whatever the parts, the count ends at the number of files and never goes back', async () => {
+    const zip = await compressedArchive(9, 6000);
+    for (const step of [1, 7, 29, 30, 31, 64, 1000, zip.length]) {
+      const cuts = [];
+      for (let at = step; at < zip.length; at += step) cuts.push(at);
+      const seen = counts(zip, cuts);
+      expect(seen.at(-1)).toBe(9);
+      expect(seen.every((n, i) => i === 0 || n >= seen[i - 1])).toBe(true);
+    }
+  });
+
+  test('an entry of no bytes, and names of any length, are passed as they are', () => {
+    const zip = zipFile.zipWriter();
+    const parts = [...zip.entry('', ''), ...zip.entry('a'.repeat(300) + '.json', 'x'), ...zip.entry('é日本.html', Buffer.alloc(70000, 1)), zip.end()];
+    const whole = Buffer.concat(parts);
+    expect(counts(whole, [])).toEqual([3]);
+    // The headers end at 30, at 60 and, after a name of 305 bytes and one byte of data, at 396.
+    expect(counts(whole, [10, 31, 61, 395, 396, 70500])).toEqual([0, 1, 2, 2, 3, 3, 3]);
+  });
+
+  test('the count stops at the directory: its records, whose data may look like anything, are not files', () => {
+    const zip = archive(3, 100);
+    const ends = headerEnds(zip);
+    const directory = zip.length - (22 + zipFile.centralEntries(zip).length * (46 + 'OTST_DL_0.html'.length));
+    const take = D.entryCounter();
+    expect(take(new Uint8Array(zip.subarray(0, directory)))).toBe(3);
+    // Bytes that follow, an entry header among them, change nothing.
+    const again = archive(2, 50);
+    expect(take(new Uint8Array(zip.subarray(directory)))).toBe(3);
+    expect(take(new Uint8Array(again))).toBe(3);
+    expect(ends).toHaveLength(3);
+  });
+
+  test('what is not an archive as OSCAR writes it is not counted, and is no error', () => {
+    const take = D.entryCounter();
+    expect(take(new Uint8Array(Buffer.from('<html>not an archive at all, but long enough to be read as a header</html>')))).toBe(0);
+    expect(take(new Uint8Array(archive(2)))).toBe(0);
+    // An entry whose sizes follow its data (flag bit 3) cannot be passed: the count stops there.
+    const zip = archive(3, 100);
+    const second = headerEnds(zip)[1] - 30;
+    const flagged = Buffer.from(zip);
+    flagged[second + 6] |= 8;
+    expect(D.entryCounter()(new Uint8Array(flagged))).toBe(1);
+    expect(D.entryCounter()(new Uint8Array(0))).toBe(0);
+  });
+
+  test('once the count has stopped, nothing that follows is counted, wherever it starts', () => {
+    // 30 bytes that are no entry, then an archive that starts where a header would be looked for.
+    const take = D.entryCounter();
+    expect(take(new Uint8Array(30))).toBe(0);
+    expect(take(new Uint8Array(archive(2)))).toBe(0);
+    // The same after a flagged entry whose name and data end where a header would: 14 + 106 bytes = 4 times 30.
+    const zip = archive(3, 106);
+    const second = headerEnds(zip)[1] - 30;
+    expect((headerEnds(zip)[2] - 30 - (second + 30)) % 30).toBe(0);
+    const flagged = Buffer.from(zip);
+    flagged[second + 6] |= 8;
+    expect(D.entryCounter()(new Uint8Array(flagged))).toBe(1);
+  });
+
+  test('an entry with an extra field after its name is passed whole', () => {
+    // As another tool may write one: 9 bytes between the name and the data.
+    const one = archive(1, 50);
+    const nameEnd = 30 + 'OTST_DL_0.html'.length;
+    const head = Buffer.from(one.subarray(0, nameEnd));
+    head.writeUInt16LE(9, 28);
+    const entry = Buffer.concat([head, Buffer.alloc(9, 7), one.subarray(nameEnd, nameEnd + 50)]);
+    expect(counts(Buffer.concat([entry, archive(2, 10)]), [])).toEqual([3]);
+    expect(counts(Buffer.concat([entry, archive(2, 10)]), [nameEnd + 9 + 50 + 29, nameEnd + 9 + 50 + 30])).toEqual([1, 2, 3]);
+  });
+
+  test('a size past 2 GB is read as it is written', () => {
+    // One header alone, naming 3 GB of data: the next 3 GB are passed, not read as headers.
+    const head = Buffer.from(archive(1, 10).subarray(0, 30 + 'OTST_DL_0.html'.length));
+    head.writeUInt32LE(3 * 1024 * MB, 18);
+    const take = D.entryCounter();
+    expect(take(new Uint8Array(head))).toBe(1);
+    expect(take(new Uint8Array(archive(2, 10)))).toBe(1);
+    // The same with no name: what follows the header at once is data, not the next header.
+    const unnamed = Buffer.from(Buffer.concat(zipFile.zipWriter().entry('', '')).subarray(0, 30));
+    unnamed.writeUInt32LE(3 * 1024 * MB, 18);
+    const other = D.entryCounter();
+    expect(other(new Uint8Array(unnamed))).toBe(1);
+    expect(other(new Uint8Array(archive(2, 10)))).toBe(1);
   });
 });
 
@@ -151,17 +283,18 @@ describe('a whole archive ends with its directory', () => {
 
 describe('what the person is told', () => {
   test('each way of failing says what arrived, that nothing was saved, and to try again', () => {
-    const stalled = D.failureText('stalled', 72 * MB, 98 * MB);
-    expect(stalled).toBe('The download stopped: nothing arrived for 60 seconds (72 / 98 MB received). Nothing was saved. The connection may be slow or unstable: try again.');
-    expect(D.failureText('interrupted', 72 * MB, 0)).toBe('The download was interrupted (72 MB received). Nothing was saved. The connection may be slow or unstable: try again.');
-    expect(D.failureText('incomplete', 3 * MB, 98 * MB)).toBe('The file arrived incomplete (3.0 / 98 MB received). Nothing was saved. The connection may be slow or unstable: try again.');
-    expect(D.failureText('stalled', 0, 0)).toContain('(nothing received)');
-    expect(D.failureText('other', 5 * MB, 0)).toBe('The download failed (5.0 MB received). Nothing was saved. The connection may be slow or unstable: try again.');
+    const stalled = D.failureText('stalled', 12 * MB, 400, 478);
+    expect(stalled).toBe('The download stopped: nothing arrived for 60 seconds (400 of 478 files, 12 MB received). Nothing was saved. The connection may be slow or unstable: try again.');
+    expect(D.failureText('interrupted', 72 * MB, 400, 0)).toBe('The download was interrupted (72 MB received). Nothing was saved. The connection may be slow or unstable: try again.');
+    expect(D.failureText('incomplete', 3 * MB, 20, 478)).toBe('The file arrived incomplete (20 of 478 files, 3.0 MB received). Nothing was saved. The connection may be slow or unstable: try again.');
+    expect(D.failureText('stalled', 0, 0, 0)).toContain('(nothing received)');
+    expect(D.failureText('stalled', 0, 0, 478)).toContain('(nothing received)');
+    expect(D.failureText('other', 5 * MB, 3, 0)).toBe('The download failed (5.0 MB received). Nothing was saved. The connection may be slow or unstable: try again.');
   });
 
   test('the wait it names is the one kept', () => {
     expect(D.STALL_MS).toBe(60000);
-    expect(D.failureText('stalled', 0, 0)).toContain(`${D.STALL_MS / 1000} seconds`);
+    expect(D.failureText('stalled', 0, 0, 0)).toContain(`${D.STALL_MS / 1000} seconds`);
   });
 });
 
@@ -213,7 +346,7 @@ const bytesOf = async (blob) => Buffer.from(await blob.arrayBuffer());
 describe('receiving the archive', () => {
   test('a whole archive, part after part: the file, and how far it was at each part', async () => {
     const zip = archive(4, 3000);
-    const w = world({ headers: { 'Content-Type': 'application/zip', [D.SIZE_HEADER]: String(zip.length - 400) } });
+    const w = world({ headers: { 'Content-Type': 'application/zip', [D.ENTRIES_HEADER]: '4' } });
     const done = w.start();
     await settle();
     expect(w.asked).toHaveLength(1);
@@ -229,8 +362,8 @@ describe('receiving the archive', () => {
     expect(response.status).toBe(200);
     expect(blob.type).toBe('application/zip');
     expect((await bytesOf(blob)).equals(zip)).toBe(true);
-    const about = zip.length - 400;
-    expect(w.progress).toEqual([[0, 0, false], [0, about, true], [5000, about, true], [9000, about, true], [zip.length, about, true]]);
+    // An entry is 3,044 bytes here: two have begun in the first 5,000, three in 9,000.
+    expect(w.progress).toEqual([[0, 0, 0, false], [0, 0, 4, true], [5000, 2, 4, true], [9000, 3, 4, true], [zip.length, 4, 4, true]]);
     expect(w.aborted).toBe(false);
   });
 
@@ -248,7 +381,24 @@ describe('receiving the archive', () => {
     expect(w.cleared).toEqual([1]);
   });
 
-  test('a file without an announced size is received all the same', async () => {
+  test('a compressed archive, as the server sends a batch\'s: the file as it came, its files counted', async () => {
+    const zip = await compressedArchive(6);
+    const w = world({ headers: { 'Content-Type': 'application/zip', [D.ENTRIES_HEADER]: '6' } });
+    const done = w.start();
+    await settle();
+    const half = Math.floor(zip.length / 2);
+    w.push(zip.subarray(0, half));
+    await settle();
+    w.push(zip.subarray(half));
+    w.end();
+    const { blob } = await done;
+    expect((await bytesOf(blob)).equals(zip)).toBe(true);
+    expect(w.progress.at(-1)).toEqual([zip.length, 6, 6, true]);
+    expect(w.progress[2][1]).toBeGreaterThan(0);
+    expect(w.progress[2][1]).toBeLessThan(6);
+  });
+
+  test('a file without an announced number of files is received all the same', async () => {
     const zip = archive();
     const w = world();
     const done = w.start();
@@ -257,7 +407,7 @@ describe('receiving the archive', () => {
     w.end();
     const { blob } = await done;
     expect(blob.size).toBe(zip.length);
-    expect(w.progress.at(-1)).toEqual([zip.length, 0, true]);
+    expect(w.progress.at(-1)).toEqual([zip.length, 3, 0, true]);
   });
 
   test('a large file is kept in pieces and comes out as it went in', async () => {
@@ -288,7 +438,7 @@ describe('receiving the archive', () => {
       expect(out.blob).toBeUndefined();
       expect(out.response.status).toBe(status);
       expect(out.response.bodyUsed).toBe(false);
-      expect(w.progress).toEqual([[0, 0, false]]);
+      expect(w.progress).toEqual([[0, 0, 0, false]]);
       expect(w.cleared).toEqual([1]);
       expect(w.aborted).toBe(false);
     }
@@ -300,7 +450,7 @@ describe('a download that does not arrive whole', () => {
 
   test('nothing arrives any more: given up after the wait, and said so', async () => {
     const zip = archive(4, 3000);
-    const w = world({ headers: { [D.SIZE_HEADER]: String(zip.length) } });
+    const w = world({ headers: { [D.ENTRIES_HEADER]: '4' } });
     const done = w.start();
     await settle();
     w.push(zip.subarray(0, 4000));
@@ -313,8 +463,10 @@ describe('a download that does not arrive whole', () => {
     expect(w.aborted).toBe(true);
     expect(err.kind).toBe('stalled');
     expect(err.received).toBe(4000);
-    expect(err.expected).toBe(zip.length);
-    expect(err.message).toBe(D.failureText('stalled', 4000, zip.length));
+    expect(err.files).toBe(2);
+    expect(err.expected).toBe(4);
+    expect(err.message).toBe(D.failureText('stalled', 4000, 2, 4));
+    expect(err.message).toContain('(2 of 4 files, 0.0 MB received)');
     expect(w.cleared).toEqual([1]);
   });
 
@@ -346,7 +498,7 @@ describe('a download that does not arrive whole', () => {
     const err = await failed(done);
     expect(err.kind).toBe('stalled');
     expect(err.received).toBe(0);
-    expect(w.progress).toEqual([[0, 0, false], [0, 0, true]]);
+    expect(w.progress).toEqual([[0, 0, 0, false], [0, 0, 0, true]]);
   });
 
   test('no answer at all: given up after the wait, nothing received', async () => {
@@ -385,7 +537,7 @@ describe('a download that does not arrive whole', () => {
 
   test('the link fails on the way: interrupted, with what had arrived', async () => {
     const zip = archive(4, 3000);
-    const w = world({ headers: { [D.SIZE_HEADER]: String(zip.length) } });
+    const w = world({ headers: { [D.ENTRIES_HEADER]: '4' } });
     const done = w.start();
     await settle();
     w.push(zip.subarray(0, 6000));
@@ -394,7 +546,7 @@ describe('a download that does not arrive whole', () => {
     const err = await failed(done);
     expect(err.kind).toBe('interrupted');
     expect(err.received).toBe(6000);
-    expect(err.message).toBe(D.failureText('interrupted', 6000, zip.length));
+    expect(err.message).toBe(D.failureText('interrupted', 6000, 2, 4));
     expect(err.cause).toBeInstanceOf(TypeError);
     expect(w.cleared).toEqual([1]);
   });

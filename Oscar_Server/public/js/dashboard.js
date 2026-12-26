@@ -713,12 +713,12 @@ async function downloadBatch(batchIdGiven) {
   const before = batchDownloads.get(batchId);
   if (before?.running) return;                 // already on its way
   if (before?.toast) before.toast.remove();    // the message of the attempt before
-  let label = OscarBatchDownload.progressLabel(0, 0, false);
+  let label = OscarBatchDownload.progressLabel(0, 0, 0, false);
   setBatchDownload(batchId, { running: true, label });
   try {
     const { response: res, blob } = await OscarBatchDownload.fetchArchive(`/v1/runs/batch/${encodeURIComponent(batchId)}/reports.zip`, {
-      onProgress: (received, expected, started) => {
-        const next = OscarBatchDownload.progressLabel(received, expected, started);
+      onProgress: (received, files, expected, started) => {
+        const next = OscarBatchDownload.progressLabel(received, files, expected, started);
         if (next === label) return;
         label = next;
         setBatchDownload(batchId, { running: true, label });

@@ -516,7 +516,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
   - `fetch()` gives a file cut short as a file
   - What a button says while it works is kept beside the list, not on the button
   - `oscarToast(message, kind, { stay: true })` stays until it is closed
-  - The size shown is the server's `X-Archive-Size-Estimate`
+  - The label counts the archive's files as they arrive, out of the server's `X-Archive-Entries`
   - A page module in one wrapper is written as `journey-planner.js` is
   - To try a link that goes silent or is cut
 

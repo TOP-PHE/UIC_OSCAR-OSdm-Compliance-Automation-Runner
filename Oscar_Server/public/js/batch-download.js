@@ -8,9 +8,12 @@
 // ── A batch's reports archive, received by the page (#405; #221 review, P6) ──
 // The Dashboard asks GET /v1/runs/batch/:id/reports.zip and saves the file
 // itself. The file comes as it is made, without a Content-Length, and can be
-// hundreds of megabytes on a slow or mobile link. So the page:
-//   - says how much has arrived, of about how much (the server's
-//     X-Archive-Size-Estimate, for the label only: nothing is decided on it);
+// tens of megabytes on a slow or mobile link. So the page:
+//   - says how much has arrived, and how many of the archive's files have
+//     begun out of how many (the server's X-Archive-Entries, counted here as
+//     the bytes arrive; for the label only: nothing is decided on it). The
+//     reports are compressed in the archive (#1596), so its size is not
+//     known before it is made;
 //   - gives up when nothing has arrived for STALL_MS: a proxy closes a
 //     download its client stopped reading, and a browser on a link that went
 //     silent does not always see that close;
@@ -22,7 +25,8 @@
 (function (root) {
   'use strict';
 
-  const SIZE_HEADER = 'X-Archive-Size-Estimate';
+  const ENTRIES_HEADER = 'X-Archive-Entries';
+  const LOCAL_HEADER = 30;         // a ZIP entry's own header, before its name
   const STALL_MS = 60000;          // nothing received for this long: given up
   const WATCH_MS = 5000;           // how often that is looked at
   const FOLD_BYTES = 8 * 1024 * 1024;
@@ -42,21 +46,66 @@
     return Number(s);
   }
 
-  /** About how many bytes the file will be: the server's estimate, else a Content-Length, else 0. */
-  function expectedBytes(headers) {
-    const of = (name) => byteCount(headers && typeof headers.get === 'function' ? headers.get(name) : '');
-    return of(SIZE_HEADER) || of('Content-Length');
+  /** How many files the archive will hold at most: the server's count, else 0 (not known). */
+  function expectedFiles(headers) {
+    return byteCount(headers && typeof headers.get === 'function' ? headers.get(ENTRIES_HEADER) : '');
   }
 
-  /** How far the download is: "12 / 98 MB", or "12 MB" when the size is not known or is passed. */
-  function progressText(received, expected) {
-    if (expected > 0 && received <= expected) return megabytes(received) + ' / ' + megabytes(expected) + ' MB';
-    return megabytes(received) + ' MB';
+  /**
+   * Counts the files of an archive as its bytes arrive. Each entry starts
+   * with a header that gives the length of its name and of its data, so the
+   * next header is found without reading the data. `take(part)` is given each
+   * part received and answers how many files have begun. The count stops at
+   * the archive's directory, and at anything that is not an entry as OSCAR
+   * writes it: it is for a label, never a reason to refuse a file.
+   */
+  function entryCounter() {
+    const head = new Uint8Array(LOCAL_HEADER);
+    let have = 0;      // bytes of the header in hand
+    let skip = 0;      // bytes of name and data still to pass
+    let files = 0;
+    let over = false;
+    const u16 = (at) => head[at] | (head[at + 1] << 8);
+    const u32 = (at) => (u16(at) | (u16(at + 2) << 16)) >>> 0;
+    return function take(part) {
+      let at = 0;
+      while (!over && at < part.length) {
+        if (skip > 0) {
+          const passed = Math.min(skip, part.length - at);
+          skip -= passed;
+          at += passed;
+          continue;
+        }
+        const taken = Math.min(LOCAL_HEADER - have, part.length - at);
+        head.set(part.subarray(at, at + taken), have);
+        have += taken;
+        at += taken;
+        if (have < LOCAL_HEADER) break;
+        have = 0;
+        // Not an entry (the directory starts here), or one whose sizes follow its data.
+        if (u32(0) !== 0x04034b50 || (u16(6) & 8) !== 0) over = true;
+        else {
+          files += 1;
+          skip = u16(26) + u16(28) + u32(18);
+        }
+      }
+      return files;
+    };
+  }
+
+  /**
+   * How far the download is: "12 of 98 files, 3.4 MB", or "3.4 MB" when the
+   * number of files is not known or is passed.
+   */
+  function progressText(received, files, expected) {
+    const size = megabytes(received) + ' MB';
+    if (expected > 0 && files <= expected) return files + ' of ' + expected + ' files, ' + size;
+    return size;
   }
 
   /** What the button says while the file is on its way. */
-  function progressLabel(received, expected, started) {
-    return started ? '⏳ ' + progressText(received, expected) : '⏳ Preparing…';
+  function progressLabel(received, files, expected, started) {
+    return started ? '⏳ ' + progressText(received, files, expected) : '⏳ Preparing…';
   }
 
   /**
@@ -73,8 +122,8 @@
   }
 
   /** What to tell the person when the file did not arrive whole. */
-  function failureText(kind, received, expected) {
-    const got = received > 0 ? progressText(received, expected) + ' received' : 'nothing received';
+  function failureText(kind, received, files, expected) {
+    const got = received > 0 ? progressText(received, files, expected) + ' received' : 'nothing received';
     const what = {
       stalled: 'The download stopped: nothing arrived for ' + Math.round(STALL_MS / 1000) + ' seconds (' + got + ').',
       interrupted: 'The download was interrupted (' + got + ').',
@@ -83,11 +132,12 @@
     return what + ' Nothing was saved. The connection may be slow or unstable: try again.';
   }
 
-  function failure(kind, received, expected, cause) {
-    const err = new Error(failureText(kind, received, expected));
+  function failure(kind, at, cause) {
+    const err = new Error(failureText(kind, at.received, at.files, at.expected));
     err.kind = kind;
-    err.received = received;
-    err.expected = expected;
+    err.received = at.received;
+    err.files = at.files;
+    err.expected = at.expected;
     if (cause) err.cause = cause;
     return err;
   }
@@ -106,7 +156,7 @@
   }
 
   /**
-   * Reads an answer's body to its end and gives it as one Blob; `seen(bytes)`
+   * Reads an answer's body to its end and gives it as one Blob; `seen(part)`
    * is told of each part. Parts are folded into a Blob every few megabytes,
    * so that the page does not hold the whole file twice.
    */
@@ -122,7 +172,7 @@
       parts.push(value);
       loose += value.byteLength;
       if (loose >= FOLD_BYTES) { folded.push(new env.Blob(parts)); parts = []; loose = 0; }
-      seen(value.byteLength);
+      seen(value);
     }
     if (parts.length) folded.push(new env.Blob(parts));
     return new env.Blob(folded, { type: 'application/zip' });
@@ -143,8 +193,12 @@
    * Rejects with an Error whose `kind` is 'stalled', 'interrupted' or
    * 'incomplete' and whose message is for the person.
    *
-   *   onProgress(received, expected, started)  at each change, `started`
-   *                                            false until the answer begins
+   *   onProgress(received, files, expected, started)
+   *                                            at each change: the bytes
+   *                                            received, the files begun, the
+   *                                            files to come at most (0: not
+   *                                            known); `started` false until
+   *                                            the answer begins
    *   stallMs                                  the wait, STALL_MS by default
    *   env: { fetch, AbortController, Blob, setInterval, clearInterval, now }
    *        the page's own by default; a test gives its own clock.
@@ -159,8 +213,8 @@
     // since `lastAt`, counted from the request, then from the answer, then
     // from each part.
     const controller = new env.AbortController();
-    let received = 0;
-    let expected = 0;
+    const at = { received: 0, files: 0, expected: 0 };
+    const filesIn = entryCounter();
     let stalled = false;
     let lastAt = env.now();
     const watch = env.setInterval(() => {
@@ -170,33 +224,35 @@
     }, Math.min(WATCH_MS, stallMs));
 
     try {
-      onProgress(0, 0, false);
+      onProgress(0, 0, 0, false);
       const response = await env.fetch(url, { signal: controller.signal });
       if (!response.ok) return { response };
-      expected = expectedBytes(response.headers);
+      at.expected = expectedFiles(response.headers);
       lastAt = env.now();
-      onProgress(0, expected, true);
-      const blob = await receive(response, env, (bytes) => {
+      onProgress(0, 0, at.expected, true);
+      const blob = await receive(response, env, (part) => {
         lastAt = env.now();
-        received += bytes;
-        onProgress(received, expected, true);
+        at.received += part.byteLength;
+        at.files = filesIn(part);
+        onProgress(at.received, at.files, at.expected, true);
       });
-      if (!(await isWholeArchive(blob))) throw failure('incomplete', received, expected);
+      if (!(await isWholeArchive(blob))) throw failure('incomplete', at);
       return { response, blob };
     } catch (err) {
       if (err?.kind) throw err;
-      throw failure(stalled ? 'stalled' : 'interrupted', received, expected, err);
+      throw failure(stalled ? 'stalled' : 'interrupted', at, err);
     } finally {
       env.clearInterval(watch);
     }
   }
 
   const api = Object.freeze({
-    SIZE_HEADER,
+    ENTRIES_HEADER,
     STALL_MS,
     megabytes,
     byteCount,
-    expectedBytes,
+    expectedFiles,
+    entryCounter,
     progressText,
     progressLabel,
     zipIsWhole,

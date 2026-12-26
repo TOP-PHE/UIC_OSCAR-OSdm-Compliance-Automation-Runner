@@ -34,7 +34,10 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   while read) is accepted.
 - **Text answers are compressed by the proxy, never by OSCAR** (#1379). The
   server's one thread serves every page and every run, so it has no
-  compression (`kubernetes-manifests.test.js` refuses the dependency). nginx:
+  compression (`kubernetes-manifests.test.js` refuses the dependency). The
+  archive of a batch's reports is not such an answer: its entries are
+  compressed as the file is made, in the thread pool
+  (`database-and-performance.md`, #1596). nginx:
   `gzip_types` in `OSCAR_Deploy/nginx/oscar.conf.example`. **Ubuntu's
   `nginx.conf` has `gzip on;` alone, which compresses `text/html` only**:
   production sent the 556 KB of `scenarios.js` and every JSON answer as they

@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.730",
+      "date": "2026-12-26",
+      "server": "1.11.681",
+      "collection": "OTST_V2.0.296",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.681 (#1596): the ZIP file of a batch's reports is compressed. Each report is deflated (level 1) as it is put in the archive, in the thread pool, one report at a time; an entry that compression does not make smaller is held as it is. Measured on 300 runs of real reports (600 files, 157 MB): the file is 18 MB, 8.7 times smaller; the longest stretch the server's thread gives no turn is the same (18 to 25 ms before, 17 to 26 ms after); over a link that is not the limit the file comes in 1.5 to 1.9 s where it came in 1.0 to 1.2 s. The archive holds the files of before, byte for byte once extracted. The Dashboard's button counts the files as they arrive; the answer's header X-Archive-Size-Estimate is replaced by X-Archive-Entries. Not changed: who may download, the checks made again before each report, the limits, the audit line. Tests in zip, batch-reports-stream, batch-download and dashboard-batch-download; 70 faults tried one at a time, 69 caught (4 by tests added for them), 1 that showed a condition that could not be false, removed. Collection unchanged (OTST_V2.0.296); no code of the simulator changes."
+      ]
+    },
+    {
       "release": "2026.729",
       "date": "2026-12-26",
       "server": "1.11.680",

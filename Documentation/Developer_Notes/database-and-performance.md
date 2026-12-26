@@ -145,9 +145,31 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     for what it looks at, not for turns of the loop** (`until()` in
     `batch-reports-stream.test.js`): thirty `setImmediate` were not always
     enough for a read of 1 KB. A function taken out of a file leaves the
-    lint's record one short: `npm run lint:baseline`. Since 1.11.631 the
-    answer says about how large the file will be
-    (`X-Archive-Size-Estimate`), for the page that receives it: `pages.md`.
+    lint's record one short: `npm run lint:baseline`.
+    **Since #1596 each report is compressed as it is put in the archive**
+    (`zipWriter().deflatedEntry()`, DEFLATE level 1): reports are text, and
+    on a slow link the size of the file is the whole wait. The compression
+    is zlib's asynchronous call, in the thread pool like the read and the
+    decryption, still one report at a time: **never a synchronous zlib call
+    on a report** (`zip.test.js` and `batch-reports-stream.test.js` spy on
+    both). An entry that compression does not make smaller is held as it is;
+    the checksum is of the entry's own bytes, the bounds of the format hold
+    on what an entry takes in the archive and on its own size. The archive
+    holds the files of before, byte for byte once extracted, and is no longer
+    the same bytes as the former writer's: the tests compare what is
+    extracted (`readZipEntry()`, and zlib by hand), never the archive.
+    Measured on 300 runs of real reports (600 files, 157 MB): the file is
+    18 MB, 8.7 times smaller; the longest stretch the thread gives no turn
+    is the same (18 to 25 ms before, 17 to 26 ms after, one round of eight
+    at 32 ms); its active time over the whole archive is of the same order
+    (0.8 to 1.2 s before, 0.9 to 1.3 s after the first round); compression
+    takes about 4 ms per MB in the thread pool, so over a link that is not
+    the limit the file comes in 1.5 to 1.9 s where it came in 1.0 to 1.2 s.
+    The size of the file is not known before it is made, so the answer says
+    how many files it will hold at most (`X-Archive-Entries`), for the page
+    that receives it: `pages.md`. It is not an answer compressed by the
+    server (`deployment.md`): the archive is the file itself, and no proxy
+    compresses `application/zip`.
   - **A configured report reads 50 runs at most** (#1242, 1.11.677;
     `MAX_CONFIGURED_RUNS` in `routes/reports.js`). `POST
     /v1/reports/configured` builds its answer in one piece on the thread:
