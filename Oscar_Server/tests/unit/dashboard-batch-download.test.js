@@ -89,7 +89,7 @@ function page(batches = ['b-one', 'b-two']) {
   return p;
 }
 const answer = (status, { headers = {}, body = {} } = {}) => ({ status, ok: status >= 200 && status < 300, headers: new Headers(headers), json: async () => body });
-const failureOf = (kind, received, expected) => Object.assign(new Error(D.failureText(kind, received, expected)), { kind, received, expected });
+const failureOf = (kind, received, files, expected) => Object.assign(new Error(D.failureText(kind, received, files, expected)), { kind, received, files, expected });
 
 describe('the button of a batch while its reports come', () => {
   test('says how far the download is, then is itself again and the file is saved under the server\'s name', async () => {
@@ -99,12 +99,12 @@ describe('the button of a batch while its reports come', () => {
     expect(p.asked[0].url).toBe('/v1/runs/batch/b-one/reports.zip');
     expect(p.of('b-one').textContent).toBe('⏳ Preparing…');
     const { onProgress } = p.asked[0].opts;
-    onProgress(0, 0, false);
+    onProgress(0, 0, 0, false);
     expect(p.of('b-one').textContent).toBe('⏳ Preparing…');
-    onProgress(0, 98 * MB, true);
-    expect(p.of('b-one').textContent).toBe('⏳ 0.0 / 98 MB');
-    onProgress(12 * MB, 98 * MB, true);
-    expect(p.of('b-one').textContent).toBe('⏳ 12 / 98 MB');
+    onProgress(0, 0, 478, true);
+    expect(p.of('b-one').textContent).toBe('⏳ 0 of 478 files, 0.0 MB');
+    onProgress(12 * MB, 400, 478, true);
+    expect(p.of('b-one').textContent).toBe('⏳ 400 of 478 files, 12 MB');
     expect(p.of('b-one').title).toBe(IDLE_TITLE);
     expect(p.of('b-two').textContent).toBe('⬇ Reports');          // another batch's button is not touched
     p.asked[0].resolve({ response: answer(200, { headers: { 'Content-Disposition': 'attachment; filename="sbb_2026-12-13_batch-ef8987d3.zip"' } }), blob: new Blob([Buffer.alloc(5000)]) });
@@ -135,28 +135,32 @@ describe('the button of a batch while its reports come', () => {
     const b = p.of('b-one');
     let text = b.textContent;
     Object.defineProperty(b, 'textContent', { get: () => text, set: (v) => { painted += 1; text = v; } });
-    onProgress(12 * MB, 98 * MB, true);
-    onProgress(12 * MB + 1000, 98 * MB, true);
-    onProgress(12 * MB + 200000, 98 * MB, true);
+    onProgress(12 * MB, 400, 478, true);
+    onProgress(12 * MB + 1000, 400, 478, true);
+    onProgress(12 * MB + 200000, 400, 478, true);
     expect(painted).toBe(1);
-    onProgress(13 * MB, 98 * MB, true);
+    onProgress(13 * MB, 400, 478, true);
     expect(painted).toBe(2);
-    expect(text).toBe('⏳ 13 / 98 MB');
+    expect(text).toBe('⏳ 400 of 478 files, 13 MB');
+    // One more file, the same size shown: the button says so.
+    onProgress(13 * MB + 1000, 401, 478, true);
+    expect(painted).toBe(3);
+    expect(text).toBe('⏳ 401 of 478 files, 13 MB');
   });
 
   test('the list drawn again keeps what the button says', async () => {
     const p = page();
     p.downloadBatch('b-one');
-    p.asked[0].opts.onProgress(40 * MB, 98 * MB, true);
+    p.asked[0].opts.onProgress(40 * MB, 300, 478, true);
     const before = p.of('b-one');
     p.redraw();
     expect(p.of('b-one')).not.toBe(before);
-    expect(p.of('b-one').textContent).toBe('⏳ 40 / 98 MB');
+    expect(p.of('b-one').textContent).toBe('⏳ 300 of 478 files, 40 MB');
     expect(p.of('b-two').textContent).toBe('⬇ Reports');
     // And what arrives next is put on the button that is on the page now.
-    p.asked[0].opts.onProgress(41 * MB, 98 * MB, true);
-    expect(p.of('b-one').textContent).toBe('⏳ 41 / 98 MB');
-    expect(before.textContent).toBe('⏳ 40 / 98 MB');
+    p.asked[0].opts.onProgress(41 * MB, 310, 478, true);
+    expect(p.of('b-one').textContent).toBe('⏳ 310 of 478 files, 41 MB');
+    expect(before.textContent).toBe('⏳ 300 of 478 files, 40 MB');
   });
 
   test('the page draws the list, then puts the downloads back on it', () => {
@@ -179,7 +183,7 @@ describe('the button of a batch while its reports come', () => {
     expect(p.asked).toHaveLength(1);
     p.downloadBatch('b-two');
     expect(p.asked).toHaveLength(2);
-    p.asked[1].opts.onProgress(5 * MB, 0, true);
+    p.asked[1].opts.onProgress(5 * MB, 7, 0, true);
     expect(p.of('b-two').textContent).toBe('⏳ 5.0 MB');
     expect(p.of('b-one').textContent).toBe('⏳ Preparing…');
   });
@@ -204,10 +208,10 @@ describe('a file that did not arrive whole', () => {
   test('the message stays until it is closed, and the button says so until it is used again', async () => {
     const p = page();
     const done = p.downloadBatch('b-one');
-    p.asked[0].opts.onProgress(72 * MB, 98 * MB, true);
-    p.asked[0].reject(failureOf('stalled', 72 * MB, 98 * MB));
+    p.asked[0].opts.onProgress(12 * MB, 400, 478, true);
+    p.asked[0].reject(failureOf('stalled', 12 * MB, 400, 478));
     await done;
-    const message = D.failureText('stalled', 72 * MB, 98 * MB);
+    const message = D.failureText('stalled', 12 * MB, 400, 478);
     expect(p.toasts).toHaveLength(1);
     expect(p.toasts[0]).toMatchObject({ message, kind: 'error', opts: { stay: true } });
     expect(p.of('b-one').textContent).toBe('⚠ Retry');
@@ -244,9 +248,9 @@ describe('a file that did not arrive whole', () => {
   test.each(['stalled', 'interrupted', 'incomplete'])('%s: the module\'s own words', async (kind) => {
     const p = page();
     const done = p.downloadBatch('b-one');
-    p.asked[0].reject(failureOf(kind, 5 * MB, 98 * MB));
+    p.asked[0].reject(failureOf(kind, 5 * MB, 100, 478));
     await done;
-    expect(p.toasts[0].message).toBe(D.failureText(kind, 5 * MB, 98 * MB));
+    expect(p.toasts[0].message).toBe(D.failureText(kind, 5 * MB, 100, 478));
   });
 
   test('a failure that is not the module\'s is told as a network error', async () => {
@@ -311,7 +315,7 @@ describe('the page around it', () => {
     const context = vm.createContext({});
     vm.runInContext(fs.readFileSync(path.join(PUBLIC, 'js/batch-download.js'), 'utf8'), context, { filename: 'batch-download.js' });
     expect(Object.keys(context.OscarBatchDownload).sort()).toEqual(Object.keys(D).sort());
-    expect(context.OscarBatchDownload.progressLabel(0, 0, false)).toBe('⏳ Preparing…');
+    expect(context.OscarBatchDownload.progressLabel(0, 0, 0, false)).toBe('⏳ Preparing…');
   });
 });
 

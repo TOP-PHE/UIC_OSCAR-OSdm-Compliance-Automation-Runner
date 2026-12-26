@@ -165,11 +165,17 @@
   - **`oscarToast(message, kind, { stay: true })` stays until it is closed**
     and answers its element, for what a person waited minutes for and may
     not be looking at. Without it an error goes by itself after 12 seconds.
-  - **The size shown is the server's `X-Archive-Size-Estimate`**: what the
-    reports take where they are kept, a little under the file's size. It is
-    for the label; nothing is decided on it and the answer keeps no
-    `Content-Length`. `batch-download.test.js` holds the page's header name
-    to the server's.
+  - **The label counts the archive's files as they arrive, out of the
+    server's `X-Archive-Entries`** (#1596): "120 of 478 files, 12 MB". The
+    reports are compressed in the archive, so its size is not known before
+    it is made and no size is announced. `entryCounter()` walks the entries'
+    headers in the bytes received (30 bytes, the name, the data, whose
+    length the header gives) and stops at the directory; an archive it
+    cannot walk is not counted, and the label is then the size received
+    alone. It is for the label; nothing is decided on it, the answer keeps
+    no `Content-Length`, and what is saved is still judged by
+    `zipIsWhole()`. `batch-download.test.js` holds the page's header name to
+    the server's.
   - **A page module in one wrapper is written as `journey-planner.js` is**,
     `(function (root) { … }(globalThis))`: the lint's 100-line limit does
     not count a function called where it is written, and counts a factory

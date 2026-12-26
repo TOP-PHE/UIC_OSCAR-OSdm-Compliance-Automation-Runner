@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-26-batch-reports-archive-compressed",
+    "date": "December 26, 2026",
+    "tag": "Improvement",
+    "title": "Downloading a batch's reports: the ZIP file is about eight times smaller",
+    "summary": "The reports of a batch are now compressed in the ZIP file the Dashboard downloads, so the same reports arrive in a fraction of the time on a slow connection. The button counts the files as they arrive.",
+    "content": "On the Dashboard, the Reports button of a batch downloads every report of the batch as one ZIP file. The reports were put in that file as they are, and a large batch gave a file of more than a hundred megabytes: on a slow or mobile connection the size of the file was the whole wait.\n\nThe reports are now compressed as the file is made. On 300 runs of real reports the file went from 157 MB to 18 MB. It is still an ordinary ZIP file that any tool opens, and each report in it is the same file as before, byte for byte.\n\nThe size of the file is no longer known before it is made, so the button now counts the files that have begun to arrive, for example \"120 of 478 files, 12 MB\". As before, a download that stops is given up with a message, and nothing is saved that is not the complete file.\n\nAction: none. A tool of your own that reads the header X-Archive-Size-Estimate of this download finds X-Archive-Entries in its place, the number of files the archive holds at most."
+  },
+  {
     "id": "2026-12-25-node-24",
     "date": "December 25, 2026",
     "tag": "Changed",

@@ -15,11 +15,20 @@
  * the batch on the server's thread, kept them all, then built the archive in
  * one block beside them: the thread held for the whole of it, and twice the
  * archive in memory. Here each report is read off the thread, put in the
- * archive and sent before the next is read. The archive is the one of before,
- * byte for byte; it comes without a Content-Length, since its size is not
- * known when it starts. X-Archive-Size-Estimate says about how large it will
- * be (the bytes its reports take where they are kept), for a page to say how
- * far a download is: nothing may be decided on it.
+ * archive and sent before the next is read. It comes without a
+ * Content-Length, since its size is not known when it starts.
+ *
+ * Each report is compressed as it is put in the archive (#1596): reports are
+ * text, and the file is about an eighth of what they take as they are, which
+ * on a slow link is the whole wait. The compression is zlib's asynchronous
+ * call (utils/zip.js deflatedEntry()), off the server's thread like the read
+ * and the decryption, still one report at a time. The archive holds the same
+ * files under the same names, byte for byte once extracted.
+ *
+ * X-Archive-Entries says how many files the archive will hold at most (the
+ * reports found where they are kept), for a page to say how far a download
+ * is: nothing may be decided on it. The size of the file cannot be said
+ * before it is made, so the answer no longer carries an estimate of it.
  *
  *   sendBatchReports(res, runs, batchId, { mayRead, idleMs })
  *     `runs`: the runs of the batch the caller may see, in the batch's order
@@ -66,7 +75,7 @@ const logger = require('../../utils/logger');
 
 const ARTIFACTS_DIR = path.resolve(__dirname, '../../../data/artifacts');
 // Read by the Dashboard under the same name (public/js/batch-download.js).
-const SIZE_HEADER = 'X-Archive-Size-Estimate';
+const ENTRIES_HEADER = 'X-Archive-Entries';
 // How long a reader may take nothing of what waits for it.
 const IDLE_MS = 60 * 1000;
 // The files one account is sent at a time.
@@ -143,22 +152,22 @@ async function readArtifact(artifact) {
 }
 
 /**
- * About the size of the file to come: the bytes its reports take where they
- * are kept, asked off the thread. A report there that cannot be read is
- * counted and left out of the file, and the archive adds a little per entry:
- * it is for a label, not a length.
+ * How many files the archive to come holds at most: the reports that are
+ * where they are kept and take something there, asked off the thread. A
+ * report there that cannot be read is counted and left out of the file: it
+ * is for a label, not a count to rely on.
  */
-async function storedBytes(listed) {
-  const sizes = await Promise.all(listed.map(async ({ artifact }) => {
+async function storedReports(listed) {
+  const there = await Promise.all(listed.map(async ({ artifact }) => {
     const file = artifactFile(artifact);
-    if (!file) return 0;
+    if (!file) return false;
     try {
-      return (await fs.promises.stat(file)).size;
+      return (await fs.promises.stat(file)).size > 0;
     } catch {
-      return 0;   // not there: not in the file either
+      return false;   // not there: not in the file either
     }
   }));
-  return sizes.reduce((sum, size) => sum + size, 0);
+  return there.filter(Boolean).length;
 }
 
 /** The connection a request came on. An answer has it as its own only once the answers before it on it have ended. */
@@ -265,7 +274,8 @@ function refuse(res, status, title, detail) {
 async function addEntry(res, zip, name, data, { fileName, about, idleMs, begin }) {
   let parts;
   try {
-    parts = zip.entry(name, data);
+    // Compressed off the thread; the entry takes its place once that is done.
+    parts = await zip.deflatedEntry(name, data);
   } catch (err) {
     if (!res.headersSent) {
       refuse(res, 500, 'Zip failed', 'Could not build the report archive.');
@@ -279,7 +289,7 @@ async function addEntry(res, zip, name, data, { fileName, about, idleMs, begin }
     res.status(200);
     res.setHeader('Content-Type', 'application/zip');
     begin(fileName);
-    if (about > 0) res.setHeader(SIZE_HEADER, String(about));
+    if (about > 0) res.setHeader(ENTRIES_HEADER, String(about));
   }
   return send(res, parts, idleMs);
 }
@@ -304,10 +314,10 @@ async function archiveTo(res, runs, batchId, { mayRead, idleMs, begin }) {
   if (gone(res)) return undefined;
   const zip = zipFile.zipWriter();
   const used = new Set();
-  // The reports are listed first: the answer says about how large it will be.
+  // The reports are listed first: the answer says how many files it holds at most.
   const listed = runs.flatMap((run) => all('SELECT id, type, filename, path FROM run_artifacts WHERE run_id = ?', [run.id])
     .map((artifact) => ({ run, artifact })));
-  const head = { fileName: archiveName(runs, batchId), about: await storedBytes(listed), idleMs, begin };
+  const head = { fileName: archiveName(runs, batchId), about: await storedReports(listed), idleMs, begin };
   for (const { run, artifact } of listed) {
     // The client went away: read nothing more for it.
     if (gone(res)) return undefined;
@@ -339,4 +349,4 @@ async function sendBatchReports(res, runs, batchId, { mayRead = () => true, idle
   }
 }
 
-module.exports = { sendBatchReports, archivePlace, archiveName, entryName, SIZE_HEADER, IDLE_MS, ARCHIVES_AT_ONCE };
+module.exports = { sendBatchReports, archivePlace, archiveName, entryName, ENTRIES_HEADER, IDLE_MS, ARCHIVES_AT_ONCE };
