@@ -126,10 +126,14 @@ function statesOf(accounts) {
   return states;
 }
 
-/** The states the journal's tied lines leave, in their order: "provider/clientId" → state. */
-function statesInJournal(entries) {
+/**
+ * The states the journal's tied lines leave, taken a line at a time in their
+ * order (#1723: the journal is not kept whole): `take(entry)`, then
+ * `states()`, "provider/clientId" → state.
+ */
+function journalStates() {
   let known = new Map();
-  for (const entry of entries) {
+  function take(entry) {
     if (ALL_STATES.has(entry.action) && entry.states && typeof entry.states === 'object') {
       known = new Map(Object.entries(entry.states).filter(([, state]) => typeof state === 'string'));
     } else if (typeof entry.provider === 'string' && typeof entry.clientId === 'string') {
@@ -138,7 +142,14 @@ function statesInJournal(entries) {
       else if (ONE_STATE.has(entry.action) && typeof entry.state === 'string') known.set(key, entry.state);
     }
   }
-  return known;
+  return { take, states: () => known };
+}
+
+/** The same for entries already in hand. */
+function statesInJournal(entries) {
+  const left = journalStates();
+  for (const entry of entries) left.take(entry);
+  return left.states();
 }
 
 /**
@@ -485,9 +496,10 @@ function createAccounts({ dataDir, providers, clientsFile, now = Date.now, log =
    * names providers and accounts, never a secret, a digest or a state.
    */
   function check() {
-    const { entries, listed, ...journalState } = journal.check();
+    const left = journalStates();
+    const { listed, ...journalState } = journal.check({ onEntry: left.take });
     const states = statesInFile();
-    const differences = states === null ? [] : differencesOf(states, statesInJournal(entries));
+    const differences = states === null ? [] : differencesOf(states, left.states());
     const counts = { no_line: 0, changed: 0, missing: 0 };
     for (const d of differences) counts[d.kind] += 1;
     lastCheck = {

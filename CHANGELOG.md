@@ -1798,6 +1798,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [simulator-0.92.0] — 2026-12-26
+
+Issue #1723. Simulator 0.92.0. Server and collection unchanged. The administration journal keeps one line a window for refused keys, is read a piece at a time whatever its size, and a start says when it goes more than one line past its recorded end.
+
+**What to do with this release.**
+- **The update:** *Simulator · update the installed simulator* (started by the merge) installs 0.92.0; the installed simulator then reports 0.92.0 on `/healthz`. Its restart clears every booking and token, as any update does: approve it when no campaign runs on the simulator.
+- **At the start:** no setting, nothing to change in OSCAR. The journal of before is read as it is.
+
+### Simulator 0.92.0
+- **The journal is the administrators' actions.** Of the administration keys refused it keeps one line in each 15 minutes, the first, with the caller's address and the time until which no other is written (`until`). Before, it took the first refused key of each address and the one that blocked it, up to 200 lines in 15 minutes.
+- **Each refused key is said elsewhere:** a line of the process's log, with its address and that address's count in the 15 minutes (`admin key refused address=… count=…`, printable text only), and a count in the metrics the administration API answers (`adminKeys`: `refused`, and `blocked` for a caller past the 10 of its address).
+- **The journal is read a piece at a time**, at a start and at a check, and nothing is kept of a line once it is walked but where the tied part ends, the counts and the first 20 breaks. Its size is no limit: a journal of 110 MB is checked in about a second (9 ms a megabyte, measured), with the memory it takes not growing with the journal. Before, a journal over 32 MB was reported as one that could not be read. A line over 8 million characters is not kept: it counts as a line that does not read (the longest line the simulator writes, the states of every account, is about 150 characters an account).
+- **At a start, more than one line past the end written down is written down as a break** (`journal_break_found`, `end_added`, from the first such line to the last). One line past it is taken as it is, as before: the simulator stopped between writing the line and writing its end.
+- **Not changed:** the lines of the administrators' actions, their ties and the accounts' states they carry; what a check answers to OSCAR's page (state, lines, tied, breaks, the first break, the accounts compared); the alerts; the refusal itself (401, then 429 after 10 wrong keys from an address in 15 minutes; the right key is answered whatever was refused before it). The action `admin_key_refusals_not_written` is no longer written; a journal that holds one is read as before.
+- **For who reads the code:** `check()` (`src/journal.js`) no longer answers the tied entries; the caller that compares with them passes `onEntry`, as `accounts.check()` does. `OSCAR`'s relay does not write `adminKeys` in its own `/metrics`.
+- **Tests:** `journal.test.js` (the check finds the same whatever the size of a piece, from one byte, with characters of two, three and four bytes cut anywhere; every read asks a piece at most, at a start and at a check, and the file is closed each time, also when a read fails; a line as long as a line may be, and one character more; a line many pieces long and the lines after it; every break counted and the first listed; two lines past the recorded end at a start, and one), `admin.test.js` (one line a window whatever the address, the log and the counts for each refusal, the next window), `server.test.js` and `metrics.test.js`. `npm test`: 640 tests pass.
+- **One fault at a time in the new code**, with a control run before and after: 77 tried at first, 62 caught. The code that cuts the lines was then written more simply and tests were added for what was missed; on the code as it is, 75 tried, 75 caught.
+- **Documentation:** *OSCAR - OSDM Simulator* (the journal and the accounts are checked), the simulator's README, developer note *The OSDM simulator*.
+
+---
+
 ## [simulator-0.91.0] — 2026-12-25
 
 Issue #1714. Simulator 0.91.0. Server and collection unchanged. An answer cut before its turn on its connection closes that connection itself.

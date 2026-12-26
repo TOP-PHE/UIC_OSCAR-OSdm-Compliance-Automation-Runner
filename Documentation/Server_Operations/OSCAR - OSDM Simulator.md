@@ -803,7 +803,22 @@ going through OSCAR.
   log, which prints one line per journal line (`journal seq=12
   action=secret_reset tie=…`). So lines removed at the end show too, and a
   journal whose `audit.head` was removed, or no longer reads, is said at the
-  next start.
+  next start. A journal that goes one line further than the end written down
+  is taken as it is: the simulator stopped between writing the line and
+  writing its end. One that goes further than that had lines added, and the
+  next start says so (0.92.0).
+- **The journal is read a piece at a time** (0.92.0), at a start and at a
+  check, so its size is no limit: a journal of 110 MB is checked in about a
+  second. Before 0.92.0 a journal over 32 MB was reported as one that could
+  not be read.
+- **A refused administration key is not an action of an administrator**
+  (0.92.0). The journal keeps one line for them in each 15 minutes, the
+  first, with the caller's address and the time until which no other is
+  written (`until`). Each refused key is a line of the container's log
+  (`admin key refused address=203.0.113.7 count=3`: the count is that
+  address's in the 15 minutes) and is counted in the simulator's metrics
+  (`adminKeys`: `refused`, and `blocked` for a caller past the 10 of its
+  address).
 - **Each line about an account says the account's state after the change**
   (`state`): a digest of what the accounts file holds of it (the SHA-256 of
   its secret and of its subscription key, how the key is sent, when the

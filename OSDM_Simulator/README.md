@@ -254,7 +254,9 @@ Every request carries `Authorization: Bearer <key>` and `X-Admin-Actor`, the
 OSCAR administrator who asked (printable text, at most 120 characters), which
 the audit keeps. A body is JSON. After 10 wrong keys from one address in 15
 minutes, a wrong key from that address gets `429`; the right key is answered
-whatever was refused before it. An OSDM token does not open these routes,
+whatever was refused before it. A refused key is a line of the process's log
+with its address and is counted in the metrics (`adminKeys`); the journal
+keeps one line for them in each 15 minutes, the first (0.92.0). An OSDM token does not open these routes,
 the key does not open the OSDM ones, and `admin` cannot be a provider key.
 
 ## Rules it keeps

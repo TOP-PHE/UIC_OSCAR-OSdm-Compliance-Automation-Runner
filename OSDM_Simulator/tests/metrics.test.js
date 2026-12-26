@@ -69,8 +69,16 @@ test('a snapshot counts requests by provider, method and status, and their durat
   m.rateLimited(true);
   m.rateLimited(false);
   m.rateLimited(false);
+  // #1723: the administration keys refused, and the callers past their limit.
+  const atFirst = m.snapshot().adminKeys;
+  assert.deepEqual(atFirst, { refused: 0, blocked: 0 });
+  m.adminKeyRefused(false);
+  m.adminKeyRefused(false);
+  m.adminKeyRefused(true);
   ms += 90_000;
   const s = m.snapshot();
+  assert.deepEqual(s.adminKeys, { refused: 2, blocked: 1 });
+  assert.deepEqual(atFirst, { refused: 0, blocked: 0 }, 'a snapshot is not changed by what comes after it');
   assert.equal(s.version, '0.57.0');
   assert.equal(s.uptimeSeconds, 90);
   assert.deepEqual(s.requests, [

@@ -16,10 +16,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { REAL_SECRETS, PROVIDERS_DIR, tempDir, writeClientsFile } = require('./helpers');
 const { loadProviders } = require('../src/config');
-const { createJournal, scan, tiedLine, tieOf, TIE_START, KINDS, BREAK_FOUND, MAX_BREAKS_LISTED } = require('../src/journal');
+const { createJournal, scan, tiedLine, tieOf, TIE_START, KINDS, BREAK_FOUND, MAX_BREAKS_LISTED, PIECE_BYTES, MAX_LINE_CHARS } = require('../src/journal');
 const {
   createAccounts, writeAtomically, stateOf, statesInJournal, differencesOf,
   ACCOUNTS_FILE, AUDIT_FILE, AUDIT_HEAD_FILE, MAX_DIFFERENCES_LISTED,
+  MAX_ACCOUNTS_PER_PROVIDER,
 } = require('../src/accounts');
 const { createMetrics } = require('../src/metrics');
 
@@ -29,11 +30,11 @@ const TOTAL = Object.values(REAL_SECRETS).reduce((n, list) => n + list.length, 0
 
 // ── The journal alone ────────────────────────────────────────────────────────
 
-function journalIn(dir = tempDir(), { logged = [], write = writeAtomically, maxBytes } = {}) {
+function journalIn(dir = tempDir(), { logged = [], write = writeAtomically, pieceBytes } = {}) {
   const file = path.join(dir, AUDIT_FILE);
   const headFile = path.join(dir, AUDIT_HEAD_FILE);
   let ms = AT;
-  const journal = createJournal({ file, headFile, write, now: () => { ms += 1000; return ms; }, log: (entry) => logged.push(entry), maxBytes });
+  const journal = createJournal({ file, headFile, write, now: () => { ms += 1000; return ms; }, log: (entry) => logged.push(entry), pieceBytes });
   return { journal, dir, file, headFile, logged };
 }
 const linesOf = (file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
@@ -69,7 +70,12 @@ test('a journal nobody touched holds, and a start goes on from its end', () => {
   const { journal, dir, file } = five();
   const check = journal.check();
   assert.deepEqual(summary(check), ['whole', 0, null]);
-  assert.deepEqual([check.lines, check.before, check.tied, check.entries.length], [5, 0, 5, 5]);
+  assert.deepEqual([check.lines, check.before, check.tied], [5, 0, 5]);
+  // #1723: the tied entries are handed in their order, and none is kept in the answer.
+  assert.equal(check.entries, undefined);
+  const handed = [];
+  journal.check({ onEntry: (entry) => handed.push([entry.seq, entry.clientId]) });
+  assert.deepEqual(handed, [1, 2, 3, 4, 5].map((n) => [n, `alpha.tst0${n}`]));
   assert.equal(journal.started(), true);
   const again = journalIn(dir).journal;
   assert.equal(again.append({ by: 'system', action: 'x' }).seq, 6);
@@ -222,15 +228,215 @@ test('tied lines whose end was not written down, or was written in a form the si
   assert.equal(linesOf(empty.file).length, 1);
 });
 
-test('a journal past the size a check reads is said unreadable, and its lines go on from the end written down', () => {
-  const made = five();
+// ── #1723: read a piece at a time ────────────────────────────────────────────
+
+// A journal whose lines hold characters of two, three and four bytes.
+function withLongCharacters() {
+  const made = journalIn();
+  for (const name of ['Zoé', 'prix : 12 €', 'réseau 🚆 nord', 'plain']) {
+    made.journal.append({ by: `${name}@oscar.example`, action: 'account_added', provider: 'alpha', clientId: `alpha.${name.length}` });
+  }
+  return made;
+}
+
+test('the journal is read a piece at a time: whatever the size of a piece, the check finds the same', () => {
+  const made = withLongCharacters();
   const size = fs.statSync(made.file).size;
-  assert.equal(journalIn(made.dir, { maxBytes: size }).journal.check().state, 'whole');
-  const small = journalIn(made.dir, { maxBytes: size - 1 });
-  assert.deepEqual(summary(small.journal.check()), ['unreadable', 1, null]);
-  assert.equal(small.journal.append({ by: 'a@oscar.example', action: 'admin_key_refused' }).seq, 6);
-  // Read whole again, it holds: the line written meanwhile is at its place.
-  assert.equal(journalIn(made.dir).journal.check().state, 'whole');
+  const whole = journalIn(made.dir).journal.check();
+  assert.deepEqual([whole.state, whole.lines, whole.tied, whole.breaks], ['whole', 4, 4, 0]);
+  const handedBy = (pieceBytes) => {
+    const handed = [];
+    const check = journalIn(made.dir, { pieceBytes }).journal.check({ onEntry: (entry) => handed.push(entry) });
+    return { check: { ...check, checkedAt: 0 }, handed };
+  };
+  const reference = handedBy(size + 10);
+  assert.deepEqual(reference.handed.map((e) => e.by), ['Zoé@oscar.example', 'prix : 12 €@oscar.example', 'réseau 🚆 nord@oscar.example', 'plain@oscar.example']);
+  // Every size of piece from one byte: a character or a line cut anywhere is read once whole.
+  for (let pieceBytes = 1; pieceBytes <= size + 1; pieceBytes += 1) {
+    assert.deepEqual(handedBy(pieceBytes), reference, `pieces of ${pieceBytes} bytes`);
+  }
+  // No size is too much: a journal many times a piece is checked, where it was said unreadable.
+  assert.ok(size > 40 * 16);
+  assert.equal(journalIn(made.dir, { pieceBytes: 16 }).journal.check().state, 'whole');
+  assert.ok(PIECE_BYTES >= 64 * 1024);
+});
+
+test('a start reads in pieces too: it goes on from the end of a journal larger than a piece', () => {
+  const made = withLongCharacters();
+  const again = journalIn(made.dir, { pieceBytes: 7 });
+  assert.equal(again.journal.append({ by: 'system', action: 'x' }).seq, 5);
+  assert.deepEqual(summary(journalIn(made.dir, { pieceBytes: 7 }).journal.check()), ['whole', 0, null]);
+  // A break is found the same way: the third line changed.
+  const lines = linesOf(made.file);
+  rewrite(made.file, [lines[0], lines[1], lines[2].replace('nord', 'sud'), ...lines.slice(3)]);
+  for (const pieceBytes of [1, 5, 64, 1024 * 1024]) {
+    assert.deepEqual(summary(journalIn(made.dir, { pieceBytes }).journal.check()), ['broken', 1, { line: 3, kind: 'changed' }], `pieces of ${pieceBytes} bytes`);
+  }
+});
+
+test('an empty line counts for its place only, and scan() lists every break', () => {
+  const { journal, file } = five();
+  const lines = linesOf(file);
+  rewrite(file, [lines[0], '', lines[1], 'not a line', lines[2], lines[3], lines[4]]);
+  const check = journal.check();
+  assert.deepEqual([check.state, check.lines, check.tied, check.breaks, check.first], ['broken', 6, 5, 1, { line: 4, kind: 'unreadable' }]);
+  const many = Array.from({ length: MAX_BREAKS_LISTED + 5 }, () => 'not a line');
+  assert.equal(scan([...lines, ...many].join('\n')).breaks.length, MAX_BREAKS_LISTED + 5);
+});
+
+test('the journal is read in pieces of the size given, at a start and at a check, and the file is closed each time', (t) => {
+  const made = withLongCharacters();
+  const size = fs.statSync(made.file).size;
+  const asked = [];
+  const opened = [];
+  const closed = [];
+  const { readSync, openSync, closeSync } = fs;
+  let failing = false;
+  t.mock.method(fs, 'readSync', (fd, buffer, offset, length, position) => {
+    if (opened.includes(fd)) {
+      asked.push(length);
+      if (failing) throw Object.assign(new Error('read failed'), { code: 'EIO' });
+    }
+    return readSync(fd, buffer, offset, length, position);
+  });
+  t.mock.method(fs, 'openSync', (file, ...rest) => {
+    const fd = openSync(file, ...rest);
+    if (file === made.file) opened.push(fd);
+    return fd;
+  });
+  t.mock.method(fs, 'closeSync', (fd) => {
+    if (opened.includes(fd)) closed.push(fd);
+    return closeSync(fd);
+  });
+  const { journal } = journalIn(made.dir, { pieceBytes: 16 });
+  // The start: every read asks a piece at most, and there are as many as the file takes.
+  assert.equal(asked.length, Math.ceil(size / 16));
+  assert.equal(Math.max(...asked), 16);
+  assert.deepEqual(closed, opened);
+  asked.length = 0;
+  assert.equal(journal.check().state, 'whole');
+  assert.equal(asked.length, Math.ceil(size / 16));
+  assert.equal(Math.max(...asked), 16);
+  assert.equal(asked.at(-1), size % 16 || 16);
+  assert.deepEqual(closed, opened);
+  assert.equal(opened.length, 2);
+  // A read that fails: the journal is said unreadable, and its file is closed all the same.
+  failing = true;
+  assert.deepEqual(summary(journal.check()), ['unreadable', 1, null]);
+  assert.equal(opened.length, 3);
+  assert.deepEqual(closed, opened);
+});
+
+test('a line as long as a line may be is read; one character more and it is not', () => {
+  const { journal, file } = five();
+  const lines = linesOf(file);
+  const sixth = (pad) => tiedLine({ at: '2026-12-23T21:00:00.000Z', by: 'system', action: 'x', pad }, 6, JSON.parse(lines[4]).tie).text;
+  const room = MAX_LINE_CHARS - sixth('').length;
+  // Exactly the length: it is read, tied as it is, and is one line more than the simulator wrote.
+  const exact = sixth('p'.repeat(room));
+  assert.equal(exact.length, MAX_LINE_CHARS);
+  rewrite(file, [...lines, exact]);
+  const read = journal.check();
+  assert.deepEqual([read.state, read.lines, read.tied, read.breaks, read.first], ['broken', 6, 6, 1, { line: 6, kind: 'end_added' }]);
+  // One character more: the same line does not read, though its tie holds.
+  rewrite(file, [...lines, sixth('p'.repeat(room + 1))]);
+  const over = journal.check();
+  assert.deepEqual([over.state, over.lines, over.tied, over.breaks, over.first], ['broken', 6, 5, 1, { line: 6, kind: 'unreadable' }]);
+});
+
+test('a line many pieces longer than a line may be: nothing of it is read as a line, and the lines after it are', () => {
+  const { journal, file } = five();
+  const lines = linesOf(file);
+  const long = 'x'.repeat(MAX_LINE_CHARS + 3 * PIECE_BYTES);
+  rewrite(file, [lines[0], lines[1], long, lines[2], lines[3], lines[4]]);
+  const check = journal.check();
+  assert.deepEqual([check.state, check.lines, check.tied, check.breaks, check.first], ['broken', 6, 5, 1, { line: 3, kind: 'unreadable' }]);
+  // In pieces that end where a line of the journal begins: what follows the part let go is not taken for a line.
+  const tail = tiedLine({ at: '2026-12-23T21:00:00.000Z', by: 'system', action: 'x' }, 6, JSON.parse(lines[4]).tie).text;
+  fs.writeFileSync(file, `${'x'.repeat(MAX_LINE_CHARS + PIECE_BYTES)}${tail}\n`);
+  const cut = journal.check();
+  assert.deepEqual([cut.lines, cut.tied, cut.listed[0]], [1, 0, { line: 1, kind: 'unreadable' }]);
+});
+
+test('a line longer than a line may be does not read, is not kept, and the walk goes on after it', () => {
+  const { journal, dir, file } = five();
+  const lines = linesOf(file);
+  const long = 'x'.repeat(MAX_LINE_CHARS + 1);
+  // Between two tied lines, then at the end without a line break.
+  rewrite(file, [lines[0], lines[1], long, lines[2], lines[3], lines[4]]);
+  assert.deepEqual(summary(journal.check()), ['broken', 1, { line: 3, kind: 'unreadable' }]);
+  assert.deepEqual(summary(journalIn(dir, { pieceBytes: 4096 }).journal.check()), ['broken', 1, { line: 3, kind: 'unreadable' }]);
+  fs.writeFileSync(file, `${lines.join('\n')}\n${long}`);
+  const atEnd = journal.check();
+  assert.deepEqual([atEnd.state, atEnd.lines, atEnd.tied, atEnd.breaks, atEnd.first], ['broken', 6, 5, 1, { line: 6, kind: 'unreadable' }]);
+  // A line of exactly that length is read (and is no line of the journal).
+  fs.writeFileSync(file, `${lines.join('\n')}\n${'x'.repeat(MAX_LINE_CHARS)}\n`);
+  assert.deepEqual(journal.check().first, { line: 6, kind: 'unreadable' });
+  // The last line without its line break is a line.
+  fs.writeFileSync(file, lines.join('\n'));
+  assert.deepEqual(summary(journal.check()), ['whole', 0, null]);
+});
+
+test('the longest line the simulator writes, the states of every account, is far under what a line may be', () => {
+  // Sixteen providers full of accounts whose client ids are as long as they may be.
+  const states = {};
+  for (let p = 0; p < 16; p += 1) {
+    for (let n = 0; n < MAX_ACCOUNTS_PER_PROVIDER; n += 1) states[`provider${p}/${String(n).padStart(64, 'c')}`] = 'a'.repeat(64);
+  }
+  const made = journalIn();
+  made.journal.append({ by: 'system', action: 'accounts_recorded', count: Object.keys(states).length, states });
+  const [line] = linesOf(made.file);
+  assert.ok(line.length > 1_000_000 && line.length * 4 < MAX_LINE_CHARS, String(line.length));
+  let handed = null;
+  assert.equal(made.journal.check({ onEntry: (entry) => { handed = entry; } }).state, 'whole');
+  assert.equal(Object.keys(handed.states).length, 16 * MAX_ACCOUNTS_PER_PROVIDER);
+});
+
+test('every break is counted, and the first of them are listed', () => {
+  const { journal, file } = five();
+  const lines = linesOf(file);
+  const untied = Array.from({ length: MAX_BREAKS_LISTED + 15 }, (_, i) => JSON.stringify({ at: '2026-12-23T21:00:00.000Z', by: 'x', action: 'account_added', n: i }));
+  rewrite(file, [...lines.slice(0, 4), ...untied, lines[4]]);
+  const check = journal.check();
+  assert.equal(check.state, 'broken');
+  assert.equal(check.breaks, MAX_BREAKS_LISTED + 15);
+  assert.equal(check.listed.length, MAX_BREAKS_LISTED);
+  assert.deepEqual(check.first, { line: 5, kind: 'untied' });
+  assert.deepEqual(check.listed.at(-1), { line: 4 + MAX_BREAKS_LISTED, kind: 'untied' });
+  // The end against the one the simulator knows is one more, listed while there is room.
+  const made = five();
+  const kept = linesOf(made.file);
+  rewrite(made.file, kept.slice(0, 4));
+  assert.deepEqual(made.journal.check().listed, [{ line: 4, kind: 'end_removed' }]);
+  rewrite(made.file, [...kept.slice(0, 3), ...untied]);
+  const full = made.journal.check();
+  assert.equal(full.breaks, MAX_BREAKS_LISTED + 16);
+  assert.equal(full.listed.length, MAX_BREAKS_LISTED);
+  assert.equal(full.listed.some((b) => b.kind === 'end_removed'), false);
+});
+
+test('at a start, more than one line past the end written down is written down as a break', () => {
+  // Two lines added with ties that hold, the end written down left at the fifth.
+  const { dir, file } = five();
+  const lines = linesOf(file);
+  const sixth = tiedLine({ at: '2026-12-23T21:00:00.000Z', by: 'admin@oscar.example', action: 'account_added', provider: 'alpha', clientId: 'alpha.hand1' }, 6, JSON.parse(lines[4]).tie);
+  const seventh = tiedLine({ at: '2026-12-23T21:00:01.000Z', by: 'admin@oscar.example', action: 'account_added', provider: 'alpha', clientId: 'alpha.hand2' }, 7, sixth.tie);
+  rewrite(file, [...lines, sixth.text, seventh.text]);
+  assert.deepEqual(scan(fs.readFileSync(file, 'utf8')).breaks, [], 'the ties hold');
+  const next = journalIn(dir);
+  const written = JSON.parse(linesOf(file).at(-1));
+  assert.deepEqual([written.by, written.action, written.kind, written.from, written.to, written.seq], ['system', BREAK_FOUND, 'end_added', 6, 7, 8]);
+  assert.deepEqual(summary(next.journal.check()), ['broken', 1, { line: 8, kind: 'end_added' }]);
+  // It is still said after the next start, and nothing more is written.
+  const later = journalIn(dir);
+  assert.equal(linesOf(file).length, 8);
+  assert.deepEqual(summary(later.journal.check()), ['broken', 1, { line: 8, kind: 'end_added' }]);
+  // One line past the end is the process stopped between its two writes: no break (the test below).
+  const one = five();
+  const kept = linesOf(one.file);
+  rewrite(one.file, [...kept, tiedLine({ at: '2026-12-23T21:00:00.000Z', by: 'system', action: 'x' }, 6, JSON.parse(kept[4]).tie).text]);
+  assert.deepEqual(summary(journalIn(one.dir).journal.check()), ['whole', 0, null]);
+  assert.equal(linesOf(one.file).length, 6);
 });
 
 test('a process stopped between its two writes is not a break: the journal goes one line further than its end written down', () => {

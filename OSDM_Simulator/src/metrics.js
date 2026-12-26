@@ -125,6 +125,9 @@ function createMetrics({
   const requests = new Map(); // "provider|method|status" → count
   const durations = new Map(); // provider → { buckets: [], sum, count }
   const refused = { trusted: 0, others: 0 };
+  // #1723: the administration keys refused since the start: `refused`, a key
+  // missing or wrong; `blocked`, a caller past the limit of its address.
+  const adminKeys = { refused: 0, blocked: 0 };
   eventLoop.enable?.();
 
   /** One answered request. `ms` is its duration; provider may be absent. */
@@ -171,6 +174,11 @@ function createMetrics({
     refused[trusted ? 'trusted' : 'others'] += 1;
   }
 
+  /** A request to the administration API refused for its key (#1723). */
+  function adminKeyRefused(blocked) {
+    adminKeys[blocked ? 'blocked' : 'refused'] += 1;
+  }
+
   function eventLoopOf() {
     const p99 = eventLoop.percentile?.(99);
     const max = eventLoop.max;
@@ -208,12 +216,13 @@ function createMetrics({
         byProvider: Object.fromEntries([...durations].map(([p, d]) => [p, { counts: [...d.buckets], sum: d.sum, count: d.count }])),
       },
       rateLimited: { ...refused },
+      adminKeys: { ...adminKeys },
       store: storeEntries,
       ...(journal ? { journal } : {}),
     };
   }
 
-  return { record, rateLimited, snapshot, watchJournal };
+  return { record, rateLimited, adminKeyRefused, snapshot, watchJournal };
 }
 
 module.exports = { createMetrics, parseMeminfo, parseLoadavg, parseCpuSeconds, countCpus, BUCKETS };
