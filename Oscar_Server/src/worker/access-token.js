@@ -35,6 +35,14 @@ const { administrationRefusal } = require('../services/simulatorAdmin');
 
 const TOKEN_CACHE_SAFETY_MARGIN_S = 60;
 
+const { credentialsEndpointProblem } = require('../utils/credentialEndpoint');
+
+/** Tells the caller when the token expires; a caller that throws changes nothing. */
+function tellExpiry(opts, at) {
+  if (!at || typeof opts?.onExpiry !== 'function') return;
+  try { opts.onExpiry(at); } catch { /* the token is returned all the same */ }
+}
+
 /**
  * @param {object} userRow  the tester's credentials for one company, from
  *   credentialsFor(userId, companyId) (#540): the token cache is written back
@@ -54,15 +62,6 @@ const TOKEN_CACHE_SAFETY_MARGIN_S = 60;
  * @returns {Promise<string>} a usable access token
  * @throws {Error} on missing credentials or token-fetch failure
  */
-
-const { credentialsEndpointProblem } = require('../utils/credentialEndpoint');
-
-/** Tells the caller when the token expires; a caller that throws changes nothing. */
-function tellExpiry(opts, at) {
-  if (!at || typeof opts?.onExpiry !== 'function') return;
-  try { opts.onExpiry(at); } catch { /* the token is returned all the same */ }
-}
-
 async function resolveAccessToken(userRow, log, opts) {
   if (!userRow) throw new Error('User row not found — cannot resolve credentials.');
   const forceRefresh = !!opts?.forceRefresh;

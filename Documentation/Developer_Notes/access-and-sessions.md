@@ -704,9 +704,9 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   'production'`**:
   - **A link is answered, or written in the log, instead of sent** when no
     mail server is configured: `linkIsAnswered()` (`routes/auth.js`) for the
-    two public forms, and the four senders of `utils/mailer.js`
-    (`sendVerificationEmail`, `sendPendingApprovalEmail`,
-    `sendPasswordResetEmail`, `sendNotice`), which throw on any other
+    two public forms, and the three senders of `utils/mailer.js`
+    (`sendVerificationEmail`, `sendPasswordResetEmail`, `sendNotice`),
+    which throw on any other
     server: the forms still answer their generic message, and a notice that
     is not sent is a line of the log without its link.
   - **OSCAR's address is read from the request** when `APP_URL` is not set:

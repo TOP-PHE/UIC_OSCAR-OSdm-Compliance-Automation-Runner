@@ -29,7 +29,7 @@
   },
   "Bruno_Collection/library-bruno/displays.js": {
     "complexity": {
-      "count": 11
+      "count": 7
     },
     "max-lines-per-function": {
       "count": 3

@@ -17,10 +17,6 @@ const user = JSON.parse(localStorage.getItem('oscar_user') || '{}');
 
 const warnEl = document.getElementById('warn');
 function showWarn(msg) { warnEl.innerHTML = msg; warnEl.style.display = 'block'; }
-function addWarn(msg)  {
-  warnEl.innerHTML += (warnEl.style.display === 'none' ? '' : '<br>') + msg;
-  warnEl.style.display = 'block';
-}
 
 // #838: the warning to show when this company or provider follows a reference
 // configuration of the repository and is not up to date with it; null otherwise.

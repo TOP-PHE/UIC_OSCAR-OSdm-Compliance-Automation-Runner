@@ -14,7 +14,7 @@ http://www.apache.org/licenses/LICENSE-2.0
  * (getComplianceVersion()). Pure JS — no AJV, no node modules, no network — so
  * it runs identically in the Bruno UI sandbox and the OSCAR server CLI.
  *
- * Schemas live in osdmSchemas.js (generated, depth-2: top level + one nested
+ * Schemas live in osdmSchemas.js (depth-2: top level + one nested
  * level; extensible-enums as plain strings; polymorphic types relaxed). Layer 2
  * complements Layer 1 (osdmCompliance.js) by validating nested objects/arrays —
  * e.g. Product.serviceClass.{type,name}, which Layer 1 only checks is an object.

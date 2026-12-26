@@ -450,26 +450,19 @@ function datafileSessionDenial(req, company) {
 }
 
 // ── Route: GET /json_validator/datafile.schema.json (#333, v1.11.112) ───────
-// Serve the JSON schema bundled with the Bruno collection. Before this
-// route, operators had to set JSON_SCHEMA_URL to an external URL (the
-// default in .env.example pointed at a deprecated GitHub branch:
-// UnionInternationalCheminsdeFer/OSDM-testing/refs/heads/exch_dev/…) that
-// produced false-positive validation failures. Serving the schema locally
-// removes the external dependency entirely — the schema always matches
-// the running collection's expectations because they're shipped together.
+// Serves the JSON schema of the data file that ships with the Bruno
+// collection, so that the schema a run checks its data file against is the
+// one of the collection it runs. No address of another system is involved.
 //
-// Public: no auth, no rate limiter beyond the global expressjs default.
-// The file is a single static read from a path entirely under operator
-// control (COLLECTION_PATH bind-mount); there's no user-controlled
-// component in the resolved path, so path-traversal is not a vector.
-// Cache the file aggressively (the collection only changes on deploy).
+// Public: no authentication. The file is one static read from a path the
+// operator sets (COLLECTION_PATH); nothing of the request is part of that
+// path. The answer may be kept five minutes by its reader (Cache-Control).
 const COLLECTION_PATH_SAFE = path.resolve(process.env.COLLECTION_PATH || '/collection');
 const SCHEMA_FILE_PATH     = path.join(COLLECTION_PATH_SAFE, 'json_validator', 'datafile.schema.json');
-// Apply the same rate limiter we already use for /data/:filename
-// (CodeQL js/missing-rate-limiting — file-system access behind a route
-// should be rate-limited even if it's auth-less, to prevent abusive
-// polling). 300/min is generous — the schema is fetched once per scenario
-// run via the loopback Bruno subprocess.
+// The route is under the rate limit of the file downloads, the one of
+// /data/:filename (CodeQL js/missing-rate-limiting: a route that reads a file
+// is rate-limited, with or without authentication). 300 a minute is
+// generous: a run fetches the schema once per scenario.
 function sendDatafileSchema(req, res) {
   res.set('Cache-Control', 'public, max-age=300');
   res.type('application/json');
@@ -485,6 +478,11 @@ function sendDatafileSchema(req, res) {
   });
 }
 app.get('/json_validator/datafile.schema.json', fileDownloadLimiter, sendDatafileSchema);
+
+// ── Route: GET /data/:filename, and what a run's copy of the data file holds ─
+// The rule of who may read it is above (Serve data files, Per-run loopback
+// auth); here is what the copy served to a run adds to the stored file, then
+// the route itself.
 
 // #619: the run's own copy of the data file carries the Test Framework's
 // warnings (__featureNotDeclaredWarnings), as GET /v1/company/datafile does,

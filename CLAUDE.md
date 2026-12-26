@@ -786,7 +786,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 | `Oscar_Server/src/utils/runSelections.js` | a tester's personal run list (`run_selections` table), v1.11.197 |
 | `Oscar_Server/src/utils/datafileLock.js` | per-company lock every datafile writer takes, v1.11.197 |
 | `Oscar_Server/src/api/routes/company-places.js` | Places API cache: `POST /places/refresh` (paginated download) + `GET /places?q=` (ranked search), #450 |
-| `Oscar_Server/public/js/scenarios.js` | **the big one** (7000+ lines) — Test Config + Test Framework wizard SPA, incl. `attachPlaceAutocomplete()` |
+| `Oscar_Server/public/js/scenarios.js` | **the big one** (over 10,000 lines) — Test Config + Test Framework wizard SPA, incl. `attachPlaceAutocomplete()` |
 | `Oscar_Server/public/js/scenario-access.js` | the editor's read-only rule (`OscarScenarioAccess`): ownership pinned to `datafileOwnership.js`, plus the view-only allowlist for read-only cards — browser global and CommonJS, v1.11.203 (#515) |
 | `tests/unit/scenario-access.test.js` | client/server ownership parity + default-deny lock + `scenarios.js` wiring checks (no DOM harness exists for `public/`) |
 | `Oscar_Server/public/js/findings.js` | Test Findings & Open Points page |
@@ -858,8 +858,10 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
   which also taught `tests/helpers/bruno-chai.js` `lengthOf.at.least(n)` and
   `eql(v, message)`: a chain the stub lacks throws inside the check and is
   recorded as a failure, so a validator's check can look failed in every
-  unit test for that reason alone. No test loads `loopback`, `mergeReport`, `reportGenerator` or
-  `schema`; Sonar counts them as uncovered. A PR touching `library-bruno` is
+  unit test for that reason alone. Those figures are of October 2026: the
+  coverage report of a run says today's. No test loads `schema`, and
+  `mergeReport` is only run as a process of its own, which the coverage does
+  not see: Sonar counts both as uncovered. A PR touching `library-bruno` is
   now held to the 83% new-code bar.
 - **Issue backlog was swept and cross-checked against the code 2026-07-02**
   (the list below is freshly verified, not inherited guesswork — re-check

@@ -86,6 +86,8 @@ router.use((req, res, next) => {
   next();
 });
 
+// ── Accounts: list, invite, change, delete ───────────────────────────────────
+
 // A Company API account (#1342) is its company's Test Managers' to manage:
 // the administrator lists it with the users and changes nothing of it (no
 // role, e-mail, company, password, link, approval or deletion here). A

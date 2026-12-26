@@ -285,7 +285,7 @@ Known deviations and the findings suggested from runs; the AI analysis of result
   provider the report above read "9 functions failed" for a campaign whose
   tests mostly passed, so `byCapability` (`utils/capabilityCoverage.js`,
   pure) reads it the way an assessment does. Each scenario has one main
-  capability (`utils/capabilities.js`, 48 of them): the catalogue entry's
+  capability (one of `CAPABILITIES` in `utils/capabilities.js`): the catalogue entry's
   `capability`, else `derivedCapability()`. A simulator scenario takes the
   entry it is the source of, in any version (`catalogueEntryForScenario()`).
   The rules (#972 R1–R7):

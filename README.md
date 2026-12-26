@@ -24,18 +24,23 @@ reports — without requiring testers to install a local toolchain.
 | Folder | Owns |
 |---|---|
 | [`Oscar_Server/`](Oscar_Server/) | Node.js + Express server, REST API, admin web UI, Bruno CLI integration |
-| [`Bruno_Collection/`](Bruno_Collection/) | OSDM conformance scenarios (`.bru` files) |
+| [`Bruno_Collection/`](Bruno_Collection/) | The OSDM conformance tests: the requests of a scenario (YAML files of an OpenCollection, `opencollection.yml`) and the library of checks they run (`library-bruno/`) |
 | [`OSCAR_Deploy/`](OSCAR_Deploy/) | Docker Compose stack, nginx snippets, alerting + observability overlay; [`kubernetes/`](OSCAR_Deploy/kubernetes/) for Kubernetes and OpenShift |
 | [`OSDM_Simulator/`](OSDM_Simulator/) | A stub OSDM provider for testing OSCAR itself: issues the token, answers a basic sale flow, simulates several providers |
 | [`OSCAR_MCP/`](OSCAR_MCP/) | A read-only MCP server: lets an AI assistant read a company's run results through OSCAR's API, with an API key |
+| [`OSCAR_API_TestTool/`](OSCAR_API_TestTool/) | `oscar-test`, an example client of the API for test automation: asks OSCAR for tests as a Company API account, waits for the verdict, writes JUnit XML |
 | [`Documentation/`](Documentation/) | Architecture, specification, admin and operations guides |
 | [`compatibility.json`](compatibility.json) | Tested-together server ↔ collection version matrix |
 | [`CHANGELOG.md`](CHANGELOG.md) | Combined release history |
 
-The deployed runtime is a single container (`ghcr.io/top-phe/oscar-server`,
-named by the digest each approved promotion built and started) plus its
-sidecars: autoheal restarts on healthcheck failure, and an opt-in metrics overlay (Prometheus + Grafana +
-Loki + Alertmanager) for production-grade observability.
+On a Docker host the deployed runtime is one image
+(`ghcr.io/top-phe/oscar-server`, named by the digest each approved promotion
+built and started), run as `oscar`, the server, and, when the runs are
+isolated (`RUN_ISOLATION=isolated`), as a second container, `oscar-runner`,
+where the scenarios' processes run. A timer of the host
+restarts a container whose health check fails, and an opt-in metrics overlay
+(Prometheus, Grafana, Loki, Alloy, Alertmanager) gives the dashboards, the
+logs and the alerts. On Kubernetes or OpenShift it is one pod.
 
 ---
 
@@ -68,13 +73,19 @@ Loki + Alertmanager) for production-grade observability.
 
 ## Versioning
 
-Three Git-tag kinds, separately versioned per subsystem with a central compatibility manifest:
+The server, the collection and the simulator each have a version of their
+own; [`compatibility.json`](compatibility.json) lists the server and
+collection pairs tested together. Three kinds of Git tag, made by a workflow
+when a version moves on `main`:
 
-| Tag | Triggers | Used by |
+| Tag | Made when | What it starts |
 |---|---|---|
-| `server-vX.Y.Z` | Server-only release — rebuilds the Docker image | An image per server version; production changes only with a release |
-| `collection-v<...>` | Bruno collection change — no image rebuild | Picked up live via the read-only volume mount |
-| `release-YYYY.MM` | Combined release — known-good server + collection combo | Recommended pin point for production |
+| `server-vX.Y.Z` | The server's version changes (`Oscar_Server/package.json`) | An image tagged with that server version. Production does not change |
+| `release-YYYY.NNN` (for example `release-2026.722`) | `current_release` moves in `compatibility.json`: a release pull request is merged | The release: a server and a collection tested together. Its image is built and, once the maintainer approves, started in production by its digest, with the collection of that tag |
+| `simulator-X.Y.Z` | The simulator's version changes (`OSDM_Simulator/package.json`) | The simulator's release, deployed to its own host once the maintainer approves |
+
+A change of the collection alone has no tag of its own: it reaches production
+with the next release.
 
 At startup, OSCAR logs a warning if the running combination isn't listed in
 [`compatibility.json`](compatibility.json). It never blocks — operators can

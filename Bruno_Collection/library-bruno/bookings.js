@@ -846,15 +846,17 @@ function validateAccommodationGoal(selectedOffer, bookedOffers) {
 // provisionalPrice "includes booking parts from exchange operations" — so
 // `13. GET Booking before Fulfillment` keeps asserting provisionalPrice.
 const POST_CONFIRMATION_STAGE_RE = /CONFIRMED|FULFILLED|REFUNDED|EXCHANGED/i;
+
+function isPostConfirmationStage(expectedBookedOffersStatus) {
+  return POST_CONFIRMATION_STAGE_RE.test(String(expectedBookedOffersStatus || ''));
+}
+
+// ─── The checks of a booking answer, stage by stage ──────────────────────────
 // How far a provider's clock may be ahead of OSCAR's before a time it says is
 // "now" counts as in the future: one value for every such check (#1334).
 const { CLOCK_TOLERANCE_MS } = require('./clockTolerance.js');
 // #1626: 'now' on the provider's clock, as measured on its answers.
 const { providerNowMs } = require('./providerClock.js');
-
-function isPostConfirmationStage(expectedBookedOffersStatus) {
-  return POST_CONFIRMATION_STAGE_RE.test(String(expectedBookedOffersStatus || ''));
-}
 
 function postCreateBookingResponse(selectedOffer, jsonData, expectedBookedOffersStatus, expectedFulfillmentStatus, requireFulfillments = false) {
   validationLogger("[DEBUG] ► postCreateBookingResponse");

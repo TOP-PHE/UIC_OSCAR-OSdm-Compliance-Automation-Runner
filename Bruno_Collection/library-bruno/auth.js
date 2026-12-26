@@ -81,23 +81,6 @@ function handleAccessTokenResponse(res, opts) {
   return false;
 }
 
-/**
- * Stop the run fast on an authentication rejection (#208). Called from the
- * collection-level after-response for every request. Covers the case the
- * token-step handler can't: a bearer/static token that is present but
- * EXPIRED/REVOKED (the server can't know without calling the provider, so it
- * injects the dead token and every request 401/403s). On the first such
- * rejection we surface a clear message, fail an assertion, and stop the run so
- * the dead token doesn't cascade into failures on every following request.
- *
- * Keyed strictly on 401/403 (a *rejected* credential). A 404/400 means a wrong
- * endpoint / bad request, not an auth problem, and is left alone — as is the
- * token-acquisition request itself (handled by handleAccessTokenResponse).
- *
- * @param {object} res      Bruno response
- * @param {string} reqName  the current request's name
- * @returns {boolean} true when an auth rejection was detected (run stopped)
- */
 // The optional, read-only requests that osdmCompliance.js classifies as "not
 // implemented by this provider" on 403/404/405/500/501 (#488/#489): the
 // System-Info GETs, GET Passenger, GET Refund Offer and GET Exchange Offer.
@@ -159,6 +142,23 @@ function rejectionWords(status, reqName) {
   };
 }
 
+/**
+ * Stop the run fast on an authentication rejection (#208). Called from the
+ * collection-level after-response for every request. Covers the case the
+ * token-step handler can't: a bearer/static token that is present but
+ * EXPIRED/REVOKED (the server can't know without calling the provider, so it
+ * injects the dead token and every request 401/403s). On the first such
+ * rejection we surface a clear message, fail an assertion, and stop the run so
+ * the dead token doesn't cascade into failures on every following request.
+ *
+ * Keyed strictly on 401/403 (a *rejected* credential). A 404/400 means a wrong
+ * endpoint / bad request, not an auth problem, and is left alone — as is the
+ * token-acquisition request itself (handled by handleAccessTokenResponse).
+ *
+ * @param {object} res      Bruno response
+ * @param {string} reqName  the current request's name
+ * @returns {boolean} true when an auth rejection was detected (run stopped)
+ */
 function checkAuthRejection(res, reqName, reqUrl) {
   const name = String(reqName || '').toLowerCase();
   if (name.includes('token') || name.includes('access')) return false; // token step handles itself
@@ -208,30 +208,6 @@ function oscarRunSecretHeader() {
   return {};
 }
 
-/**
- * refreshAccessTokenIfNeeded() — call OSCAR's loopback refresh endpoint to
- * pick up a fresh access token before a request. The endpoint respects the
- * server-side per-tester token cache: a still-valid token is returned as-is
- * (no OAuth round-trip), so this is cheap enough to call at the start of
- * every scenario as a watchdog (#204 token-watchdog).
- *
- * When `opts.force === true`, the endpoint forces a fresh OAuth fetch
- * regardless of the cache — used in `06.yml` after the expired-booking
- * test's long wait, where we know the cached token may be near or past
- * the provider's actual TTL even if its `expires_in`-derived expiry says
- * otherwise (vendors are sometimes economical with the truth).
- *
- * Failure modes (network error, endpoint unreachable, server 5xx) log a
- * `[WARNING]` and return false WITHOUT touching the env. The downstream
- * request then proceeds with the original token; if the provider rejects
- * with 401/403, `checkAuthRejection()` will surface a clear actionable
- * message.
- *
- * @param {object} [opts]
- * @param {boolean} [opts.force=false]  force the OAuth round-trip
- * @param {string}  [opts.callerLabel='request']  for diagnostic messages
- * @returns {Promise<boolean>} true when the env var was updated
- */
 // #914: a standalone run has no OSCAR to renew its token, and a wait (the
 // refund receipt, the expiry probes) can outlive a short-lived one (beta's two
 // minutes). With `standalone_token_url` set, the client-credentials request of
@@ -267,6 +243,30 @@ async function renewStandaloneToken(callerLabel) {
   return false;
 }
 
+/**
+ * refreshAccessTokenIfNeeded() — call OSCAR's loopback refresh endpoint to
+ * pick up a fresh access token before a request. The endpoint respects the
+ * server-side per-tester token cache: a still-valid token is returned as-is
+ * (no OAuth round-trip), so this is cheap enough to call at the start of
+ * every scenario as a watchdog (#204 token-watchdog).
+ *
+ * When `opts.force === true`, the endpoint forces a fresh OAuth fetch
+ * regardless of the cache — used in `06.yml` after the expired-booking
+ * test's long wait, where we know the cached token may be near or past
+ * the provider's actual TTL even if its `expires_in`-derived expiry says
+ * otherwise (vendors are sometimes economical with the truth).
+ *
+ * Failure modes (network error, endpoint unreachable, server 5xx) log a
+ * `[WARNING]` and return false WITHOUT touching the env. The downstream
+ * request then proceeds with the original token; if the provider rejects
+ * with 401/403, `checkAuthRejection()` will surface a clear actionable
+ * message.
+ *
+ * @param {object} [opts]
+ * @param {boolean} [opts.force=false]  force the OAuth round-trip
+ * @param {string}  [opts.callerLabel='request']  for diagnostic messages
+ * @returns {Promise<boolean>} true when the env var was updated
+ */
 async function refreshAccessTokenIfNeeded(opts) {
   opts = opts || {};
   const force        = opts.force === true;

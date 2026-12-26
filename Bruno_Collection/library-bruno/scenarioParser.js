@@ -1551,13 +1551,17 @@ function loadPassengers(passengersList, scenario) {
   spreadPassengerData();
 }
 
-// ── Passenger external-ref format probe ────────────────────────────
-// NHF parameter: when scenario.passengerExternalRefFormat is set to
-// a printf-style pattern (e.g. "PAX%04d"), rewrite every passenger
-// reference in-place BEFORE the loop below uses it. The rewrite
-// propagates through every downstream env var (offerPassengerSpecs,
-// bookingPassengerSpecifications, bookingPassengerReferences,
-// updateFirstName_<i> etc.) because they all read passenger.reference.
+// ── A passenger of the list, one function per thing set ────────────
+// The helpers of loadPassengers() above, which calls them for each
+// passenger of the scenario's list.
+
+// Passenger external-ref format probe, an NHF parameter: when
+// scenario.passengerExternalRefFormat is a printf-style pattern (e.g.
+// "PAX%04d"), every passenger reference is rewritten in place. It is
+// called before loadPassengers() reads a passenger, so the rewrite
+// reaches every variable made from passenger.reference
+// (offerPassengerSpecs, bookingPassengerSpecifications,
+// bookingPassengerReferences, updateFirstName_<i> etc.).
 // Empty / missing pattern → no rewrite, default 00001-style is kept.
 //
 // Mutating the loaded data is safe: jsonData is parsed fresh from the

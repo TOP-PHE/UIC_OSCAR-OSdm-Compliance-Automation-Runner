@@ -12,14 +12,12 @@
  *
  * Covers:
  *   - isSmtpConfigured() true/false against the real server_config table
- *   - sendVerificationEmail / sendPendingApprovalEmail / sendTestEmail /
- *     sendPasswordResetEmail, each in:
+ *   - sendVerificationEmail / sendTestEmail / sendPasswordResetEmail, each in:
  *       (a) SMTP not configured + NODE_ENV=production      → throws
  *       (b) SMTP not configured + NODE_ENV!=production      → devMode fallback, no network
  *       (c) SMTP configured, sendMail resolves               → sends with correct to/subject/html
- *       (d) SMTP configured, sendMail rejects                → re-throws (all four functions do)
- *   - escHtml's effect (indirectly, via companyName/applicantEmail/requestedBy/to
- *     containing '<', '>', '&')
+ *       (d) SMTP configured, sendMail rejects                → re-throws (all three do)
+ *   - escHtml's effect (indirectly, via requestedBy/to containing '<', '>', '&')
  *
  * nodemailer is mocked so no real SMTP network calls are made. The
  * server_config table is the REAL one used by the shared test DB (see
@@ -39,7 +37,6 @@ const { run, get } = require('../../src/db/db');
 const { smtpSends } = require('../../src/utils/metrics');
 const {
   sendVerificationEmail,
-  sendPendingApprovalEmail,
   sendTestEmail,
   sendPasswordResetEmail,
   isSmtpConfigured,
@@ -207,80 +204,6 @@ describe('mailer.js', () => {
         expect(part).not.toContain('claim your refund');
       }
       expect(call.text).toContain('Someone, perhaps you, asked for access to OSCAR with this e-mail address.');
-    });
-  });
-
-  // ── sendPendingApprovalEmail ─────────────────────────────────────────────
-
-  describe('sendPendingApprovalEmail', () => {
-    const params = {
-      to: ['tm1@example.com', 'tm2@example.com'],
-      applicantEmail: 'newuser@example.com',
-      companyName: 'Acme Rail',
-      reviewUrl: 'https://oscar.example.com/admin/users?highlight=42',
-    };
-
-    test('not configured + NODE_ENV=production → throws', async () => {
-      process.env.NODE_ENV = 'production';
-      await expect(sendPendingApprovalEmail(params)).rejects.toThrow(
-        'SMTP is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS in oscar-server.env'
-      );
-      expect(mockSendMail).not.toHaveBeenCalled();
-    });
-
-    test('not configured + NODE_ENV!=production → devMode fallback, no network call', async () => {
-      process.env.NODE_ENV = 'development';
-      const result = await sendPendingApprovalEmail(params);
-      expect(result).toEqual({ devMode: true, reviewUrl: params.reviewUrl });
-      expect(mockSendMail).not.toHaveBeenCalled();
-    });
-
-    test('configured → calls sendMail with correct to/subject/html and resolves', async () => {
-      setSmtpConfigured();
-      const info = { messageId: '<def@example.com>', response: '250 OK', accepted: params.to, rejected: [] };
-      mockSendMail.mockResolvedValueOnce(info);
-
-      const incSpy = jest.spyOn(smtpSends, 'inc');
-      const result = await sendPendingApprovalEmail(params);
-
-      expect(result).toBe(info);
-      const call = mockSendMail.mock.calls[0][0];
-      expect(call.to).toBe(params.to);
-      expect(call.subject).toBe(`OSCAR — New user awaiting approval (${params.companyName})`);
-      expect(call.html).toContain(params.applicantEmail);
-      expect(call.html).toContain(params.companyName);
-      expect(call.html).toContain(params.reviewUrl);
-      expect(incSpy).toHaveBeenCalledWith({ result: 'success', kind: 'pending_approval' });
-      incSpy.mockRestore();
-    });
-
-    test('configured + sendMail rejects → re-throws and increments failure metric', async () => {
-      setSmtpConfigured();
-      const smtpError = new Error('Connection timed out');
-      smtpError.code = 'ETIMEDOUT';
-      mockSendMail.mockRejectedValueOnce(smtpError);
-
-      const incSpy = jest.spyOn(smtpSends, 'inc');
-      await expect(sendPendingApprovalEmail(params)).rejects.toBe(smtpError);
-      expect(incSpy).toHaveBeenCalledWith({ result: 'failure', kind: 'pending_approval' });
-      incSpy.mockRestore();
-    });
-
-    test('escapes HTML-significant characters in applicantEmail and companyName', async () => {
-      setSmtpConfigured();
-      mockSendMail.mockResolvedValueOnce({ messageId: 'x', response: 'ok', accepted: [], rejected: [] });
-      const dangerousParams = {
-        ...params,
-        applicantEmail: 'a<script>@example.com',
-        companyName: 'R&D <Rail>',
-      };
-
-      await sendPendingApprovalEmail(dangerousParams);
-
-      const call = mockSendMail.mock.calls[0][0];
-      expect(call.html).toContain('a&lt;script&gt;@example.com');
-      expect(call.html).toContain('R&amp;D &lt;Rail&gt;');
-      expect(call.html).not.toContain('a<script>@example.com');
     });
   });
 

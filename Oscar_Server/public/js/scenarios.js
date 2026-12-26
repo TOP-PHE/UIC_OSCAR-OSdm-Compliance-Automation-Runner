@@ -5375,8 +5375,6 @@ window.addEventListener('beforeunload', e => {
 // ── Scenario Creation Wizard ──────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
 
-let wizStep = 1;
-
 /**
  * @type {{ framework: object|null, resources: object[] }} wizData
  * Aggregated data loaded at wizard start (step 1).
@@ -5556,21 +5554,6 @@ function emptyFramework() {
       CHILD: { min: 4,  max: 15 }
     }
   };
-}
-
-// launchWizard is no longer used — replaced by section-based navigation
-// Kept as stub for any residual references
-async function launchWizard(startStep) {
-  if (startStep === 1) { renderWizardStep1InSection(); toggleSection('framework'); }
-  else if (startStep === 2) { renderWizardStep2InSection(); toggleSection('data'); }
-  else if (startStep === 3) { openScenarioCreator(); }
-}
-
-// renderWizardStep is no longer used — each section renders independently
-function renderWizardStep() {
-  if (wizStep === 1)      renderWizardStep1();
-  else if (wizStep === 2) renderWizardStep2();
-  else                    renderWizardStep3();
 }
 
 // ── Step 1: Test Framework ────────────────────────────────────────────────────
@@ -6063,12 +6046,6 @@ function fwToggleOfferPill(el, subKey, value) {
   const idx = arr.indexOf(value);
   if (idx === -1) { arr.push(value); el.classList.add('selected'); }
   else            { arr.splice(idx,1); el.classList.remove('selected'); }
-}
-
-function fwSetOfferMode(value) {
-  wizData.framework.offerCriteria.offerMode = value;
-  document.querySelectorAll('.offer-mode-pill').forEach(p =>
-    p.classList.toggle('selected', p.dataset.val === value));
 }
 
 // ── Ancillary catalog helpers (issue #130) ───────────────────────────────────
@@ -7896,26 +7873,6 @@ function journeyFinderCreate(idx) {
   }
   if (detail) detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   oscarToast('Journey created — check it and click Save Journey.', 'success');
-}
-
-// ── Wizard navigation (now section-local) ─────────────────────────────────────
-async function wizNext() {
-  // No longer used for modal navigation — kept for compatibility
-  if (wizStep === 1) {
-    await saveFrameworkFromSection();
-  }
-}
-
-function wizBack() {
-  // No longer used — navigation is per-section
-}
-
-function wizClose() {
-  // No longer used — sections are always visible
-}
-
-function wizShowDone() {
-  // No longer used — scenario creation feedback is inline
 }
 
 // ── Step 3: Scenario Creation ─────────────────────────────────────────────────
