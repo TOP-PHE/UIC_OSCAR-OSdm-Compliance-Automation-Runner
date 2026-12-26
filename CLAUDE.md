@@ -358,6 +358,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - A run's call with a body: the secret first
   - A queued run's place is found once for the list
   - A launch reads its data file through `launchDatafile()`
+  - A read made at each run, each poll or each load is made once per stored version of what it reads
   - A batch's reports are sent as the archive is made
   - A configured report reads 50 runs at most
   - An answer that lasts as long as its reader asks again what its route checked, cuts a reader that takes nothing, and is counted per account

@@ -21,6 +21,61 @@ const DATA = path.resolve(__dirname, '../../../Bruno_Collection/data_base');
 const simulator = require(path.join(DATA, 'simulator_datafile.json'));
 const catalogue = require(path.join(DATA, 'scenario_catalogue.json')).entries;
 
+// #1726: a scenario's capability is worked out once for its facets.
+describe('the facets of a data file read each scenario\'s capability once', () => {
+  const codes = simulator.scenarios.map((s) => s.code);
+
+  test('one derivation per scenario that the catalogue does not name, none for the others', () => {
+    const derived = jest.spyOn(K, 'derivedCapability');
+    try {
+      RF.facetsOf(codes, { datafile: simulator, entries: [] });
+      expect(derived).toHaveBeenCalledTimes(codes.length);
+      derived.mockClear();
+      const facets = RF.facetsOf(codes.slice(0, 40), { datafile: simulator, entries: catalogue });
+      expect(facets).toHaveLength(40);
+      expect(derived.mock.calls.length).toBeLessThanOrEqual(40);
+    } finally {
+      derived.mockRestore();
+    }
+  });
+
+  test('a capability that is in no group is filed under Sale, in the facet as in groupOf()', () => {
+    const derived = jest.spyOn(K, 'derivedCapability').mockReturnValue('NOT_A_CAPABILITY');
+    try {
+      const scenario = simulator.scenarios[0];
+      expect(K.CAPABILITY.has('NOT_A_CAPABILITY')).toBe(false);
+      expect(RF.groupOf(scenario, simulator, [])).toBe('Sale');
+      expect(RF.groupsOf(scenario, simulator, [])).toEqual(['Sale']);
+      const [facet] = RF.facetsOf([scenario.code], { datafile: simulator, entries: [] });
+      expect([facet.group, facet.groups]).toEqual(['Sale', ['Sale']]);
+    } finally {
+      derived.mockRestore();
+    }
+  });
+
+  test('the group and the groups of every scenario of the simulator are those of groupOf() and groupsOf()', () => {
+    for (const entries of [catalogue, []]) {
+      const facets = RF.facetsOf(codes, { datafile: simulator, entries });
+      expect(facets).toHaveLength(codes.length);
+      const byCode = new Map(simulator.scenarios.map((s) => [s.code, s]));
+      for (const facet of facets) {
+        const scenario = byCode.get(facet.code);
+        expect(facet.group).toBe(RF.groupOf(scenario, simulator, entries));
+        expect(facet.groups).toEqual(RF.groupsOf(scenario, simulator, entries));
+        expect(facet.groups[0]).toBe(facet.group);
+      }
+      // Every group has scenarios there, and a fare refund is kept by two boxes.
+      expect(new Set(facets.map((f) => f.group)).size).toBeGreaterThan(3);
+      expect(facets.some((f) => f.groups.length === 2 && f.groups[0] === 'Fares' && f.groups[1] === 'Refund')).toBe(true);
+    }
+  });
+
+  test('a facet names its members in the same order', () => {
+    const [facet] = RF.facetsOf(codes.slice(0, 1), { datafile: simulator, entries: catalogue });
+    expect(Object.keys(facet)).toEqual(['code', 'category', 'modes', 'group', 'groups', 'form', 'lastRun', 'toRunAgain']);
+  });
+});
+
 describe('the category of a scenario', () => {
   test('the simulator\'s deliberate errors, expected refusals, else happy flows', () => {
     expect(RF.categoryOf({ code: 'SIM_WRONG_BOOKING_PRICE_38' })).toBe('simulated');

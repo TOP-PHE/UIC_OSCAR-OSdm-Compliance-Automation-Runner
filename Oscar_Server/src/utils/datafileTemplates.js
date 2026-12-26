@@ -343,6 +343,32 @@ function templatesInFramework(framework) {
   return found.kept;
 }
 
+/**
+ * #1726: runRefusal(templatesForRunner()) for a data file and the person
+ * whose run it is, kept with the file when the file is frozen. The runs of a
+ * batch share one frozen file (utils/runDatafile.js forChecks()), and the
+ * answer reads nothing but the file and who runs: the file is walked once
+ * for a person, not once a run. A file that is not frozen is walked each
+ * time; what is kept goes with the file.
+ */
+const MAX_RUNNERS_KEPT = 64;
+const refusalsByFile = new WeakMap();
+const runnerKey = (runner) => (runner?.testManager === true ? 'test manager' : `tester ${runner?.email}`);
+function runRefusalFor(datafile, runner) {
+  if (!isObj(datafile) || !Object.isFrozen(datafile)) return runRefusal(templatesForRunner(datafile, runner));
+  let byRunner = refusalsByFile.get(datafile);
+  if (!byRunner) {
+    byRunner = new Map();
+    refusalsByFile.set(datafile, byRunner);
+  }
+  const who = runnerKey(runner);
+  if (byRunner.has(who)) return byRunner.get(who);
+  const refusal = runRefusal(templatesForRunner(datafile, runner));
+  if (byRunner.size >= MAX_RUNNERS_KEPT) byRunner.clear();
+  byRunner.set(who, refusal);
+  return refusal;
+}
+
 /** The sentence for a framework that is not saved, or null. */
 function frameworkTemplateProblem(framework) {
   const found = templatesInFramework(framework);
@@ -358,5 +384,5 @@ function frameworkRunRefusal(framework) {
     + `It has to be removed in the Test Framework first. Where: ${listed(found)}.`;
 }
 
-module.exports = { templatePaths, templatesInDatafile, templatesForRunner, templatesAddedBy, saveRefusal, runRefusal,
+module.exports = { templatePaths, templatesInDatafile, templatesForRunner, templatesAddedBy, saveRefusal, runRefusal, runRefusalFor, MAX_RUNNERS_KEPT,
   templatesInFramework, frameworkTemplateProblem, frameworkRunRefusal, TEST_MANAGER_ROOT_KEYS };
