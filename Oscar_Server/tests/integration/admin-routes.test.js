@@ -744,6 +744,18 @@ describe('POST /v1/admin/companies', () => {
     expect(res.status).toBe(409);
   });
 
+  // #1722: a short name that is not a text is said to the caller.
+  test.each([[12345], [['a', 'b']], [{ a: 1 }], [true]])('400 when slug is %j, not a text; no company is made', async (slug) => {
+    const name = `Not Text Co ${Date.now()}`;
+    const res = await request(app)
+      .post('/v1/admin/companies')
+      .set('Authorization', `Bearer ${adminToken()}`)
+      .send({ name, slug });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ status: 400, title: 'Bad Request', detail: 'slug must be a text.' });
+    expect(get('SELECT id FROM companies WHERE name = ?', [name])).toBeUndefined();
+  });
+
   test('slug is sanitized (special chars replaced with hyphen)', async () => {
     const res = await request(app)
       .post('/v1/admin/companies')
@@ -788,6 +800,18 @@ describe('PATCH /v1/admin/companies/:id', () => {
       .send({ name: 'Updated Patch Co' });
     expect(res.status).toBe(200);
     expect(res.body.company.name).toBe('Updated Patch Co');
+  });
+
+  // #1722
+  test.each([[12345], [['a', 'b']], [{ a: 1 }], [true]])('400 when the new slug is %j, not a text; the company keeps its own', async (slug) => {
+    const before = get('SELECT name, slug FROM companies WHERE id = ?', [patchCompanyId]);
+    const res = await request(app)
+      .patch(`/v1/admin/companies/${patchCompanyId}`)
+      .set('Authorization', `Bearer ${makeToken('administrator')}`)
+      .send({ name: 'Renamed With A Bad Slug', slug });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ status: 400, title: 'Bad Request', detail: 'slug must be a text.' });
+    expect(get('SELECT name, slug FROM companies WHERE id = ?', [patchCompanyId])).toEqual(before);
   });
 
   test('404 for non-existent company', async () => {

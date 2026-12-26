@@ -25,6 +25,7 @@
 
 const { auditLog } = require('./shared');
 const { originOf } = require('../../utils/requestOrigin');
+const { quotedFileName } = require('../../utils/fileNames');
 
 /** The kinds of export, and the audit event each writes. */
 const EXPORTS = Object.freeze({
@@ -90,7 +91,8 @@ function noteExport(req, kind, { by = req?.user, companyId = null, what = '' } =
  */
 function asDownload(req, res, kind, { by, companyId, what, filename, inline = false } = {}) {
   noteExport(req, kind, { by: by === undefined ? req?.user : by, companyId, what });
-  res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${filename}"`);
+  // #1722: the name in the quoted form, whatever the route gives.
+  res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${quotedFileName(filename)}"`);
 }
 
 /** Tests: nothing remembered. */

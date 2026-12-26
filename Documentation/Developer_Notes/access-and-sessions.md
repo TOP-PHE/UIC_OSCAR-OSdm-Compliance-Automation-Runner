@@ -86,7 +86,13 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   inline, by })` writes the line, then names the file in the answer;
   `noteExport(req, kind, about)` writes the line alone (the API's results,
   the stored data file read at `/data/<name>` by a person). `EXPORTS` gives
-  each kind its event. **A new download goes through `asDownload()`**:
+  each kind its event. Since #1722 (1.11.679) the name is written through
+  `quotedFileName()` (`utils/fileNames.js`): printable ASCII without the
+  quote and the backslash, any other character an underscore, 200
+  characters at most, `download` when nothing is left; a name made by
+  `fileNameFor()` or a stored file's name is unchanged by it, and the one
+  header written by hand (`GET /v1/company/datafile`) uses it too.
+  **A new download goes through `asDownload()`**:
   `export-audit.test.js` refuses a quoted `Content-Disposition` in `src/` but
   in the places of its `BY_HAND` (the helper itself; `GET /v1/company/datafile`,
   Test Config's own read), pins where each kind is noted (`NOTED`: a call
