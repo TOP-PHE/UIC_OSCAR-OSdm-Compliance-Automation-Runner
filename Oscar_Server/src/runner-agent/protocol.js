@@ -17,6 +17,10 @@
  *   agent → server: { t: 'started' }, { t: 'out', d }, { t: 'err', d },
  *                   { t: 'exit', code, signal } or { t: 'refused', reason }.
  * Closing the connection stops the process.
+ *
+ * A status request (#1129) is one line { v: 1, token, kind: 'status' },
+ * answered by one line { t: 'status', processes, residentBytes, memoryBytes,
+ * memoryLimitBytes }: figures, each a number or null, and nothing of a run.
  */
 
 const path = require('node:path');
@@ -141,6 +145,32 @@ function checkPodRequest(msg, { token }) {
   return { request: { podId: msg.podId.toLowerCase(), podSecret: msg.podSecret, deadlineSeconds: deadline } };
 }
 
+// A status request (#1129): what the agent's container runs and holds, as
+// figures. It names no run and is answered nothing of one.
+const STATUS_KIND = 'status';
+const STATUS_FIGURES = Object.freeze(['processes', 'residentBytes', 'memoryBytes', 'memoryLimitBytes']);
+
+/** Checks a status request line (already parsed). Returns { ok: true } or { reason }. */
+function checkStatusRequest(msg, { token }) {
+  if (!isObj(msg) || msg.v !== VERSION) return { reason: 'not a request of this protocol' };
+  if (!sameToken(msg.token, token)) return { reason: 'not authorised' };
+  if (msg.kind !== STATUS_KIND) return { reason: 'unknown kind' };
+  return { ok: true };
+}
+
+// A figure as it is sent and read: a finite number of 0 or more, else null.
+const figure = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+
+/**
+ * The figures of a status answer, on either side: the four names, each a
+ * number of 0 or more or null, and nothing else of what was given. Null when
+ * the message is not a status answer.
+ */
+function statusFigures(msg) {
+  if (!isObj(msg) || msg.t !== 'status') return null;
+  return Object.fromEntries(STATUS_FIGURES.map((name) => [name, figure(msg[name])]));
+}
+
 /** A kill message's signal, if it is one the agent sends on. */
 function killSignalOf(msg) {
   return isObj(msg) && msg.t === 'kill' && SIGNALS.includes(msg.signal) ? msg.signal : null;
@@ -172,6 +202,7 @@ function lineReader(onLine, onTooLong, max = MAX_LINE) {
 }
 
 module.exports = {
-  VERSION, KINDS, RUN_KIND, POD_KIND, SIGNALS, MAX_LINE, MIN_TOKEN_LENGTH,
-  sameToken, runFolderOf, checkRequest, checkRunRequest, checkPodRequest, killSignalOf, line, lineReader,
+  VERSION, KINDS, RUN_KIND, POD_KIND, STATUS_KIND, STATUS_FIGURES, SIGNALS, MAX_LINE, MIN_TOKEN_LENGTH,
+  sameToken, runFolderOf, checkRequest, checkRunRequest, checkPodRequest, checkStatusRequest, statusFigures,
+  killSignalOf, line, lineReader,
 };

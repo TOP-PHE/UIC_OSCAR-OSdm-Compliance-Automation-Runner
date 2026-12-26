@@ -311,9 +311,10 @@
         },
         "textMode": "auto"
       },
+      "description": "The processes started for runs: the server's own, and with RUN_ISOLATION=isolated those of the runner container (#1129).",
       "targets": [
         {
-          "expr": "oscar_run_processes",
+          "expr": "oscar_run_processes + (oscar_runner_processes or oscar_run_processes * 0)",
           "refId": "A"
         }
       ],
@@ -591,6 +592,11 @@
           "expr": "oscar_active_runs",
           "legendFormat": "active runs",
           "refId": "B"
+        },
+        {
+          "expr": "oscar_runner_processes",
+          "legendFormat": "processes in the runner container",
+          "refId": "C"
         }
       ],
       "title": "Run processes and active runs",
@@ -642,9 +648,71 @@
           "expr": "oscar_run_processes_resident_memory_bytes / clamp_min(oscar_run_processes, 1)",
           "legendFormat": "per process",
           "refId": "B"
+        },
+        {
+          "expr": "oscar_runner_processes_resident_memory_bytes",
+          "legendFormat": "all run processes of the runner container",
+          "refId": "C"
+        },
+        {
+          "expr": "oscar_runner_processes_resident_memory_bytes / clamp_min(oscar_runner_processes, 1)",
+          "legendFormat": "per process, in the runner container",
+          "refId": "D"
         }
       ],
       "title": "Memory of the run processes",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "RUN_ISOLATION=isolated only (#1129): the memory of the container that runs the scenarios, and its limit. At the limit the runs in progress fail. Empty in any other mode, or while the runner does not answer.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 20,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "unit": "bytes"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 49
+      },
+      "id": 45,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "oscar_runner_memory_bytes",
+          "legendFormat": "runner container",
+          "refId": "A"
+        },
+        {
+          "expr": "oscar_runner_memory_limit_bytes",
+          "legendFormat": "its limit",
+          "refId": "B"
+        }
+      ],
+      "title": "Runner memory against its limit",
       "type": "timeseries"
     },
     {

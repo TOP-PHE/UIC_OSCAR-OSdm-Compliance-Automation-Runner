@@ -432,7 +432,9 @@
     registry's, not prom-client gauges: an unreadable file gives no line,
     where a reset gauge would read 0 and fire an alert. Row *OSCAR host* and
     four `oscar.host` alerts; `host-metrics.test.js` pins their names to the
-    text. **The load has a `period` label the CPU count has not: divide with
+    text. With `RUN_ISOLATION=isolated` the runs' processes are the runner
+    container's, written as `oscar_runner_*` (#1129, `runs-and-isolation.md`).
+    **The load has a `period` label the CPU count has not: divide with
     `ignoring(period)`** (found on a local Prometheus, pinned by the test).
     **A server metric with labels is summed before it meets another series**
     (#1286): `oscar_runs_total{status="FAILED"} / oscar_runs_total` divided

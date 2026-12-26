@@ -135,7 +135,9 @@ memory available, no swap) while the dashboard showed none of it. Since
   (cgroup);
 - `oscar_run_processes` and their total resident memory: the server's own
   child processes (Bruno, report merge), counted. No name, path or argument
-  of a process is written.
+  of a process is written. With `RUN_ISOLATION=isolated` the runs' processes
+  are the runner container's and this count reads 0: see *The runner
+  container* below.
 
 The row *OSCAR host* of *OSCAR · Overview* shows them. How to read it:
 
@@ -156,6 +158,46 @@ more slowly. **In pod mode** (Kubernetes, each run a pod) count about one
 run per vCPU instead: a run pod's start costs 0.4 to 0.7 CPU for a few
 seconds, and the node makes and removes a pod per run (#1150, measured on 6
 vCPU with k3s).
+
+### The runner container (#1129)
+
+With `RUN_ISOLATION=isolated` a run's processes are started in the runner
+container (`oscar-runner` on a Docker host, the `runner` container of
+OSCAR's pod on a cluster), which has a memory limit of its own: 6 GiB on a
+Docker host unless `RUNNER_MEMORY_LIMIT` says otherwise. At that limit the
+kernel stops a process of the container and the runs in progress fail.
+
+From server 1.11.682 the runner agent says how loaded its container is, and
+OSCAR's `/metrics` writes it:
+
+- `oscar_runner_processes`: the processes the runner runs for runs (Bruno,
+  report merge), counted;
+- `oscar_runner_processes_resident_memory_bytes`: their resident memory,
+  added up;
+- `oscar_runner_memory_bytes`: the memory the runner container uses (cgroup);
+- `oscar_runner_memory_limit_bytes`: its limit, when it has one.
+
+They are figures and nothing else: no run id, name, path or argument. The
+server asks the agent over the connection it starts runs through, with the
+same token, when Prometheus reads `/metrics`; an answer is kept ten seconds.
+**While the runner does not answer there is no line**, and none in the
+other modes: a figure that could not be read never reads 0. A runner started
+from an image older than 1.11.682 refuses the question, so the lines come
+once the runner container is made again from the new image, which a
+promotion does.
+
+In the row *OSCAR host* of *OSCAR · Overview*: **Run processes** adds the
+runner's count to the server's, **Run processes and active runs** and
+**Memory of the run processes** show the runner's beside the server's, and
+**Runner memory against its limit** shows the container's memory under its
+limit.
+
+`OscarRunnerMemoryHigh` (warning) fires when the runner container stays
+above 85 % of its limit for 5 minutes. Lower *Max Concurrent Runs* (Admin →
+Server Config, applied at once; about 250 MB a run), or raise the limit:
+`RUNNER_MEMORY_LIMIT` in `.env` on a Docker host, the runner container's
+memory limit on a cluster. Its unit tests for `promtool` are
+`prometheus/tests/runner-memory.test.yml`.
 
 ### Runs by company or provider (#1017)
 

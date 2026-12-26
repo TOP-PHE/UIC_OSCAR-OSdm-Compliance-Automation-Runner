@@ -233,6 +233,7 @@ setInterval(() => {
 const metrics = require('./utils/metrics');
 const runDatafile = require('./utils/runDatafile');
 const hostMetrics = require('./utils/hostMetrics');
+const runnerMetrics = require('./utils/runnerMetrics');
 const simulatorMetrics = require('./services/simulatorMetrics');
 
 // ── Express app ───────────────────────────────────────────────────────────────
@@ -1092,7 +1093,10 @@ app.get('/metrics', async (req, res) => {
     // #1013: the machine and the runs' processes, read at each scrape.
     const own = await metrics.register.metrics();
     const separator = own.endsWith('\n') ? '' : '\n';
-    res.end(own + separator + hostMetrics.hostMetricsText(hostMetrics.snapshot()));
+    // #1129: in isolated mode the runs' processes are the runner container's,
+    // which says how loaded it is; no line when it does not answer.
+    const runner = runnerMetrics.runnerMetricsText(await runnerMetrics.runnerStatus());
+    res.end(own + separator + hostMetrics.hostMetricsText(hostMetrics.snapshot()) + runner);
   } catch (err) {
     log.error({ err: err.message }, 'Failed to render /metrics');
     res.status(500).send('# Failed to render metrics\n');

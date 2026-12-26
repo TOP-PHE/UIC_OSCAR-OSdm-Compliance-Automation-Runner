@@ -131,6 +131,18 @@ function childrenOf({ readFile, readdir, ownPid }) {
   return { count, resident };
 }
 
+/**
+ * The resident memory of the processes named, added up (#1129): for a caller
+ * that knows which processes are its own. Null where /proc cannot be read at
+ * all; a process that has just ended counts for nothing.
+ */
+function residentOfAll(pids, { readFile = fs.readFileSync, ownPid = process.pid } = {}) {
+  if (readText(readFile, `/proc/${ownPid}/status`) === null) return null;
+  let resident = 0;
+  for (const pid of pids) resident += residentOf(readText(readFile, `/proc/${pid}/status`) ?? '');
+  return resident;
+}
+
 /** Everything this module reads, at one moment. Parts that cannot be read are null. */
 function snapshot({
   readFile = fs.readFileSync,
@@ -189,6 +201,9 @@ function hostMetricsText(snap) {
 module.exports = {
   snapshot,
   hostMetricsText,
+  family,
+  containerMemory,
+  residentOfAll,
   parseMeminfo,
   parseLoadavg,
   parseCpuSeconds,

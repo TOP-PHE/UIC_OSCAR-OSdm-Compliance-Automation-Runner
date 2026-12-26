@@ -135,6 +135,15 @@ spec:
             summary: The OSCAR container uses {{ $value | humanizePercentage }} of its memory limit
             description: Over 90 % of the container's memory limit for 5 minutes. Past the limit Docker kills the container. Lower Max Concurrent Runs or raise the limit.
             runbook: Documentation/Server_Operations/metrics-and-monitoring.md#the-oscar-servers-machine-1013
+        - alert: OscarRunnerMemoryHigh
+          expr: oscar_runner_memory_bytes / oscar_runner_memory_limit_bytes > 0.85
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: The runner container is near its memory limit
+            description: 'The container that runs the scenarios uses more than 85 % of its memory limit for 5 minutes. At the limit the kernel stops a process of that container, and the runs in progress fail. Lower Max Concurrent Runs (Admin → Server Config), about 250 MB a run, or raise the limit: RUNNER_MEMORY_LIMIT on a Docker host, the runner container''s memory limit on a cluster.'
+            runbook: Documentation/Server_Operations/metrics-and-monitoring.md#the-runner-container-1129
     - name: oscar.run-pods
       interval: 30s
       rules:

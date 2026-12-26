@@ -146,7 +146,29 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   (the collection follows no redirect). A check of isolated mode is made
   with `NODE_ENV=production`. Switching: `OSCAR - Server
   Hardening` 4.1. In isolated mode `oscar_run_processes` counts nothing (the
-  processes are the runner's).
+  processes are the runner's): the runner's own count is below.
+  **The runner container says how loaded it is, in figures** (#1129,
+  1.11.682). A status request (`{ v, token, kind: 'status' }`,
+  `checkStatusRequest()`) is answered one line of four figures and the
+  connection is closed: the processes going, their resident memory added
+  up, the container's memory and its limit (cgroup). It starts nothing and
+  takes no place among `maxProcesses`. **A new member of the answer is a
+  figure, never anything of a run**: `statusFigures()` keeps the four
+  names, each a number of 0 or more or null, on both sides. The processes
+  counted are those the agent started and that have not ended, not the
+  children `/proc` gives pid 1: what a run left behind stays a child of the
+  agent until the container restarts. The server asks when `/metrics` is
+  read, in isolated mode only (`utils/runnerMetrics.js`: the launcher's
+  settings, one question at a time, kept 10 s, 1.5 s at most, never an
+  error) and writes `oscar_runner_*` after the machine's lines; **no line
+  while the runner does not answer**, as for a file that cannot be read. An
+  agent of an earlier image refuses the kind, so the lines come with the
+  runner container made from the new image. `runner-metrics.test.js` holds
+  the dashboard, the rule `OscarRunnerMemoryHigh` (above 85 % of the limit
+  for 5 minutes; its promtool cases are
+  `prometheus/tests/runner-memory.test.yml`) and the guides to those names;
+  the agent's side is in `runner-agent.test.js`, and `/metrics` with a real
+  agent in `server.test.js`.
   **A run's processes end with it, and the runner container asks only what
   a run asks** (#1474, 1.11.596). `launchLocal()` starts each process as the
   leader of a process group (`worker/processGroup.js`: `groupOptions()`,
