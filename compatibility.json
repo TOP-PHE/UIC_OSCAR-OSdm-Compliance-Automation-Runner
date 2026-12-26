@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.731",
+      "date": "2026-12-26",
+      "server": "1.11.682",
+      "collection": "OTST_V2.0.296",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "The runner container in Grafana (#1129): with RUN_ISOLATION=isolated the runner agent answers a status request with four figures (the processes it runs for runs, their resident memory, the container's memory and its limit), and the server writes them in /metrics as oscar_runner_processes, oscar_runner_processes_resident_memory_bytes, oscar_runner_memory_bytes and oscar_runner_memory_limit_bytes. Asked when /metrics is read, kept ten seconds, 1.5 s at most; only figures are sent; no line when the runner does not answer or in another mode. Dashboard OSCAR · Overview: Run processes adds the runner's count, and a new panel shows the runner's memory against its limit. New alert OscarRunnerMemoryHigh (above 85 % of the limit for 5 minutes), with promtool cases. After the release a Docker host restarts Prometheus once to read the rule."
+      ]
+    },
+    {
       "release": "2026.730",
       "date": "2026-12-26",
       "server": "1.11.681",

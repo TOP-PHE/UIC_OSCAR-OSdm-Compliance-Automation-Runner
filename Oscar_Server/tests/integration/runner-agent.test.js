@@ -307,6 +307,154 @@ describe('the agent refuses', () => {
   });
 });
 
+// #1129: how loaded the agent's container is, as figures and nothing else.
+describe('the agent says how loaded its container is', () => {
+  const { askAgent } = require('../../src/utils/runnerMetrics');
+  const { figuresOf } = require('../../src/runner-agent/agent');
+  const at = (p) => ({ host: '127.0.0.1', port: p, token: TOKEN });
+
+  // One request line sent to an agent: every line it answers, until it closes.
+  function answered(request, toPort = port) {
+    return new Promise((resolve) => {
+      const lines = [];
+      const socket = net.connect(toPort, '127.0.0.1', () => socket.write(P.line(request)));
+      socket.on('data', P.lineReader((text) => lines.push(JSON.parse(text)), () => {}));
+      socket.on('close', () => resolve(lines));
+      socket.on('error', () => resolve(lines));
+    });
+  }
+  // An agent of its own, closed by the test.
+  async function agentWith(options) {
+    const own = createAgent({ token: TOKEN, workspacesDir: workspaces, log: {}, ...options });
+    await new Promise((resolve) => own.listen(0, '127.0.0.1', resolve));
+    return { port: own.address().port, close: () => new Promise((resolve) => own.close(resolve)) };
+  }
+  // A Bruno that sleeps, started through the agent at `toPort`: its pid, and how to end it.
+  async function sleeping(toPort = port) {
+    const proc = new RemoteProcess({ host: '127.0.0.1', port: toPort, token: TOKEN }, { kind: 'bru', args: ['sleep'], cwd: runFolder(), env: {} });
+    let pid = 0;
+    proc.stdout.on('data', (c) => { const m = /pid=(\d+)/.exec(c.toString()); if (m) pid = Number(m[1]); });
+    proc.on('error', () => {});
+    const closed = new Promise((resolve) => proc.on('close', resolve));
+    expect(await until(() => pid > 0)).toBe(true);
+    return { pid, end: async () => { proc.kill('SIGKILL'); await closed; } };
+  }
+
+  test('one line, its four figures, then the connection is closed; nothing going is no process', async () => {
+    const lines = await answered({ v: 1, token: TOKEN, kind: 'status' });
+    expect(lines).toHaveLength(1);
+    expect(Object.keys(lines[0]).sort()).toEqual(['memoryBytes', 'memoryLimitBytes', 'processes', 'residentBytes', 't']);
+    expect(lines[0]).toMatchObject({ t: 'status', processes: 0 });
+    if (process.platform === 'linux') expect(lines[0].residentBytes).toBe(0);
+  });
+
+  test('the server\'s question is answered: the processes going are counted, with their memory; ended, they are not', async () => {
+    const first = await sleeping();
+    const second = await sleeping();
+    const during = await askAgent(at(port));
+    expect(during.processes).toBe(2);
+    if (process.platform === 'linux') expect(during.residentBytes).toBeGreaterThan(2 * 1024 * 1024);
+    await first.end();
+    expect((await askAgent(at(port))).processes).toBe(1);
+    await second.end();
+    expect(await askAgent(at(port))).toMatchObject({ processes: 0 });
+  });
+
+  test('without the token nothing is said, whatever the kind', async () => {
+    expect(await askAgent({ ...at(port), token: 'b'.repeat(40) })).toBeNull();
+    expect(await answered({ v: 1, token: 'b'.repeat(40), kind: 'status' })).toEqual([{ t: 'refused', reason: 'not authorised' }]);
+    expect(await answered({ v: 1, kind: 'status' })).toEqual([{ t: 'refused', reason: 'not authorised' }]);
+    expect(await answered({ v: 2, token: TOKEN, kind: 'status' })).toEqual([{ t: 'refused', reason: 'not a request of this protocol' }]);
+  });
+
+  test('a question starts nothing and takes no place among the processes', async () => {
+    const own = await agentWith({ maxProcesses: 1 });
+    try {
+      for (let i = 0; i < 3; i++) expect(await askAgent(at(own.port))).toMatchObject({ processes: 0 });
+      const one = await sleeping(own.port);
+      expect(await askAgent(at(own.port))).toMatchObject({ processes: 1 });
+      // The place is the process's: a second one is refused, a question is not.
+      const refused = await answered({ v: 1, token: TOKEN, kind: 'bru', args: ['exit'], cwd: runFolder(), env: {} }, own.port);
+      expect(refused).toEqual([{ t: 'refused', reason: 'too many processes' }]);
+      expect(await askAgent(at(own.port))).toMatchObject({ processes: 1 });
+      await one.end();
+    } finally {
+      await own.close();
+    }
+  });
+
+  test('a line that follows the question on the same connection starts nothing', async () => {
+    const cwd = runFolder();
+    const lines = await new Promise((resolve) => {
+      const got = [];
+      const socket = net.connect(port, '127.0.0.1', () => {
+        socket.write(P.line({ v: 1, token: TOKEN, kind: 'status' }) + P.line({ v: 1, token: TOKEN, kind: 'bru', args: ['exit'], cwd, env: {} }));
+      });
+      socket.on('data', P.lineReader((text) => got.push(JSON.parse(text)), () => {}));
+      socket.on('close', () => resolve(got));
+      socket.on('error', () => resolve(got));
+    });
+    expect(lines.map((l) => l.t)).toEqual(['status']);
+    expect(await askAgent(at(port))).toMatchObject({ processes: 0 });
+  });
+
+  test('the answer holds the four figures only, each a number or null, whatever the agent was given', async () => {
+    const own = await agentWith({ figures: (pids) => ({ processes: pids.length + 2, residentBytes: 'many', memoryBytes: 5, memoryLimitBytes: null, cwd: '/a/run', runId: 'r1' }) });
+    try {
+      expect(await answered({ v: 1, token: TOKEN, kind: 'status' }, own.port))
+        .toEqual([{ t: 'status', processes: 2, residentBytes: null, memoryBytes: 5, memoryLimitBytes: null }]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  test('figures that cannot be made are refused, and the agent goes on starting processes', async () => {
+    const own = await agentWith({ figures: () => { throw new Error('no /proc here'); } });
+    try {
+      expect(await answered({ v: 1, token: TOKEN, kind: 'status' }, own.port)).toEqual([{ t: 'refused', reason: 'status not available' }]);
+      expect(await askAgent(at(own.port))).toBeNull();
+      const one = await sleeping(own.port);
+      expect(alive(one.pid)).toBe(true);
+      await one.end();
+    } finally {
+      await own.close();
+    }
+  });
+
+  test('figuresOf: the processes counted, their resident memory added up, the container\'s memory and limit', () => {
+    const files = {
+      [`/proc/${process.pid}/status`]: 'Name:\tnode\nVmRSS:\t   90000 kB\n',
+      '/proc/41/status': 'Name:\tnode\nVmRSS:\t  300000 kB\n',
+      '/proc/42/status': 'Name:\tnode\nVmRSS:\t  100000 kB\n',
+      '/sys/fs/cgroup/memory.current': '2147483648\n',
+      '/sys/fs/cgroup/memory.max': '6442450944\n',
+    };
+    const reader = (given) => (file) => {
+      if (given[file] === undefined) throw new Error('ENOENT');
+      return given[file];
+    };
+    // 43 has just ended: it counts as a process named, for no memory.
+    expect(figuresOf([41, 42, 43], reader(files))).toEqual({
+      processes: 3, residentBytes: 400000 * 1024, memoryBytes: 2147483648, memoryLimitBytes: 6442450944,
+    });
+    expect(figuresOf([], reader(files))).toEqual({ processes: 0, residentBytes: 0, memoryBytes: 2147483648, memoryLimitBytes: 6442450944 });
+    // A container without a limit, then cgroup v1, then nothing readable at all.
+    expect(figuresOf([41], reader({ ...files, '/sys/fs/cgroup/memory.max': 'max\n' })).memoryLimitBytes).toBeNull();
+    const v1 = { '/proc/41/status': files['/proc/41/status'], [`/proc/${process.pid}/status`]: 'VmRSS: 1 kB\n',
+      '/sys/fs/cgroup/memory/memory.usage_in_bytes': '5000\n', '/sys/fs/cgroup/memory/memory.limit_in_bytes': '9000\n' };
+    expect(figuresOf([41], reader(v1))).toEqual({ processes: 1, residentBytes: 300000 * 1024, memoryBytes: 5000, memoryLimitBytes: 9000 });
+    expect(figuresOf([41], reader({}))).toEqual({ processes: 1, residentBytes: null, memoryBytes: null, memoryLimitBytes: null });
+  });
+
+  test('nothing of a run is in an answer: no id, folder, argument or name', async () => {
+    const one = await sleeping();
+    const [line] = await answered({ v: 1, token: TOKEN, kind: 'status' });
+    expect(Object.values(line).every((v) => v === 'status' || v === null || typeof v === 'number')).toBe(true);
+    expect(JSON.stringify(line)).not.toMatch(/sleep|workspaces|[0-9a-f]{8}-[0-9a-f]{4}/);
+    await one.end();
+  });
+});
+
 describe('the agent will not start next to the server\'s secrets', () => {
   const ok = { RUN_AGENT_TOKEN: TOKEN, RUN_WORKSPACES_DIR: '/run/w' };
   test.each([

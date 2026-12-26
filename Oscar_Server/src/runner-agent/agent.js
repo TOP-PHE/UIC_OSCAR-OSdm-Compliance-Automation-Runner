@@ -31,6 +31,11 @@
  * what a run left behind outside its group is removed when the process ends
  * and every LEFTOVERS_SWEEP_MS (leftovers.js; only where the agent is the
  * container's first process).
+ *
+ * It also says how loaded its container is (#1129): a status request is
+ * answered the number of processes it runs, their resident memory added up
+ * and the container's memory and limit (cgroup). Figures only: never a run's
+ * id, a name, a path or an argument.
  */
 
 const fs = require('node:fs');
@@ -42,6 +47,7 @@ const { launchLocal } = require('../worker/launcher');
 const { childBaseEnv } = require('../worker/childEnv');
 const { signalGroup } = require('../worker/processGroup');
 const { removeLeftovers } = require('./leftovers');
+const { containerMemory, residentOfAll } = require('../utils/hostMetrics');
 
 const LEFTOVERS_SWEEP_MS = 30_000;
 
@@ -67,17 +73,33 @@ function startupProblem(env = process.env, exists = fs.existsSync) {
 }
 
 /**
+ * What a status request is answered (#1129): the processes going, counted,
+ * their resident memory, and the container's memory and its limit. A figure
+ * that cannot be read is null.
+ */
+function figuresOf(pids, readFile = fs.readFileSync) {
+  const container = containerMemory(readFile) || {};
+  return {
+    processes: pids.length,
+    residentBytes: residentOfAll(pids, { readFile }),
+    memoryBytes: container.used ?? null,
+    memoryLimitBytes: container.limit ?? null,
+  };
+}
+
+/**
  * Creates the agent's server (not listening yet).
  * @param {{ token: string, workspacesDir: string, maxProcesses?: number, log?: object,
- *           sweepMs?: number, leftovers?: Function }} options
+ *           sweepMs?: number, leftovers?: Function, figures?: Function }} options
  */
-function createAgent({ token, workspacesDir, maxProcesses = 60, log = console, sweepMs = LEFTOVERS_SWEEP_MS, leftovers = removeLeftovers }) {
+function createAgent({ token, workspacesDir, maxProcesses = 60, log = console, sweepMs = LEFTOVERS_SWEEP_MS, leftovers = removeLeftovers, figures = figuresOf }) {
   const running = new Set();
+  const going = () => [...running].filter((c) => c.exitCode === null && c.signalCode === null).map((c) => c.pid);
 
   // What the runs that are over left behind. The processes of the runs still
   // going, and what descends from them, are not touched.
   const sweep = () => {
-    const live = new Set([...running].filter((c) => c.exitCode === null && c.signalCode === null).map((c) => c.pid));
+    const live = new Set(going());
     let removed = 0;
     try { removed = leftovers({ live }); } catch { removed = 0; }
     if (removed > 0) log.warn?.(`[runner-agent] removed ${removed} process(es) a run left behind`);
@@ -105,7 +127,21 @@ function createAgent({ token, workspacesDir, maxProcesses = 60, log = console, s
       return start(msg);
     }, () => refuse('line too long')));
 
+    // A status request: one line back, then the connection is done.
+    function status(msg) {
+      const checked = P.checkStatusRequest(msg, { token });
+      if (!checked.ok) return refuse(checked.reason);
+      let answer = null;
+      try { answer = P.statusFigures({ t: 'status', ...figures(going()) }); } catch { answer = null; }
+      if (!answer) return refuse('status not available');
+      send({ t: 'status', ...answer });
+      socket.end();
+      ended = true;
+      return undefined;
+    }
+
     function start(msg) {
+      if (msg !== null && typeof msg === 'object' && msg.kind === P.STATUS_KIND) return status(msg);
       const checked = P.checkRequest(msg, { token, workspacesDir });
       if (!checked.request) return refuse(checked.reason);
       const { kind, args, cwd, env } = checked.request;
@@ -183,4 +219,4 @@ if (require.main === module) {
     .listen(port, host, () => console.log(`[runner-agent] listening on ${host}:${port}`));
 }
 
-module.exports = { createAgent, startupProblem, SERVER_SECRETS };
+module.exports = { createAgent, startupProblem, figuresOf, SERVER_SECRETS };

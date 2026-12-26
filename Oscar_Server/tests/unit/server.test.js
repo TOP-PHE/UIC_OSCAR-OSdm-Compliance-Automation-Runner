@@ -254,6 +254,72 @@ describe('GET /metrics', () => {
     expect(res.text).toMatch(/\noscar_run_processes \d+\n/);
   });
 
+  // #1129: in isolated mode the runner container's figures follow, asked of the agent.
+  describe('the runner container (RUN_ISOLATION=isolated)', () => {
+    const { createAgent } = require('../../src/runner-agent/agent');
+    const runnerMetrics = require('../../src/utils/runnerMetrics');
+    const TOKEN = 'r'.repeat(40);
+    const NAMES = ['RUN_ISOLATION', 'RUN_AGENT_TOKEN', 'RUN_AGENT_PORT', 'RUN_AGENT_HOST'];
+    const saved = Object.fromEntries(NAMES.map((name) => [name, process.env[name]]));
+    let agent;
+
+    beforeAll(async () => {
+      const figures = () => ({ processes: 4, residentBytes: 1_000_000_000, memoryBytes: 3_000_000_000, memoryLimitBytes: 6_442_450_944 });
+      agent = createAgent({ token: TOKEN, workspacesDir: require('node:os').tmpdir(), log: {}, figures });
+      await new Promise((resolve) => agent.listen(0, '127.0.0.1', resolve));
+    });
+    beforeEach(() => runnerMetrics.forget());
+    afterEach(() => {
+      for (const name of NAMES) {
+        if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name];
+      }
+      runnerMetrics.forget();
+    });
+    afterAll(() => new Promise((resolve) => agent.close(resolve)));
+
+    const isolated = (port) => Object.assign(process.env, { RUN_ISOLATION: 'isolated', RUN_AGENT_TOKEN: TOKEN, RUN_AGENT_PORT: String(port), RUN_AGENT_HOST: '127.0.0.1' });
+
+    test('its four figures are written after the machine\'s, as the agent answers them', async () => {
+      isolated(agent.address().port);
+      const res = await request(app).get('/metrics');
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('\noscar_runner_processes 4\n');
+      expect(res.text).toContain('\noscar_runner_processes_resident_memory_bytes 1000000000\n');
+      expect(res.text).toContain('\noscar_runner_memory_bytes 3000000000\n');
+      expect(res.text).toContain('\noscar_runner_memory_limit_bytes 6442450944\n');
+      expect(res.text.indexOf('oscar_runner_processes')).toBeGreaterThan(res.text.indexOf('oscar_run_processes '));
+      expect(res.text.endsWith('\n')).toBe(true);
+    });
+
+    test('in any other mode nothing of the runner is written', async () => {
+      delete process.env.RUN_ISOLATION;
+      const res = await request(app).get('/metrics');
+      expect(res.status).toBe(200);
+      expect(res.text).not.toContain('oscar_runner_');
+      expect(res.text).toMatch(/\noscar_run_processes \d+\n/);
+    });
+
+    test('a runner that does not answer gives no line, and the rest is written', async () => {
+      const gone = require('node:net').createServer();
+      await new Promise((resolve) => gone.listen(0, '127.0.0.1', resolve));
+      const { port } = gone.address();
+      await new Promise((resolve) => gone.close(resolve));
+      isolated(port);
+      const res = await request(app).get('/metrics');
+      expect(res.status).toBe(200);
+      expect(res.text).not.toContain('oscar_runner_');
+      expect(res.text).toMatch(/\noscar_host_cpus \d+\n/);
+    });
+
+    test('a wrong token gives no line either', async () => {
+      isolated(agent.address().port);
+      process.env.RUN_AGENT_TOKEN = 'w'.repeat(40);
+      const res = await request(app).get('/metrics');
+      expect(res.status).toBe(200);
+      expect(res.text).not.toContain('oscar_runner_');
+    });
+  });
+
   test('#1224: the database connection\'s synchronous mode is written, NORMAL (1) by default', async () => {
     const res = await request(app).get('/metrics');
     expect(res.status).toBe(200);

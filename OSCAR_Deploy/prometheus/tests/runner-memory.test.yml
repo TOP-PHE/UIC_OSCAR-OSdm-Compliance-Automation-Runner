@@ -1,0 +1,115 @@
+# Copyright [2026] [International Union of Railways (UIC)]
+# Licensed under the Apache License, Version 2.0
+#
+# Unit tests of the alert rule on the runner container's memory (#1129), for
+# Prometheus's own tool:
+#   promtool test rules OSCAR_Deploy/prometheus/tests/runner-memory.test.yml
+# OSCAR_Deploy/kubernetes/ci/alert-rules.sh runs it in CI with the others of
+# this folder, with the Prometheus image docker-compose.metrics.yml pins. The
+# rule is that of ../alerts/oscar-alerts.yml, group oscar.host: cases in
+# which it fires, and cases in which it does not.
+#
+# promtool compares an alert's labels and annotations whole: the annotations
+# here are the rule's own, word for word
+# (Oscar_Server/tests/unit/runner-metrics.test.js fails when they differ).
+# The expression divides one series of the server by another, so the alert
+# carries the server's labels.
+#
+# 6442450944 is 6 GiB, the limit of a Docker host's runner container unless
+# RUNNER_MEMORY_LIMIT says otherwise.
+
+rule_files:
+  - ../alerts/oscar-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: "a runner at a third of its limit: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runner_memory_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '2147483648x30'
+      - series: 'oscar_runner_memory_limit_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '6442450944x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OscarRunnerMemoryHigh
+
+  - name: "above 85 % of its limit: the alert comes after five minutes, and goes when the memory comes down"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runner_memory_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '2147483648x9 5905580032x20 2147483648x20'
+      - series: 'oscar_runner_memory_limit_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '6442450944x51'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: OscarRunnerMemoryHigh
+      - eval_time: 16m
+        alertname: OscarRunnerMemoryHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: oscar-server
+              instance: oscar:3001
+            exp_annotations:
+              summary: "The runner container is near its memory limit"
+              description: "The container that runs the scenarios uses more than 85 % of its memory limit for 5 minutes. At the limit the kernel stops a process of that container, and the runs in progress fail. Lower Max Concurrent Runs (Admin → Server Config), about 250 MB a run, or raise the limit: RUNNER_MEMORY_LIMIT on a Docker host, the runner container's memory limit on a cluster."
+              runbook: "Documentation/Server_Operations/metrics-and-monitoring.md#the-runner-container-1129"
+      - eval_time: 40m
+        alertname: OscarRunnerMemoryHigh
+
+  - name: "exactly 85 % is not above it"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runner_memory_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '850x30'
+      - series: 'oscar_runner_memory_limit_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '1000x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OscarRunnerMemoryHigh
+
+  - name: "a peak of four minutes is not five"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runner_memory_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '2147483648x9 6000000000x3 2147483648x20'
+      - series: 'oscar_runner_memory_limit_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '6442450944x40'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: OscarRunnerMemoryHigh
+      - eval_time: 16m
+        alertname: OscarRunnerMemoryHigh
+
+  - name: "a runner without a memory limit has no such series: no alert, whatever it uses"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runner_memory_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '64424509440x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OscarRunnerMemoryHigh
+
+  - name: "a runner that stops answering: its series end, and the alert with them"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runner_memory_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '5905580032x12 stale'
+      - series: 'oscar_runner_memory_limit_bytes{job="oscar-server", instance="oscar:3001"}'
+        values: '6442450944x12 stale'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: OscarRunnerMemoryHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: oscar-server
+              instance: oscar:3001
+            exp_annotations:
+              summary: "The runner container is near its memory limit"
+              description: "The container that runs the scenarios uses more than 85 % of its memory limit for 5 minutes. At the limit the kernel stops a process of that container, and the runs in progress fail. Lower Max Concurrent Runs (Admin → Server Config), about 250 MB a run, or raise the limit: RUNNER_MEMORY_LIMIT on a Docker host, the runner container's memory limit on a cluster."
+              runbook: "Documentation/Server_Operations/metrics-and-monitoring.md#the-runner-container-1129"
+      - eval_time: 20m
+        alertname: OscarRunnerMemoryHigh

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-26-runner-container-in-grafana",
+    "date": "December 26, 2026",
+    "tag": "Changed",
+    "title": "Grafana shows the container that runs the scenarios, and an alert watches its memory",
+    "summary": "For administrators of a self-hosted OSCAR whose runs are isolated: the dashboard now counts the processes of the runner container and shows its memory against its limit, and an alert warns before the limit is reached.",
+    "content": "With isolated runs, the scenarios' processes are started in a container of their own, which has its own memory limit. Until now the row OSCAR host of the dashboard OSCAR · Overview counted the server's own processes only, so it showed no run process in that mode, and nothing showed how close that container was to its limit.\n\nFrom this update the server asks the runner how loaded it is each time the metrics are read: how many processes it runs for runs, their memory, and the container's memory and limit. Only figures are sent: no run, name or path. The panel Run processes adds the runner's count, and a new panel shows Runner memory against its limit. The alert OscarRunnerMemoryHigh warns when the container stays above 85 % of its limit for five minutes. At the limit the runs in progress fail: lower Max Concurrent Runs, or raise the limit.\n\nNo action is required of testers and Test Managers. On a Docker host, restart Prometheus once after the update so that it reads the new alert; the dashboard is read again by itself."
+  },
+  {
     "id": "2026-12-26-batch-reports-archive-compressed",
     "date": "December 26, 2026",
     "tag": "Improvement",
