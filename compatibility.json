@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.727",
+      "date": "2026-12-26",
+      "server": "1.11.678",
+      "collection": "OTST_V2.0.296",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.678 (#1720): a request's row is written once when a run's results are stored. The checks of a request are counted before its row is written (totalsOf() in reports/structureResults.js), and the row goes in with its totals; no statement updates a request's row afterwards, where it was written a second time, bodies included. The rows stored are the same, table by table: compared with the code of before on 600 drawn results files under four slice settings and on 56 results files of the Bruno CLI (836 requests, 10,082 checks). On those files the log takes 3 to 5 % fewer pages and the time is the same. Not changed: the slices, the suite's totals, what a report reads. Tests: results-store-slices.test.js; 24 faults tried one at a time, 23 caught and one that changes nothing a reader can see. Collection unchanged (OTST_V2.0.296); no code of the simulator changes."
+      ]
+    },
+    {
       "release": "2026.726",
       "date": "2026-12-26",
       "server": "1.11.677",

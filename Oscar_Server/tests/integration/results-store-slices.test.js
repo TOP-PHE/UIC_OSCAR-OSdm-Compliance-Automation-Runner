@@ -201,7 +201,7 @@ describe('a slice checks its time after each check (#1240)', () => {
     };
   }
 
-  test('a request\'s checks span as many slices as they need; its totals come with its last check', async () => {
+  test('a request\'s checks span as many slices as they need; its totals are in its row from the first', async () => {
     const runId = seededWith(resultsWithBigRequest(40));
     const seen = [];
     await extractStructuredResults(runId, companyId, {
@@ -219,8 +219,88 @@ describe('a slice checks its time after each check (#1240)', () => {
     const ofBig = seen.filter(Boolean);
     const stored = [...Array.from({ length: 41 }, (_, i) => i), 40, 40, 40];
     expect(ofBig.map((r) => r.stored)).toEqual(stored);
-    // The totals with the last check, not before.
-    expect(ofBig.map((r) => r.total)).toEqual(stored.map((n, i) => (i < 40 ? 0 : 40)));
+    // The row is written with its totals (#1720), before its first check is stored.
+    expect(ofBig.map((r) => r.total)).toEqual(stored.map(() => 40));
+  });
+
+  // #1720: a request's row holds its bodies, and SQLite writes a whole row at
+  // each change of it. The counts below are rows written, not times.
+  describe('a request\'s row is written once (#1720)', () => {
+    const changes = () => get('SELECT total_changes() AS n').n;
+    // What the store itself writes for a run: one change a row, and one more a suite (its totals).
+    const written = (rows) => rows.suites.length * 2 + rows.requests.length + rows.checks.length;
+
+    test.each([[0, 'one step a slice'], [60000, 'one slice']])('rows written = suites x 2 + requests + checks (sliceMs %i: %s)', async (sliceMs) => {
+      const runId = seededWith(resultsWithBigRequest(17));
+      const before = changes();
+      await extractStructuredResults(runId, companyId, { sliceMs });
+      const rows = storedRows(runId);
+      expect(rows.requests).toHaveLength(4);
+      expect(rows.checks).toHaveLength(17 + 3 * 2);
+      expect(changes() - before).toBe(written(rows));
+    });
+
+    test('no statement of the store changes a request\'s row after it is written', async () => {
+      const runId = seededWith(resultsOf(3));
+      dbModule.keepStatements(false);
+      const prepared = jest.spyOn(dbModule.db, 'prepare');
+      try {
+        await extractStructuredResults(runId, companyId, { sliceMs: 0 });
+        const sql = prepared.mock.calls.map(([text]) => text.replaceAll(/\s+/g, ' ').trim());
+        expect(sql.filter((text) => text.startsWith('INSERT INTO run_requests'))).toHaveLength(1);
+        expect(sql.filter((text) => /^UPDATE run_requests\b/.test(text))).toEqual([]);
+        expect(sql.filter((text) => text.startsWith('UPDATE run_suites'))).toHaveLength(1);
+      } finally {
+        prepared.mockRestore();
+        dbModule.keepStatements(true);
+      }
+    });
+
+    test('what the answer says of the provider\'s support is in the row too', async () => {
+      const results = resultsOf(5);
+      results[0].name = '07. GET Zones';          // an optional read, refused
+      results[0].response.status = 405;
+      results[1].response.status = 500;           // any other request: an error of the provider
+      results[2].response.status = '0';           // a text that is no status
+      results[3].testResults = [{ description: 'a', status: 'pass' }, { description: 'b', status: 'fail' }];
+      results[4].testResults = [{ description: 'a', status: 'pass' }];
+      const runId = seededWith(results);
+      await extractStructuredResults(runId, companyId, { sliceMs: 0 });
+      const rows = storedRows(runId).requests;
+      const of = (n) => rows.find((r) => r.http_url.endsWith(`/things/${n}`));
+      expect([0, 1, 2, 3, 4].map((n) => [of(n).http_status, of(n).vendor_capability])).toEqual([
+        [405, 'NOT_IMPLEMENTED'], [500, 'ERROR'], [null, null], [200, 'PARTIAL'], [200, 'IMPLEMENTED'],
+      ]);
+    });
+
+    test('the totals of a request are those of its checks: none, all passed, some failed', async () => {
+      const results = resultsOf(3);
+      results[0].testResults = [];
+      results[1].testResults = [{ description: 'a', status: 'pass' }, { description: 'b', passed: true }];
+      results[1].assertionResults = [{ lhsExpr: 'res.status', operator: 'eq', rhsExpr: '200', status: 'pass' }];
+      results[2].testResults = [{ description: 'c', status: 'fail', error: 'no' }, { description: 'd', status: 'pass' }];
+      results[2].preRequestTestResults = [{ description: 'e', status: 'fail' }];
+      results[2].postResponseTestResults = [{ description: 'f', status: 'pass' }];
+      const runId = seededWith(results);
+      await extractStructuredResults(runId, companyId, { sliceMs: 0 });
+      const rows = storedRows(runId);
+      const of = (n) => rows.requests.find((r) => r.http_url.endsWith(`/things/${n}`));
+      const pick = ({ total, passed, failed, result }) => ({ total, passed, failed, result });
+      expect(pick(of(0))).toEqual({ total: 0, passed: 0, failed: 0, result: 'SKIP' });
+      expect(pick(of(1))).toEqual({ total: 3, passed: 3, failed: 0, result: 'PASS' });
+      expect(pick(of(2))).toEqual({ total: 4, passed: 2, failed: 2, result: 'FAIL' });
+      // Each row's totals are the count of its own stored checks.
+      for (const request of rows.requests) {
+        const own = rows.checks.filter((c) => c.request_name === request.request_name);
+        expect([request.total, request.passed, request.failed]).toEqual([own.length, own.filter((c) => c.passed === 1).length, own.filter((c) => c.passed === 0).length]);
+      }
+      // And the suites' are the sums of their requests'.
+      for (const suite of rows.suites) {
+        const own = rows.requests.filter((r) => r.suite_name === suite.suite_name);
+        const sum = (key) => own.reduce((n, r) => n + r[key], 0);
+        expect([suite.total, suite.passed, suite.failed]).toEqual([sum('total'), sum('passed'), sum('failed')]);
+      }
+    });
   });
 
   test('the same rows whatever the slices: one step each, or all in one', async () => {
