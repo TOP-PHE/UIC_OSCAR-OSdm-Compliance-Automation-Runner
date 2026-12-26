@@ -289,6 +289,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Four reads made at each run, each poll or each load are made once** (#1726; server 1.11.680, listed as 2026.729 without moving `current_release`).
+  - **Before:** the Test Framework was decrypted and parsed at each launch, three times at each run's start and at each poll of the queue panel; a run's start walked the whole data file for its template check; `GET /v1/company/datafile` parsed the stored file twice; the facets of a launch's preview worked out each scenario's capability three times.
+  - **Now:**
+    - **the Test Framework** a launch, a run's start and the queue panel read is kept, frozen, while its stored text is the same (`utils/storedFramework.js`). A save stores a new text, so the next read is of the new framework. Kept for 64 companies and 16 MB of text at most, each company its own;
+    - **the template check of a run's start** is kept with the data file the runs of a batch share, per person: a Test Manager's answer, and each tester's own;
+    - **`GET /v1/company/datafile`** parses the stored file once, for the tester's view, the version and the annotation;
+    - **the facets** work out a scenario's capability once.
+  - **Measured** on the simulator's data file, on a development machine: the framework 0.128 ms a read, 0.012 ms from memory; the template check 9.6 ms (a Test Manager) or 28 ms (a tester) at each run, now once per person and version of the file; `GET /v1/company/datafile` 27.4 to 14.9 ms for a Test Manager, 43.8 to 31.6 ms for a tester; the facets of a preview 59.7 to 25.5 ms.
+  - **Not changed:** every answer. The limit of runs at once, the refusals of a run (word for word), the version a save is checked against, the data file served, the facets and their groups are those of before; a framework that cannot be read is answered as before by each of its readers.
+  - **Left as they are:** the welcome page's news index, the queue panel's poll every 3 s, and what the collection reads inside a run.
+  - **Tests:** `stored-framework.test.js` (one decryption per stored text, a save read again, never across companies, the two bounds, a framework that cannot be read), `company-datafile-read-once.test.js` (one parse, and the answer of before for a Test Manager and a tester, on a file that is not JSON too), and additions in `runs-routes.test.js` (the queue panel, also in a provider), `runner.test.js` (a run's start), `datafile-templates.test.js`, `datafile-version.test.js` and `run-filters.test.js`. The old and the new facets were compared on 29,720 of them: none differs.
+  - **One fault at a time in the new code**, with a control run before and after: 51 tried, 44 caught at first. Five more are caught by tests added for them (the bound on the companies kept, a capability in no group, who counts as a Test Manager, the queue panel in a provider, the framework's version for a scenario that names none). The two others change nothing a caller can see: a guard beside a `try` that already answers the same.
+  - **Documentation:** developer note *The database and the server's one thread*.
 - **What is sent for the AI analysis masks three more things, and four places are held to the form of what they write** (#1722; server 1.11.679, listed as 2026.728 without moving `current_release`).
   - **The AI analysis's sample** (`utils/aiMask.js`), a request and its answer per failing group:
     - a Problem's title and detail are masked when the provider gives the Problem without its `code`, with a `status` or a `type` beside a title or a detail that is a text. With a `code` that is a text nothing changes: both are masked, whatever they hold;

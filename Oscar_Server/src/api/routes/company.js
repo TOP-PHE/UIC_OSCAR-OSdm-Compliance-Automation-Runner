@@ -52,7 +52,7 @@ const { storedUrlRefusal } = require('../../utils/urlPolicy');
 const { getRunSelection, setRunSelection } = require('../../utils/runSelections');
 const { withDatafileLock } = require('../../utils/datafileLock');
 const { datafileJsonParser } = require('../../utils/bodyLimits');
-const { datafileVersion, etag, staleSaveRefusal } = require('../../utils/datafileVersion');
+const { datafileVersion, versionOfParsed, etag, staleSaveRefusal } = require('../../utils/datafileVersion');
 const { schemaProblems, loadDatafileSchema } = require('../../utils/datafileSchema');
 const { isOsdmVersion } = require('../../utils/osdmVersion');
 const { quotedFileName } = require('../../utils/fileNames');
@@ -1227,15 +1227,21 @@ router.get('/datafile', datafileReadLimiter, async (req, res) => {
   // list in place of the company's scenariosToRun. See utils/datafileOwnership.
   // Test Managers get the whole file, as before. Bruno never comes through here:
   // it reads the unfiltered file from /data/:filename (server.js).
+  //
+  // #1726: the stored file is parsed once, for the tester's view, the version
+  // and the annotation.
+  let parsed = null;
+  let notJson = null;
+  try { parsed = JSON.parse(plaintext.toString('utf8')); } catch (err) { notJson = err; }
   let testerView = null;
-  if (req.user.role === 'company_user') {
-    let parsed = null;
-    try { parsed = JSON.parse(plaintext.toString('utf8')); } catch (_) { /* not JSON: nothing to filter */ }
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      testerView = viewForTester(parsed, req.user.email, getRunSelection(targetCompanyId, req.user.id));
-      serveBytes = Buffer.from(JSON.stringify(testerView), 'utf8');
-    }
+  if (req.user.role === 'company_user' && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    testerView = viewForTester(parsed, req.user.email, getRunSelection(targetCompanyId, req.user.id));
+    serveBytes = Buffer.from(JSON.stringify(testerView), 'utf8');
   }
+  // #540: the version a save from this load names (If-Match): of the stored
+  // file as this person sees it, taken here, before the annotation writes in
+  // what was parsed.
+  const version = versionOfParsed(plaintext, parsed, testerView || parsed);
 
   try {
     const fwRow = get('SELECT config FROM test_frameworks WHERE company_id = ?', [targetCompanyId]);
@@ -1243,7 +1249,9 @@ router.get('/datafile', datafileReadLimiter, async (req, res) => {
       let fwConfig = null;
       try { fwConfig = JSON.parse(colDecrypt(fwRow.config)); } catch (_) {}
       if (fwConfig) {
-        const df = testerView || JSON.parse(plaintext.toString('utf8'));
+        // A file that is not JSON is served as it is, as when it was parsed here.
+        if (notJson) throw notJson;
+        const df = testerView || parsed;
         const { annotatedCount } = annotateDatafile(df, fwConfig);
         if (annotatedCount > 0) {
           log.info({ companyId: targetCompanyId, annotatedCount }, 'datafile: annotated scenarios with feature-not-declared warnings');
@@ -1258,10 +1266,9 @@ router.get('/datafile', datafileReadLimiter, async (req, res) => {
     serveBytes = testerView ? Buffer.from(JSON.stringify(testerView), 'utf8') : plaintext;
   }
 
-  // #540: the version a save from this load names (If-Match). Taken from the
-  // stored file before annotation, as this person sees it.
-  res.setHeader('ETag', etag(datafileVersion(plaintext, viewerOf(req, targetCompanyId))));
-  res.setHeader('Content-Disposition', `attachment; filename="${quotedFileName(`${company.slug}-datafile.json`)}"`);
+  res.setHeader('ETag', etag(version));
+  const downloadName = quotedFileName(`${company.slug}-datafile.json`);
+  res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Content-Length', String(serveBytes.length));
   return res.end(serveBytes);

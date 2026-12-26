@@ -76,6 +76,45 @@ describe('datafileVersion', () => {
   });
 });
 
+// #1726: the version from a file its caller has parsed already.
+describe('versionOfParsed', () => {
+  const { versionOfParsed } = require('../../src/utils/datafileVersion');
+  const { viewForTester } = require('../../src/utils/datafileOwnership');
+  const file = {
+    scenariosToRun: ['S', 'MINE'],
+    scenarios: [{ code: 'S', shared: true, created_by: 'tm@x' }, { code: 'MINE', created_by: 'ana@x' }, { code: 'OTHER', created_by: 'ben@x' }],
+    knownDeviations: [{ id: 1 }],
+    tripRequirements: [{ id: 1 }],
+  };
+  const text = JSON.stringify(file, null, 4);
+
+  test('the version datafileVersion() gives, for a Test Manager and for a tester with or without a run list', () => {
+    expect(versionOfParsed(text, JSON.parse(text), JSON.parse(text))).toBe(datafileVersion(text, { role: 'test_manager' }));
+    expect(versionOfParsed(Buffer.from(text), JSON.parse(text), JSON.parse(text))).toBe(datafileVersion(Buffer.from(text), { role: 'test_manager' }));
+    for (const selection of [null, ['MINE'], []]) {
+      const view = viewForTester(JSON.parse(text), 'ana@x', selection);
+      expect(versionOfParsed(text, JSON.parse(text), view)).toBe(datafileVersion(text, { role: 'company_user', email: 'ana@x', selection }));
+    }
+    expect(versionOfParsed(text, JSON.parse(text), viewForTester(JSON.parse(text), 'ana@x', null)))
+      .not.toBe(versionOfParsed(text, JSON.parse(text), JSON.parse(text)));
+  });
+
+  test('knownDeviations changes no version, and the view given is left as it is', () => {
+    const view = JSON.parse(text);
+    const without = { ...JSON.parse(text) };
+    delete without.knownDeviations;
+    expect(versionOfParsed(text, view, view)).toBe(versionOfParsed(text, without, without));
+    expect(view.knownDeviations).toEqual([{ id: 1 }]);
+  });
+
+  test('a file that is not a JSON object is versioned by its bytes, as datafileVersion() does', () => {
+    for (const [bytes, parsed] of [['not json', null], ['[1,2]', [1, 2]], ['null', null], ['12', 12], ['"text"', 'text']]) {
+      expect(versionOfParsed(bytes, parsed, parsed)).toBe(datafileVersion(bytes, { role: 'test_manager' }));
+      expect(versionOfParsed(Buffer.from(bytes), parsed, parsed)).toBe(datafileVersion(bytes, { role: 'company_user', email: 'ana@x' }));
+    }
+  });
+});
+
 describe('parseTags', () => {
   test('reads *, a list, weak tags, and nothing', () => {
     expect(parseTags('*')).toEqual(['*']);

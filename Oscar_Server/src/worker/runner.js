@@ -31,6 +31,7 @@ const { randomUUID: uuidv4 } = require('node:crypto');
 const { get, run: dbRun, decrypt, colEncrypt, colDecrypt, getConfig } = require('../db/db');
 const { encryptToFileAsync } = require('../utils/at-rest');
 const runDatafile = require('../utils/runDatafile');
+const { storedFramework, storedFrameworkObject } = require('../utils/storedFramework');
 const {
   readRunFile, writeRunFile, removeRunFile, listRunFolder, makeRunFolder,
   copyIntoRunFolder, copyFileIntoRunFolder,
@@ -50,7 +51,7 @@ const { credentialsFor } = require('../utils/testerCredentials');
 const { canUseCompany } = require('../api/helpers/provider-access');
 const { normalizeRole } = require('../api/middleware/auth');
 const { safeJoinUuid } = require('../utils/paths');
-const { templatesForRunner, runRefusal, frameworkRunRefusal } = require('../utils/datafileTemplates');
+const { runRefusalFor, frameworkRunRefusal } = require('../utils/datafileTemplates');
 const runSecrets = require('../utils/runSecrets');
 const { holdRunSecrets, heldRunSecrets, forgetRunSecrets, maskRunSecrets } = require('./runLineSecrets');
 const runTimeline = require('./runTimeline');
@@ -58,7 +59,6 @@ const { redactResults } = require('../reports/redactResults');
 const { usableUrlRefusal } = require('../utils/urlPolicy');
 const { administrationRefusal } = require('../services/simulatorAdmin');
 const { versionRefusal } = require('../utils/osdmVersion');
-const { frameworkConfigOf } = require('../api/helpers/configurationStore');
 const { runSettingsOf: traceRunSettingsOf } = require('../../public/js/trace-context');
 const { runZoneOf } = require('../../public/js/provider-time-zone');
 const RunExit = require('../../public/js/run-exit');
@@ -721,7 +721,8 @@ async function refusedDatafileText(datafilePath, runner) {
   // never marked FAILED, so whatever goes wrong here has to end as a refusal.
   try {
     const datafile = await datafileForChecks(datafilePath);
-    return runRefusal(templatesForRunner(datafile, runner));
+    // #1726: the file is walked once for a person while it is the same file.
+    return runRefusalFor(datafile, runner);
   } catch {
     return 'The data file could not be read, so it could not be checked and the run was not started. Try again; if it happens again, ask your Test Manager to check the data file.';
   }
@@ -731,9 +732,10 @@ async function refusedDatafileText(datafilePath, runner) {
 // framework holding "{{" refuses the run like a data file does.
 function refusedFrameworkText(companyId) {
   try {
-    const fwRow = get('SELECT config FROM test_frameworks WHERE company_id = ?', [companyId]);
-    if (!fwRow?.config) return null;
-    return frameworkRunRefusal(JSON.parse(colDecrypt(fwRow.config)));
+    // #1726: the framework kept for its stored text; the run's checks only read it.
+    const framework = storedFramework(companyId);
+    if (!framework.found) return null;
+    return frameworkRunRefusal(framework.value);
   } catch {
     return 'The Test Framework could not be read, so it could not be checked and the run was not started. Try again; if it happens again, ask your Test Manager to check the Test Framework.';
   }
@@ -747,9 +749,11 @@ async function refusedOsdmVersion(datafilePath, scenarioCode, companyId) {
   if (!datafilePath || !scenarioCode || !(await fsExists(datafilePath))) return null;
   try {
     const datafile = await datafileForChecks(datafilePath);
-    const fwRow = get('SELECT config FROM test_frameworks WHERE company_id = ?', [companyId]);
     let framework = {};
-    try { framework = fwRow?.config ? JSON.parse(colDecrypt(fwRow.config)) : {}; } catch { framework = {}; }
+    try {
+      const stored = storedFramework(companyId);
+      framework = stored.found ? stored.value : {};
+    } catch { framework = {}; }
     return versionRefusal(datafile, scenarioCode, framework.osdmVersion);
   } catch {
     return 'The data file could not be read, so its OSDM version could not be checked and the run was not started. Try again; if it happens again, ask your Test Manager to check the data file.';
@@ -1504,7 +1508,8 @@ async function writeEnvironment(run) {
   const { runId, companyRow, requestor, datafileUrl, scenarioOverride, extraHeaders, podMode, workspaceDir, runRealDir } = run;
   const runIdShort = runId.slice(0, 8);
   const envName    = `OTST_${companyRow.slug}_${runIdShort}_Env`;
-  const framework  = frameworkConfigOf(companyRow.id) || {};
+  // #1726: the framework the run's checks read, kept for its stored text.
+  const framework  = storedFrameworkObject(companyRow.id) || {};
   const traceSettings = traceRunSettingsOf(framework);
   // #1625: the zone in which the provider counts its days; none = UTC.
   const providerZone = runZoneOf(framework);

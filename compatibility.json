@@ -4,6 +4,17 @@
   "current_release": "2026.722",
   "releases": [
     {
+      "release": "2026.729",
+      "date": "2026-12-26",
+      "server": "1.11.680",
+      "collection": "OTST_V2.0.296",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.680 (#1726): four reads made at each run, each poll or each load are made once. The Test Framework a launch, a run's start and the queue panel read is kept, frozen, while its stored text is the same (utils/storedFramework.js; 64 companies and 16 MB at most, each company its own; a save is read again). The template check of a run's start is kept with the data file the runs of a batch share, per person. GET /v1/company/datafile parses the stored file once. The facets of a preview work out a scenario's capability once. Measured on the simulator's data file: the framework 0.128 ms a read, 0.012 ms from memory; the template check 9.6 or 28 ms at each run, now once per person and version of the file; the data file's read 27.4 to 14.9 ms (Test Manager) and 43.8 to 31.6 ms (tester); the facets 59.7 to 25.5 ms. Every answer is that of before (29,720 facets compared, none differs). Left as they are: the welcome page's news index, the queue panel's 3 s poll, the collection's reads inside a run. Tests: two new files and additions in five; 51 faults tried one at a time, 49 caught (5 by tests added for them), 2 that change nothing a caller can see. Collection unchanged (OTST_V2.0.296); no code of the simulator changes."
+      ]
+    },
+    {
       "release": "2026.728",
       "date": "2026-12-26",
       "server": "1.11.679",

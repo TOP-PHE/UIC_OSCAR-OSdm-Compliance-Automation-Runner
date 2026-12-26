@@ -273,6 +273,117 @@ describe('templatesForRunner — what the person running is told', () => {
   });
 });
 
+// #1726: the runs of a batch share one frozen file; it is walked once for a person.
+describe('runRefusalFor — the refusal of a run, kept with a frozen file', () => {
+  const { runRefusalFor, MAX_RUNNERS_KEPT } = require('../../src/utils/datafileTemplates');
+  const { deepFreeze } = require('../../src/utils/runDatafile');
+  const ME = 'tester@example.test';
+  const afresh = (df, runner) => runRefusal(templatesForRunner(df, runner));
+  const withTemplates = () => {
+    const df = datafile();
+    df.scenarios[0].label = TOKEN;
+    df.scenarios[1].scenarioType = TOKEN;
+    df.tripRequirements[1].secretField = TOKEN;
+    return df;
+  };
+  // A file whose scenarios count how often they are read.
+  function counted(df) {
+    const list = df.scenarios;
+    let reads = 0;
+    Object.defineProperty(df, 'scenarios', { enumerable: true, get() { reads++; return list; } });
+    return { df: deepFreeze(df), reads: () => reads };
+  }
+  const RUNNERS = [{ testManager: true, email: 'tm@example.test' }, { testManager: false, email: ME }, { testManager: false, email: 'other@example.test' },
+    { email: ME }, {}, undefined, { testManager: 'yes', email: ME }];
+
+  test('what runRefusal(templatesForRunner()) answers, for every runner, on a file with templates and on a clean one, frozen or not', () => {
+    for (const make of [withTemplates, datafile]) {
+      for (const runner of RUNNERS) {
+        const expected = afresh(make(), runner);
+        const frozen = deepFreeze(make());
+        expect(runRefusalFor(make(), runner)).toBe(expected);
+        expect(runRefusalFor(frozen, runner)).toBe(expected);
+        expect(runRefusalFor(frozen, runner)).toBe(expected);
+      }
+    }
+    expect(afresh(withTemplates(), RUNNERS[0])).toEqual(expect.any(String));
+    expect(afresh(datafile(), RUNNERS[0])).toBeNull();
+    // A Test Manager and a tester are not told the same.
+    expect(afresh(withTemplates(), RUNNERS[0])).not.toBe(afresh(withTemplates(), RUNNERS[1]));
+  });
+
+  test('a frozen file is walked once for a person: the next runs read nothing of it', () => {
+    const { df, reads } = counted(withTemplates());
+    const tm = runRefusalFor(df, RUNNERS[0]);
+    const after = reads();
+    expect(after).toBeGreaterThan(0);
+    for (let i = 0; i < 20; i++) expect(runRefusalFor(df, RUNNERS[0])).toBe(tm);
+    // Another Test Manager is told the same, from what is kept.
+    expect(runRefusalFor(df, { testManager: true, email: 'second@example.test' })).toBe(tm);
+    expect(reads()).toBe(after);
+    // A tester is another answer: the file is walked for them, once.
+    const tester = runRefusalFor(df, RUNNERS[1]);
+    const afterTester = reads();
+    expect(afterTester).toBeGreaterThan(after);
+    expect(tester).not.toBe(tm);
+    expect(runRefusalFor(df, RUNNERS[1])).toBe(tester);
+    expect(runRefusalFor(df, RUNNERS[0])).toBe(tm);
+    expect(reads()).toBe(afterTester);
+  });
+
+  test('only `testManager: true` is a Test Manager: any other value is the tester of that address, on a file a Test Manager already asked for', () => {
+    const df = deepFreeze(withTemplates());
+    const tm = runRefusalFor(df, RUNNERS[0]);
+    for (const testManager of ['yes', 1, {}, 'true']) {
+      const runner = { testManager, email: ME };
+      expect(runRefusalFor(df, runner)).toBe(afresh(withTemplates(), runner));
+      expect(runRefusalFor(df, runner)).toBe(runRefusalFor(df, { testManager: false, email: ME }));
+      expect(runRefusalFor(df, runner)).not.toBe(tm);
+    }
+  });
+
+  test('a clean file\'s answer, null, is kept like any other', () => {
+    const { df, reads } = counted(datafile());
+    expect(runRefusalFor(df, RUNNERS[1])).toBeNull();
+    const after = reads();
+    expect(runRefusalFor(df, RUNNERS[1])).toBeNull();
+    expect(reads()).toBe(after);
+  });
+
+  test('each tester has their own answer: one is never told what another sees', () => {
+    const df = deepFreeze(withTemplates());
+    const mine = runRefusalFor(df, { testManager: false, email: ME });
+    const theirs = runRefusalFor(df, { testManager: false, email: 'other@example.test' });
+    expect(mine).toBe(afresh(withTemplates(), { testManager: false, email: ME }));
+    expect(theirs).toBe(afresh(withTemplates(), { testManager: false, email: 'other@example.test' }));
+    expect(runRefusalFor(df, { testManager: false, email: ME })).toBe(mine);
+    // A tester whose address reads like the Test Manager's key is still a tester.
+    expect(runRefusalFor(df, { testManager: false, email: 'test manager' })).toBe(afresh(withTemplates(), { testManager: false, email: 'test manager' }));
+    expect(runRefusalFor(df, { testManager: true })).toBe(afresh(withTemplates(), { testManager: true }));
+  });
+
+  test('a file that is not frozen is walked at each call: a change in it is seen', () => {
+    const df = datafile();
+    expect(runRefusalFor(df, RUNNERS[0])).toBeNull();
+    df.scenarios[0].label = TOKEN;
+    expect(runRefusalFor(df, RUNNERS[0])).toBe(afresh(df, RUNNERS[0]));
+    expect(runRefusalFor(df, RUNNERS[0])).toEqual(expect.any(String));
+  });
+
+  test('what is not a data file is answered as before, and so many people are kept per file', () => {
+    for (const value of [null, undefined, 'text', 12, [], Object.freeze([]), Object.freeze({})]) {
+      expect(runRefusalFor(value, RUNNERS[0])).toBe(afresh(value, RUNNERS[0]));
+    }
+    const { df, reads } = counted(withTemplates());
+    const first = runRefusalFor(df, { testManager: false, email: 'tester-0@example.test' });
+    for (let i = 1; i <= MAX_RUNNERS_KEPT; i++) runRefusalFor(df, { testManager: false, email: `tester-${i}@example.test` });
+    const after = reads();
+    // The first one's answer was dropped with the others: it is worked out again, the same.
+    expect(runRefusalFor(df, { testManager: false, email: 'tester-0@example.test' })).toBe(first);
+    expect(reads()).toBeGreaterThan(after);
+  });
+});
+
 describe('templatesAddedBy — what a save may not add', () => {
   const legacy = () => {
     const df = datafile();

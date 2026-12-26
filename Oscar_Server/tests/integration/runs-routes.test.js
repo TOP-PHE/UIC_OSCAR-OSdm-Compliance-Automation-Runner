@@ -612,6 +612,68 @@ describe('GET /v1/runs/queue-status', () => {
     }
   });
 
+  // #1726: the panel asks every few seconds; the framework is decrypted once per stored version.
+  test('the limit is the framework\'s, read once while the framework is the same, and the new one after a save', async () => {
+    const SF = require('../../src/utils/storedFramework');
+    const store = (framework) => {
+      run('DELETE FROM test_frameworks WHERE company_id = ?', [covCompanyId]);
+      run('INSERT INTO test_frameworks (id, company_id, config) VALUES (?, ?, ?)', [uuidv4(), covCompanyId, colEncrypt(JSON.stringify(framework))]);
+    };
+    const limit = async () => {
+      const res = await request(app).get('/v1/runs/queue-status').set('Authorization', `Bearer ${covToken('company_user', covUserId)}`);
+      expect(res.status).toBe(200);
+      return res.body;
+    };
+    try {
+      store({ concurrentSessionLimit: 5, osdmVersion: '3.8' });
+      SF.forgetAll();
+      const first = await limit();
+      expect(first.concurrent_limit).toBe(5);
+      expect(first.slots_available).toBe(Math.max(0, 5 - first.slots_used));
+      for (let i = 0; i < 4; i++) expect((await limit()).concurrent_limit).toBe(5);
+      expect(SF.stats()).toMatchObject({ row: 1, memory: 4 });
+      store({ concurrentSessionLimit: 2 });
+      expect((await limit()).concurrent_limit).toBe(2);
+      expect(SF.stats()).toMatchObject({ row: 2, memory: 4 });
+      // A framework that names no limit, or zero: one run at a time.
+      store({ osdmVersion: '3.8' });
+      expect((await limit()).concurrent_limit).toBe(1);
+      store({ concurrentSessionLimit: 0 });
+      expect((await limit()).concurrent_limit).toBe(1);
+      run('DELETE FROM test_frameworks WHERE company_id = ?', [covCompanyId]);
+      expect((await limit()).concurrent_limit).toBe(1);
+    } finally {
+      run('DELETE FROM test_frameworks WHERE company_id = ?', [covCompanyId]);
+    }
+  });
+
+  test('acting in a provider, the limit is the provider\'s framework\'s, not the company\'s own', async () => {
+    const SF = require('../../src/utils/storedFramework');
+    const providerId = uuidv4();
+    const store = (companyId, framework) => {
+      run('DELETE FROM test_frameworks WHERE company_id = ?', [companyId]);
+      run('INSERT INTO test_frameworks (id, company_id, config) VALUES (?, ?, ?)', [uuidv4(), companyId, colEncrypt(JSON.stringify(framework))]);
+    };
+    run(`INSERT INTO companies (id, name, slug, parent_id) VALUES (?, 'Runs Coverage Provider', ?, ?)`, [providerId, `runs-coverage-co--p-${providerId.slice(0, 8)}`, covCompanyId]);
+    try {
+      store(covCompanyId, { concurrentSessionLimit: 5 });
+      store(providerId, { concurrentSessionLimit: 3 });
+      SF.forgetAll();
+      const asTm = () => request(app).get('/v1/runs/queue-status').set('Authorization', `Bearer ${covToken('test_manager', covTmId)}`);
+      const own = await asTm();
+      expect([own.status, own.body.company_id, own.body.concurrent_limit]).toEqual([200, covCompanyId, 5]);
+      const inProvider = await asTm().set('X-Provider-Id', providerId);
+      expect([inProvider.status, inProvider.body.company_id, inProvider.body.concurrent_limit]).toEqual([200, providerId, 3]);
+      // Each is kept for its own company: asked again, neither is read again and neither answers for the other.
+      expect((await asTm()).body.concurrent_limit).toBe(5);
+      expect((await asTm().set('X-Provider-Id', providerId)).body.concurrent_limit).toBe(3);
+      expect(SF.stats()).toMatchObject({ row: 2, memory: 2 });
+    } finally {
+      run('DELETE FROM test_frameworks WHERE company_id IN (?, ?)', [covCompanyId, providerId]);
+      run('DELETE FROM companies WHERE id = ?', [providerId]);
+    }
+  });
+
   test('falls back to concurrentLimit=1 when the stored framework config is unparsable', async () => {
     // Covers the try/catch around JSON.parse(colDecrypt(tfRow.config)) —
     // a row exists but its config isn't valid JSON.
