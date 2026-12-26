@@ -421,13 +421,12 @@ const REQUEST_SQL = `INSERT INTO run_requests
      (suite_id, run_id, company_id, request_name, http_method, http_url,
       http_status, duration_ms, context,
       request_body, request_headers, response_body, response_headers,
-      parent_request_id)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      parent_request_id, total, passed, failed, result, vendor_capability)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 const CHECK_SQL = `INSERT INTO run_assertions (request_id, suite_id, run_id, company_id,
       assertion_key, assertion_name, type, category, domain, offer_part, severity,
       passed, error_msg, expected_value, actual_value, parameterized)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-const REQUEST_TOTALS_SQL = `UPDATE run_requests SET total=?, passed=?, failed=?, result=?, vendor_capability=? WHERE id=?`;
 const SUITE_TOTALS_SQL = `UPDATE run_suites SET total=?, passed=?, failed=?, skipped=?, pass_rate=?, duration_ms=? WHERE id=?`;
 
 function noResults() {
@@ -592,7 +591,6 @@ async function planOf(runId, companyId, plain, reading) {
         suite: db.prepare(SUITE_SQL),
         request: db.prepare(REQUEST_SQL),
         check: db.prepare(CHECK_SQL),
-        requestTotals: db.prepare(REQUEST_TOTALS_SQL),
         suiteTotals: db.prepare(SUITE_TOTALS_SQL),
       },
       counts: noResults(),
@@ -653,11 +651,30 @@ function storeCheck(plan, ids, item, check) {
   );
 }
 
+// What a request's row says of its checks: how many, how many passed and
+// failed, its result, and what the answer says of the provider's support.
+// Counted from the checks themselves, before any is stored (#1720).
+function totalsOf(checks, httpStatus, reqName) {
+  const total = checks.length;
+  let passed = 0;
+  for (const check of checks) if (check.passed) passed++;
+  const failed = total - passed;
+  let result = 'SKIP';
+  if (failed > 0)     result = 'FAIL';
+  else if (total > 0) result = 'PASS';
+  return { total, passed, failed, result, capability: classifyVendorCapability(httpStatus, total, failed, reqName) };
+}
+
 // A request is stored in steps (#1240): its row (and its suite's, for the
-// first request of a suite) in one, then one step a check; its totals, and
-// its suite's after its last request, are written with its last check. A
-// slice checks its time after each step, so a request with many checks no
-// longer runs past the slice: 47 to 84 ms were seen on the test machine.
+// first request of a suite) in one, then one step a check; its suite's
+// totals are written with the last check of its last request. A slice checks
+// its time after each step, so a request with many checks no longer runs
+// past the slice: 47 to 84 ms were seen on the test machine.
+//
+// The row is written once, with its totals (#1720): a row holds the bodies
+// of its request and of its answer, and SQLite writes a whole row at each
+// change of it. The checks are read from the entry before the row is
+// written, so the totals are known then.
 function startRequest(plan, work) {
   const { group, item, first } = work;
   if (first) {
@@ -721,21 +738,22 @@ function startRequest(plan, work) {
   // The `context` column is JSON-extracted intent metadata (e.g.
   // refund mode, paxCount) — encrypted because it can carry custom
   // per-call values the vendor would prefer to keep private.
+  const checks = checksOf(entry);
+  const totals = totalsOf(checks, httpStatus, reqName);
   const requestId = plan.sql.request.run(
     group.suiteId, plan.runId, plan.companyId, reqName, method, url, httpStatus, duration,
     colEncrypt(context),
     colEncrypt(reqBody), colEncrypt(reqHeaders),
     colEncrypt(resBody), colEncrypt(resHeaders),
-    parentRequestId
+    parentRequestId,
+    totals.total, totals.passed, totals.failed, totals.result, totals.capability
   ).lastInsertRowid;
   if (url) storedOf(plan, group.scenario).push({ id: requestId, url });
   plan.counts.requests++;
   group.totals.duration += duration;
   work.requestId = requestId;
-  work.httpStatus = httpStatus;
-  work.checks = checksOf(entry);
+  work.checks = checks;
   work.stored = 0;
-  work.totals = { total: 0, passed: 0, failed: 0 };
 }
 
 function storeNextCheck(plan, work) {
@@ -744,20 +762,15 @@ function storeNextCheck(plan, work) {
   storeCheck(plan, { requestId: work.requestId, suiteId: group.suiteId }, item, check);
   work.stored++;
   plan.counts.assertions++;
-  work.totals.total++;
   group.totals.total++;
-  if (check.passed) { work.totals.passed++; group.totals.passed++; }
-  else { work.totals.failed++; group.totals.failed++; }
+  if (check.passed) group.totals.passed++;
+  else group.totals.failed++;
 }
 
+// After a request's last check: its row already holds its totals, so only
+// its suite's are left to write, after the suite's last request.
 function finishRequest(plan, work) {
-  const { group, item, last, totals } = work;
-  // Update request totals + vendor capability classification
-  let reqStatus = 'SKIP';
-  if (totals.failed > 0)     reqStatus = 'FAIL';
-  else if (totals.total > 0) reqStatus = 'PASS';
-  const capability = classifyVendorCapability(work.httpStatus, totals.total, totals.failed, item.reqName);
-  plan.sql.requestTotals.run(totals.total, totals.passed, totals.failed, reqStatus, capability, work.requestId);
+  const { group, item, last } = work;
   work.checks = null;   // stored: let them go,
   item.entry = null;    // and the entry with them
   if (last) {

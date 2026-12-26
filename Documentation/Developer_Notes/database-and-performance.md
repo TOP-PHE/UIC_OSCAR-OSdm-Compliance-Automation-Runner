@@ -468,10 +468,25 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   **#1240 (1.11.520): a slice checks its time after each check.** A
   request is stored in steps, `storeStep()`: `startRequest()` (its row,
   its suite's when first), `storeNextCheck()`, then `finishRequest()`
-  with the last check (totals, suite totals when last); `plan.next` is the
-  request being stored. With `sliceMs` 0 a slice is one step. A reader may
-  see a request whose totals are not written yet while the run stores (its
-  status is still RUNNING). Histogram `oscar_results_slice_seconds`.
+  with the last check (suite totals when last); `plan.next` is the
+  request being stored. With `sliceMs` 0 a slice is one step. Histogram
+  `oscar_results_slice_seconds`.
+  **#1720 (1.11.678): a request's row is written once, with its totals.**
+  A row of `run_requests` holds the bodies of its request and of its
+  answer, and SQLite writes a whole row at each change of it. The checks
+  of an entry are read before its row is written (`checksOf(entry)`), so
+  `totalsOf()` counts them then and `REQUEST_SQL` inserts `total`,
+  `passed`, `failed`, `result` and `vendor_capability` with the rest: **no
+  statement updates a request's row afterwards** (`results-store-slices`
+  reads the statements the store runs). A reader may see, while the run
+  stores (its status is still RUNNING), a request whose row counts checks
+  that are not all stored yet. The suite's totals are still written after
+  its last request: a suite's row is small. The rows stored are the same,
+  table by table: compared with the code of before on 600 drawn results
+  files under four slice settings and on 56 results files of the Bruno CLI
+  (118 suites, 836 requests, 10,082 checks). On those 56 files the log
+  takes 3 to 5 % fewer pages (the gain is for a request whose row and its
+  totals fell in two slices); the time is the same.
   **#1241 (1.11.521): statements kept.** `all`/`get`/`run` go through
   `statementFor(sql)` (a Map of 200, least recently used goes). **A test
   that reads the statements a route runs through `jest.spyOn(db,

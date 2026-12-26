@@ -289,6 +289,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A request's row is written once when a run's results are stored** (#1720; server 1.11.678, listed as 2026.727 without moving `current_release`).
+  - **Before:** a request's row was written with its bodies, then written again with its totals once its checks were stored. SQLite writes a whole row at each change of it, and a row holds the bodies of the request and of its answer.
+  - **Now** the checks of a request are counted before its row is written, and the row goes in with its totals (how many checks, how many passed and failed, its result, what the answer says of the provider's support). No statement changes a request's row afterwards.
+  - **Not changed:** the rows stored. The code of before and the new one store the same rows, table by table, from 600 drawn results files under four slice settings and from 56 results files of the Bruno CLI (118 suites, 836 requests, 10,082 checks). The slices and their 20 ms, the suite's totals (written after its last request) and what a report reads are as they were.
+  - **Measured on those 56 files:** the log takes 3 to 5 % fewer pages, and the time is the same. The gain is for a request whose row and whose totals fell in two slices.
+  - **While a run stores its results**, a request's row now counts checks that may not all be stored yet; before, its totals were empty until the last check. The run's status is still RUNNING then.
+  - **Tests:** 3 more in `results-store-slices.test.js`, and one reworded: no statement of the store changes a request's row after it is written; a row read between two slices already has its totals; what the answer says of the provider's support is in the row; the totals of a request without a check, with all passed and with some failed.
+  - **One fault at a time in the new code**, with a control run: 24 tried, 23 caught; the other changes nothing a reader can see (the count of failed checks made from the total or counted, the same number).
+  - **Documentation:** developer note *The database and the server's one thread*.
 - **A configured report reads 50 runs at most** (#1242; server 1.11.677, listed as 2026.726 without moving `current_release`).
   - **Before:** `POST /v1/reports/configured` built its report for as many runs as `run_ids` named, in one piece on the server's thread. Measured: 300 runs take 1.1 s of the thread, and 0.7 s more to write the answer.
   - **Now** `run_ids` names 50 runs at most. One more is answered 400, before any run is looked up; the answer names the maximum (`max_run_ids: 50`) and how many runs were named. A report over more runs is asked in several calls.
