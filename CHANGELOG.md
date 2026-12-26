@@ -289,6 +289,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A configured report reads 50 runs at most** (#1242; server 1.11.677, listed as 2026.726 without moving `current_release`).
+  - **Before:** `POST /v1/reports/configured` built its report for as many runs as `run_ids` named, in one piece on the server's thread. Measured: 300 runs take 1.1 s of the thread, and 0.7 s more to write the answer.
+  - **Now** `run_ids` names 50 runs at most. One more is answered 400, before any run is looked up; the answer names the maximum (`max_run_ids: 50`) and how many runs were named. A report over more runs is asked in several calls.
+  - **Not changed:** the Report Builder, which asks for one run; the report itself; who may read a run (a run the caller may not see is still 403 with `foreign_run_ids`); an empty list, still 400.
+  - **Every other heavy read was checked at the same time** and is already bounded or cut in turns (the coverage reports, a batch's archive, the comparison of two runs, the run lists), so no read is moved to a read-only connection in a worker thread: #1242 is closed on that.
+  - **Tests:** 4 more in `reports-routes.test.js` (the maximum is 50 and the OpenAPI document gives it; 51 runs are answered 400 with the maximum; the refusal comes before any run is looked up; 50 runs are answered).
+  - **One fault at a time in the new code**, with a control run: 16 tried, 16 caught.
+  - **Documentation:** the OpenAPI document; *Structured Test Report Feature*, 6.4; developer note *The database and the server's one thread*.
 - **The server's process names its heap, its thread pool and the time its public listener keeps a connection** (#1719; server 1.11.676, listed as 2026.725 without moving `current_release`).
   - **Before:** the three were Node's defaults. Node closes a connection nothing is sent on after 5 seconds, where the proxy in front (Traefik) keeps one 90 seconds; it sizes its heap from the memory it sees; and it reads files, resolves names, derives keys and compresses with four threads.
   - **Now, the public listener** keeps an idle connection 95 seconds and waits 100 seconds for a request's headers (`KEEP_ALIVE_TIMEOUT_MS`, `HEADERS_TIMEOUT_MS`, from one second to ten minutes): the proxy is the one that closes an idle connection. A value that cannot be used does not keep the server down: the default is taken, and a line of the start says which value and which default.

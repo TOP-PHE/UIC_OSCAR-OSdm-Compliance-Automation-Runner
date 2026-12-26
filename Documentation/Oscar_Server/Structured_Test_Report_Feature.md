@@ -346,6 +346,10 @@ POST /v1/reports/configured
 
 Returns a filtered report containing only assertions matching the criteria.
 
+Since server 1.11.677 (#1242) `run_ids` names 50 runs at most. One more is
+answered 400, with the maximum in `max_run_ids`; a report over more runs is
+asked in several calls. The Report Builder page asks for one run.
+
 ---
 
 ## 7. Certifier Report Configuration UI
