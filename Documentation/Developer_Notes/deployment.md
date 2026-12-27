@@ -102,6 +102,12 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - **A request of a CI step to this machine under a made-up name says
     `--noproxy '*'`**: with `--resolve` alone, a proxy the environment names
     is asked instead.
+  - **A CI step that gives nginx a new port looks that the port is free, and
+    that nginx has it after the reload.** GitHub's runner held 443 at the
+    step's first run: nginx could not bind it, the reload left what was
+    served before, and the only word of it was in nginx's error log
+    (`bind() to 0.0.0.0:443 failed`). The step takes 443, or the next port
+    free, and says which program holds a port it leaves.
   - **The daily check of the host reads a `proxy_pass` to an upstream block**
     that holds OSCAR's port (`proxy_upstreams()`), as one to the address. An
     installed check is installed again before the site is changed: the one

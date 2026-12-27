@@ -316,7 +316,13 @@ describe('HTTP/2 to the browser (#1727)', () => {
     const job = require('js-yaml').load(workflow).jobs.nginx;
     const step = job.steps.find(s => String(s.name).startsWith('HTTP/2 to the browser'));
     expect(step).toBeDefined();
-    const inOrder = ['listen 443 ssl; # managed by Certbot', 'sudo nginx -t', 'got=$(settled 1.1)', 'test "$got" = 1.1', COMMAND, 'sudo nginx -t', 'got=$(settled 2)', 'test "$got" = 2',
+    // The listener is written as certbot writes it, on 443 or, when the
+    // runner holds that port, on the next one free: nginx must have the port
+    // after the reload, or the step would ask something else.
+    const inOrder = ['for p in 443 8443 9443; do', 'taken=$(sudo ss -Hltnp "sport = :$p")', 'test -n "$port"',
+      'listen $port ssl; # managed by Certbot', 'sudo nginx -t', 'sudo systemctl reload nginx', 'bound=$(sudo ss -Hltn "sport = :$port")', 'test -n "$bound"',
+      '--resolve "oscar.example.com:$port:127.0.0.1"', 'got=$(settled 1.1)', 'test "$got" = 1.1', COMMAND,
+      'listen $port ssl http2; # managed by Certbot', 'sudo nginx -t', 'got=$(settled 2)', 'test "$got" = 2',
       'test "$sum" = "$(sha256sum < "$site")"', 'got=$(version --http1.1)', 'test "$enc" = gzip', 'http2 on;', `grep -F 'unknown directive "http2"' <<< "$said"`];
     let from = 0;
     for (const text of inOrder) {

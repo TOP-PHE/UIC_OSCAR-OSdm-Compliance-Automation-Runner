@@ -1006,19 +1006,39 @@ jobs:
         run: |
           set -euo pipefail
           site=/etc/nginx/sites-available/oscar
+          # The port of the job's TLS listener: 443, as certbot writes it, or
+          # the next one free. Something of GitHub's runner may hold 443:
+          # nginx then cannot bind it, and a reload that fails leaves what
+          # was served before. The guide's command reads no port.
+          port=''
+          for p in 443 8443 9443; do
+            taken=$(sudo ss -Hltnp "sport = :$p")
+            if [ -z "$taken" ]; then port=$p; break; fi
+            echo "port $p is taken on this machine: $taken"
+          done
+          test -n "$port"
+          echo "the TLS listener of this step: port $port"
           # A certificate of the job's own, and the TLS listener as certbot
           # writes it in the server block.
           sudo openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=oscar.example.com' \
             -keyout /etc/nginx/oscar-ci.key -out /etc/nginx/oscar-ci.crt 2> /dev/null
-          sudo sed -i 's|^    listen 80;$|    listen 80;\n    listen 443 ssl; # managed by Certbot\n    ssl_certificate /etc/nginx/oscar-ci.crt; # managed by Certbot\n    ssl_certificate_key /etc/nginx/oscar-ci.key; # managed by Certbot|' "$site"
-          test "$(grep -c '^    listen 443 ssl; # managed by Certbot$' "$site")" -eq 1
+          sudo sed -i "s|^    listen 80;\$|    listen 80;\n    listen $port ssl; # managed by Certbot\n    ssl_certificate /etc/nginx/oscar-ci.crt; # managed by Certbot\n    ssl_certificate_key /etc/nginx/oscar-ci.key; # managed by Certbot|" "$site"
+          test "$(grep -c "^    listen $port ssl; # managed by Certbot\$" "$site")" -eq 1
           sudo nginx -t
           sudo systemctl reload nginx
+          # nginx has the port once the reload is done.
+          bound=''
+          for i in $(seq 1 20); do
+            bound=$(sudo ss -Hltn "sport = :$port")
+            if [ -n "$bound" ]; then break; fi
+            sleep 0.5
+          done
+          test -n "$bound"
           # The HTTP version a client that offers HTTP/2 is answered in; a
           # reload takes a moment to reach every worker.
           # The requests go to this machine, whatever proxy the environment names.
-          https=(curl -sk --noproxy '*' --resolve oscar.example.com:443:127.0.0.1)
-          version() { "${https[@]}" -o /dev/null -w '%{http_version}' "$@" https://oscar.example.com/compatibility.json || true; }
+          https=(curl -sk --noproxy '*' --resolve "oscar.example.com:$port:127.0.0.1")
+          version() { "${https[@]}" -o /dev/null -w '%{http_version}' "$@" "https://oscar.example.com:$port/compatibility.json" || true; }
           settled() { local want="$1" got='' i; for i in $(seq 1 20); do got=$(version --http2); [ "$got" = "$want" ] && break; sleep 0.5; done; echo "$got"; }
           got=$(settled 1.1)
           echo "as certbot leaves the listener: HTTP/$got"
@@ -1026,7 +1046,7 @@ jobs:
           # The command of the installation guide (section 6).
           sudo sed -i -E '/^\s*listen\s[^;]*\bssl\b/{/\bhttp2\b/!s/\bssl\b/ssl http2/}' /etc/nginx/sites-available/oscar
           grep -n '^\s*listen' "$site"
-          test "$(grep -c '^    listen 443 ssl http2; # managed by Certbot$' "$site")" -eq 1
+          test "$(grep -c "^    listen $port ssl http2; # managed by Certbot\$" "$site")" -eq 1
           sudo nginx -t
           sudo systemctl reload nginx
           got=$(settled 2)
@@ -1041,7 +1061,7 @@ jobs:
           got=$(version --http1.1)
           echo "a client without HTTP/2: HTTP/$got"
           test "$got" = 1.1
-          enc=$("${https[@]}" --http2 -o /dev/null -D - -H 'Accept-Encoding: gzip' https://oscar.example.com/js/scenarios.js \
+          enc=$("${https[@]}" --http2 -o /dev/null -D - -H 'Accept-Encoding: gzip' "https://oscar.example.com:$port/js/scenarios.js" \
             | tr -d '\r' | awk -F': ' 'tolower($1) == "content-encoding" { print $2 }')
           echo "/js/scenarios.js over HTTP/2: content-encoding ${enc:-none}"
           test "$enc" = gzip
@@ -1063,6 +1083,7 @@ jobs:
         if: failure()
         run: |
           sudo tail -n 40 /var/log/nginx/error.log || true
+          sudo ss -ltnp || true
           cat "$RUNNER_TEMP/site.log" || true
           curl -s http://127.0.0.1:3001/__connections || true
 

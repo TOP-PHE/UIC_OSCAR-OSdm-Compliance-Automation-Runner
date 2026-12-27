@@ -405,6 +405,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - The CI job's stand-in is a Node server with the server's own time-outs
   - A count of lines in a file that has comments is anchored at the line's start
   - A request of a CI step to this machine under a made-up name says `--noproxy '*'`
+  - A CI step that gives nginx a new port looks that the port is free, and that nginx has it after the reload.
   - The daily check of the host reads a `proxy_pass` to an upstream block
 - Under `pipefail`, a text is given to `grep -q` by a here-string, never by a pipe
   - It gave the daily host check a wrong `differs`
