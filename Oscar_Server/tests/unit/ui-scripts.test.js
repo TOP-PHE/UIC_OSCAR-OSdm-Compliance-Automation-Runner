@@ -863,8 +863,9 @@ describe('pages — helpers taken out of nested conditionals (#527)', () => {
   describe('admin.html — how long a run\'s detail is kept (#1243)', () => {
     const esc = require('../../public/js/esc.js').esc;
     const configRangeHint = loadFunction('admin.html', 'configRangeHint', { esc });
-    const runDetailNote = loadFunction('admin.html', 'runDetailNote', { esc, Object, Number, String });
-    const text = (html) => html.replace(/<[^>]+>/g, '');
+    const runDetailSentences = loadFunction('admin.html', 'runDetailSentences', { Object, Number, String });
+    const runDetailNote = loadFunction('admin.html', 'runDetailNote', { esc, runDetailSentences });
+    const text = (info) => runDetailSentences(info).join(' ');
 
     test('a setting with a floor takes 0, or the floor at least; any other its two limits', () => {
       expect(configRangeHint({ type: 'number', min: 0, max: 3650, floor: 30 })).toBe('(0, or 30 – 3650)');
@@ -875,41 +876,52 @@ describe('pages — helpers taken out of nested conditionals (#527)', () => {
     });
 
     test('the runs that have their detail, those that wait, and no pass yet', () => {
-      const note = runDetailNote({ days: 90, with_detail: 23170, waiting: 12400, kept_shared: 0, last_pass: null });
-      expect(note).toContain('id="run-detail-note"');
-      expect(text(note)).toBe('23,170 finished runs have their detail today. 12,400 ended more than 90 days ago and wait for the next pass, which removes their detail and keeps their result. '
-        + 'No pass since the server started: the first comes ten minutes after a start, then one an hour, and none while a run is queued or running.');
+      const info = { days: 90, with_detail: 23170, waiting: 12400, kept_shared: 0, last_pass: null };
+      const words = '23,170 finished runs have their detail today. 12,400 ended more than 90 days ago and wait for the next pass, which removes their detail and keeps their result. '
+        + 'No pass since the server started: the first comes ten minutes after a start, then one an hour, and none while a run is queued or running.';
+      expect(text(info)).toBe(words);
+      // The note is one element that holds these words and nothing else.
+      const note = runDetailNote(info);
+      expect(note.startsWith('<div id="run-detail-note" style="')).toBe(true);
+      expect(note.endsWith('">' + words + '</div>')).toBe(true);
     });
 
     test('one run, the runs kept because they are shared, and the last pass with why it stopped', () => {
-      const note = text(runDetailNote({ days: 120, with_detail: 1, waiting: 0, kept_shared: 3,
-        last_pass: { at: '2026-12-27T10:15:30.000Z', days: 120, removed: 40, left: 2, stopped: 'runs_active', waiting: 5 } }));
-      expect(note).toContain('1 finished run has their detail today.');
-      expect(note).toContain('0 ended more than 120 days ago');
-      expect(note).toContain('3 as old keep their detail because they are shared with a certifier or an operator.');
-      expect(note).toContain('Last pass 2026-12-27 10:15 UTC: 40 removed, 2 left for the next pass (a file or a row could not be removed: see the server log); '
+      const note = text({ days: 120, with_detail: 1, waiting: 0, kept_shared: 3,
+        last_pass: { at: '2026-12-27T10:15:30.000Z', days: 120, removed: 40, left: 2, stopped: 'runs_active', waiting: 5 } });
+      expect(note).toBe('1 finished run has its detail today. 0 ended more than 120 days ago and wait for the next pass, which removes their detail and keeps their result. '
+        + '3 as old keep their detail because they are shared with a certifier or an operator. '
+        + 'Last pass 2026-12-27 10:15 UTC: 40 removed, 2 left for the next pass (a file or a row could not be removed: see the server log); '
         + 'it stopped because a run started, and goes on once none is queued or running.');
       for (const [stopped, words] of [['setting_changed', 'it stopped because the setting changed'], ['errors', 'it stopped on errors: see the server log'], ['off', 'the setting was 0']]) {
-        expect(text(runDetailNote({ days: 90, with_detail: 0, waiting: 0, kept_shared: 0, last_pass: { at: 'x', removed: 0, left: 0, stopped } }))).toContain(words);
+        expect(text({ days: 90, with_detail: 0, waiting: 0, kept_shared: 0, last_pass: { at: 'x', removed: 0, left: 0, stopped } })).toContain(words);
       }
       // A pass that reached its end says no reason.
-      expect(text(runDetailNote({ days: 90, with_detail: 0, waiting: 0, kept_shared: 0, last_pass: { at: '2026-12-27T10:15:30Z', removed: 7, left: 0, stopped: null } })))
+      expect(text({ days: 90, with_detail: 0, waiting: 0, kept_shared: 0, last_pass: { at: '2026-12-27T10:15:30Z', removed: 7, left: 0, stopped: null } }))
         .toMatch(/Last pass 2026-12-27 10:15 UTC: 7 removed\.$/);
     });
 
     test('0 days: every detail is kept, and nothing waits', () => {
-      const note = text(runDetailNote({ days: 0, with_detail: 12, waiting: 0, kept_shared: 0, last_pass: null }));
+      const note = text({ days: 0, with_detail: 12, waiting: 0, kept_shared: 0, last_pass: null });
       expect(note).toContain('12 finished runs have their detail today. Every detail is kept: the setting above is 0.');
       expect(note).not.toContain('wait for the next pass');
     });
 
     test('what the server sent is text: a value that is not a count is not drawn, a reason it does not know is not said', () => {
       const hostile = '<img src=x onerror=alert(1)>';
-      const note = runDetailNote({ days: hostile, with_detail: hostile, waiting: hostile, kept_shared: 1,
-        last_pass: { at: hostile, removed: hostile, left: 1, stopped: hostile } });
+      const info = { days: hostile, with_detail: hostile, waiting: hostile, kept_shared: 1,
+        last_pass: { at: hostile, removed: hostile, left: 1, stopped: hostile } };
+      expect(text(info)).toContain('? finished runs');
+      expect(text(info)).not.toContain('it stopped');
+      // A reason the page does not know adds nothing after the counts.
+      expect(text(info).endsWith('1 left for the next pass (a file or a row could not be removed: see the server log).')).toBe(true);
+      // The date of the last pass is the one value drawn as the server wrote
+      // it: the note draws it as text.
+      expect(text(info)).toContain('Last pass <img src=x onerr UTC');
+      const note = runDetailNote(info);
       expect(note).not.toContain('<img');
-      expect(text(note)).toContain('? finished runs');
-      expect(text(note)).not.toContain('it stopped');
+      expect(note).toContain('Last pass &lt;img src=x onerr UTC');
+      expect(note.match(/</g)).toHaveLength(2);
       expect(runDetailNote(null)).toBe('');
       expect(runDetailNote('text')).toBe('');
     });

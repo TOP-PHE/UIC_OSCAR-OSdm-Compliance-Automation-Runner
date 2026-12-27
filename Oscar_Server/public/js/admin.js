@@ -1116,34 +1116,38 @@ function configRangeHint(cfg) {
   return `(${esc(cfg.min)} – ${esc(cfg.max)})`;
 }
 
-// What the server says of the runs' detail (#1243, server_info.run_detail):
-// the finished runs that have theirs today, those that wait for the next
-// pass, those kept because they are shared, and the last pass. Every value is
-// the server's: a count is drawn as a whole number or not at all.
-function runDetailNote(info) {
-  if (!info || typeof info !== 'object') return '';
+// What the server says of the runs' detail (#1243, server_info.run_detail),
+// as sentences of text: the finished runs that have theirs today, those that
+// wait for the next pass, those kept because they are shared, and the last
+// pass. Every value is the server's: a count is written as a whole number or
+// not at all, and a reason the page does not know is not said.
+function runDetailSentences(info) {
   const n = (value) => (Number.isInteger(value) && value >= 0 ? value.toLocaleString('en-GB') : '?');
-  const runs = (value) => n(value) + (value === 1 ? ' finished run' : ' finished runs');
-  const parts = ['<strong>' + esc(runs(info.with_detail)) + '</strong> ' + (info.with_detail === 1 ? 'has' : 'have') + ' their detail today.'];
+  const parts = [info.with_detail === 1 ? '1 finished run has its detail today.' : n(info.with_detail) + ' finished runs have their detail today.'];
   if (info.days === 0) {
     parts.push('Every detail is kept: the setting above is 0.');
   } else {
-    parts.push('<strong>' + esc(n(info.waiting)) + '</strong> ended more than ' + esc(n(info.days)) + ' days ago and wait for the next pass, which removes their detail and keeps their result.');
-    if (info.kept_shared > 0) parts.push(esc(n(info.kept_shared)) + ' as old keep their detail because they are shared with a certifier or an operator.');
+    parts.push(n(info.waiting) + ' ended more than ' + n(info.days) + ' days ago and wait for the next pass, which removes their detail and keeps their result.');
+    if (info.kept_shared > 0) parts.push(n(info.kept_shared) + ' as old keep their detail because they are shared with a certifier or an operator.');
   }
   const last = info.last_pass;
-  if (last && typeof last === 'object') {
-    const when = esc(String(last.at || '').slice(0, 16).replace('T', ' ')) + ' UTC';
-    const why = { runs_active: 'it stopped because a run started, and goes on once none is queued or running', setting_changed: 'it stopped because the setting changed', errors: 'it stopped on errors: see the server log', off: 'the setting was 0' };
-    let text = 'Last pass ' + when + ': ' + esc(n(last.removed)) + ' removed';
-    if (last.left > 0) text += ', ' + esc(n(last.left)) + ' left for the next pass (a file or a row could not be removed: see the server log)';
-    if (last.stopped && Object.hasOwn(why, last.stopped)) text += '; ' + why[last.stopped];
-    parts.push(text + '.');
-  } else {
+  if (!last || typeof last !== 'object') {
     parts.push('No pass since the server started: the first comes ten minutes after a start, then one an hour, and none while a run is queued or running.');
+    return parts;
   }
+  const why = { runs_active: 'it stopped because a run started, and goes on once none is queued or running', setting_changed: 'it stopped because the setting changed', errors: 'it stopped on errors: see the server log', off: 'the setting was 0' };
+  let text = 'Last pass ' + String(last.at || '').slice(0, 16).replace('T', ' ') + ' UTC: ' + n(last.removed) + ' removed';
+  if (last.left > 0) text += ', ' + n(last.left) + ' left for the next pass (a file or a row could not be removed: see the server log)';
+  if (last.stopped && Object.hasOwn(why, last.stopped)) text += '; ' + why[last.stopped];
+  parts.push(text + '.');
+  return parts;
+}
+
+// The note under the setting: the sentences above, drawn as text.
+function runDetailNote(info) {
+  if (!info || typeof info !== 'object') return '';
   return '<div id="run-detail-note" style="font-size:12px;color:#546e7a;margin:-4px 0 14px;padding:10px 14px;background:#f5fcff;border-left:3px solid #0090D4;border-radius:4px">'
-    + parts.join(' ') + '</div>';
+    + esc(runDetailSentences(info).join(' ')) + '</div>';
 }
 
 // The id of a Server Config field. A setting the page only shows (#1363: the
