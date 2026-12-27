@@ -439,7 +439,7 @@ function logGoneHtml(removed) {
   var gone = Array.isArray(removed) ? removed : [];
   if (gone.length === 0) return '';
   return '<div class="log-empty">The log of ' + escHtml(gone.length) + ' of the runs of this report is no longer kept (removed on '
-    + escHtml(String(gone[gone.length - 1].detail_removed_at || '').slice(0, 10)) + ').</div>';
+    + escHtml(String(gone.at(-1).detail_removed_at || '').slice(0, 10)) + ').</div>';
 }
 
 function renderLogs() {
