@@ -288,8 +288,10 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   `noteRunTimes()` observes `oscar_run_step_seconds{step}` and writes one
   line in the run's log, at the normal end only (a refused or cancelled
   run gives none); `executeRun()` drops the run's entry in its `finally`.
-  The dispatcher looks at a pod once a second (`pollMs`): `pod` and `end`
-  are known to the second. **A new moment is a name in `MARKS` and a span
+  The dispatcher follows its pods by a watch (#1727, 1.11.686): `pod` and
+  `exit` are noted when the API server sends the pod's change. Until then
+  it looked once a second, and both were known to the second, late by up to
+  one. **A new moment is a name in `MARKS` and a span
   in `SPANS`; a new step is a label in `RUN_STEPS`, a word in
   `STEP_WORDS`, a row in *Metrics and monitoring* and in the panel's
   description** (`run-step-times.test.js` holds them together).
@@ -710,3 +712,54 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - **Proved by the CI on kind and on k3s**, where a run pod reaches the
     internal port by that name and the simulator by an address. Not measured:
     the questions a run saves.
+- **The dispatcher follows its pods by one watch, and a run reads what its
+  pod is, never what happened to it** (#1727, 1.11.686;
+  `run-dispatcher/podWatch.js`). Each run listed its own pod once a second
+  until then, from its Job made to its pod running, and again after its log
+  closed. Now the pods are listed once and watched, and a run reads its pod
+  in the copy the watch keeps (`follow(job)`: `now()`, `changed(ms)`).
+  - **One watch for every pod the dispatcher made** (its `managed-by`
+    label), not one per run: one connection and one list whatever the number
+    of runs, where a watch per run would open as many connections as there
+    are runs and list at each. It is open only while a run or a kept pod is
+    followed, and 30 s after: a dispatcher with no run asks nothing.
+  - **A watch that ends is followed by one list, and a new watch from the
+    position that list gives.** Whatever ended it: its time over (60 s,
+    `timeoutSeconds`), a lost connection, the server's word that the
+    position is too old (HTTP 410, or an `ERROR` line), a line that is not
+    one. **Never watch again from the last change received**: the list is
+    what makes a change that fell between two watches read, and what makes
+    one sent twice change nothing. A watch that ends as it began is asked
+    again after a pause that doubles, not in a loop.
+  - **What a pod was seen to be stays true; that a pod is not there, or is
+    late, is judged in step only** (from a list until its watch ends). A run
+    never ends as "pod gone" or "did not start" on a copy the API server no
+    longer confirms. An answer to the list that is not a list is a failure,
+    never "no pod".
+  - **The wait of #1272 is each run's own.** While the list or the watch
+    fails, a run gives up `RUN_DISPATCHER_API_WAIT_MS` after the later of the
+    failure's start and the moment it began to follow; a refusal waiting
+    cannot cure ends the runs that followed when it came, at once. The log
+    has one line for the outage (`watching the pods failed (…)`), and one
+    when it is over.
+  - **The Role gives `watch` on pods** (`runs/dispatcher-role.yaml`), and
+    nothing is written to a pod. Where the runs' namespace is still an
+    earlier release's, the list works and the watch is refused 403: the
+    pods are then listed every `pollMs` for all the runs together, the log
+    says once what to apply, and the watch is tried again every minute. The
+    Jobs are not watched: a Job that has no pod is read after 1, 2, 4 then
+    every 8 `pollMs`.
+  - **The time of a watch is what finds a connection lost without a word.**
+    Node's HTTP/1.1 client has no ping: a watch asked for 60 s and still
+    open 15 s past that is taken for lost. Raise `WATCH_SECONDS` and a
+    silent loss is followed for as long.
+  - **The stand-in API server is `tests/helpers/fake-kube-api.js`**, spoken
+    to by the dispatcher's own client. Its `s.beforeList` puts a change
+    between two watches, where no watch sends it. A test world waits for
+    its runs' removals before it closes its API server: a removal still
+    being tried keeps the test's process from ending.
+  - **Counted on the stand-in, at production's pace:** a run made 12, 21 and
+    44 calls when its pod took 3, 12 and 35 s to start (6, 15 and 38 lists);
+    it makes 6 of its own, and the pods are listed once and watched once a
+    minute for all the runs together. Ten runs at once: 210 calls, now 62.
+    Not measured: runs a minute on a cluster.

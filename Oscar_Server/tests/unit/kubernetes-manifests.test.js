@@ -538,8 +538,11 @@ describe('pod mode (option 4)', () => {
   test('the dispatcher may make and remove runs there, and nothing more', () => {
     const role = byKind(runsDocs, 'Role', 'oscar-dispatcher');
     const rights = role.rules.flatMap(r => r.resources.map(res => `${res}:${[...r.verbs].sort().join(',')}`)).sort();
-    // Secrets removed by label, never listed nor read (#1438).
-    expect(rights).toEqual(['jobs:create,delete,get,list', 'pods/log:get', 'pods:get,list', 'secrets:create,delete,deletecollection,patch']);
+    // Secrets removed by label, never listed nor read (#1438). Pods listed
+    // and watched (#1727): read, never written; the Jobs are not watched.
+    expect(rights).toEqual(['jobs:create,delete,get,list', 'pods/log:get', 'pods:get,list,watch', 'secrets:create,delete,deletecollection,patch']);
+    // What it watches is what it asks: the pods it made, by its own label.
+    expect(read('../../Oscar_Server/src/run-dispatcher/podWatch.js')).toContain('this.kube.watchPods(J.MANAGED_SELECTOR, version, this.seconds)');
     const binding = byKind(runsDocs, 'RoleBinding', 'oscar-dispatcher');
     expect(binding.roleRef).toMatchObject({ kind: 'Role', name: 'oscar-dispatcher' });
     expect(binding.subjects).toEqual([{ kind: 'ServiceAccount', name: 'oscar-dispatcher', namespace: 'oscar' }]);

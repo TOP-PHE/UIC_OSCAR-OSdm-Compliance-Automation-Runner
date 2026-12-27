@@ -69,14 +69,18 @@ function readAnswer(res, resolve, reject) {
 
 /**
  * A client of the namespace `namespace`.
- * @param {{ base: string, ca?: Buffer, token?: string, tokenFile?: string, namespace: string }} config
+ * @param {{ base: string, ca?: Buffer, token?: string, tokenFile?: string, namespace: string, timeoutMs?: number }} config
+ *   timeoutMs: how long a call may go unanswered (a followed log has no such limit).
  */
-function createKubeClient({ base, ca = null, token = null, tokenFile = null, namespace }) {
+function createKubeClient({ base, ca = null, token = null, tokenFile = null, namespace, timeoutMs = TIMEOUT_MS }) {
   const url = new URL(base);
   const transport = url.protocol === 'https:' ? https : http;
   const bearer = () => token || (tokenFile ? fs.readFileSync(tokenFile, 'utf8').trim() : '');
 
-  function call(method, path, { body, contentType = 'application/json', stream = false } = {}) {
+  // stream: the answer is given as it comes (a followed log, a watch), once
+  // its status says it is one. headersMs: how long such an answer's first
+  // line may take; a followed log sets none, its pod may be slow to answer.
+  function call(method, path, { body, contentType = 'application/json', stream = false, headersMs = 0 } = {}) {
     return new Promise((resolve, reject) => {
       const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
       const headers = { Authorization: `Bearer ${bearer()}`, Accept: 'application/json' };
@@ -89,12 +93,16 @@ function createKubeClient({ base, ca = null, token = null, tokenFile = null, nam
         headers,
         ca: ca || undefined,
       }, (res) => {
+        clearTimeout(firstLine);
         if (stream && res.statusCode >= 200 && res.statusCode < 300) return resolve(res);
         return readAnswer(res, resolve, reject);
       });
       // A followed log stays open as long as the run; any other call answers soon.
       // The code marks it as no answer, like a refused or reset connection (#1272).
-      if (!stream) req.setTimeout(TIMEOUT_MS, () => req.destroy(Object.assign(new Error('the API server did not answer in time'), { code: 'ETIMEDOUT' })));
+      const late = () => req.destroy(Object.assign(new Error('the API server did not answer in time'), { code: 'ETIMEDOUT' }));
+      if (!stream) req.setTimeout(timeoutMs, late);
+      const firstLine = stream && headersMs > 0 ? setTimeout(late, headersMs) : null;
+      req.on('error', () => clearTimeout(firstLine));
       req.on('error', reject);
       if (data) req.write(data);
       req.end();
@@ -117,6 +125,12 @@ function createKubeClient({ base, ca = null, token = null, tokenFile = null, nam
     deleteJob: (name) => call('DELETE', `/apis/batch/v1/namespaces/${ns}/jobs/${one(name)}?propagationPolicy=Background`),
     listJobs: (labels) => call('GET', `/apis/batch/v1/namespaces/${ns}/jobs?${selector(labels)}`),
     listPods: (labels) => call('GET', `/api/v1/namespaces/${ns}/pods?${selector(labels)}`),
+    // The changes of those pods after the position a list gave
+    // (metadata.resourceVersion), one line of JSON each, as they come
+    // (#1727). The API server ends the answer after `seconds`.
+    watchPods: (labels, resourceVersion, seconds) => call('GET',
+      `/api/v1/namespaces/${ns}/pods?watch=true&${selector(labels)}&resourceVersion=${encodeURIComponent(resourceVersion)}`
+      + `&timeoutSeconds=${encodeURIComponent(seconds)}`, { stream: true, headersMs: timeoutMs }),
     // sinceTime (RFC 3339, to the second) resumes a log cut short (#1272).
     followLog: (pod, container, sinceTime = null) => call('GET',
       `/api/v1/namespaces/${ns}/pods/${one(pod)}/log?container=${encodeURIComponent(container)}&follow=true`

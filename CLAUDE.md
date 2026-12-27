@@ -584,6 +584,15 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - The run image's resolver is glibc's
   - The dispatcher warns at its start, it does not refuse
   - Proved by the CI on kind and on k3s
+- The dispatcher follows its pods by one watch, and a run reads what its pod is, never what happened to it
+  - One watch for every pod the dispatcher made
+  - A watch that ends is followed by one list, and a new watch from the position that list gives.
+  - What a pod was seen to be stays true; that a pod is not there, or is late, is judged in step only
+  - The wait of #1272 is each run's own.
+  - The Role gives `watch` on pods
+  - The time of a watch is what finds a connection lost without a word.
+  - The stand-in API server is `tests/helpers/fake-kube-api.js`
+  - Counted on the stand-in, at production's pace:
 
 ### `server-routes.md`: Rules for any server route
 

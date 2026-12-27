@@ -16,9 +16,11 @@ rules:
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["create", "patch", "delete", "deletecollection"]
+  # Its runs' pods: listed once, then watched (#1727), where each run listed
+  # its own pod once a second. Nothing is written to a pod.
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list"]
+    verbs: ["get", "list", "watch"]
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]

@@ -19,178 +19,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
-const http = require('node:http');
 const { randomUUID, randomBytes } = require('node:crypto');
 const P = require('../../src/runner-agent/protocol');
 const J = require('../../src/run-dispatcher/jobSpec');
 const { createKubeClient, KubeError } = require('../../src/run-dispatcher/kube');
 const D = require('../../src/run-dispatcher/dispatcher');
 const { SERVER_SECRETS } = require('../../src/runner-agent/agent');
+// The stand-in Kubernetes API server: Jobs whose pods play a scenario.
+const { fakeApi, KUBE_TOKEN } = require('../helpers/fake-kube-api');
 
-const KUBE_TOKEN = 'kube-token';
 const AGENT_TOKEN = randomBytes(24).toString('hex');   // 48 characters
-
-// ── The stand-in API server ──────────────────────────────────────────────────
-// scripts: runId -> { lines, exitCode, reason, waiting, pending, hang, vanish, gone, goneAtLog, invalid, answerLost }
-// s.down (#1272): while set, the API does not answer: 'reset' closes every
-// connection, { status, message } answers that instead.
-function fakeApi() {
-  const s = { secrets: new Map(), jobs: new Map(), pods: new Map(), logs: new Map(), scripts: new Map(), calls: [], created: { jobs: [], secrets: [] }, down: null };
-  const matches = (obj, selector) => selector.split(',').every((pair) => {
-    const [k, v] = pair.split('=');
-    return (obj.metadata.labels || {})[k] === v;
-  });
-  const json = (res, status, body) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
-
-  function endPod(pod, exitCode, reason) {
-    const st = pod.status.containerStatuses[0];
-    if (st.state.terminated) return;
-    st.state = { terminated: { exitCode, reason } };
-    pod.status.phase = exitCode === 0 ? 'Succeeded' : 'Failed';
-    for (const res of s.logs.get(pod.metadata.name)?.watchers || []) res.end();
-  }
-  function emit(pod, line) {
-    const log = s.logs.get(pod.metadata.name);
-    log.lines.push(line);
-    for (const res of log.watchers) res.write(line);
-  }
-  function startPod(job) {
-    // A run's script, or a kept pod's (#1320), by its id.
-    const runId = job.metadata.labels[J.RUN_ID_LABEL] ?? job.metadata.labels[J.POD_ID_LABEL];
-    const script = s.scripts.get(runId) || { lines: ['bru output\n'], exitCode: 0 };
-    const startsAfterMs = script.startsAfterMs ?? 20;
-    if (script.gone) {                          // the Job ended before its pod was ever seen running
-      job.status = { conditions: [{ type: 'Failed', status: 'True', reason: script.gone }] };
-      return;
-    }
-    const name = `${job.metadata.name}-x1`;
-    const pod = {
-      metadata: { name, labels: { 'job-name': job.metadata.name } },
-      status: { phase: 'Pending', podIP: '10.1.0.9', containerStatuses: [{ name: J.CONTAINER, state: { waiting: { reason: 'ContainerCreating' } } }] },
-    };
-    s.pods.set(name, pod);
-    s.logs.set(name, { lines: [], watchers: [] });
-    if (script.waiting) { pod.status.containerStatuses[0].state = { waiting: { reason: script.waiting, message: 'cannot pull' } }; return; }
-    if (script.pending) return;
-    setTimeout(() => {
-      if (pod.status.containerStatuses[0].state.terminated) return;
-      pod.status.phase = 'Running';
-      pod.status.containerStatuses[0].state = { running: {} };
-      let i = 0;
-      const tick = setInterval(() => {
-        if (pod.status.containerStatuses[0].state.terminated) { clearInterval(tick); return; }
-        if (i < script.lines.length) { emit(pod, script.lines[i]); i += 1; return; }
-        clearInterval(tick);
-        if (script.hang) return;
-        if (script.vanish) {                      // the Job's deadline: the pod is removed
-          for (const res of s.logs.get(name).watchers) res.end();
-          s.pods.delete(name);
-          job.status = { conditions: [{ type: 'Failed', status: 'True', reason: 'DeadlineExceeded' }] };
-          return;
-        }
-        endPod(pod, script.exitCode, script.reason || (script.exitCode === 0 ? 'Completed' : 'Error'));
-      }, 5);
-    }, startsAfterMs);
-  }
-
-  const server = http.createServer((req, res) => {
-    let raw = '';
-    req.on('data', (c) => { raw += c; });
-    req.on('end', () => {
-      s.calls.push(`${req.method} ${req.url}`);
-      if (s.down === 'reset') return req.socket.destroy();
-      if (s.down) return json(res, s.down.status, { message: s.down.message });
-      if (req.headers.authorization !== `Bearer ${KUBE_TOKEN}`) return json(res, 401, { message: 'Unauthorized' });
-      const body = raw ? JSON.parse(raw) : null;
-      const url = new URL(req.url, 'http://api');
-      const parts = url.pathname.split('/').filter(Boolean);
-      const at = parts.indexOf('namespaces');                  // …/namespaces/<ns>/<kind>[/<name>[/log]]
-      const kind = parts[at + 2];
-      const name = parts[at + 3] === undefined ? null : decodeURIComponent(parts[at + 3]);
-      const selector = url.searchParams.get('labelSelector');
-      const store = { secrets: s.secrets, jobs: s.jobs, pods: s.pods }[kind];
-      if (parts.at(-1) === 'log') {
-        const podName = decodeURIComponent(parts.at(-2));
-        const pod = s.pods.get(podName);
-        const job = pod && s.jobs.get(pod.metadata.labels['job-name']);
-        if (job && s.scripts.get(job.metadata.labels[J.RUN_ID_LABEL])?.goneAtLog) {
-          // The deadline falls between the pod seen running and its log asked.
-          s.pods.delete(podName);
-          job.status = { conditions: [{ type: 'Failed', status: 'True', reason: 'DeadlineExceeded' }] };
-        }
-        if (!s.pods.has(podName)) return json(res, 404, { message: 'no pod' });
-        res.statusCode = 200;
-        const log = s.logs.get(podName);
-        for (const line of log.lines) res.write(line);
-        if (pod.status.containerStatuses[0].state.terminated) return res.end();
-        log.watchers.push(res);
-        return undefined;
-      }
-      if (req.method === 'POST') {
-        if (store.has(body.metadata.name)) return json(res, 409, { message: 'already exists' });
-        const script = s.scripts.get(body.metadata.labels?.[J.RUN_ID_LABEL]);
-        if (kind === 'jobs' && script?.invalid) return json(res, 422, { message: `Job.batch "${body.metadata.name}" is invalid` });
-        // #1276: the runs' quota updated by two creations at once; nothing made.
-        if (script?.conflicts?.[kind] > 0) {
-          script.conflicts[kind] -= 1;
-          return json(res, 409, {
-            kind: 'Status', reason: 'Conflict',
-            message: 'Operation cannot be fulfilled on resourcequotas "oscar-runs": the object has been modified; please apply your changes to the latest version and try again',
-          });
-        }
-        // Said to exist, yet not made (then read 404).
-        if (kind === 'jobs' && script?.saidToExist > 0) {
-          script.saidToExist -= 1;
-          return json(res, 409, { kind: 'Status', reason: 'AlreadyExists', message: `jobs.batch "${body.metadata.name}" already exists` });
-        }
-        const obj = { ...body, metadata: { ...body.metadata, uid: randomUUID() }, status: {} };
-        store.set(obj.metadata.name, obj);
-        s.created[kind].push(body);
-        if (kind === 'jobs') startPod(obj);
-        if (kind === 'jobs' && script?.answerLost && !script.lost) {
-          script.lost = true;                   // made, but its answer never arrives
-          return req.socket.destroy();
-        }
-        return json(res, 201, obj);
-      }
-      if (req.method === 'GET' && !name) return json(res, 200, { items: [...store.values()].filter((o) => !selector || matches(o, selector)) });
-      // deletecollection, by label (#1438).
-      if (req.method === 'DELETE' && !name) {
-        for (const [key, o] of [...store]) if (!selector || matches(o, selector)) store.delete(key);
-        return json(res, 200, { kind: 'Status', status: 'Success' });
-      }
-      const obj = store.get(name);
-      if (!obj) return json(res, 404, { message: 'not found' });
-      if (req.method === 'GET') return json(res, 200, obj);
-      if (req.method === 'PATCH') { Object.assign(obj.metadata, body.metadata); return json(res, 200, obj); }
-      if (req.method === 'DELETE') {
-        store.delete(name);
-        if (kind === 'jobs') {
-          for (const pod of [...s.pods.values()].filter((p) => p.metadata.labels['job-name'] === name)) {
-            endPod(pod, 143, 'Error');
-            setTimeout(() => s.pods.delete(pod.metadata.name), 30);
-          }
-        }
-        return json(res, 200, { status: 'Success' });
-      }
-      return json(res, 405, { message: 'no' });
-    });
-  });
-  const podOf = (runId) => s.pods.get(`${J.jobNameOf(runId)}-x1`);
-  return {
-    s,
-    server,
-    // The API server goes away: every log being followed is cut, not ended.
-    cut() {
-      for (const log of s.logs.values()) {
-        for (const res of log.watchers) res.destroy();
-        log.watchers.length = 0;
-      }
-    },
-    emitTo: (runId, line) => emit(podOf(runId), line),
-    endRun: (runId, exitCode) => endPod(podOf(runId), exitCode, exitCode === 0 ? 'Completed' : 'Error'),
-  };
-}
 
 // ── Set-up ───────────────────────────────────────────────────────────────────
 let api;
@@ -600,14 +438,18 @@ describe('when the Kubernetes API does not answer (#1272)', () => {
     const messages = await askPatient(req, {
       onMessage: (m) => {
         if (m.t !== 'started') return;
+        // The API server goes away: no new connection, and the watch of the pods is cut (#1727).
         api.s.down = 'reset';
+        api.cut();
         after(150, () => { api.s.down = null; });
       },
     });
     expect(messages.some((m) => m.t === 'refused')).toBe(false);
     expect(out(messages)).toBe('line 1\n');
     expect(last(messages)).toMatchObject({ t: 'exit', code: 4 });
-    expect(warnings().some((line) => line.includes('reading the pod failed (ECONNRESET)'))).toBe(true);
+    // One line for all the runs, where each run said "reading the pod failed" before the watch.
+    expect(warnings()).toContain('[run-dispatcher] watching the pods failed (ECONNRESET); trying again for up to 1 s');
+    expect(logged.some(([level, line]) => level === 'info' && line.includes('watching the pods went through (after'))).toBe(true);
   });
 
   test('a run that ends while its log is cut: its last lines are read once the API answers', async () => {

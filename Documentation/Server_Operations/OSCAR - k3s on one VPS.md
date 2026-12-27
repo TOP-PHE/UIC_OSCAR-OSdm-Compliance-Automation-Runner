@@ -1192,8 +1192,10 @@ curl -sS --retry 5 --retry-delay 3 -w '\nHTTP %{http_code}\n' "https://$HOST/hea
   pods start, because it holds the dispatcher's rights and a release may
   change them (2026.629: the dispatcher removes its runs' Secrets by label,
   `deletecollection`, and no longer lists them; without it, the dispatcher's
-  log says `leftovers not removed` at each start). What did not move prints
-  `unchanged`. The script also keeps this machine's own address closed to the
+  log says `leftovers not removed` at each start. 2026.736: it watches its
+  runs' pods; without it the runs go on, the pods listed once a second as
+  before, and its log says `the pods cannot be watched` once). What did not
+  move prints `unchanged`. The script also keeps this machine's own address closed to the
   run pods (section 4; #1502): **a machine installed before it gets that the
   first time this block is run**, and `networkpolicy.networking.k8s.io/oscar-run
   configured` is printed then. A release from before December 2026 has no

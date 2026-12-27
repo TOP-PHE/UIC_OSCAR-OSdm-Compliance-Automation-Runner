@@ -112,9 +112,10 @@ describe('the limits a new function is held to', () => {
   // 18 with #1423: the pages' scripts moved into public/js/<page>.js, where
   // ESLint reads them for the first time (15 and 2 functions that were there).
   // 112 since #1243: the record held 113, and one function of
-  // api/helpers/batchFailures.js came under the limit.
+  // api/helpers/batchFailures.js came under the limit. 111 since #1727:
+  // waitForPod() of run-dispatcher/dispatcher.js, rewritten on the watch.
   test.each([
-    ['eslint-suppressions.json', 112, 18],
+    ['eslint-suppressions.json', 111, 18],
     ['eslint-library-suppressions.json', 78, 20],
   ])('%s records no more than what was there', (name, complexity, lines) => {
     const record = recorded(name);
