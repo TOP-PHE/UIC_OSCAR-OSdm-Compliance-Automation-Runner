@@ -25,6 +25,12 @@
  * and the decryption, still one report at a time. The archive holds the same
  * files under the same names, byte for byte once extracted.
  *
+ * A report stored compressed (#1743) is the same raw DEFLATE at the same
+ * level, kept with its size and its CRC-32: it goes in the archive as it is
+ * stored (deflatedBytesEntry()), neither inflated nor compressed again. A
+ * report stored as it is, every one stored before, is compressed here as
+ * before.
+ *
  * X-Archive-Entries says how many files the archive will hold at most (the
  * reports found where they are kept), for a page to say how far a download
  * is: nothing may be decided on it. The size of the file cannot be said
@@ -69,7 +75,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { all } = require('../../db/db');
-const atRest = require('../../utils/at-rest');
+const reportFile = require('../../utils/reportFile');
+const { MAX_RESULT_BYTES } = require('../../utils/runResults');
 const zipFile = require('../../utils/zip');
 const logger = require('../../utils/logger');
 const { removedAt, WHAT_STAYS } = require('../../utils/runDetailGone');
@@ -141,12 +148,18 @@ function artifactFile(artifact) {
   return safePath.startsWith(ARTIFACTS_DIR + path.sep) ? safePath : null;
 }
 
-/** The artifact's bytes, read off the thread; null for one outside the artifacts folder, missing or unreadable. */
+/**
+ * The artifact as the archive takes it, read off the thread and a part at a
+ * time: `{ data }`, its bytes, for a report stored as it is, or
+ * `{ deflated, size, crc }` for one stored compressed (utils/reportFile.js).
+ * Null for one outside the artifacts folder, missing or unreadable, and for
+ * one that holds more than a file of a run does.
+ */
 async function readArtifact(artifact) {
   const file = artifactFile(artifact);
   if (!file) return null;
   try {
-    return await atRest.decryptFromFileAsync(file);
+    return await reportFile.readReportForArchive(file, { maxBytes: MAX_RESULT_BYTES });
   } catch {
     return null;   // skip an unreadable artifact, keep the rest
   }
@@ -271,12 +284,18 @@ function refuse(res, status, title, detail) {
   return res.status(status).json({ status, title, detail });
 }
 
-/** One more report in the archive: false when the file cannot go on (answered or cut here). */
-async function addEntry(res, zip, name, data, { fileName, about, idleMs, begin }) {
+/**
+ * One more report in the archive: false when the file cannot go on (answered
+ * or cut here). `report` is what readArtifact() gave.
+ */
+async function addEntry(res, zip, name, report, { fileName, about, idleMs, begin }) {
   let parts;
   try {
-    // Compressed off the thread; the entry takes its place once that is done.
-    parts = await zip.deflatedEntry(name, data);
+    // Stored compressed: its bytes as they are. Else compressed off the
+    // thread; the entry takes its place once that is done.
+    parts = report.deflated
+      ? zip.deflatedBytesEntry(name, report.deflated, report)
+      : await zip.deflatedEntry(name, report.data);
   } catch (err) {
     if (!res.headersSent) {
       refuse(res, 500, 'Zip failed', 'Could not build the report archive.');
@@ -335,9 +354,9 @@ async function archiveTo(res, runs, batchId, { mayRead, idleMs, begin }) {
       if (gone(res)) return undefined;
       continue;
     }
-    const data = await readArtifact(artifact);
-    if (data === null) continue;
-    if (!(await addEntry(res, zip, entryName(run, artifact, used), data, head))) return undefined;
+    const report = await readArtifact(artifact);
+    if (report === null) continue;
+    if (!(await addEntry(res, zip, entryName(run, artifact, used), report, head))) return undefined;
   }
   if (!zip.entries) return refuse(res, 404, 'No reports', noReportsText(runs));
   return res.end(zip.end());

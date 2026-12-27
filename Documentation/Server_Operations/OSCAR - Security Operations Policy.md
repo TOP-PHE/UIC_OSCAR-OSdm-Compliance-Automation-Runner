@@ -281,7 +281,9 @@ Backups inherit OSCAR's at-rest encryption envelope automatically:
   (v1.11.0)
 - `data/artifacts/*` — files written from v1.11.0+ are OSCAR1-enveloped;
   earlier files remain plaintext until naturally re-written or until the
-  optional bulk-encrypt script runs
+  optional bulk-encrypt script runs. From server 1.11.685 a run's report
+  files are compressed, then encrypted under the same key, in an envelope
+  of their own (`OSCARZ`): about a tenth of the size in a backup
 
 For **defence in depth**, the rolling backup tarballs are themselves
 encrypted with `gpg --symmetric --cipher-algo AES256` using a passphrase

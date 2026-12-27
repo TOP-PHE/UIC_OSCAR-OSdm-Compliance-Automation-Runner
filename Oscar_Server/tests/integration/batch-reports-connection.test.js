@@ -36,6 +36,7 @@ const jwt = require('jsonwebtoken');
 const { buildAppWithRoute } = require('../helpers/test-app');
 const { run } = require('../../src/db/db');
 const atRest = require('../../src/utils/at-rest');
+const reportFile = require('../../src/utils/reportFile');
 const logger = require('../../src/utils/logger');
 const { sendBatchReports: sendArchive, archivePlace, ARCHIVES_AT_ONCE } = require('../../src/api/helpers/batchReports');
 // The route names the file and notes the export (begin, #1682); these tests
@@ -115,14 +116,14 @@ function placesLeft(account) {
  * report waits for `open()`: the answer that reads it stays under way.
  */
 function watchReads() {
-  const real = atRest.decryptFromFileAsync;
+  const real = reportFile.readReportForArchive;
   const reads = new Map();
   let open;
   const opened = new Promise((resolve) => { open = resolve; });
-  jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+  jest.spyOn(reportFile, 'readReportForArchive').mockImplementation(async (file, options) => {
     reads.set(file, (reads.get(file) || 0) + 1);
     if (file === files.at(-1)) await opened;
-    return real(file);
+    return real(file, options);
   });
   return { of: (file) => reads.get(file) || 0, open };
 }
