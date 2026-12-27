@@ -73,8 +73,10 @@ Admin → OSDM Simulator holds its address and key:
 All metrics scraped from OSCAR's `/metrics` at 15s intervals (15-day retention);
 the simulator's every 30 s, see *The OSDM simulator* below.
 All logs shipped via Alloy (#1698; Promtail until then) from the log files Docker writes for each container
-(no Docker socket, #1434; indefinite retention by
-default — adjust in `OSCAR_Deploy/loki/loki-config.yaml` if disk pressure).
+(no Docker socket, #1434). Loki keeps them 30 days (#1727; until then,
+without a limit): `retention_period` in `OSCAR_Deploy/loki/loki-config.yaml`,
+and *OSCAR - Server Admin Guide*, 13.23, for another period and for what a
+server installed before does at the release.
 
 **Plus, since v1.8.0, an end-to-end watchdog stack:**
 
@@ -1075,7 +1077,7 @@ Steady state on a small VPS:
 |-----------|-----|------|
 | Prometheus | ~150 MB | ~500 MB (15d retention) |
 | Grafana | ~120 MB | ~50 MB |
-| Loki | ~80 MB | grows ~5-50 MB/day depending on log volume |
+| Loki | ~80 MB | ~5-50 MB/day depending on log volume, kept 30 days (#1727) |
 | Alloy | not measured on a Docker host yet (Promtail took ~30 MB) | minimal (positions file) |
 | Alertmanager (v1.8) | ~30 MB | minimal (silences, notification log) |
 | **Total added** | **~410 MB** | **~600 MB after 30d typical** |

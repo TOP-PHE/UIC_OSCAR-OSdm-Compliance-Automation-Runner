@@ -406,6 +406,16 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
 - A secret may come from a file
 - The disaster-recovery status is read only
 - Text answers are compressed by the proxy, never by OSCAR
+- The VPS's proxy keeps its connections to the server, and is the one that closes them
+  - The upstream's `keepalive_timeout` stays under the server's `KEEP_ALIVE_TIMEOUT_MS`
+  - The `Connection` header is empty while OSCAR has no WebSocket and no server-sent events.
+  - HTTP/2 is `listen … ssl http2;` on Ubuntu 24.04's nginx
+  - What nginx buffers is measured with a reader on a link of Ethernet's packet size, never over the loopback.
+  - The CI job's stand-in is a Node server with the server's own time-outs
+  - A count of lines in a file that has comments is anchored at the line's start
+  - A request of a CI step to this machine under a made-up name says `--noproxy '*'`
+  - A CI step that gives nginx a new port looks that the port is free, and that nginx has it after the reload.
+  - The daily check of the host reads a `proxy_pass` to an upstream block
 - Under `pipefail`, a text is given to `grep -q` by a here-string, never by a pipe
   - It gave the daily host check a wrong `differs`
   - A test of such a line gives it a long text
@@ -419,6 +429,13 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - A list of settings that spans lines ends each line with a comma, the last one too
   - A line read back from Loki is compared without a line break at its end
   - A promotion does not make the monitoring again
+- Loki keeps the logs 30 days and deletes none on request
+  - Loki 3 refuses retention without `compactor.delete_request_store`
+  - With retention on, Loki's own deletion mode serves `/loki/api/v1/delete` to whoever reaches it
+  - `disabled` makes Loki 3.7 write an error and a warning at every query
+  - A trial of the removal reads the disk and the compactor's figures, never a query.
+  - The retention is applied ten minutes after the start, then every quarter of an hour
+  - Loki and Alloy read their file at their start, and a promotion makes neither again
 - No container mounts the Docker socket
 - The VPS's `oscar` and `oscar-runner` containers are read-only
 - The volume the server shares with Alertmanager is the server's to write; Alertmanager only reads it

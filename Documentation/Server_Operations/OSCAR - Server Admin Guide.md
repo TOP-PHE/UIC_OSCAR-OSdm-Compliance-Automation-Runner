@@ -1269,7 +1269,7 @@ Every line of the audit log (13.10) written from the first start of server 1.11.
 | The e-mails | To every administrator whose account is in use: when the trail starts, when a check finds that it does not hold, when a command started it again. |
 | The alerts | `OscarAuditTrailBroken`, `OscarAuditTrailShorter`, `OscarAuditTrailNotChecked` (14.2), on a server with the monitoring. |
 | The lines of the audit log | `audit_trail_started`, `audit_trail_broken:<what>`, `audit_trail_checked:<state>` (a check an administrator asked for), `audit_trail_restarted:<reason>`. |
-| The copy outside the database | Each line written is also a line of the server's log, `audit line`, with its place in the trail. Loki keeps it. |
+| The copy outside the database | Each line written is also a line of the server's log, `audit line`, with its place in the trail. Loki keeps it as long as it keeps the logs: 30 days since #1727 (13.23). |
 
 - **What a check names:** a line changed (its e-mail, event, address, browser or time, or its account or company pointed at another), a line removed, a line added, the last lines removed, and the record of the trail removed or changed. It gives the place in the trail, the line's number and its time, never what the line says.
 - **What OSCAR does itself breaks nothing:** deleting an account or a company cuts the link of their lines, which stay. A check accepts a link that was cut and refuses one that names another account or company.
@@ -1282,7 +1282,7 @@ Every line of the audit log (13.10) written from the first start of server 1.11.
 **When the trail does not hold.**
 
 1. Read the card: the kind of break, the place, the line's number and time. **Check now** gives the present state.
-2. Read what was there. The server's log holds a copy of each line written since the trail started: in Grafana, *OSCAR · Logs*, search `audit line` around the time given. Each copy names its place (`seq`) and the line's number (`line`). A backup made before the break holds the lines themselves (*OSCAR - Disaster Recovery*).
+2. Read what was there. The server's log holds a copy of each line written since the trail started, for as long as Loki keeps the logs (30 days, 13.23): in Grafana, *OSCAR · Logs*, search `audit line` around the time given. Each copy names its place (`seq`) and the line's number (`line`). A backup made before the break holds the lines themselves (*OSCAR - Disaster Recovery*).
 3. Find who could write the database: an account on the server, a copy of a backup, a tool run in the container. No page and no route of OSCAR removes or changes a line.
 4. Once it is understood, start the trail again, giving the reason in a few words. From then on the lines written before are no longer covered; the reason is kept in the trail, and every administrator is told at the server's next check.
 
@@ -1345,13 +1345,15 @@ sudo journalctl -t oscar-host-check -n 8 --no-pager -o cat
 | `checkout` | `/opt/OSCAR` is at the tag of the release `compatibility.json` names, with no file changed, added or removed. What git is told to leave out (`.env`, `data/`) does not count. | `git -C /opt/OSCAR status` names the files. The collection and the compose files are read from this checkout: a file changed there is in service. Put it back, remove what was added, or run *Refresh collection* for the release. |
 | `scripts` | Each script installed outside the checkout (`oscar-refresh-collection`, `oscar-autoheal`, `oscar-host-check` and, where it is installed, `oscar-run-destinations` in `/usr/local/sbin`, and those of `/usr/local/lib/oscar-backup`) is the checkout's. | Expected after a release that changes one: read the new script, then install it again (the deploy script: *auto-deploy-setup.md*, *Updating the installed script*; the others: their own `…-schedule.sh install`). At any other time, a script root runs was changed. |
 | `containers` | Every container of the compose project runs the image the compose files name. | Expected after a release that moves an image of the monitoring: 13.8 says how to bring it to the pinned versions (13.20 for the move from Promtail to Alloy). |
-| `proxy` | Every block of nginx that hands requests to OSCAR's port sets `X-Forwarded-For` to the caller's address. | Without it OSCAR takes every caller for the proxy: the limits per address and the addresses of the audit log are wrong. Put the header lines of `OSCAR_Deploy/nginx/oscar.conf.example` back, `sudo nginx -t`, then reload nginx. |
+| `proxy` | Every block of nginx that hands requests to OSCAR's port sets `X-Forwarded-For` to the caller's address. A block counts when its `proxy_pass` names the port on this machine (`http://127.0.0.1:3001;`) or an `upstream` block that holds it (`http://oscar_server;`, the form of the example since #1727). | Without it OSCAR takes every caller for the proxy: the limits per address and the addresses of the audit log are wrong. Put the header lines of `OSCAR_Deploy/nginx/oscar.conf.example` back, `sudo nginx -t`, then reload nginx. |
 | `ssh` | `sshd -T` says no password, no keyboard-interactive sign-in, and root by key at most. | *OSCAR - Server Hardening*, 3.3. Make sure a key lets you in before you close the session. |
 | `firewall` | `ufw` is active and refuses what comes in by default. | *OSCAR - Server Hardening*, 3.4. |
 | `alerting` | The file Alertmanager reads starts as the one OSCAR writes, and OSCAR's user can write it. | 14.7. Until then the alerts go where the other file says, or nowhere. |
 | `destinations` | The runs' container connected to nothing but what OSCAR knows: the endpoints registered and this host's resolver. Only where the noting is installed (13.19); elsewhere the line is skipped. | 13.19 says what each word of the line means, and what to do when a destination is not known. |
 
 **A check installed before #1721** is installed again once (the line above): the check now reads the checkout through git as the checkout's owner, with `setpriv` (util-linux, which Ubuntu and Debian have), and makes its result in a folder of root's before it moves it beside the database. Until then its `scripts` line says that the installed copy differs from the checkout's. Where `setpriv` cannot be run, the `checkout` line reads unknown.
+
+**A check installed before #1727** does not know a `proxy_pass` to an `upstream` block. Install it again before the site of nginx is moved to that form (*installation-guide.md*, section 6): otherwise its `proxy` line reads unknown (`no_proxy_block_found`) from the next pass, and `OscarHostCheckDiffers` is sent. A host whose site still names the address needs nothing: the check reads both forms.
 
 **A check installed before server 1.11.669** has eight lines. Until it is installed again, the card shows the ninth as left out, with the word to install the check again, and the line `scripts` of its next pass says that the installed check is not the checkout's.
 
@@ -1689,6 +1691,62 @@ The data files of the companies and the other encrypted files are written as bef
 **Copying, backing up, restoring.** The scripts copy files as they are and need nothing new: `oscar-backup.sh`, `oscar-restore.sh`, `kubernetes/oscar-data.sh`. `encrypt-existing-artifacts.sh` leaves a compressed report as it is, like any file already encrypted. A backup restored on a server of 1.11.685 or later reads whatever form its files have.
 
 **Going back to an earlier server version.** A server before 1.11.685 does not know the compressed form. If you go back to one, the report files of the runs stored since the upgrade cannot be read there: such a report opened or downloaded, alone or in a batch's ZIP, is given as it is stored, which is encrypted bytes and not the report, and a comparison of such a run answers that its results cannot be read. Nothing is lost. The files are intact, and the runs, their checks with their failure texts, their warnings, their requests and their log are in the database, which this version does not change: the pages and the reports that read them say the same. The reports open again once the server is at 1.11.685 or later. The runs stored before the upgrade, and those the earlier version stores after you went back, are read by both.
+
+### 13.23 How long the logs are kept (#1727)
+
+Loki keeps a log line 30 days, counted from the line's own time, and removes what is older. Until #1727 it removed nothing, on the disk a Docker host shares with OSCAR's database. The period is one line of `OSCAR_Deploy/loki/loki-config.yaml`, the file a Docker host and a cluster both read:
+
+```yaml
+limits_config:
+  retention_period: 30d
+```
+
+**What this covers.** The containers' logs: the server's, the runner's and the monitoring's, which *OSCAR · Logs* and the log panel of *OSCAR · Overview* read. Not the database, not a run's results or its own output (13.21), not Prometheus's figures (15 days, its own setting).
+
+**The copy of the audit lines is among them.** The server writes each line of the audit log in its log too (13.14), and that copy is now kept 30 days like the rest. The audit log itself is in the database and is kept without a limit, with the backups. If the copy must stay longer, give the logs a longer period.
+
+**Another period.** Change that line: 24 hours at least, in hours or days (`90d`, `2160h`); `0` keeps everything. Then make Loki's container again (below). A shorter period removes the older lines at the compactor's next pass; a longer one brings back nothing already removed. The file is the checkout's: changed on the server only, the daily check reports the checkout as differing (13.15). For a period that lasts, change the line in the repository the server is deployed from.
+
+**At the release that brings this**, as the deploy user. A promotion does not do it: it makes `oscar` and `oscar-runner` again and leaves the monitoring as it runs. Loki and Alloy read their files when they start:
+
+```bash
+cd /opt/OSCAR/OSCAR_Deploy
+FILES=$(sudo docker inspect oscar --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
+C="docker compose $(printf -- '-f %s ' ${FILES//,/ })"
+sudo $C up -d --no-deps --force-recreate loki alloy
+```
+
+Loki's volume stays, with every log it holds. While Loki is away, Alloy keeps where it was in each file, and sends the lines written meanwhile once Loki answers.
+
+**What happens then:**
+
+- **Ten minutes after Loki's start**, its compactor makes a first pass and takes out of the index, at once, everything older than 30 days. On a server that has kept its logs for months, that is most of them.
+- **Two hours later** their files leave the disk: this is when the room comes back. Nothing brings them back.
+- Then a pass every quarter of an hour: each takes out what has become older than 30 days.
+- For a while after a pass, a query for a time that was taken out may still be answered, from what Loki holds in memory: 20 minutes in a trial.
+
+**To check**, ten minutes after the start for the second line, two hours later for the third:
+
+```bash
+curl -s http://127.0.0.1:3100/config | grep -E '^ *(retention_enabled|retention_period|deletion_mode):'
+curl -s http://127.0.0.1:3100/metrics | grep '^loki_compactor_apply_retention_last_successful_run_timestamp_seconds'
+sudo du -sh "$(sudo docker volume inspect -f '{{.Mountpoint}}' "$(sudo docker volume ls -q --filter label=com.docker.compose.volume=loki-data)")"
+```
+
+- The first prints `retention_enabled: true`, `deletion_mode: disabled` and `retention_period: 30d` (and a `retention_period: 0s`, which is another setting's own and is not in use). Without them, Loki still runs with its earlier file: its container was not made again.
+- The second prints nothing until the first pass, then the time of the last pass (seconds since 1970: `date -d @<the number without its decimals>`).
+- The third is the room Loki's logs take on the disk.
+
+**No deletion on request.** With the removal by age on, Loki would also accept a request to delete logs (`/loki/api/v1/delete`) from whoever reaches it, and Loki has no sign-in of its own: reaching it takes an account on the machine, or the right to edit an alert's contact point in Grafana. The file refuses it (`deletion_mode: disabled`): a request is answered 403, and logs leave by their age only. The price is in Loki's own log: Loki 3.7 writes an error and a warning at every query it answers, both saying `deletion is not available for this tenant`. Nothing has failed. Alloy leaves those two lines out of what it sends to Loki, so the dashboards do not show them and Loki does not store them; `docker logs oscar-loki` does, within the size Docker keeps for a container (13.8).
+
+**On a cluster** the same file is in a ConfigMap. Apply the monitoring again, then restart Loki, which reads its file at its start:
+
+```bash
+sudo kubectl apply -k OSCAR_Deploy/kubernetes/monitoring/stack     # or the folder you apply: monitoring/site
+sudo kubectl -n monitoring rollout restart statefulset/loki
+```
+
+The cluster's Alloy reads the pods of the namespace `oscar` only: Loki's two lines stay in its own pod's log.
 
 ## 14. Operational Monitoring & Alerting (v1.8)
 

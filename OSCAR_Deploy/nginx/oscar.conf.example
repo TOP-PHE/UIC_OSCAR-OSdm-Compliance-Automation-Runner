@@ -3,7 +3,8 @@
 # Copy to /etc/nginx/sites-available/oscar, replace the domain, enable with
 #   sudo ln -s /etc/nginx/sites-available/oscar /etc/nginx/sites-enabled/
 #   sudo nginx -t && sudo systemctl reload nginx
-# then run certbot to add the TLS listener (see the VPS Deployment Guide).
+# then run certbot to add the TLS listener (see the VPS Deployment Guide), and
+# add "http2" to the listener it wrote (below, "HTTP/2 to the browser").
 #
 # OSCAR listens on 127.0.0.1:3001 only (see OSCAR_Deploy/docker-compose.yml);
 # nginx is the only public entry point. Terminate TLS here and proxy to the app.
@@ -17,9 +18,41 @@
 # security boundary. Do not put a plain TCP/stream forwarder in front of OSCAR
 # without this header; you lose correct client IPs in logs and rate limiting.
 
+# The server, and the connections nginx keeps open to it (#1727). A proxy_pass
+# to an address opens a connection for each request and closes it after the
+# answer; a page of OSCAR is some twenty requests, and the Dashboard asks
+# again every 3 s. Through this block a connection that has answered is kept
+# and used for the next request. It needs the two lines marked below in the
+# location: HTTP/1.1, and no "Connection: close".
+upstream oscar_server {
+    server 127.0.0.1:3001;
+
+    # How many idle connections each nginx worker keeps. Not a limit on the
+    # connections in use: under more requests at once, nginx opens more and
+    # closes those it cannot keep.
+    keepalive 16;
+
+    # An idle connection is closed after a minute. This is nginx's default,
+    # written here because it must stay under the time OSCAR keeps an idle
+    # connection: 95 s (KEEP_ALIVE_TIMEOUT_MS). The proxy must be the one that
+    # closes it: a request sent on a connection the server has just closed is
+    # answered 502.
+    keepalive_timeout 60s;
+}
+
 server {
     listen 80;
     server_name oscar.example.com;          # ← your domain
+
+    # HTTP/2 to the browser (#1727). certbot writes the TLS listener in this
+    # block as "listen 443 ssl;", which serves HTTP/1.1 only: a browser then
+    # opens six connections and waits its turn on them. Add "http2" to that
+    # line once certbot has written it:
+    #     listen 443 ssl http2; # managed by Certbot
+    # This is the form of nginx up to 1.25.0, Ubuntu 24.04's 1.24 included,
+    # which refuses the line "http2 on;". From nginx 1.25.1 that line, written
+    # in this block, is the form to use, and the one above is deprecated.
+    # The installation guide (section 6) gives the command and the check.
 
     # No version in the Server header nor in nginx's own error pages.
     server_tokens off;
@@ -47,15 +80,34 @@ server {
     gzip_types      application/json application/problem+json application/javascript text/javascript text/css text/plain text/csv application/xml image/svg+xml;
 
     location / {
-        proxy_pass         http://127.0.0.1:3001;
+        proxy_pass         http://oscar_server;
+        # The two lines that let a connection to the server be used again
+        # (the upstream block above). OSCAR has no WebSocket and no
+        # server-sent events, so no request asks to change protocol and the
+        # Connection header is sent empty for all of them. (Grafana's
+        # location, oscar-metrics.conf.snippet, keeps its own Upgrade lines.)
         proxy_http_version 1.1;
-        proxy_set_header   Upgrade $http_upgrade;
-        proxy_set_header   Connection 'upgrade';
+        proxy_set_header   Connection "";
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
         proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header   X-Forwarded-Proto $scheme;
-        proxy_cache_bypass $http_upgrade;
+
+        # Where nginx holds an answer while the browser takes it (#1727).
+        # nginx's own sizes hold 36 KB of it. OSCAR, on the same machine,
+        # writes faster than a browser reads, and what is over goes through a
+        # temporary file (/var/lib/nginx/proxy), on the disk the database is
+        # on. With these sizes an answer of up to 1 MB stays in memory: nearly
+        # every JSON answer and the Test Config script. A longer one (a large
+        # data file, a report, the archive of a batch) still uses the file for
+        # what is over. Measured on Ubuntu's nginx 1.24, the reader on a link
+        # of Ethernet's packet size: answers of 573 KB and 930 KB used a file
+        # with nginx's own sizes and none with these; one of 2.4 MB used one
+        # with both. A buffer is taken when an answer needs it, and all are
+        # given back at its end.
+        proxy_buffer_size       16k;
+        proxy_buffers           64 16k;
+        proxy_busy_buffers_size 128k;
 
         # Bruno runs can take several minutes — allow long-running requests.
         proxy_read_timeout    660s;

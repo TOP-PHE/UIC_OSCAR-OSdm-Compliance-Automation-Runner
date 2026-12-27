@@ -218,28 +218,30 @@ certificate in 30 seconds.
 
 ```bash
 sudo tee /etc/nginx/sites-available/oscar.example.org <<'EOF'
+# The OSCAR container (bound to 127.0.0.1:3001 in compose), and the
+# connections nginx keeps open to it: closed after a minute idle, under the
+# 95 s OSCAR keeps one.
+upstream oscar_server {
+    server 127.0.0.1:3001;
+    keepalive 16;
+    keepalive_timeout 60s;
+}
 server {
     listen 80;
     server_name oscar.example.org;
     server_tokens off;   # no nginx version in the Server header
     # Security headers: OSCAR sends its own; add none here, hide none.
 
-    # Reverse proxy to the OSCAR container (bound to 127.0.0.1:3001 in compose)
     location / {
-        proxy_pass         http://127.0.0.1:3001;
+        proxy_pass         http://oscar_server;
         proxy_http_version 1.1;
+        proxy_set_header   Connection        "";
         proxy_set_header   Host              $host;
         proxy_set_header   X-Real-IP         $remote_addr;
         proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header   X-Forwarded-Proto $scheme;
-        proxy_set_header   Upgrade           $http_upgrade;
-        proxy_set_header   Connection        $connection_upgrade;
         proxy_read_timeout 300;
     }
-}
-map $http_upgrade $connection_upgrade {
-    default upgrade;
-    ''      close;
 }
 EOF
 
@@ -256,6 +258,17 @@ sudo certbot --nginx -d oscar.example.org
 
 Certbot rewrites your nginx file to add the SSL block + auto-renewal. From
 this point on, `https://oscar.example.org` works.
+
+The listener certbot writes (`listen 443 ssl;`) serves HTTP/1.1 only. For
+HTTP/2, on the nginx of Ubuntu 24.04 (the *installation guide*, section 6,
+says why this form, and gives the full site with compression and buffers:
+`OSCAR_Deploy/nginx/oscar.conf.example`):
+
+```bash
+sudo sed -i -E '/^\s*listen\s[^;]*\bssl\b/{/\bhttp2\b/!s/\bssl\b/ssl http2/}' /etc/nginx/sites-available/oscar.example.org
+sudo nginx -t && sudo systemctl reload nginx
+curl -s -o /dev/null -w 'HTTP/%{http_version}\n' --http2 https://oscar.example.org/index.html     # HTTP/2
+```
 
 > If you're enabling the optional observability stack (Step 8), you'll add
 > three more nginx blocks for `/grafana/`, `/prometheus/`, `/auth/sso-check/`.
