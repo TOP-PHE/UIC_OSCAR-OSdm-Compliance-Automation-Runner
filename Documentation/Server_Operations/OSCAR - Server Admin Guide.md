@@ -387,6 +387,8 @@ To restore, stop the server, replace `oscar.db` with the backup, and restart.
 
 Since server 1.11.684 the server removes the report files of old runs itself, with the rest of their detail: `data/artifacts/` holds one folder per run whose detail is kept, 90 days by default (section 13.21). Nothing has to be deleted by hand, and nothing should be: a folder removed by hand leaves the run's rows as they were, and its report links answer "not found".
 
+Since server 1.11.685 a run's report files are stored compressed, then encrypted: the folder of a run takes about a tenth of what it took (section 13.22).
+
 ---
 
 ## 9. Common Issues and Fixes
@@ -1659,6 +1661,35 @@ A run is kept in two parts.
 
 **There is no way back** for a run whose detail was removed, other than a backup: check the number of days before the first pass.
 
+### 13.22 A run's report files are stored compressed (server 1.11.685, #1743)
+
+A run leaves two report files in `data/artifacts/<run id>/`: its HTML report and its JSON results. They are text, and they were 70 % of what a production server stored (20 GB beside a database of 8.8 GB, measured on 2026-12-27). Since server 1.11.685 the server compresses each of them when it stores it, then encrypts it. Nothing is to set and nothing shows in the pages: a report opens and downloads as the same file as before, byte for byte.
+
+**What it gives.** A report file takes about a tenth of the place it took: production's own reports were measured at 10.3 times smaller (96 HTML reports and 96 results files, 68 MB), and a scratch set of 100 runs of the same shape went from 72.6 MB to 8.6 MB. A run's folder is about 0.07 MB where it was 0.71 MB on average. The backup of `data/artifacts/` shrinks by as much as the new runs replace the old ones; the database is not concerned.
+
+**The files of before are left as they are.** Nothing converts them: the server reads both forms for ever, and the pass of section 13.21 removes the old ones as they reach the number of days kept. So the folder's size goes down over those days, not on the day of the upgrade.
+
+**Telling the two forms apart.** A file's first six bytes say which it is, and nothing else of it can be read without the key:
+
+```bash
+sudo head -c 6 /opt/OSCAR/.../data/artifacts/<run id>/.bru_results.json
+# "OSCARZ": compressed, then encrypted (stored by 1.11.685 or later)
+# "OSCAR1": encrypted as it is (stored before, or a report that compression
+#           does not make smaller, such as a report of a few bytes)
+```
+
+The data files of the companies and the other encrypted files are written as before (`OSCAR1`): only a run's report files are compressed.
+
+**What the limits count.** The limits on what a run may leave (100 MB a file; 50 files and 200 MB a run for a run in a pod of its own) are on the reports as the run wrote them, as before, not on what they take on the disk. The same for `oscar_run_results_bytes` in `/metrics`.
+
+**The server's thread.** Compressing and reading back are done in the process's thread pool, not on the server's thread. Measured on the 100 runs above, on a development machine: the thread is held as long as before while a run's files are written and its results stored (10.9 ms a run before, 10.8 after, 7 of them the storing of the checks, which is unchanged), and the archive of a batch's reports takes a quarter of the thread's time it took, since it puts a compressed report in as it is stored.
+
+**A file that cannot be read.** A compressed file that was cut, changed where it is kept, or that is not the report that was stored is refused and answered as any report file that cannot be read: the report link answers an error, the batch's ZIP leaves that report out, a comparison says the results cannot be read. The server never gives the bytes of such a file.
+
+**Copying, backing up, restoring.** The scripts copy files as they are and need nothing new: `oscar-backup.sh`, `oscar-restore.sh`, `kubernetes/oscar-data.sh`. `encrypt-existing-artifacts.sh` leaves a compressed report as it is, like any file already encrypted. A backup restored on a server of 1.11.685 or later reads whatever form its files have.
+
+**Going back to an earlier server version.** A server before 1.11.685 does not know the compressed form. If you go back to one, the report files of the runs stored since the upgrade cannot be read there: such a report opened or downloaded, alone or in a batch's ZIP, is given as it is stored, which is encrypted bytes and not the report, and a comparison of such a run answers that its results cannot be read. Nothing is lost. The files are intact, and the runs, their checks with their failure texts, their warnings, their requests and their log are in the database, which this version does not change: the pages and the reports that read them say the same. The reports open again once the server is at 1.11.685 or later. The runs stored before the upgrade, and those the earlier version stores after you went back, are read by both.
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.
@@ -2094,7 +2125,7 @@ admin-override with extra audit logging — not implemented in Phase 1.)
 | Threat | Defence |
 |---|---|
 | Sysadmin with `sudo cat /opt/OSCAR/.../data/oscar.db \| strings` | Sensitive content columns (message, bodies, headers, scenarios, framework JSON) are AES-256-GCM ciphertext with `enc:v1:` prefix. Strings command yields only structural metadata (status, timestamps, http_status, suite_name). |
-| Sysadmin `cat /opt/OSCAR/.../data/artifacts/<run>/report.html` | File starts with OSCAR1 magic + IV + tag; payload is ciphertext. `head -c 6` reveals `OSCAR1`, the rest is gibberish. |
+| Sysadmin `cat /opt/OSCAR/.../data/artifacts/<run>/report.html` | File starts with OSCAR1 magic + IV + tag; payload is ciphertext. `head -c 6` reveals `OSCAR1`, the rest is gibberish. Since server 1.11.685 a run's report file is compressed before it is encrypted and starts with `OSCARZ` (section 13.22): the marker, the IV, the tag and the size of the report, then ciphertext. |
 | Sysadmin `cat /opt/OSCAR/.../data/datafiles/<slug>-datafile.json` | Same OSCAR1 envelope — JSON contents unreadable without the key. |
 | Backup / cloud snapshot leaks | Same as live disk — every sensitive byte is ciphertext at rest. |
 | A copy of the database without `ENCRYPTION_KEY` (a moved `data/` folder, a volume snapshot) | **Server 1.11.598 (#1477).** The secret that signs sessions is kept encrypted under `ENCRYPTION_KEY` (`server_config`, `enc:v1:` like the other secrets): the copy alone signs no session. The tokens of the links sent by e-mail (password reset, first sign-in, address confirmation) are kept as their SHA-256: what is stored opens no link. A secret or a token stored by an earlier version is converted at the first start of 1.11.598; sessions and links already sent go on. |
@@ -2174,9 +2205,11 @@ sudo sqlite3 /opt/OSCAR/.../data/oscar.db "SELECT message FROM run_events LIMIT 
 # (If you see plaintext, either the row pre-dates v1.11 — fine, the read
 #  path handles it — or the v19 migration hasn't run yet.)
 
-# 5. Artifact file — should start with the OSCAR1 magic header.
+# 5. Artifact file — should start with one of the two magic headers.
 sudo head -c 6 /opt/OSCAR/.../data/artifacts/<any-runid>/report.html
-# Expected (for runs after v1.11): "OSCAR1"
+# Expected: "OSCARZ" for a report stored by server 1.11.685 or later
+# (compressed, then encrypted), "OSCAR1" for one stored from v1.11 to
+# 1.11.684, and for the rare report that compression does not make smaller.
 
 # 6. Datafile — same envelope.
 sudo head -c 6 /opt/OSCAR/.../data/datafiles/anyslug-datafile.json

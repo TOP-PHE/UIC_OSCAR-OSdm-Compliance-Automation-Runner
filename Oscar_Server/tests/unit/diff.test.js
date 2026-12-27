@@ -10,7 +10,7 @@
 /**
  * diff.test.js — Unit tests for the run comparison / diff engine
  *
- * Mocks fs and the at-rest reader so no real artifact files are needed.
+ * Mocks fs and the reader of a report file so no real artifact files are needed.
  * Covers all six diff categories:
  *   ADDED, REMOVED, FAILED_TO_PASSED, PASSED_TO_FAILED,
  *   UNCHANGED_PASS, UNCHANGED_FAIL
@@ -24,10 +24,12 @@ const path = require('path');
 // jest.mock is hoisted automatically, but for spyOn we use beforeAll.
 jest.mock('fs');
 // #221: the comparison reads a results file through the reader of large
-// files, off the thread: it is the reader that is mocked.
-jest.mock('../../src/utils/at-rest', () => ({ decryptFromFileInParts: jest.fn(), HEADER_LEN: 34 }));
+// files, off the thread: it is the reader that is mocked. Since #1743 that is
+// the reader of a report file, which takes every form one is stored in
+// (report-file-readers.test.js compares real files of each form).
+jest.mock('../../src/utils/reportFile', () => ({ readReportFile: jest.fn() }));
 
-const atRest = require('../../src/utils/at-rest');
+const reportFile = require('../../src/utils/reportFile');
 const { compareRuns } = require('../../src/reports/diff');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -41,7 +43,7 @@ function mockTwoRunsFiles(runIdA, resultsA, runIdB, resultsB) {
   const pathB = path.join(ARTIFACTS_DIR, runIdB, '.bru_results.json');
 
   fs.existsSync.mockImplementation((p) => p === pathA || p === pathB);
-  atRest.decryptFromFileInParts.mockImplementation(async (p) => {
+  reportFile.readReportFile.mockImplementation(async (p) => {
     if (p === pathA) return Buffer.from(JSON.stringify(resultsA));
     if (p === pathB) return Buffer.from(JSON.stringify(resultsB));
     throw new Error(`Unexpected read of: ${p}`);
@@ -77,7 +79,7 @@ describe('compareRuns — missing artifact files', () => {
     const pathA = path.join(ARTIFACTS_DIR, '11111111-1111-4111-8111-111111111111', '.bru_results.json');
 
     fs.existsSync.mockImplementation((p) => p === pathA);
-    atRest.decryptFromFileInParts.mockResolvedValue(Buffer.from(JSON.stringify([])));
+    reportFile.readReportFile.mockResolvedValue(Buffer.from(JSON.stringify([])));
     await expect(compareRuns('11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222')).rejects.toThrow(/run B/i);
   });
 });
@@ -336,19 +338,20 @@ describe('compareRuns — the size of what is read', () => {
 
   test('a results file is read up to the size of what is parsed in one piece, through the reader of large files', async () => {
     mockTwoRunsFiles(A, [], B, []);
-    atRest.decryptFromFileInParts.mockClear();
+    reportFile.readReportFile.mockClear();
     fs.readFileSync.mockClear();
     await compareRuns(A, B);
-    expect(atRest.decryptFromFileInParts).toHaveBeenCalledTimes(2);
-    for (const [, options] of atRest.decryptFromFileInParts.mock.calls) {
-      expect(options).toEqual({ maxBytes: 16 * 1024 * 1024 + 34 });
+    expect(reportFile.readReportFile).toHaveBeenCalledTimes(2);
+    for (const [, options] of reportFile.readReportFile.mock.calls) {
+      // The bound is on the results as they were, whichever form they are stored in.
+      expect(options).toEqual({ maxBytes: 16 * 1024 * 1024 });
     }
     expect(fs.readFileSync).not.toHaveBeenCalled();
   });
 
   test('results larger than that are not compared, and the answer says which run', async () => {
     mockTwoRunsFiles(A, [], B, []);
-    atRest.decryptFromFileInParts.mockImplementation(async (p) => {
+    reportFile.readReportFile.mockImplementation(async (p) => {
       if (p.includes(B)) throw Object.assign(new Error('The file holds 99 bytes, more than the 9 that are read.'), { code: 'ETOOBIG' });
       return Buffer.from('[]');
     });
@@ -357,7 +360,7 @@ describe('compareRuns — the size of what is read', () => {
 
   test('a file that cannot be read keeps its own error', async () => {
     mockTwoRunsFiles(A, [], B, []);
-    atRest.decryptFromFileInParts.mockRejectedValue(new Error('Unsupported state or unable to authenticate data'));
+    reportFile.readReportFile.mockRejectedValue(new Error('Unsupported state or unable to authenticate data'));
     await expect(compareRuns(A, B)).rejects.toThrow('Unsupported state or unable to authenticate data');
   });
 });

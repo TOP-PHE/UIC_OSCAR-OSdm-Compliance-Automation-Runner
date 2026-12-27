@@ -151,7 +151,8 @@ describe('a run\'s results are stored in slices (#1214)', () => {
   test('the file is read off the thread', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../src/reports/structureResults.js'), 'utf8');
     const fn = src.slice(src.indexOf('async function extractStructuredResults('));
-    expect(fn).toContain('await decryptFromFileInParts(jsonPath, {');
+    // #1743: the reader of a report file, which takes every form one is stored in.
+    expect(fn).toContain('await readReportFile(jsonPath, {');
     expect(fn).not.toMatch(/readFileSync|decryptFromFile\(|decryptBuffer\(|readFile\(/);
   });
 

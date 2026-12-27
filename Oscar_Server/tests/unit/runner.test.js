@@ -170,9 +170,12 @@ function resultsHolding(runSecret) {
     testResults: [{ description: 'answers 200', status: 'pass' }],
   }] }], null, 2);
 }
-function keptResults(runId) {
-  const { decryptFromFile } = require('../../src/utils/at-rest');
-  return decryptFromFile(path.join(ARTIFACTS_DIR, runId, '.bru_results.json')).toString('utf8');
+// The results file as it was kept, read as every reader of a report file
+// reads one (#1743: it is stored compressed).
+async function keptResults(runId) {
+  const { readReportFile } = require('../../src/utils/reportFile');
+  const { MAX_RESULT_BYTES } = require('../../src/utils/runResults');
+  return (await readReportFile(path.join(ARTIFACTS_DIR, runId, '.bru_results.json'), { maxBytes: MAX_RESULT_BYTES })).toString('utf8');
 }
 function expectNoCredential(text, runSecret) {
   for (const value of [RESULTS_KEY, RESULTS_TOKEN, RESULTS_VENDOR, runSecret]) expect(text.includes(value)).toBe(false);
@@ -205,6 +208,8 @@ function storeRequestTimes(runId, ms) {
 // The fake Bruno writes no results: unless a test says otherwise, the run
 // stored one check, as a real run does (a run with none ends FAILED).
 const structureResults = require('../../src/reports/structureResults');
+// The real one, for the tests that store what a results file holds (#1743).
+const realExtract = structureResults.extractStructuredResults;
 const extractSpy = jest.spyOn(structureResults, 'extractStructuredResults');
 beforeEach(() => { extractSpy.mockReturnValue({ suites: 1, requests: 1, assertions: 1 }); });
 
@@ -593,6 +598,79 @@ describe('executeRun — spawn happy paths', () => {
     expect(fs.existsSync(path.join(ARTIFACTS_DIR, runId, 'report_MY_SCENARIO.html'))).toBe(true);
   });
 
+  // #1743: a report file is compressed, then encrypted, when it is stored.
+  describe('#1743: the report files of a run are stored compressed', () => {
+    const { readReportFile } = require('../../src/utils/reportFile');
+    const { MAX_RESULT_BYTES } = require('../../src/utils/runResults');
+    const REPORT = `<html><body>${'<tr><td>a check of a run</td><td class="pass">PASS</td></tr>\n'.repeat(2000)}</body></html>`;
+    const RESULTS = JSON.stringify([{ iterationIndex: 0, summary: {}, results: Array.from({ length: 200 }, (_, i) => ({
+      test: { filename: `02-Common Requests/${i}. GET Step.yml` }, request: { method: 'GET', url: `https://vendor.example/osdm/step/${i}`, headers: { Accept: 'application/json' } },
+      response: { status: 200, headers: { 'content-type': 'application/json' }, data: { step: i } }, testResults: [{ description: 'answers 200', status: 'pass' }],
+    })) }], null, 2);
+    const stored = (runId, name) => fs.readFileSync(path.join(ARTIFACTS_DIR, runId, name));
+    const readBack = async (runId, name) => (await readReportFile(path.join(ARTIFACTS_DIR, runId, name), { maxBytes: MAX_RESULT_BYTES })).toString('utf8');
+
+    // A run on this machine that leaves a scenario report (or mergeReport.js's) and its results.
+    async function localRun({ scenarioReport = true, before = () => {} } = {}) {
+      const { companyId, userId } = seedCompanyUser();
+      const runId = seedRun(companyId, userId);
+      resolveAccessToken.mockResolvedValueOnce('tok-abc');
+      fs.mkdirSync(path.dirname(MERGE_REPORT_JS), { recursive: true });
+      fs.writeFileSync(MERGE_REPORT_JS, '// stub, never executed (spawn is mocked)');
+      const mainProc = makeFakeProc();
+      const mergeProc = makeFakeProc();
+      spawn.mockReturnValueOnce(mainProc).mockReturnValueOnce(mergeProc);
+      const runPromise = executeRun({ runId, companyId, userId });
+      await waitForSpawnCalls(1);
+      before(runId);
+      const slug = get('SELECT slug FROM companies WHERE id = ?', [companyId]).slug;
+      const prefix = `${new Date().toISOString().slice(0, 10).replaceAll('-', '')}_${slug}_${runId.slice(0, 8)}`;
+      fs.writeFileSync(path.join(VAL_DIR, `.bru_results_${runId.slice(0, 8)}.json`), RESULTS);
+      if (scenarioReport) fs.writeFileSync(path.join(VAL_DIR, `${prefix}_MY_SCENARIO_Report.html`), REPORT);
+      mainProc.emit('close', 0);
+      await waitForSpawnCalls(2);
+      if (!scenarioReport) fs.writeFileSync(path.join(VAL_DIR, `${prefix}_Report.html`), REPORT);
+      mergeProc.emit('close', 0);
+      await runPromise;
+      return runId;
+    }
+
+    test.each([
+      ['the scenario report', true, 'report_MY_SCENARIO.html'],
+      ['mergeReport.js\'s report', false, 'report.html'],
+    ])('%s and the results: each a compressed file a fraction of its size, read back as it was', async (_what, scenarioReport, reportName) => {
+      const runId = await localRun({ scenarioReport });
+      for (const [name, content] of [[reportName, REPORT], ['.bru_results.json', RESULTS]]) {
+        const onDisk = stored(runId, name);
+        expect(onDisk.subarray(0, 6).toString('latin1')).toBe('OSCARZ');
+        expect(onDisk.readUInt32LE(34)).toBe(Buffer.byteLength(content));
+        expect(onDisk.length).toBeLessThan(Buffer.byteLength(content) / 8);
+        expect(await readBack(runId, name) === content).toBe(true);
+      }
+      const artifacts = require('../../src/db/db').all('SELECT type, filename, path FROM run_artifacts WHERE run_id = ?', [runId]);
+      expect(artifacts.map((a) => `${a.type}:${a.filename}`).sort()).toEqual([`html_report:${reportName}`, 'json_results:.bru_results.json']);
+      // The rows name the files as before: nothing in the database says the form.
+      expect(artifacts.map((a) => a.path).sort()).toEqual([reportName, '.bru_results.json'].map((name) => path.join(ARTIFACTS_DIR, runId, name)).sort());
+    });
+
+    test('the checks of the run are stored from the compressed results file', async () => {
+      extractSpy.mockImplementation(realExtract);
+      const runId = await localRun();
+      const counted = get('SELECT COUNT(*) AS n FROM run_requests WHERE run_id = ?', [runId]);
+      expect(counted.n).toBe(200);
+    });
+
+    test('a report that cannot be stored is not linked, and the run says so', async () => {
+      // Its place is taken by a folder: the file cannot be put there.
+      const runId = await localRun({ before: (id) => fs.mkdirSync(path.join(ARTIFACTS_DIR, id, 'report_MY_SCENARIO.html'), { recursive: true }) });
+      const artifacts = require('../../src/db/db').all('SELECT type FROM run_artifacts WHERE run_id = ?', [runId]);
+      expect(artifacts.map((a) => a.type)).toEqual(['json_results']);
+      expect(getDecryptedEvents(runId).some((e) => e.level === 'error' && e.message.startsWith('[runner] report_MY_SCENARIO.html could not be stored: '))).toBe(true);
+      // Nothing is left beside it.
+      expect(fs.readdirSync(path.join(ARTIFACTS_DIR, runId)).sort()).toEqual(['.bru_results.json', 'report_MY_SCENARIO.html']);
+    });
+  });
+
   test('runs mergeReport.js as a second spawn when it exists, and copies the raw JSON artifact', async () => {
     const { companyId, userId } = seedCompanyUser();
     const runId = seedRun(companyId, userId);
@@ -658,7 +736,7 @@ describe('executeRun — spawn happy paths', () => {
   test('#1642: the results file is kept with none of the run\'s credentials in it', async () => {
     const { runId, runSecret } = await localRunWithResults(resultsHolding);
     expect(runSecret.length).toBeGreaterThanOrEqual(8);
-    expectNoCredential(keptResults(runId), runSecret);
+    expectNoCredential(await keptResults(runId), runSecret);
     const events = getDecryptedEvents(runId);
     // The request's headers (one place), the URL, the body.
     expect(events.some((e) => e.message === '[runner] Results file: credentials masked in 3 place(s) before it is kept.')).toBe(true);
@@ -1160,6 +1238,32 @@ describe('executeRun — RUN_ISOLATION=pod (#1130)', () => {
     expect(await runResults.listRunResults(runId)).toEqual([]);
   });
 
+  // #1743: what a run's pod sent is stored compressed too, while it waits and once linked.
+  test('#1743: the report and the results the pod sent are stored compressed, and read back as they were sent', async () => {
+    const { readReportFile } = require('../../src/utils/reportFile');
+    extractSpy.mockImplementation(realExtract);
+    const { runId, request, proc, done } = await startPodRun();
+    const html = Buffer.from(`<html>${'<tr><td>a check of a run</td><td class="pass">PASS</td></tr>\n'.repeat(2000)}</html>`);
+    const results = Buffer.from(JSON.stringify([{ iterationIndex: 0, summary: {}, results: Array.from({ length: 150 }, (_, i) => ({
+      test: { filename: `02-Common Requests/${i}. GET Step.yml` }, request: { method: 'GET', url: `https://vendor.example/osdm/step/${i}`, headers: { Accept: 'application/json' } },
+      response: { status: 200, headers: {}, data: { step: i } }, testResults: [{ description: 'answers 200', status: 'pass' }],
+    })) }], null, 2));
+    const sent = `20261107_${shortEnv(request.envName)}_SIM_SALE_1ADT_Report.html`;
+    await runResults.storeRunResult(runId, sent, html);
+    await runResults.storeRunResult(runId, `.bru_results_${runId.slice(0, 8)}.json`, results);
+    expect(fs.readFileSync(path.join(ARTIFACTS_DIR, runId, 'incoming', sent)).subarray(0, 6).toString('latin1')).toBe('OSCARZ');
+    proc.emit('close', 0);
+    await done;
+    for (const [name, content] of [['report_SIM_SALE_1ADT.html', html], ['.bru_results.json', results]]) {
+      const onDisk = fs.readFileSync(path.join(ARTIFACTS_DIR, runId, name));
+      expect(onDisk.subarray(0, 6).toString('latin1')).toBe('OSCARZ');
+      expect(onDisk.length).toBeLessThan(content.length / 8);
+      expect((await readReportFile(path.join(ARTIFACTS_DIR, runId, name), { maxBytes: runResults.MAX_RESULT_BYTES })).equals(content)).toBe(true);
+    }
+    expect(require('../../src/db/db').get('SELECT COUNT(*) AS n FROM run_requests WHERE run_id = ?', [runId]).n).toBe(150);
+    expect(fs.existsSync(path.join(ARTIFACTS_DIR, runId, 'incoming'))).toBe(false);
+  });
+
   test('#1642: the results the pod sent are kept with none of the run\'s credentials in them', async () => {
     const { runId, request, proc, done } = await startPodRun({ withCredentials: true });
     const runSecret = request.env.OSCAR_RUN_SECRET;
@@ -1167,7 +1271,7 @@ describe('executeRun — RUN_ISOLATION=pod (#1130)', () => {
     await runResults.storeRunResult(runId, `.bru_results_${runId.slice(0, 8)}.json`, Buffer.from(resultsHolding(runSecret)));
     proc.emit('close', 0);
     await done;
-    expectNoCredential(keptResults(runId), runSecret);
+    expectNoCredential(await keptResults(runId), runSecret);
     expect(await runResults.listRunResults(runId)).toEqual([]);
   });
 

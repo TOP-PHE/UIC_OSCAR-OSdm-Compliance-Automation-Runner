@@ -53,6 +53,7 @@ const { buildAppWithRoute } = require('../helpers/test-app');
 const { referenceZip } = require('../helpers/zip-reference');
 const { run } = require('../../src/db/db');
 const atRest = require('../../src/utils/at-rest');
+const reportFile = require('../../src/utils/reportFile');
 const zipFile = require('../../src/utils/zip');
 const logger = require('../../src/utils/logger');
 const { sendBatchReports: sendArchive, archivePlace, archiveName, entryName, ENTRIES_HEADER, IDLE_MS, ARCHIVES_AT_ONCE } = require('../../src/api/helpers/batchReports');
@@ -217,13 +218,17 @@ describe('the file a download gives', () => {
     expect((await download(batch)).body.equals(res.body)).toBe(true);
   });
 
-  test('is read off the thread: once per report, and never synchronously', async () => {
-    const off = jest.spyOn(fs.promises, 'readFile');
+  test('is read off the thread: opened once per report, a part at a time, and never synchronously', async () => {
+    // #1743: through the reader of a report file, which opens the file and
+    // reads it a part at a time; it was read in one piece before.
+    const off = jest.spyOn(fs.promises, 'open');
+    const whole = jest.spyOn(fs.promises, 'readFile');
     const on = jest.spyOn(fs, 'readFileSync');
     const exists = jest.spyOn(fs, 'existsSync');
     await download(batch);
     const count = (spy) => spy.mock.calls.filter(([file]) => artifactPaths.has(file)).length;
     expect(count(off)).toBe(expected.length);
+    expect(count(whole)).toBe(0);
     expect(count(on)).toBe(0);
     expect(count(exists)).toBe(0);
   });
@@ -269,12 +274,15 @@ describe('what is skipped', () => {
     const html = makeArtifact(a.id, 'html_report', 'kept.html', '<html>kept</html>');
 
     const read = jest.spyOn(fs.promises, 'readFile');
+    const opened = jest.spyOn(fs.promises, 'open');
     const res = await download(batch);
     expect(res.status).toBe(200);
     // A name is taken by a report that is read, never by one left out.
     expect(sameFiles(extracted(res.body), [{ name: 'OTST_SKIP.json', data: kept.data }, { name: 'OTST_SKIP.html', data: html.data }])).toBe(true);
     // What is outside the artifacts folder is not opened at all.
     expect(read.mock.calls.map(([file]) => file)).not.toContain(outside);
+    expect(opened.mock.calls.map(([file]) => file)).not.toContain(outside);
+    expect(opened.mock.calls.map(([file]) => file)).toContain(kept.file);
   });
 
   test('no report that can be read: 404, as before', async () => {
@@ -495,10 +503,10 @@ describe('one report at a time', () => {
 
   // Each read of a report is noted in the answer's own log, between its writes.
   function watchReads(res) {
-    const real = atRest.decryptFromFileAsync;
-    return jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+    const real = reportFile.readReportForArchive;
+    return jest.spyOn(reportFile, 'readReportForArchive').mockImplementation(async (file, options) => {
       res.log.push('read');
-      return real(file);
+      return real(file, options);
     });
   }
 
@@ -561,10 +569,10 @@ describe('one report at a time', () => {
 
   test('a client that went away between two reports: the next is not read', async () => {
     const res = fakeAnswer();
-    const real = atRest.decryptFromFileAsync;
-    jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+    const real = reportFile.readReportForArchive;
+    jest.spyOn(reportFile, 'readReportForArchive').mockImplementation(async (file, options) => {
       res.log.push('read');
-      const data = await real(file);
+      const data = await real(file, options);
       if (res.log.filter((l) => l === 'read').length === 2) res.destroyed = true;   // gone while the second was read
       return data;
     });
@@ -659,10 +667,10 @@ describe('the caller\'s right to a run is asked again before each of its reports
     makeArtifact(runs[1].id, 'json_results', 'results.json', '{"results":[]}');
   });
   const readsOf = (res) => {
-    const real = atRest.decryptFromFileAsync;
-    return jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+    const real = reportFile.readReportForArchive;
+    return jest.spyOn(reportFile, 'readReportForArchive').mockImplementation(async (file, options) => {
       res.log.push('read');
-      return real(file);
+      return real(file, options);
     });
   };
 
@@ -727,12 +735,12 @@ describe('the caller\'s right to a run is asked again before each of its reports
   // Over HTTP, on a real connection: what `change` does while the second
   // report is read is seen before the third is.
   async function downloadWhile(change) {
-    const real = atRest.decryptFromFileAsync;
+    const real = reportFile.readReportForArchive;
     let reads = 0;
-    jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
+    jest.spyOn(reportFile, 'readReportForArchive').mockImplementation(async (file, options) => {
       reads += 1;
       if (reads === 2) change();
-      return real(file);
+      return real(file, options);
     });
     jest.spyOn(logger, 'warn').mockImplementation(() => {});
     const server = app.listen(0);
@@ -869,7 +877,7 @@ describe('every wait ends', () => {
   const idleMs = 40;
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const turn = () => new Promise((r) => setImmediate(r));
-  const countReads = () => jest.spyOn(atRest, 'decryptFromFileAsync');
+  const countReads = () => jest.spyOn(reportFile, 'readReportForArchive');
   // An answer that says nothing when it is destroyed, as one without its connection.
   function silentWhenDestroyed(res) {
     res.destroy = () => { res.destroyed = true; res.log.push('destroy'); return res; };
@@ -917,9 +925,9 @@ describe('every wait ends', () => {
   test('a connection that closed between two reports: the next is not read, though the answer was not told', async () => {
     const res = fakeAnswer();
     const connection = withConnection(res);
-    const real = atRest.decryptFromFileAsync;
-    const reads = jest.spyOn(atRest, 'decryptFromFileAsync').mockImplementation(async (file) => {
-      const data = await real(file);
+    const real = reportFile.readReportForArchive;
+    const reads = jest.spyOn(reportFile, 'readReportForArchive').mockImplementation(async (file, options) => {
+      const data = await real(file, options);
       if (reads.mock.calls.length === 2) connection.destroyed = true;     // closed while the second was read
       return data;
     });
@@ -1107,7 +1115,7 @@ describe('one account is sent a few files at a time', () => {
 
   test('a third file asked while two are being sent: 429 with what to do, and nothing is read; once one has ended, the file', async () => {
     const places = [archivePlace(tmId), archivePlace(tmId)];
-    const read = jest.spyOn(atRest, 'decryptFromFileAsync');
+    const read = jest.spyOn(reportFile, 'readReportForArchive');
     const stat = jest.spyOn(fs.promises, 'stat');
     try {
       const refused = await request(app).get(`/v1/runs/batch/${batch}/reports.zip`).set('Authorization', auth);

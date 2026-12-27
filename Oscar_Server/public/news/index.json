@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-27-report-files-stored-compressed",
+    "date": "December 27, 2026",
+    "tag": "Improvement",
+    "title": "A run's report files take about a tenth of the disk they took",
+    "summary": "For administrators of a self-hosted OSCAR: the HTML report and the results file of each run are now compressed when they are stored. Reports open and download exactly as before. Read what going back to an earlier version means before you do it.",
+    "content": "Each run leaves two report files on the server: its HTML report and its results file. They are text, and on a server that has run for a year they were most of what is stored: 20 GB beside a database of 8.8 GB.\n\nFrom this update the server compresses each report file when it stores it, then encrypts it as before. Measured on real reports, a file takes about a tenth of the place it took. The reports of the earlier runs are left as they are and stay readable; they leave the disk as they reach the number of days a run's detail is kept, so the folder shrinks over those days.\n\nNothing changes in the pages. A report opens and downloads as the same file as before, byte for byte, alone or in the ZIP file of a batch, and that ZIP file is made faster, since a compressed report goes into it as it is stored. The limits on what a run may leave are still counted on the reports as the run wrote them.\n\nNo action is required of testers and Test Managers, and none on the host.\n\nIf you ever go back to a server version before 1.11.685: that version does not know the compressed files. The reports of the runs made since this update cannot be opened there until the server is updated again; nothing is lost, and the runs, their checks and their warnings read as usual. The Server Admin Guide, section 13.22, says it in full."
+  },
+  {
     "id": "2026-12-27-run-detail-kept-three-months",
     "date": "December 27, 2026",
     "tag": "Changed",

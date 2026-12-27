@@ -380,6 +380,15 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - `extractStructuredResults()`
   - `resultsRoom`
   - The comparison of two runs
+- A run's report file is stored compressed, then encrypted, by `storeReportFile()`, and read by `readReportFile()` with the most the report may hold; nothing else writes or reads one
+  - A file's first six bytes say its form, before anything is decrypted.
+  - The compressed bytes are one gzip member, made by `zlib.gzip()` at level 1.
+  - A read is bounded by its reader, never by the file.
+  - A limit or a budget counts the report as it was
+  - Off the thread means the calls, too.
+  - In pod mode a report is compressed twice and inflated once
+  - Nothing else changed its reading.
+  - Measured
 - A finished run keeps its detail for a time and its result without a limit; what computes a result reads nothing that goes
   - A new reader of the four columns, of `run_events` or of `run_artifacts` is one of two kinds.
   - What the result needed of the detail is kept before the detail goes, in three places.
@@ -795,6 +804,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 | `Oscar_Server/src/utils/testerCredentials.js` | a tester's OSDM credentials per (user, company), #540 |
 | `Oscar_Server/src/utils/runSelections.js` | a tester's personal run list (`run_selections` table), v1.11.197 |
 | `Oscar_Server/src/utils/datafileLock.js` | per-company lock every datafile writer takes, v1.11.197 |
+| `Oscar_Server/src/utils/reportFile.js` | the one writer and the readers of a run's report file: compressed (one gzip member, level 1, off the thread), then encrypted under `at-rest.js`'s second envelope `OSCARZ`; reads either form with the most the report may hold, #1743 |
 | `Oscar_Server/src/api/routes/company-places.js` | Places API cache: `POST /places/refresh` (paginated download) + `GET /places?q=` (ranked search), #450 |
 | `Oscar_Server/public/js/scenarios.js` | **the big one** (over 10,000 lines) — Test Config + Test Framework wizard SPA, incl. `attachPlaceAutocomplete()` |
 | `Oscar_Server/public/js/scenario-access.js` | the editor's read-only rule (`OscarScenarioAccess`): ownership pinned to `datafileOwnership.js`, plus the view-only allowlist for read-only cards — browser global and CommonJS, v1.11.203 (#515) |

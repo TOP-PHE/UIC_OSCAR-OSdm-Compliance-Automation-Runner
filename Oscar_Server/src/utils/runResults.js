@@ -12,15 +12,20 @@
  * #1130): its reports, Bruno's results and the report data. A run in a pod of
  * its own shares no folder with the server, so it sends them over the
  * internal port (PUT /v1/runs/:runId/results/:name). They are kept in a
- * folder the server owns, data/artifacts/<runId>/incoming/, encrypted at rest
- * like every artifact, until the runner links them and removes the folder.
+ * folder the server owns, data/artifacts/<runId>/incoming/, compressed and
+ * encrypted at rest like every report file (#1743, utils/reportFile.js),
+ * until the runner links them and removes the folder.
+ *
+ * A run's limits are on what it sent, not on what is stored of it: a file
+ * counts for the bytes it held when it arrived, whichever form it is kept
+ * in, so a run is refused at the same file as before reports were compressed.
  *
  * File system only: no database, no network.
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { encryptToFileAsync, decryptFromFileInParts, HEADER_LEN } = require('./at-rest');
+const { storeReportFile, readReportFile, countedBytesOf } = require('./reportFile');
 const { safeJoinUuid } = require('./paths');
 // The name rule is the run pod's too, which sends only such files (#1130).
 const { resultNameProblem } = require('../run-pod/runLayout');
@@ -46,8 +51,8 @@ function incomingDir(runId) {
   return runDir ? path.join(runDir, INCOMING) : null;
 }
 
-// What the folder holds already: names and their sizes (encrypted).
-async function storedResults(dir) {
+// The names of the result files the folder holds already.
+async function storedNames(dir) {
   let names;
   try {
     names = await fs.promises.readdir(dir);
@@ -55,8 +60,16 @@ async function storedResults(dir) {
     if (err.code === 'ENOENT') return [];
     throw err;
   }
-  const kept = names.filter(n => resultNameProblem(n) === null);
-  return Promise.all(kept.map(async (name) => ({ name, size: (await fs.promises.stat(path.join(dir, name))).size })));
+  return names.filter(n => resultNameProblem(n) === null);
+}
+
+// What the folder holds already: names, and what each counts for in the
+// run's limit. That is the length of the file stored as it is, which is what
+// was counted when every file was stored so: a compressed file says in its
+// first bytes what it held (#1743).
+async function storedResults(dir) {
+  const kept = await storedNames(dir);
+  return Promise.all(kept.map(async (name) => ({ name, size: await countedBytesOf(path.join(dir, name)) })));
 }
 
 /**
@@ -94,7 +107,7 @@ async function storeRunResult(runId, name, content) {
     if (stored.length >= MAX_RESULT_FILES) throw new ResultRefusal(413, `A run sends at most ${MAX_RESULT_FILES} result files.`);
     const total = stored.reduce((sum, f) => sum + f.size, 0);
     if (total + content.length > MAX_RUN_RESULT_BYTES) throw new ResultRefusal(413, `A run's result files hold at most ${MAX_RUN_RESULT_BYTES} bytes together.`);
-    await encryptToFileAsync(content, path.join(dir, name));
+    await storeReportFile(content, path.join(dir, name));
   });
 }
 
@@ -102,15 +115,15 @@ async function storeRunResult(runId, name, content) {
 async function listRunResults(runId) {
   const dir = incomingDir(runId);
   if (!dir) return [];
-  return (await storedResults(dir)).map(f => f.name).sort((a, b) => a.localeCompare(b));
+  return (await storedNames(dir)).sort((a, b) => a.localeCompare(b));
 }
 
-/** One result file of a run, decrypted. */
+/** One result file of a run, as it was sent. */
 async function readRunResult(runId, name) {
   const dir = incomingDir(runId);
   if (!dir || resultNameProblem(name)) throw new ResultRefusal(400, 'Not a result file of this run.');
   // A part at a time: a result file is as large as the run's answers (#221).
-  return decryptFromFileInParts(path.join(dir, name), { maxBytes: MAX_RESULT_BYTES + HEADER_LEN });
+  return readReportFile(path.join(dir, name), { maxBytes: MAX_RESULT_BYTES });
 }
 
 /** Removes the run's result files once they are linked. */

@@ -30,6 +30,26 @@
  * artifacts — old reports remain readable; only new writes are encrypted.
  * A v19 migration optionally re-encrypts in place.
  *
+ * A second envelope, for a report file stored compressed (#1743):
+ *
+ *   ┌────────┬─────┬─────┬──────┬────────────────────┐
+ *   │ MAGIC  │ IV  │ TAG │ SIZE │   ciphertext...    │
+ *   │ 6 byte │ 12  │ 16  │  4   │   variable         │
+ *   └────────┴─────┴─────┴──────┴────────────────────┘
+ *      "OSCARZ"            what the compressed bytes inflate to (32 bits,
+ *                          little-endian), in clear and authenticated
+ *
+ * The marker says which form a file holds before anything is decrypted. The
+ * size is what the stored file's length said until now (an encrypted file is
+ * as long as its content), so it says nothing new; it is bound to the
+ * ciphertext with the marker (the cipher's additional authenticated data),
+ * so a file whose marker or size was changed fails the cipher's check like
+ * one whose content was. What the ciphertext holds and how it is inflated
+ * and checked is utils/reportFile.js's, the only writer and the only reader
+ * of this envelope: the writers of this module, which the data files use,
+ * write the first envelope only, and its readers refuse the second (code
+ * 'ECOMPRESSED'). They never give its bytes back as a plain file of long ago.
+ *
  * Implementation note — why one-shot, not streaming:
  *   AES-GCM authenticates the whole ciphertext via a tag emitted at the
  *   end of encryption. To verify a streamed read, the receiver must
@@ -46,6 +66,13 @@ const MAGIC  = Buffer.from('OSCAR1', 'utf8');   // 6 bytes — file format marke
 const IV_LEN = 12;
 const TAG_LEN = 16;
 const HEADER_LEN = MAGIC.length + IV_LEN + TAG_LEN;   // = 34
+// The second envelope (#1743): a report file stored compressed. Same length
+// of marker, IV and tag at the same places, then the size in clear.
+const COMPRESSED_MAGIC = Buffer.from('OSCARZ', 'utf8');
+const SIZE_LEN = 4;
+const COMPRESSED_HEADER_LEN = HEADER_LEN + SIZE_LEN;   // = 38
+const MAX_COMPRESSED_FROM = 0xFFFFFFFF;                // what 32 bits state
+const NO_CLEAR = Buffer.alloc(0);
 
 /**
  * Resolve the AES key from ENCRYPTION_KEY env var (64-char hex = 32 bytes).
@@ -61,14 +88,48 @@ function _key() {
 }
 
 /**
- * True if the buffer carries OSCAR's at-rest envelope (magic + IV + tag).
+ * True if the buffer carries one of OSCAR's two at-rest envelopes: the first
+ * (magic + IV + tag) or the second, of a report file stored compressed.
  * Used to distinguish legacy plaintext files from encrypted ones during
- * the transition window AND after, since the v19 migration is optional.
+ * the transition window AND after, since the v19 migration is optional: a
+ * file of either envelope is encrypted already, and is not encrypted again.
  */
 function isEncryptedBuffer(buf) {
+  return holdsFirstEnvelope(buf) || isCompressedBuffer(buf);
+}
+
+function holdsFirstEnvelope(buf) {
   return Buffer.isBuffer(buf)
       && buf.length >= HEADER_LEN
       && buf.subarray(0, MAGIC.length).equals(MAGIC);
+}
+
+/**
+ * True if the buffer starts with the marker of the second envelope, a report
+ * file stored compressed (#1743). Whatever its length: one cut inside its
+ * header is a compressed file that cannot be read, never a plain file.
+ */
+function isCompressedBuffer(buf) {
+  return Buffer.isBuffer(buf)
+      && buf.length >= COMPRESSED_MAGIC.length
+      && buf.subarray(0, COMPRESSED_MAGIC.length).equals(COMPRESSED_MAGIC);
+}
+
+// The error of a reader of this module given a file of the second envelope.
+function _compressedNotRead() {
+  return Object.assign(
+    new Error('The file holds a compressed report: it is read through utils/reportFile.js.'),
+    { code: 'ECOMPRESSED' });
+}
+
+// One envelope around `buf`: `clear` is what the second one says in clear
+// after the tag, bound to the ciphertext with the marker.
+function _sealed(buf, magic = MAGIC, clear = NO_CLEAR) {
+  const iv = crypto.randomBytes(IV_LEN);
+  const cipher = crypto.createCipheriv(ALGO, _key(), iv);
+  if (clear.length > 0) cipher.setAAD(Buffer.concat([magic, clear]));
+  const ciphertext = Buffer.concat([cipher.update(buf), cipher.final()]);
+  return Buffer.concat([magic, iv, cipher.getAuthTag(), clear, ciphertext]);
 }
 
 /**
@@ -77,13 +138,7 @@ function isEncryptedBuffer(buf) {
  */
 function encryptBuffer(plaintext) {
   if (plaintext == null) return null;
-  const buf = Buffer.isBuffer(plaintext) ? plaintext : Buffer.from(plaintext);
-  const key = _key();
-  const iv  = crypto.randomBytes(IV_LEN);
-  const cipher = crypto.createCipheriv(ALGO, key, iv);
-  const ciphertext = Buffer.concat([cipher.update(buf), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return Buffer.concat([MAGIC, iv, tag, ciphertext]);
+  return _sealed(Buffer.isBuffer(plaintext) ? plaintext : Buffer.from(plaintext));
 }
 
 /**
@@ -94,11 +149,15 @@ function encryptBuffer(plaintext) {
  *
  * Throws on tampering: AES-GCM auth-tag failure surfaces as an exception,
  * never silently. Callers should treat that as a security alert.
+ *
+ * Throws too (code 'ECOMPRESSED') for a report file stored compressed: its
+ * bytes are not what it holds, and its reader is utils/reportFile.js.
  */
 function decryptBuffer(buf) {
   if (buf == null) return null;
   if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
-  if (!isEncryptedBuffer(buf)) return buf;       // legacy plaintext fall-through
+  if (isCompressedBuffer(buf)) throw _compressedNotRead();
+  if (!holdsFirstEnvelope(buf)) return buf;      // legacy plaintext fall-through
   const iv         = buf.subarray(MAGIC.length, MAGIC.length + IV_LEN);
   const tag        = buf.subarray(MAGIC.length + IV_LEN, MAGIC.length + IV_LEN + TAG_LEN);
   const ciphertext = buf.subarray(HEADER_LEN);
@@ -285,32 +344,67 @@ async function _writeAll(file, piece, position = null) {
 
 // The envelope of encryptBuffer(), written a part at a time. The tag is known
 // once the last part is encrypted: its place in the header is written last,
-// and the file takes its name only after that (the caller's rename).
-async function _writeEncryptedInParts(buf, tmp) {
+// and the file takes its name only after that (the caller's rename). The
+// second envelope is written the same way, as _sealed() makes it.
+async function _writeEncryptedInParts(buf, tmp, magic = MAGIC, clear = NO_CLEAR) {
   const iv = crypto.randomBytes(IV_LEN);
   const cipher = crypto.createCipheriv(ALGO, _key(), iv);
+  if (clear.length > 0) cipher.setAAD(Buffer.concat([magic, clear]));
   const file = await fs.promises.open(tmp, 'w', 0o640);
   try {
-    await _writeAll(file, Buffer.concat([MAGIC, iv, Buffer.alloc(TAG_LEN)]));
+    await _writeAll(file, Buffer.concat([magic, iv, Buffer.alloc(TAG_LEN), clear]));
     for (let at = 0; at < buf.length; at += PART_BYTES) {
       await _writeAll(file, cipher.update(buf.subarray(at, at + PART_BYTES)));
     }
     await _writeAll(file, cipher.final());
-    await _writeAll(file, cipher.getAuthTag(), MAGIC.length + IV_LEN);
+    await _writeAll(file, cipher.getAuthTag(), magic.length + IV_LEN);
   } finally {
     await file.close();
   }
 }
 
 function _cutShort() {
-  return new Error('The file ended before its length: it changed while it was read.');
+  return Object.assign(new Error('The file ended before its length: it changed while it was read.'), { code: 'ECUT' });
+}
+
+function _tooBig(size, maxBytes) {
+  return Object.assign(new Error(`The file holds ${size} bytes, more than the ${maxBytes} that are read.`), { code: 'ETOOBIG' });
+}
+
+// The first bytes of an open file: as many as the longer header, or the file.
+async function _headOf(file, size) {
+  const head = Buffer.alloc(Math.min(size, COMPRESSED_HEADER_LEN));
+  if ((await file.read(head, 0, head.length, 0)).bytesRead < head.length) throw _cutShort();
+  return head;
+}
+
+// What an envelope holds from `at` to the end of the file, decrypted a part
+// at a time. `head` is the file's first bytes (marker, IV and tag are at the
+// same places in both envelopes); `aad` is what the second one binds to its
+// ciphertext. The bytes are given only once the cipher's check has passed.
+async function _decryptInParts(file, size, head, { at, aad = null, timed }) {
+  const decipher = crypto.createDecipheriv(ALGO, _key(), head.subarray(MAGIC.length, MAGIC.length + IV_LEN));
+  decipher.setAuthTag(head.subarray(MAGIC.length + IV_LEN, HEADER_LEN));
+  if (aad) decipher.setAAD(aad);
+  const out = Buffer.allocUnsafe(size - at);
+  const part = Buffer.allocUnsafe(Math.min(PART_BYTES, out.length));
+  let filled = 0;
+  while (filled < out.length) {
+    const { bytesRead } = await file.read(part, 0, Math.min(part.length, out.length - filled), at + filled);
+    if (bytesRead === 0) throw _cutShort();
+    const to = filled;
+    filled += timed(() => decipher.update(part.subarray(0, bytesRead)).copy(out, to));
+  }
+  timed(() => decipher.final());   // throws when the file is not the one that was written
+  return out;
 }
 
 /**
  * decryptFromFileAsync() for a file that may be large: read and decrypted a
  * part at a time. Its bytes are given only once the whole file has passed
  * the cipher's check, so a file changed on disk gives an error, never bytes.
- * A legacy plain file is read as it is.
+ * A legacy plain file is read as it is. A report file stored compressed is
+ * not read here (code 'ECOMPRESSED'): utils/reportFile.js reads one.
  * @param {string} srcPath
  * @param {object} [options]
  * @param {number} [options.maxBytes] a file that holds more is not read: the
@@ -322,26 +416,130 @@ async function decryptFromFileInParts(srcPath, { maxBytes = Infinity, timed = (f
   const file = await fs.promises.open(srcPath, 'r');
   try {
     const { size } = await file.stat();
-    if (size > maxBytes) {
-      throw Object.assign(new Error(`The file holds ${size} bytes, more than the ${maxBytes} that are read.`), { code: 'ETOOBIG' });
-    }
-    const head = Buffer.alloc(Math.min(size, HEADER_LEN));
-    if ((await file.read(head, 0, head.length, 0)).bytesRead < head.length) throw _cutShort();
-    if (!isEncryptedBuffer(head)) return await _readPlainInParts(file, head, size);
+    if (size > maxBytes) throw _tooBig(size, maxBytes);
+    const head = await _headOf(file, size);
+    if (isCompressedBuffer(head)) throw _compressedNotRead();
+    if (!holdsFirstEnvelope(head)) return await _readPlainInParts(file, head, size);
+    return await _decryptInParts(file, size, head, { at: HEADER_LEN, timed });
+  } finally {
+    await file.close();
+  }
+}
 
-    const decipher = crypto.createDecipheriv(ALGO, _key(), head.subarray(MAGIC.length, MAGIC.length + IV_LEN));
-    decipher.setAuthTag(head.subarray(MAGIC.length + IV_LEN));
-    const out = Buffer.allocUnsafe(size - HEADER_LEN);
-    const part = Buffer.allocUnsafe(Math.min(PART_BYTES, out.length));
-    let filled = 0;
-    while (filled < out.length) {
-      const { bytesRead } = await file.read(part, 0, Math.min(part.length, out.length - filled), HEADER_LEN + filled);
-      if (bytesRead === 0) throw _cutShort();
-      const at = filled;
-      filled += timed(() => decipher.update(part.subarray(0, bytesRead)).copy(out, at));
-    }
-    timed(() => decipher.final());   // throws when the file is not the one that was written
-    return out;
+// ── The second envelope: a report file stored compressed (#1743) ─────────────
+// For utils/reportFile.js alone, which compresses, inflates and checks: here
+// the compressed bytes are a body like any other, and `size` a number kept
+// in clear beside them.
+
+function _sizeField(size) {
+  const field = Buffer.alloc(SIZE_LEN);
+  field.writeUInt32LE(size, 0);
+  return field;
+}
+
+// A compressed report is small, so what storing it takes of the server's
+// thread is the calls themselves, not its bytes. Its write and its rename go
+// through fs's callbacks, which take less of the thread than fs.promises:
+// measured from a cold start, about 0.05 ms a file, and with it a small
+// report stored compressed takes the thread no longer than one stored as it
+// is (the figures are in database-and-performance.md).
+const _writeFileOnce = (file, data, options) => new Promise((resolve, reject) => {
+  fs.writeFile(file, data, options, (err) => (err ? reject(err) : resolve()));
+});
+const _renameOnce = (from, to) => new Promise((resolve, reject) => {
+  fs.rename(from, to, (err) => (err ? reject(err) : resolve()));
+});
+
+/**
+ * Writes `body`, the compressed bytes of a file of `size` bytes, under the
+ * second envelope. The same atomic write as encryptToFileAsync(), within the
+ * same folders, a part at a time above PART_BYTES.
+ * @param {Buffer} body
+ * @param {number} size what `body` inflates to, 1 to 4 GB less one byte
+ * @param {string} dstPath
+ */
+async function encryptCompressedToFileAsync(body, size, dstPath) {
+  if (!Buffer.isBuffer(body)) throw new TypeError('at-rest: the compressed bytes are a Buffer');
+  if (!Number.isInteger(size) || size < 1 || size > MAX_COMPRESSED_FROM) {
+    throw new RangeError('at-rest: the size a compressed file states is 1 to 4294967295');
+  }
+  const safe = _assertWritablePath(dstPath);
+  const tmp = safe + _tmpSuffix();
+  const clear = _sizeField(size);
+  try {
+    if (body.length > PART_BYTES) await _writeEncryptedInParts(body, tmp, COMPRESSED_MAGIC, clear);
+    else await _writeFileOnce(tmp, _sealed(body, COMPRESSED_MAGIC, clear), { mode: 0o640 });
+    await _retryOnLock(() => _renameOnce(tmp, safe));
+  } catch (err) {
+    await _discardTemp(tmp);
+    throw err;
+  }
+}
+
+// What a stored file says of itself in its first bytes: its length on the
+// disk, whether it is a compressed report and, for one, the size it states
+// (else null). A compressed file cut inside its header cannot be read.
+function _formOf(head, stored) {
+  if (!isCompressedBuffer(head)) return { stored, compressed: false, size: null };
+  if (head.length < COMPRESSED_HEADER_LEN) throw _cutShort();
+  return { stored, compressed: true, size: head.readUInt32LE(HEADER_LEN) };
+}
+
+// The compressed body of an open file of the second envelope, and the size it
+// states.
+async function _readCompressedInParts(file, { stored, size }, head, { maxBytes, timed }) {
+  // Neither what it states nor what it stores is more than the reader reads.
+  if (size > maxBytes) throw _tooBig(size, maxBytes);
+  if (stored - COMPRESSED_HEADER_LEN > maxBytes) throw _tooBig(stored - COMPRESSED_HEADER_LEN, maxBytes);
+  const aad = Buffer.concat([head.subarray(0, COMPRESSED_MAGIC.length), head.subarray(HEADER_LEN)]);
+  return { compressed: true, size, bytes: await _decryptInParts(file, stored, head, { at: COMPRESSED_HEADER_LEN, aad, timed }) };
+}
+
+/**
+ * A file of either envelope, or a plain file of long ago, read a part at a
+ * time as decryptFromFileInParts() reads. `maxBytes` is the most the file
+ * holds as it was: a file stored as it is is read up to that and its header
+ * (what decryptFromFileInParts()'s callers asked), a compressed one when it
+ * neither states nor stores more. Past it the error's code is 'ETOOBIG'.
+ * `onForm`, when given, is awaited with what storedFormOf() gives, once the
+ * file's first bytes are read and before anything else is: a reader that
+ * must take room for the file takes it there, with the file opened once. The
+ * file stays open while it waits.
+ * @returns {Promise<{ compressed: boolean, size: number, bytes: Buffer }>}
+ *   `bytes` is the file as it was and `size` its length; for a compressed
+ *   file, `bytes` is its compressed body, decrypted and not inflated, and
+ *   `size` what the file states it inflates to
+ */
+async function decryptEitherFromFileInParts(srcPath, { maxBytes = Infinity, timed = (fn) => fn(), onForm = null } = {}) {
+  const file = await fs.promises.open(srcPath, 'r');
+  try {
+    const { size: stored } = await file.stat();
+    const head = await _headOf(file, stored);
+    const form = _formOf(head, stored);
+    if (onForm) await onForm(form);
+    if (form.compressed) return await _readCompressedInParts(file, form, head, { maxBytes, timed });
+    if (stored > maxBytes + HEADER_LEN) throw _tooBig(stored, maxBytes + HEADER_LEN);
+    const bytes = holdsFirstEnvelope(head)
+      ? await _decryptInParts(file, stored, head, { at: HEADER_LEN, timed })
+      : await _readPlainInParts(file, head, stored);
+    return { compressed: false, size: bytes.length, bytes };
+  } finally {
+    await file.close();
+  }
+}
+
+/**
+ * What a stored file says of itself in its first bytes; nothing is decrypted.
+ * @returns {Promise<{ stored: number, compressed: boolean, size: number|null }>}
+ *   `stored` is the file's length on the disk; for a compressed file,
+ *   `size` is what it states it inflates to (not yet checked by the cipher:
+ *   for a count or a budget, nothing to rely on), else null
+ */
+async function storedFormOf(srcPath) {
+  const file = await fs.promises.open(srcPath, 'r');
+  try {
+    const { size: stored } = await file.stat();
+    return _formOf(await _headOf(file, stored), stored);
   } finally {
     await file.close();
   }
@@ -380,6 +578,14 @@ module.exports = {
   decryptFromFileInParts,
   copyAndEncryptFileAsync,
   isEncryptedBuffer,
+  // The second envelope (#1743), for utils/reportFile.js alone.
+  isCompressedBuffer,
+  encryptCompressedToFileAsync,
+  decryptEitherFromFileInParts,
+  storedFormOf,
+  COMPRESSED_MAGIC,
+  COMPRESSED_HEADER_LEN,
+  MAX_COMPRESSED_FROM,
   HEADER_LEN,               // exported for tests
   MAGIC,                    // exported for tests
   PART_BYTES,               // exported for tests
