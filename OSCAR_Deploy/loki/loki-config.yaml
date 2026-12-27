@@ -5,10 +5,11 @@
 # multi-tenancy, no auth (the only client is Grafana inside the same
 # docker network — and externally the Loki port isn't exposed).
 #
-# Logs are kept 30 days (#1727): `limits_config.retention_period` below, the
-# one line to change for another period. The compactor at the end of this
-# file is what removes them. Until #1727 nothing was ever removed, on the disk
-# a Docker host shares with OSCAR's database.
+# Logs are kept one year (#1754; 30 days in #1727, which gave Loki a period):
+# `limits_config.retention_period` below, the one line to change for another
+# period. The compactor at the end of this file is what removes them. Until
+# #1727 nothing was ever removed, on the disk a Docker host shares with
+# OSCAR's database.
 
 auth_enabled: false
 
@@ -36,13 +37,18 @@ limits_config:
   max_global_streams_per_user: 5000
   reject_old_samples: true
   reject_old_samples_max_age: 168h   # 7 days
-  # How long a log line is kept, counted from its own time. The one line to
-  # change for another period: 24h at least, in hours or days (90d, 2160h);
-  # 0 keeps everything. Loki reads it at its start: make its container again
+  # How long a log line is kept, counted from its own time: one year, which
+  # Loki counts as 365 days. The one line to change for another period: 24h
+  # at least, in hours, days or years (2160h, 90d, 1y); 0 keeps everything.
+  # Written 1y and not 365d: Loki prints a period in its largest whole unit,
+  # so this is the text it answers on /config.
+  # One search covers 30 days and an hour at most (max_query_length, Loki's
+  # own limit, left as it is): the year is read a month at a time.
+  # Loki reads this file at its start: make its container again
   # after a change (a cluster: apply monitoring/stack, then restart
   # statefulset/loki). A shorter period removes the older logs at the next
   # pass of the compactor; a longer one brings back nothing already removed.
-  retention_period: 30d
+  retention_period: 1y
   # No deletion on request: with the compactor's retention on, Loki would
   # otherwise serve /loki/api/v1/delete to whoever reaches it, and it has no
   # authentication of its own. Logs leave by their age only. Loki 3.7 then

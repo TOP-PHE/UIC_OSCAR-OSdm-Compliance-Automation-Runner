@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.736",
+  "current_release": "2026.737",
   "releases": [
+    {
+      "release": "2026.737",
+      "date": "2026-12-27",
+      "server": "1.11.686",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Deployment files only (#1754; no server, collection or simulator change): Loki keeps the logs one year, in place of the 30 days of #1727 (retention_period: 1y in OSCAR_Deploy/loki/loki-config.yaml, the file a Docker host and a cluster both read). Maintainer's decision of 27 December 2026, after a measure on production: 50 MB for seven and a half months of logs. One search still covers 30 days and one hour at most (Loki's own max_query_length, left as it is): the year is read a month at a time.",
+        "On a Docker host nothing changes until Loki's container is made again, once, after the promotion (Server Admin Guide, 13.23): this is step 3 of release 2026.736, to do after this release and not before. The promotion builds the image again from the same code and restarts the server once."
+      ]
+    },
     {
       "release": "2026.736",
       "date": "2026-12-27",

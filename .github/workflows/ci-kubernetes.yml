@@ -1262,7 +1262,7 @@ jobs:
           test -z "$(docker port oscar-alloy)"
           echo "Alloy: names, compose labels and streams from the files, no socket; Promtail's positions taken"
 
-      - name: Loki keeps logs 30 days and removes none on request; its lines about that are not kept (#1727)
+      - name: Loki keeps logs one year and removes none on request; its lines about that are not kept (#1727, #1754)
         run: |
           set -euo pipefail
           trap 'echo "-- oscar-loki"; docker logs --tail 30 oscar-loki 2>&1 || true; echo "-- oscar-alloy"; docker logs --tail 30 oscar-alloy 2>&1 || true' ERR
@@ -1277,8 +1277,12 @@ jobs:
           done
           echo "Loki ready: $ready"
           test "$ready" = yes
+          # The period is the file's own text: Loki prints a duration in its
+          # largest whole unit, a year being 365 days, and the file says 1y.
+          # The last one is Loki's default, which the guide states: one
+          # search covers 30 days and an hour at most.
           config=$(curl -fsS http://127.0.0.1:3100/config)
-          for want in 'retention_enabled: true' 'retention_period: 30d' 'delete_request_store: filesystem' 'deletion_mode: disabled'; do
+          for want in 'retention_enabled: true' 'retention_period: 1y' 'delete_request_store: filesystem' 'deletion_mode: disabled' 'max_query_length: 30d1h'; do
             grep -Eq "^ *$want\$" <<< "$config" || { echo "Loki does not run with \"$want\""; false; }
             echo "Loki runs with \"$want\""
           done

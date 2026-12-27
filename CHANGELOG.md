@@ -289,6 +289,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Loki keeps the logs one year, in place of 30 days** (#1754, maintainer's decision of 27/12/2026; deployment files, tests, CI and guides, no server version; released as 2026.737).
+  - **Before:** #1727 gave Loki a period where it had none: 30 days, a proposal made before anything was measured.
+  - **Measured since**, on production, read only: Loki's logs take 50 MB for seven and a half months. The disk is no reason for a short period.
+  - **Now** `retention_period: 1y` in `OSCAR_Deploy/loki/loki-config.yaml`, the file a Docker host and a cluster both read. Loki counts a year as 365 days.
+  - **What a year keeps:** the logs read when a fault is found weeks after it happened, and the copy of the audit lines the server writes in its log (*Server Admin Guide*, 13.14). A bound is still wanted, since these logs hold addresses: one year is the upper end of what the CNIL recommends for logs (recommendation of 14 October 2021: six months to one year).
+  - **One search still covers 30 days and one hour at most** (`max_query_length`, Loki's own limit, left as it is): an older line is found by moving the dates of the search. The guide says so (13.23) and the CI job *Docker host* reads the value from Loki.
+  - **On a Docker host installed before**, nothing changes until Loki's container is made again (*Server Admin Guide*, 13.23). A host whose Loki was made again with the 30 days has lost what was older than 30 days: a longer period brings nothing back.
+  - The file says `1y` and not `365d`: Loki prints a period in its largest whole unit, and the CI job compares what Loki answers with the file's own text.
+
 - **On k3s on one machine, the runs of a batch go to a pod kept for that batch: `RUN_KEPT_PODS=on` in the k3s overlay** (#1727, its point 3; deployment files, tests and CI, in the pull request of server 1.11.686, listed as 2026.736).
   - **Before:** the k3s overlay had `RUN_KEPT_PODS=off`, a pod for each run. It named release 2026.529 for the server's image and for the run image: a release older than kept pods (2026.589) and than the rule that a run's end is taken only with the value given for that run (2026.638, #1476).
   - **Now** `OSCAR_Deploy/kubernetes/overlays/k3s/kustomization.yaml` has `RUN_KEPT_PODS=on` and names release 2026.732 for both images: the latest release whose two cluster images are published (`ghcr.io/top-phe/oscar` and `oscar-run`, both looked for on GHCR; 2026.733 and 2026.734 are listed in `compatibility.json` and have none).
@@ -1973,6 +1982,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [release-2026.737] — 2026-12-27
+
+Release 2026.737 (`current_release`). The server stays at 1.11.686, the collection at OTST_V2.0.298 and the simulator at 0.92.0: the release carries deployment files only.
+
+**Release 2026.737 (`current_release`)**, with the one change since 2026.736:
+- Without version (issue #1754): Loki keeps the logs one year, in place of the 30 days of #1727. One search still covers 30 days and one hour at most.
+
+Its entry is under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Why a release for one deployment file:** a Docker host's checkout moves to the release a promotion names, and to no other. The file reaches the host with the promotion; changed on the host only, the daily check would report the checkout as differing.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.737`. No server tag is made: the version did not move.
+- **The promotion:** as usual. It builds the image again from the same code and makes `oscar` again: one restart of the server, so at a moment when no run is going. No migration, no setting, no change of the collection: the manifest of the collection is the one of 2026.736.
+- **After it, on a Docker host, once:** Loki and Alloy made again with the compose files of the running server (*Server Admin Guide*, 13.23). This is step 3 of release 2026.736, with one year in place of 30 days: do it after this release, and not before.
+  - Ten minutes after Loki's start, its first pass takes out what is older than one year. On a host whose logs are younger, nothing.
+  - A host that made Loki again between the two releases ran with 30 days: what was older than 30 days there is gone, and this release does not bring it back.
+- **To check:** the three lines of 13.23. The first prints `retention_period: 1y`; with `30d`, the checkout is not at this release.
+- **On a cluster:** apply the monitoring again, then restart Loki (13.23).
+- **The simulator** does not move: nothing to approve for it. **The cluster images** of the release are published by the tag's own workflow, from the same code as 2026.736.
+- **The Tester User Guide:** its opening note names this release. Its PDF is still the guide of 15 December 2026: it is not made again here.
 
 ---
 
