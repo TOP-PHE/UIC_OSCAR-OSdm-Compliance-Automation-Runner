@@ -670,6 +670,18 @@ Details to know:
   RoleBinding and the network policy in `runs/`, and `RUN_SERVER_URL` and
   `RUN_RESULTS_URL` in the component. They say `oscar`; patch all four for
   another name.
+- **A name a run pod asks inside the cluster is written in full** (#1727,
+  from server 1.11.686). A run pod, and a kept pod, resolve names with
+  `ndots:2`, where a cluster's own setting is 5: a provider's name
+  (`api.example.com`) is asked as it is, where it was first tried with each
+  of the pod's search domains, at every connection. `RUN_SERVER_URL` and
+  `RUN_RESULTS_URL` therefore name the internal Service in full,
+  `oscar-internal.<namespace>.svc.cluster.local`, as the component does; on a
+  cluster whose domain is not `cluster.local`, patch both with yours. The
+  two-part form (`oscar-internal.oscar`) is answered by the cluster too,
+  through the search domains. Never the three-part form (`oscar-internal.oscar.svc`): it has two dots, so a run pod asks the resolvers outside the cluster for it first, and the cluster's own only once they have said no.
+  With that form in `RUN_RESULTS_URL`, the dispatcher writes a warning at its
+  start (`kubectl -n oscar logs deploy/oscar-dispatcher`).
 - **A provider on a private address** (a VPN, a peering) also needs its
   range in the run pods' policy (`runs/network-policy.yaml`), as well as
   `ALLOW_PRIVATE_TARGETS` (section 7). The CI's `ci/pod-runs` does so for

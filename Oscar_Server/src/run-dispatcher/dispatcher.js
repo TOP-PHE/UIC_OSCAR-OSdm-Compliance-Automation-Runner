@@ -157,6 +157,19 @@ function startupProblem(env = process.env, settings = settingsOf(env), exists = 
   return null;
 }
 
+/**
+ * What the dispatcher says at its start without refusing to start (#1727):
+ * an internal address a run pod would ask the resolvers outside the cluster
+ * for before the cluster's own (jobSpec.js DNS_NDOTS).
+ */
+function startupNotes(settings) {
+  let host = '';
+  try { host = new URL(settings.resultsUrl).hostname; } catch { host = ''; }
+  if (!J.asksOutsideFirst(host)) return [];
+  return [`RUN_RESULTS_URL names ${host}: a run pod asks the resolvers outside the cluster for that name before the cluster's own. `
+    + `Write its full name (${host}.cluster.local, or your cluster's domain), in the server's RUN_SERVER_URL too.`];
+}
+
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const ignoreGone = (promise) => promise.catch((err) => { if (err?.status !== 404) throw err; });
 const podsOf = async (kube, name) => (await kube.listPods(`job-name=${name}`))?.items || [];
@@ -494,6 +507,7 @@ if (require.main === module) {
     console.error(`[run-dispatcher] Not started: ${problem}`);
     process.exit(1);
   }
+  for (const note of startupNotes(settings)) console.warn(`[run-dispatcher] ${note}`);
   const cluster = inClusterConfig();
   const kube = createKubeClient({
     base: cluster.base, ca: cluster.ca, tokenFile: cluster.tokenFile, namespace: settings.namespace || cluster.ownNamespace,
@@ -505,6 +519,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  createDispatcher, settingsOf, startupProblem, removeLeftovers, waitForPod, exitOf, isPassing, resumeFrom,
+  createDispatcher, settingsOf, startupProblem, startupNotes, removeLeftovers, waitForPod, exitOf, isPassing, resumeFrom,
   EXIT_TIMEOUT, EXIT_NOT_STARTED, EXIT_STOPPED,
 };

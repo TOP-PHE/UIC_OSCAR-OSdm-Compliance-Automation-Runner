@@ -687,4 +687,26 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   Bruno has run.** A stream over a `FileHandle` opened that way did not end
   (`pipeline()` with `autoClose: false`): the copy reads and writes the two
   handles.
-
+- **A run pod asks a name with two dots or more as it is; an address inside
+  the cluster is a Service's full name** (#1727, 1.11.686;
+  `run-dispatcher/jobSpec.js`, `DNS_NDOTS`). `jobOf()` gives a run pod and a
+  kept pod `dnsConfig` with `ndots:2`, and names no `dnsPolicy`: the
+  cluster's resolver and search domains stay. With the cluster's own 5, a
+  provider's `api.example.com` was tried with each search domain first, at
+  every connection Bruno opens.
+  - **`RUN_SERVER_URL` and `RUN_RESULTS_URL` are
+    `oscar-internal.oscar.svc.cluster.local`**, set by the component
+    `pod-runs` alone. The three-part form has two dots: a run pod would ask
+    the resolvers outside the cluster for it first, and on k3s one of those
+    that refuses the machine fails names (`deployment.md`).
+    `kubernetes-manifests.test.js` reads every deployment file, script and
+    guide for that form, and `asksOutsideFirst()` is the rule in one place.
+  - **The run image's resolver is glibc's** (`node:24-slim`): a name it
+    fails to find as it is, it then tries with the search domains. Alpine's
+    does not: on such an image the three-part form would not resolve at all.
+  - **The dispatcher warns at its start, it does not refuse**
+    (`startupNotes()`): an overlay of an installation may still give the
+    three-part form, which works, slower.
+  - **Proved by the CI on kind and on k3s**, where a run pod reaches the
+    internal port by that name and the simulator by an address. Not measured:
+    the questions a run saves.

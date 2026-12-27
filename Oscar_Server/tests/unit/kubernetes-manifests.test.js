@@ -565,7 +565,7 @@ describe('pod mode (option 4)', () => {
     expect(component.kind).toBe('Component');
     expect(serverSettings).toMatchObject({ RUN_ISOLATION: 'pod', INTERNAL_PORT: '3003', RUN_AGENT_HOST: 'oscar-dispatcher', RUN_AGENT_PORT: '3002' });
     expect(serverSettings.RUN_SERVER_URL).toBe(dispatcherSettings.RUN_RESULTS_URL);
-    expect(serverSettings.RUN_SERVER_URL).toBe(`http://oscar-internal.oscar.svc:${serverSettings.INTERNAL_PORT}`);
+    expect(serverSettings.RUN_SERVER_URL).toBe(`http://oscar-internal.oscar.svc.cluster.local:${serverSettings.INTERNAL_PORT}`);
     const patch = load('components/pod-runs/server-pod-mode.yaml').spec.template.spec;
     expect(patch.containers).toEqual(expect.arrayContaining([{ name: 'runner', $patch: 'delete' }]));
     expect(patch.containers.find(c => c.name === 'oscar').ports).toEqual([{ name: 'internal', containerPort: 3003 }]);
@@ -601,6 +601,103 @@ describe('pod mode (option 4)', () => {
     }
     expect(server.containers.find((c) => c.name === 'oscar').volumeMounts.some((m) => m.mountPath === '/app/data')).toBe(true);
     expect(dPod.securityContext).toEqual({ runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } });
+  });
+
+  // #1727: a run pod resolves names with ndots:2, so a name with two dots or
+  // more is asked as it is first. An address inside the cluster is therefore
+  // the Service's full name; its three-part form would go to the resolvers
+  // outside the cluster before the cluster's own.
+  describe('the names a run pod asks (#1727)', () => {
+    const J = require('../../src/run-dispatcher/jobSpec');
+    const D = require('../../src/run-dispatcher/dispatcher');
+    const hostOf = (address) => new URL(address).hostname;
+    const everyFile = (dir, keep) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) return everyFile(full, keep);
+      return keep.test(e.name) ? [full] : [];
+    });
+
+    test('a run pod and a kept pod ask a name with two dots as it is, with the cluster\'s resolver and search domains', () => {
+      expect(J.DNS_NDOTS).toBe(2);
+      const settings = D.settingsOf(dispatcherSettings);
+      for (const job of [J.runJob({ runId: 'r', deadlineSeconds: 600 }, settings), J.keptPodJob({ podId: 'p', deadlineSeconds: 600 }, settings)]) {
+        const pod = job.spec.template.spec;
+        expect(pod.dnsConfig).toEqual({ options: [{ name: 'ndots', value: '2' }] });
+        // Not named: ClusterFirst, the cluster's own.
+        expect(pod.dnsPolicy).toBeUndefined();
+      }
+      // The policy still lets a run pod ask the cluster's DNS.
+      const dns = byKind(runsDocs, 'NetworkPolicy', 'oscar-run').spec.egress[0];
+      expect(dns.to).toEqual([{ namespaceSelector: {} }]);
+      expect(dns.ports).toEqual(expect.arrayContaining([{ protocol: 'UDP', port: 53 }, { protocol: 'TCP', port: 53 }]));
+    });
+
+    test('which names go outside first: a Service\'s three-part name, and no other form', () => {
+      for (const host of ['oscar-internal.oscar.svc', 'OSCAR-internal.Oscar.SVC', 'oscar-internal.oscar.svc.']) expect([host, J.asksOutsideFirst(host)]).toEqual([host, true]);
+      for (const host of ['oscar-internal.oscar.svc.cluster.local', 'oscar-internal.oscar', 'oscar-internal', 'x.svc', 'api.provider.example',
+        'svc.example.com', '10.0.0.7', '', undefined]) {
+        expect([host, J.asksOutsideFirst(host)]).toEqual([host, false]);
+      }
+    });
+
+    test('the two addresses the component gives are the internal Service\'s full name, in OSCAR\'s namespace', () => {
+      const service = byKind(compDocs, 'Service', 'oscar-internal');
+      const namespace = byKind(runsDocs, 'NetworkPolicy', 'oscar-run').spec.egress[1].to[0].namespaceSelector.matchLabels['kubernetes.io/metadata.name'];
+      const full = `${service.metadata.name}.${namespace}.svc.cluster.local`;
+      for (const address of [serverSettings.RUN_SERVER_URL, dispatcherSettings.RUN_RESULTS_URL]) {
+        expect(hostOf(address)).toBe(full);
+        expect(J.asksOutsideFirst(hostOf(address))).toBe(false);
+        expect(hostOf(address).split('.').length - 1).toBeGreaterThanOrEqual(J.DNS_NDOTS);
+      }
+      expect(D.startupNotes(D.settingsOf(dispatcherSettings))).toEqual([]);
+    });
+
+    test('no deployment file, script or guide gives a three-part Service name as an address', () => {
+      const files = [
+        ...everyFile(K8S, /\.(ya?ml|sh|js|md|json|conf)$/),
+        ...everyFile(path.join(REPO, 'Documentation/Server_Operations'), /\.md$/),
+        path.join(REPO, '.github/workflows/ci-kubernetes.yml'),
+      ];
+      expect(files.length).toBeGreaterThan(60);
+      const found = [];
+      for (const file of files) {
+        const text = fs.readFileSync(file, 'utf8');
+        for (const m of text.matchAll(/\b[a-z0-9-]+\.[a-z0-9-]+\.svc(?![.a-z0-9-])/gi)) {
+          // The guide names the form to say it is not to be written.
+          const line = text.slice(text.lastIndexOf('\n', m.index) + 1, text.indexOf('\n', m.index));
+          if (!/[Nn]ever the three-part form/.test(line)) found.push(`${path.relative(REPO, file)}: ${m[0]}`);
+        }
+      }
+      expect(found).toEqual([]);
+      // What the search is worth: the form the component had before.
+      expect('RUN_SERVER_URL=http://oscar-internal.oscar.svc:3003'.match(/\b[a-z0-9-]+\.[a-z0-9-]+\.svc(?![.a-z0-9-])/gi)).toEqual(['oscar-internal.oscar.svc']);
+      expect('http://oscar-internal.oscar.svc.cluster.local:3003'.match(/\b[a-z0-9-]+\.[a-z0-9-]+\.svc(?![.a-z0-9-])/gi)).toBeNull();
+    });
+
+    test('no overlay sets either address itself: they are the component\'s', () => {
+      const kustomizations = everyFile(K8S, /^kustomization\.yaml$/).filter((f) => !f.includes(`${path.sep}components${path.sep}`));
+      expect(kustomizations.length).toBeGreaterThan(6);
+      for (const file of kustomizations) {
+        expect([path.relative(K8S, file), /RUN_(SERVER|RESULTS)_URL\s*[=:]/.test(fs.readFileSync(file, 'utf8').replace(/^\s*#.*$/gm, ''))]).toEqual([path.relative(K8S, file), false]);
+      }
+    });
+
+    test('the CI reaches the simulator by an address, which asks no name', () => {
+      const workflow = fs.readFileSync(path.join(REPO, '.github/workflows/ci-kubernetes.yml'), 'utf8');
+      const bases = [...workflow.matchAll(/SIM_BASE="?(http:\/\/[^\s"]+)"?/g)].map((m) => m[1]);
+      expect(bases.length).toBeGreaterThanOrEqual(3);
+      for (const base of bases) expect(base).toMatch(/^http:\/\/\$(node_ip|gateway|NODE_IP):3002$/);
+    });
+
+    test('the guide says which forms are answered by the cluster first', () => {
+      const guide = fs.readFileSync(path.join(REPO, 'Documentation/Server_Operations/OSCAR - Kubernetes and OpenShift Deployment Guide.md'), 'utf8');
+      const start = guide.indexOf('## 10a.');
+      const section = guide.slice(start, guide.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
+      expect(section).toContain('`ndots:2`');
+      expect(section).toContain('`oscar-internal.<namespace>.svc.cluster.local`');
+      expect(section).toContain('Never the three-part form');
+      expect(section).toContain('the dispatcher writes a warning at its start');
+    });
   });
 
   test('the dispatcher\'s settings are the ones it reads, and it starts with them', () => {

@@ -40,6 +40,17 @@ const FOLDER_SIZES = Object.freeze({ work: '256Mi', tmp: '64Mi' });
 const TTL_AFTER_FINISHED_S = 300;
 // The pod has a little more than the run's own budget to send its results.
 const DEADLINE_MARGIN_S = 120;
+// How a run pod resolves a name (#1727). A cluster's own setting is ndots:5:
+// a name with fewer than five dots is tried with each of the pod's search
+// domains first (three of the cluster's, then the node's own), so a
+// provider's "api.example.com" costs three failed questions or more, each
+// asked twice (IPv4 and IPv6), before the one that answers, at every
+// connection Bruno opens. With 2, a name with two dots or more is asked as
+// it is first. The addresses a run pod is given inside the cluster are
+// therefore written in full ("oscar-internal.oscar.svc.cluster.local"): the
+// three-part form ("oscar-internal.oscar.svc") has two dots, and would be
+// asked of the resolvers outside the cluster before the cluster's own.
+const DNS_NDOTS = 2;
 
 /** The label selector of every object the dispatcher makes. */
 const MANAGED_SELECTOR = `app.kubernetes.io/managed-by=${MANAGED_BY}`;
@@ -101,6 +112,8 @@ function jobOf(name, labels, deadlineSeconds, settings) {
     automountServiceAccountToken: false,
     enableServiceLinks: false,
     securityContext: { runAsNonRoot: true, ...podUserOf(settings.podUser), seccompProfile: { type: 'RuntimeDefault' } },
+    // The cluster's resolver and search domains stay (dnsPolicy is not named).
+    dnsConfig: { options: [{ name: 'ndots', value: String(DNS_NDOTS) }] },
     containers: [{
       name: CONTAINER,
       image: settings.image,
@@ -158,6 +171,17 @@ function keptPodJob({ podId, deadlineSeconds }, settings) {
   return jobOf(podJobNameOf(podId), { ...LABELS, [POD_ID_LABEL]: podId }, deadlineSeconds, settings);
 }
 
+/**
+ * Whether a run pod would ask the resolvers outside the cluster for `host`
+ * before the cluster's own: a Service's three-part name, "name.namespace.svc",
+ * which has as many dots as DNS_NDOTS. Its full name, or "name.namespace",
+ * is answered by the cluster first.
+ */
+function asksOutsideFirst(host) {
+  const name = String(host || '').toLowerCase().replace(/\.$/, '');
+  return name.endsWith('.svc') && name.split('.').length - 1 >= DNS_NDOTS;
+}
+
 /** The Secret's owner: the Job, so that removing the Job removes it too. */
 function ownedBy(job) {
   return {
@@ -170,5 +194,5 @@ function ownedBy(job) {
 module.exports = {
   runSecret, runJob, ownedBy, jobNameOf, keptPodSecret, keptPodJob, podJobNameOf,
   LABELS, RUN_ID_LABEL, POD_ID_LABEL, CONTAINER, MANAGED_SELECTOR, DEADLINE_MARGIN_S, TTL_AFTER_FINISHED_S,
-  WORK_FOLDERS, FOLDER_SIZES, POD_USER_RE, podUserOf,
+  WORK_FOLDERS, FOLDER_SIZES, POD_USER_RE, podUserOf, DNS_NDOTS, asksOutsideFirst,
 };

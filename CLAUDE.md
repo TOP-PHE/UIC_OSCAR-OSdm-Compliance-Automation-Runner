@@ -579,6 +579,11 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - A known deviation's line is one the run's company declares
   - The server's comparison and its line are the collection's.
 - In a run's pod too, a file the run's processes wrote is read as the file it is, and copied as a new file
+- A run pod asks a name with two dots or more as it is; an address inside the cluster is a Service's full name
+  - `RUN_SERVER_URL` and `RUN_RESULTS_URL` are `oscar-internal.oscar.svc.cluster.local`
+  - The run image's resolver is glibc's
+  - The dispatcher warns at its start, it does not refuse
+  - Proved by the CI on kind and on k3s
 
 ### `server-routes.md`: Rules for any server route
 

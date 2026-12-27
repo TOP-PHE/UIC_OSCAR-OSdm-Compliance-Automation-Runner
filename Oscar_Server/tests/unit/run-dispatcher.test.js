@@ -292,6 +292,8 @@ describe('a run in a pod of its own', () => {
     const pod = job.spec.template.spec;
     expect(pod).toMatchObject({ restartPolicy: 'Never', automountServiceAccountToken: false, enableServiceLinks: false, serviceAccountName: 'oscar-run' });
     expect(pod.securityContext).toEqual({ runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } });
+    // #1727: a name with two dots or more is asked as it is first.
+    expect(pod.dnsConfig).toEqual({ options: [{ name: 'ndots', value: String(J.DNS_NDOTS) }] });
     const [c] = pod.containers;
     expect(c.image).toBe('registry.example.org/oscar/oscar-run:ci');
     expect(c.securityContext).toEqual({ allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } });
@@ -859,6 +861,20 @@ describe('the Kubernetes client', () => {
     const job = J.runJob({ runId: randomUUID(), deadlineSeconds: 600 }, onDisk);
     expect(job.spec.template.spec.volumes).toEqual([{ name: 'work', emptyDir: {} }, { name: 'tmp', emptyDir: {} }]);
     expect(D.startupProblem({ RUN_AGENT_TOKEN: AGENT_TOKEN, RUN_IMAGE: 'r/oscar-run:1', RUN_RESULTS_URL: 'http://oscar-internal:3003', RUN_WORK_FOLDERS: 'disk' }, undefined, () => false)).toBeNull();
+  });
+
+  test('at its start it warns of an internal address a run pod would ask outside the cluster first (#1727)', () => {
+    const notes = (url) => D.startupNotes(D.settingsOf({ RUN_RESULTS_URL: url }));
+    expect(notes('http://oscar-internal.oscar.svc:3003')).toEqual([
+      'RUN_RESULTS_URL names oscar-internal.oscar.svc: a run pod asks the resolvers outside the cluster for that name before the cluster\'s own. '
+      + 'Write its full name (oscar-internal.oscar.svc.cluster.local, or your cluster\'s domain), in the server\'s RUN_SERVER_URL too.',
+    ]);
+    for (const url of ['http://oscar-internal.oscar.svc.cluster.local:3003', 'http://oscar-internal.oscar:3003', 'http://oscar-internal:3003',
+      'http://10.42.0.7:3003', 'not an address', '']) {
+      expect([url, notes(url)]).toEqual([url, []]);
+    }
+    // A note is not a refusal: the dispatcher starts with that address.
+    expect(D.startupProblem({ RUN_AGENT_TOKEN: AGENT_TOKEN, RUN_IMAGE: 'r/oscar-run:1', RUN_RESULTS_URL: 'http://oscar-internal.oscar.svc:3003' }, undefined, () => false)).toBeNull();
   });
 
   test('a sandboxed runtime is named when one is set', () => {
