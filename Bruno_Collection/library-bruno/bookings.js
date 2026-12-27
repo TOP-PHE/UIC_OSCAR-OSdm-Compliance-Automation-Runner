@@ -992,19 +992,7 @@ function confirmationDeadlineOf(booking) {
 
   // Fallback 3 — dig into bookingParts and pick the earliest confirmableUntil.
   if (!_confirmDeadline) {
-    const _partDeadlines = [];
-    const _bos = Array.isArray(booking.bookedOffers) ? booking.bookedOffers : [];
-    for (const bo of _bos) {
-      for (const pt of ['admissions', 'reservations', 'ancillaries']) {
-        const parts = Array.isArray(bo[pt]) ? bo[pt] : [];
-        for (const p of parts) {
-          if (p?.confirmableUntil) {
-            const t = new Date(p.confirmableUntil).getTime();
-            if (!Number.isNaN(t)) _partDeadlines.push({ ts: t, raw: p.confirmableUntil, pt });
-          }
-        }
-      }
-    }
+    const _partDeadlines = partDeadlinesOf(booking);
     if (_partDeadlines.length > 0) {
       _partDeadlines.sort((a, b) => a.ts - b.ts);
       const earliest = _partDeadlines[0];
@@ -1016,6 +1004,29 @@ function confirmationDeadlineOf(booking) {
     }
   }
   return [_confirmDeadline, _confirmSource];
+}
+
+// The deadlines the booked parts state, in reading order: booked offer by
+// booked offer, its admissions, then its reservations, then its ancillaries.
+function partDeadlinesOf(booking) {
+  const _partDeadlines = [];
+  const _bos = Array.isArray(booking.bookedOffers) ? booking.bookedOffers : [];
+  for (const bo of _bos) {
+    for (const pt of ['admissions', 'reservations', 'ancillaries']) {
+      const parts = Array.isArray(bo[pt]) ? bo[pt] : [];
+      for (const p of parts) addPartDeadline(_partDeadlines, p, pt);
+    }
+  }
+  return _partDeadlines;
+}
+
+// One part's deadline joins the list when the part states one that reads as a
+// date.
+function addPartDeadline(_partDeadlines, p, pt) {
+  if (p?.confirmableUntil) {
+    const t = new Date(p.confirmableUntil).getTime();
+    if (!Number.isNaN(t)) _partDeadlines.push({ ts: t, raw: p.confirmableUntil, pt });
+  }
 }
 
 // The deadline is checked while the booking is pre-booked, and kept for the
