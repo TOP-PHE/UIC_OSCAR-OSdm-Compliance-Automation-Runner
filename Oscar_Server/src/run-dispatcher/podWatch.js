@@ -72,13 +72,14 @@ function pauseOf(ms, holder, key) {
  * now() throws once the API has failed for too long, as a call of the API would.
  */
 class Follower {
+  wakeUp = null;                    // ends the changed() being waited for
+  pending = false;                  // a change came while the run was not waiting
+
   constructor(watch, job) {
     this.watch = watch;
     this.job = job;
     this.since = Date.now();
     this.failuresBefore = watch.failures;
-    this.wakeUp = null;
-    this.pending = false;
   }
 
   now() {

@@ -208,8 +208,19 @@ function willNotStart(pod, state) {
   if (pod?.status?.phase === 'Failed') return String(pod.status.reason || 'the pod failed').slice(0, 300);
   return null;
 }
-const lateToStart = (pod, state, startTimeoutMs) => `the pod did not start within ${Math.round(startTimeoutMs / 1000)} s `
-  + `(${state.waiting?.reason || pod?.status?.phase || 'not scheduled'})`;
+const lateToStart = (pod, startTimeoutMs) => `the pod did not start within ${Math.round(startTimeoutMs / 1000)} s `
+  + `(${runStatusOf(pod)?.state?.waiting?.reason || pod?.status?.phase || 'not scheduled'})`;
+// What ends the wait for a pod, whatever the time: { pod } once it runs or
+// has ended, { failed } when it will not start; null while it may still start.
+function settled(pod) {
+  const state = runStatusOf(pod)?.state || {};
+  if (state.running || state.terminated) return { pod };
+  const failed = willNotStart(pod, state);
+  return failed ? { failed } : null;
+}
+// When a run that waits for its pod looks again without a change: at the end
+// of the pod's time to start, and while its Job has no pod, when the Job is read.
+const lookAgainAt = (pod, until, readJobAt) => (pod ? until + 1 : Math.min(until + 1, readJobAt));
 // How long a run waits for a change before it looks again: until `at` in
 // step, and while the pods cannot be read, until they can.
 const nextLook = (inStep, at) => (inStep ? Math.max(1, at - Date.now()) : OUT_OF_STEP_MS);
@@ -232,10 +243,8 @@ async function waitForPod(follower, kube, name, { pollMs, startTimeoutMs, isStop
     if (isStopped()) return { failed: 'stopped' };
     const { pods, inStep } = follower.now();
     const pod = pods[0];
-    const state = runStatusOf(pod)?.state || {};
-    if (state.running || state.terminated) return { pod };
-    const failed = willNotStart(pod, state);
-    if (failed) return { failed };
+    const known = settled(pod);
+    if (known) return known;
     if (inStep && !pod && Date.now() >= readJobAt) {
       const ended = await jobOutcome(kube, name);
       if (ended) return { ended };
@@ -243,8 +252,8 @@ async function waitForPod(follower, kube, name, { pollMs, startTimeoutMs, isStop
       readJobAt = Date.now() + jobPause;
       continue;                     // the pod may have come while the Job was read
     }
-    if (inStep && Date.now() > until) return { failed: lateToStart(pod, state, startTimeoutMs) };
-    await follower.changed(nextLook(inStep, pod ? until + 1 : Math.min(until + 1, readJobAt)));
+    if (inStep && Date.now() > until) return { failed: lateToStart(pod, startTimeoutMs) };
+    await follower.changed(nextLook(inStep, lookAgainAt(pod, until, readJobAt)));
   }
 }
 

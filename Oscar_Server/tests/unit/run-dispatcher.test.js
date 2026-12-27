@@ -181,7 +181,8 @@ describe('a run in a pod of its own', () => {
     const req = runRequest();
     api.s.scripts.set(req.runId, { pending: true });
     const messages = await ask(req);
-    expect(messages.find((m) => m.t === 'err').d).toMatch(/did not start within/);
+    // The message names what the pod was still waiting for.
+    expect(messages.find((m) => m.t === 'err').d).toMatch(/did not start: the pod did not start within \d+ s \(ContainerCreating\)\n$/);
     expect(last(messages)).toMatchObject({ t: 'exit', code: D.EXIT_NOT_STARTED });
   });
 
