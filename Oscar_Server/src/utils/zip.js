@@ -19,7 +19,8 @@
  * record. No ZIP64: 65,535 entries and 4 GB at most.
  *
  *   buildZip([{ name, data }, ...]) -> Buffer   (a complete .zip, stored)
- *   zipWriter() -> { entry(name, data), deflatedEntry(name, data), end(), entries }
+ *   zipWriter() -> { entry(name, data), deflatedEntry(name, data),
+ *                    deflatedBytesEntry(name, deflated, { size, crc }), end(), entries }
  *       the same archive written entry by entry: entry() gives the bytes of
  *       one entry to send now, end() the directory that closes the archive.
  *       A batch's reports are sent this way (#221 review, P6): one report in
@@ -27,6 +28,10 @@
  *       deflatedEntry() gives the same of an entry compressed off the
  *       caller's thread (zlib's asynchronous call, level 1): a batch's
  *       reports are text, and take about an eighth of their size that way.
+ *       deflatedBytesEntry() gives the same of an entry whose bytes are raw
+ *       DEFLATE already, with the size and the CRC-32 of what they inflate
+ *       to (#1743): a report stored compressed goes in as it is stored,
+ *       nothing inflated and nothing compressed again.
  *
  * `name` is the in-archive path (forward slashes), `data` a Buffer or string.
  */
@@ -97,6 +102,13 @@ const bufferOf = (content) => (Buffer.isBuffer(content) ? content : Buffer.from(
  * a time: an entry takes its place in the archive when its compression ends,
  * and its buffers are sent before the next is asked.
  *
+ * `deflatedBytesEntry(name, deflated, { size, crc })` gives the three buffers
+ * of an entry whose data is raw DEFLATE already; the third is `deflated`
+ * itself. `size` and `crc` are those of the bytes it inflates to, as whoever
+ * compressed them kept them: they are written as they are given, not checked
+ * here (the reader of the archive checks them when it extracts). Throws a
+ * TypeError for a size or a CRC that is not a whole number of 32 bits.
+ *
  * entry() throws a RangeError, before anything is counted, for an entry the
  * format cannot hold: the 65,536th, a name over 65,535 bytes, one of more
  * than 4 GB, or one that would end past 4 GB. deflatedEntry() rejects with
@@ -110,21 +122,19 @@ function zipWriter({ maxBytes = MAX_BYTES } = {}) {
   let count = 0;
   let closed = false;
 
-  // One entry: `data` is what it holds, `packed` those bytes as raw DEFLATE
-  // when they are put in compressed.
-  function put(name, data, packed) {
+  // One entry: `body` is what the archive holds of it, `method` how, `size`
+  // the length of the entry's own bytes and `crcOf()` their CRC-32, asked
+  // once the entry is known to fit.
+  function put(name, { body, method, size, crcOf }) {
     if (closed) throw new Error('the archive is closed');
     const nameBuf = Buffer.from(String(name), 'utf8');
-    const size    = data.length;
-    const body    = packed || data;
-    const method  = packed ? METHOD_DEFLATE : METHOD_STORE;
     if (count >= MAX_ENTRIES) throw new RangeError(`a ZIP holds ${MAX_ENTRIES} entries at most`);
     if (nameBuf.length > 0xFFFF) throw new RangeError('entry name too long for a ZIP');
     // The directory that follows must start within 4 GB too. An entry's own
     // size is written on 32 bits: a stored one is refused here by what it
     // takes, and deflatedEntry() compresses none that is longer.
     if (offset + 30 + nameBuf.length + body.length > room) throw new RangeError('a ZIP holds 4 GB at most');
-    const crc = crc32(data);
+    const crc = crcOf();
 
     const local = Buffer.alloc(30);
     local.writeUInt32LE(SIG_LOCAL, 0);
@@ -164,14 +174,30 @@ function zipWriter({ maxBytes = MAX_BYTES } = {}) {
     return [local, nameBuf, body];
   }
 
-  const entry = (name, content) => put(name, bufferOf(content), null);
+  // `data` as it is, or as `packed`, those bytes as raw DEFLATE.
+  const putData = (name, data, packed) => put(name, {
+    body: packed || data,
+    method: packed ? METHOD_DEFLATE : METHOD_STORE,
+    size: data.length,
+    crcOf: () => crc32(data),
+  });
+
+  const entry = (name, content) => putData(name, bufferOf(content), null);
 
   async function deflatedEntry(name, content) {
     if (closed) throw new Error('the archive is closed');
     const data = bufferOf(content);
     // Over 4 GB: refused by put() as it is, nothing is compressed for it.
     const packed = data.length > MAX_BYTES ? null : await deflated(data);
-    return put(name, data, packed !== null && packed.length < data.length ? packed : null);
+    return putData(name, data, packed !== null && packed.length < data.length ? packed : null);
+  }
+
+  const is32Bits = (n) => Number.isInteger(n) && n >= 0 && n <= MAX_BYTES;
+
+  function deflatedBytesEntry(name, deflatedBytes, { size, crc } = {}) {
+    if (!Buffer.isBuffer(deflatedBytes)) throw new TypeError('deflatedBytesEntry expects the DEFLATE bytes as a Buffer');
+    if (!is32Bits(size) || !is32Bits(crc)) throw new TypeError('deflatedBytesEntry expects the size and the CRC-32 of the entry');
+    return put(name, { body: deflatedBytes, method: METHOD_DEFLATE, size, crcOf: () => crc });
   }
 
   function end() {
@@ -190,7 +216,7 @@ function zipWriter({ maxBytes = MAX_BYTES } = {}) {
     return Buffer.concat([centralBuf, record]);
   }
 
-  return { entry, deflatedEntry, end, get entries() { return count; } };
+  return { entry, deflatedEntry, deflatedBytesEntry, end, get entries() { return count; } };
 }
 
 function buildZip(entries) {

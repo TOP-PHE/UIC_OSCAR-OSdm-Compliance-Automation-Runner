@@ -18,6 +18,17 @@
       ]
     },
     {
+      "release": "2026.735",
+      "date": "2026-12-27",
+      "server": "1.11.685",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.685 (#1743): a run's report files, its HTML report and its JSON results, are stored compressed, then encrypted. A report is compressed when it is stored (DEFLATE level 1, as one gzip member that keeps the report's CRC-32 and size), in zlib's thread pool and not on the server's thread. A file's first six bytes say its form before anything is decrypted: OSCARZ for a compressed report, with the size of the report as it was in its header and under the cipher's check, OSCAR1 for a file encrypted as it is. The files stored before are not converted and stay readable for ever; a report that compression does not make smaller is stored as before; the companies' data files and every other encrypted file are written as before. Every reader takes both forms (a report served, the ZIP file of a batch, the results read to store a run's checks, the comparison of two runs, the files a run pod sent) and gives the most the report may hold: a compressed file that states or stores more, inflates past it, is cut, or whose size or CRC-32 is not the report's is answered as a report file that cannot be read, with the statuses these routes had. The ZIP file of a batch takes a compressed report as it is stored, with nothing inflated or compressed again, and is the same file as before. The limits on what a run leaves (100 MB a file; 50 files and 200 MB a run in a pod of its own) and oscar_run_results_bytes count the reports as the run wrote them, as before. Measured on production's own reports, read only: 10.3 times smaller. Measured on a scratch set of 100 runs of production's shape (two files a run, 0.36 MB a file on average, two runs of 6 MB a file), on a development machine, four rounds before and four after: 72.6 MB on the disk before, 8.6 MB now; the server's thread while a run's files are written and its results stored, 10.86 ms a run before and 10.82 now (3.77 and 3.62 without the storing of the checks, whose code is the same); results_read of oscar_run_work_seconds 2.01 ms a run before, 1.88 now; the event loop's delay while runs are stored 3.7 ms on average before, 2.6 now; the ZIP file of the 100 runs 294 ms of the thread before, 79 now. The call that inflates a small results file costs the thread about 0.16 ms a run outside the clocks, for 0.13 ms less cipher inside them. Nothing was tried on a real server. No migration; no change of the run image, of the run pod's program or of what a pod sends. Going back to a server version before 1.11.685: that version does not know the compressed form, and the report files of the runs stored since the upgrade cannot be read there (such a report is given as it is stored, encrypted bytes and not the report, alone or in a batch's ZIP, and a comparison of such a run answers that its results cannot be read) until the server is at 1.11.685 or later again; nothing is lost, and the runs, their checks and their warnings, which are in the database, read as usual. Collection unchanged (OTST_V2.0.298); no code of the simulator changes. Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.734",
       "date": "2026-12-27",
       "server": "1.11.684",

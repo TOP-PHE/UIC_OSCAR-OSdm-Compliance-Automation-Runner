@@ -41,7 +41,7 @@ const {
 } = require('./classifier');
 const { extractRequestContext } = require('./contextExtractors');
 const { layoutOf, spanReader, ResultsFileError, MAX_ENTRY_BYTES } = require('./resultsParts');
-const { decryptFromFileInParts, HEADER_LEN } = require('../utils/at-rest');
+const { readReportFile } = require('../utils/reportFile');
 const { byteBudget } = require('../utils/byteBudget');
 const { MAX_RESULT_BYTES } = require('../utils/runResults');
 
@@ -854,14 +854,23 @@ async function extractStructuredResults(runId, companyId, {
   if (!jsonPath || !fs.existsSync(jsonPath)) return noResults();
 
   // The file stays in memory until its last request is stored: its room is
-  // taken before it is read, and given back whatever happens (#221).
-  const { size } = await fs.promises.stat(jsonPath);
-  const giveBack = await room.take(size);
-  try {
-    // v1.11.5 — artifact files are OSCAR1-encrypted since v1.11.0. The
-    // helper handles both encrypted and legacy plaintext files transparently.
+  // taken before it is read, and given back whatever happens (#221). The
+  // room is for the results as they were, which is what stays in memory: a
+  // file stored compressed (#1743) says that size in its first bytes, and
+  // the read gives no more than it. Every form counts for the length of the
+  // file stored as it is, as a file always did. The reader says that count
+  // once it has the file's first bytes, and waits for the room before it
+  // reads the rest: the file is opened once.
+  let giveBack = () => {};
+  const onCounted = async (size) => {
+    giveBack = await room.take(size);
     onFileRead(size);
-    const plain = await decryptFromFileInParts(jsonPath, { maxBytes: MAX_RESULT_BYTES + HEADER_LEN, timed: timeRead });
+  };
+  try {
+    // v1.11.5 — artifact files are encrypted since v1.11.0. The reader takes
+    // every form: compressed, encrypted as it is, and legacy plaintext. The
+    // cipher's calls are timed; inflating is off this thread.
+    const plain = await readReportFile(jsonPath, { maxBytes: MAX_RESULT_BYTES, timed: timeRead, onCounted });
     const plan = await planOf(runId, companyId, plain, { timeRead, sliceMs, keepBytes, smallBytes });
     if (!plan) return noResults();
 

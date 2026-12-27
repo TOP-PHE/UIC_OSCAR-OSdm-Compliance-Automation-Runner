@@ -243,7 +243,10 @@ work is measured where it runs:
   whose detail a pass worked on; see *A run's detail, kept for a time*
   below);
 - `oscar_run_results_bytes`, a histogram (from 1.11.506): the size of each
-  run's results file, as stored;
+  run's results file as the run wrote it. Since 1.11.685 (#1743) the file
+  takes about a tenth of that on the disk, where it is stored compressed;
+  the figure is still the results' own size, which is what the read holds
+  in memory;
 - `oscar_results_slice_seconds`, a histogram (from 1.11.520, #1240): each
   slice of a run's results stored. A slice stops once about 20 ms are spent,
   checked after each check since 1.11.520 (after each request before, which

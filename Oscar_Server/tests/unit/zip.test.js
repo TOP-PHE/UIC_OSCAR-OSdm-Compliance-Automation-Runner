@@ -10,8 +10,9 @@
 /**
  * zip.test.js — unit tests for the hand-rolled ZIP writer (#405).
  * Validates the archive structure (signatures, central directory, EOCD), the
- * CRC-32 (cross-checked against zlib.crc32 where available) and the entries
- * compressed off the thread (#1596).
+ * CRC-32 (cross-checked against zlib.crc32 where available), the entries
+ * compressed off the thread (#1596) and the entries put in as the DEFLATE
+ * bytes they already are (#1743).
  */
 
 const crypto = require('node:crypto');
@@ -346,6 +347,112 @@ describe('zipWriter().deflatedEntry(): an entry compressed as it is put in', () 
     writer.end();
     await expect(pending).rejects.toThrow('the archive is closed');
     expect(writer.entries).toBe(0);
+  });
+});
+
+// #1743: an entry whose bytes are raw DEFLATE already, as a report stored
+// compressed is.
+describe('zipWriter().deflatedBytesEntry(): an entry put in as the DEFLATE bytes it already is', () => {
+  afterEach(() => jest.restoreAllMocks());
+  const TEXT = Buffer.from(`<html><body>${'<tr><td>a check of a run</td><td class="pass">PASS</td></tr>\n'.repeat(3000)}</body></html>`, 'utf8');
+  const PACKED = zlib.deflateRawSync(TEXT, { level: 1 });
+  const about = { size: TEXT.length, crc: zlib.crc32(TEXT) };
+
+  test('gives the header, the name and the bytes themselves: method 8, the size and the checksum it was given', () => {
+    const writer = zipWriter();
+    const parts = writer.deflatedBytesEntry('OTST_A.html', PACKED, about);
+    expect(parts).toHaveLength(3);
+    expect(parts[2]).toBe(PACKED);                               // the caller's buffer, not a copy
+    expect(parts[1].toString('utf8')).toBe('OTST_A.html');
+    expect([parts[0].readUInt32LE(0), parts[0].readUInt16LE(6), parts[0].readUInt16LE(8)]).toEqual([SIG_LOCAL, 0x0800, 8]);
+    expect([parts[0].readUInt32LE(14), parts[0].readUInt32LE(18), parts[0].readUInt32LE(22)]).toEqual([about.crc, PACKED.length, TEXT.length]);
+    expect(writer.entries).toBe(1);
+    const zip = Buffer.concat([...parts, writer.end()]);
+    expect(centralEntries(zip)).toEqual([{ name: 'OTST_A.html', flags: 0x0800, method: 8, compressedSize: PACKED.length, size: TEXT.length, localOffset: 0 }]);
+    expect(readZipEntry(zip, 'OTST_A.html').equals(TEXT)).toBe(true);
+    expect(zip.readUInt32LE(zip.readUInt32LE(zip.length - 22 + 16) + 16)).toBe(about.crc);
+  });
+
+  test('the archive is the one deflatedEntry() makes of the same file, byte for byte', async () => {
+    const one = zipWriter();
+    const two = zipWriter();
+    const a = Buffer.concat([...one.deflatedBytesEntry('OTST_A.html', PACKED, about), one.end()]);
+    const b = Buffer.concat([...await two.deflatedEntry('OTST_A.html', TEXT), two.end()]);
+    expect(a.equals(b)).toBe(true);
+  });
+
+  test('nothing is compressed, inflated or summed for it', () => {
+    const calls = ['deflateRaw', 'deflateRawSync', 'inflateRaw', 'inflateRawSync', 'gunzip', 'gunzipSync', 'crc32'].map((name) => jest.spyOn(zlib, name));
+    const writer = zipWriter();
+    writer.deflatedBytesEntry('a.html', PACKED, about);
+    writer.end();
+    for (const spy of calls) expect(spy).not.toHaveBeenCalled();
+  });
+
+  test('the size and the checksum are written as given: a reader of the archive is the one that checks them', () => {
+    const writer = zipWriter();
+    const parts = writer.deflatedBytesEntry('wrong.html', PACKED, { size: TEXT.length, crc: 7 });
+    expect(parts[0].readUInt32LE(14)).toBe(7);
+    // Zero is a size and a checksum like another: an entry of nothing.
+    const empty = zlib.deflateRawSync(Buffer.alloc(0), { level: 1 });
+    const other = zipWriter();
+    const zip = Buffer.concat([...other.deflatedBytesEntry('empty.txt', empty, { size: 0, crc: 0 }), other.end()]);
+    expect(readZipEntry(zip, 'empty.txt')).toHaveLength(0);
+    // The largest the format writes.
+    expect(writer.deflatedBytesEntry('most.html', PACKED, { size: 0xFFFFFFFF, crc: 0xFFFFFFFF })[0].readUInt32LE(22)).toBe(0xFFFFFFFF);
+  });
+
+  test('with the other entries in one archive: each is found where the directory says, and reads back', async () => {
+    const writer = zipWriter();
+    const json = Buffer.from(JSON.stringify({ list: Array.from({ length: 500 }, (_, i) => ({ check: i, status: 'pass' })) }));
+    const parts = [
+      ...writer.entry('one.txt', 'held as it is'),
+      ...writer.deflatedBytesEntry('two.html', PACKED, about),
+      ...await writer.deflatedEntry('three.json', json),
+      ...writer.deflatedBytesEntry('four.json', zlib.deflateRawSync(json, { level: 1 }), { size: json.length, crc: zlib.crc32(json) }),
+    ];
+    const zip = Buffer.concat([...parts, writer.end()]);
+    expect(centralEntries(zip).map((e) => [e.name, e.method])).toEqual([['one.txt', 0], ['two.html', 8], ['three.json', 8], ['four.json', 8]]);
+    let at = 0;
+    for (const e of centralEntries(zip)) {
+      expect(e.localOffset).toBe(at);
+      at += 30 + Buffer.byteLength(e.name) + e.compressedSize;
+    }
+    expect(readZipEntry(zip, 'one.txt').toString()).toBe('held as it is');
+    expect(readZipEntry(zip, 'two.html').equals(TEXT)).toBe(true);
+    expect(readZipEntry(zip, 'three.json').equals(json)).toBe(true);
+    expect(readZipEntry(zip, 'four.json').equals(json)).toBe(true);
+  });
+
+  test('what is not DEFLATE bytes with their size and checksum is refused, and counts nothing', () => {
+    const writer = zipWriter();
+    expect(() => writer.deflatedBytesEntry('a.html', PACKED.toString('latin1'), about)).toThrow(TypeError);
+    expect(() => writer.deflatedBytesEntry('a.html', null, about)).toThrow('deflatedBytesEntry expects the DEFLATE bytes as a Buffer');
+    for (const wrong of [undefined, {}, { size: TEXT.length }, { crc: about.crc }, { size: -1, crc: 1 }, { size: 1.5, crc: 1 }, { size: 1, crc: -1 },
+      { size: 0x100000000, crc: 1 }, { size: 1, crc: 0x100000000 }, { size: '10', crc: 1 }, { size: 10, crc: '1' }, { size: Number.NaN, crc: 1 }]) {
+      expect(() => writer.deflatedBytesEntry('a.html', PACKED, wrong)).toThrow('deflatedBytesEntry expects the size and the CRC-32 of the entry');
+      expect(() => writer.deflatedBytesEntry('a.html', PACKED, wrong)).toThrow(TypeError);
+    }
+    expect(writer.entries).toBe(0);
+  });
+
+  test('what the format cannot hold is refused before it is counted, on what the entry takes in the archive', () => {
+    const writer = zipWriter({ maxBytes: 30 + 6 + PACKED.length });
+    // One byte more than the room: refused, though its own size would be written.
+    expect(() => zipWriter({ maxBytes: 30 + 6 + PACKED.length - 1 }).deflatedBytesEntry('a.html', PACKED, about)).toThrow(RangeError);
+    expect(() => writer.deflatedBytesEntry('n'.repeat(65536), PACKED, about)).toThrow('entry name too long for a ZIP');
+    expect(writer.entries).toBe(0);
+    // Exactly the room: taken, whatever the size it inflates to.
+    expect(writer.deflatedBytesEntry('a.html', PACKED, about)).toHaveLength(3);
+    expect(TEXT.length).toBeGreaterThan(30 + 6 + PACKED.length);
+    expect(() => writer.deflatedBytesEntry('b.html', PACKED, about)).toThrow('a ZIP holds 4 GB at most');
+    expect(writer.entries).toBe(1);
+  });
+
+  test('a closed archive takes none', () => {
+    const writer = zipWriter();
+    writer.end();
+    expect(() => writer.deflatedBytesEntry('late.html', PACKED, about)).toThrow('the archive is closed');
   });
 });
 

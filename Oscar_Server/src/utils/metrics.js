@@ -80,9 +80,11 @@ const resultsSliceSeconds = new promClient.Histogram({
 });
 
 // How big a run's Bruno results file is (#1218): what results_read reads.
+// The results as they were written, whatever the file takes on the disk now
+// that it is stored compressed (#1743).
 const runResultsBytes = new promClient.Histogram({
   name: 'oscar_run_results_bytes',
-  help: "Size of a run's Bruno results file, as stored, read by the server",
+  help: "Size of a run's Bruno results file as the run wrote it, read by the server",
   buckets: [1e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8],
   registers: [register]
 });

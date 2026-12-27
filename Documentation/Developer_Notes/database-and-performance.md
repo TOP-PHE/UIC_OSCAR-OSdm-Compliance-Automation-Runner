@@ -680,6 +680,116 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     stored, entry kept or read again. Tests pass `smallBytes: 0` (every
     file in parts), `keepBytes: 0` (every entry read again) and a `room`
     of their own.
+- **A run's report file is stored compressed, then encrypted, by
+  `storeReportFile()`, and read by `readReportFile()` with the most the
+  report may hold; nothing else writes or reads one** (#1743, 1.11.685; the
+  maintainer's decision of 2026-12-27, written with its measure in the
+  issue). The HTML report and the JSON results of a run are text and were
+  70 % of what production stores (20 GB beside a database of 8.8 GB). A
+  report is compressed when it is stored, since an encrypted file does not
+  compress: never by a later pass. The files stored before are not
+  converted (the retention of #1243 removes them), and every reader takes
+  both forms for ever. The module is `utils/reportFile.js`; the two
+  envelopes are `utils/at-rest.js`'s, because the key, the cipher, the
+  folder a file may be written in and the reading in parts are there, and a
+  form that reader did not know would be a plain file to it.
+  - **A file's first six bytes say its form, before anything is
+    decrypted.** `OSCAR1` is a file as it is, encrypted: every file stored
+    before, a report that compression does not make smaller on the disk
+    (the compressed form's header is four bytes longer), and every other
+    file of `at-rest.js`. `OSCARZ` is a compressed report: marker, IV, tag,
+    the size of the report as it was (32 bits, little-endian, in clear),
+    then the ciphertext. The marker and the size are under the cipher's
+    check (its additional data): one changed where the file is kept is
+    refused before anything is inflated. `isEncryptedBuffer()` knows both;
+    `decryptBuffer()`, `decryptFromFile*()` and `decryptFromFileInParts()`
+    refuse an `OSCARZ` file (`ECOMPRESSED`) and never give it back as the
+    plain file of long ago, whose branch is for a file with neither marker.
+    **A new writer of a file that is not a run's report keeps
+    `encryptToFileAsync()`**: `report-file.test.js` reads the source for
+    the callers of `storeReportFile()` and `encryptCompressedToFileAsync()`.
+  - **The compressed bytes are one gzip member, made by `zlib.gzip()` at
+    level 1.** Ten bytes of header, the report as raw DEFLATE, then its
+    CRC-32 and its size: zlib computes both while it compresses and checks
+    both while it inflates, in its thread pool, and the DEFLATE bytes are,
+    byte for byte, those `zip.js` `deflated()` gives for the same report.
+    So the archive of a batch puts a compressed report in as it is stored
+    (`readReportForArchive()`, then `zipWriter().deflatedBytesEntry(name,
+    bytes, { size, crc })`): nothing is inflated and nothing compressed for
+    it, and the archive is the same file whichever form its reports are
+    stored in. A report stored as it is goes through `deflatedEntry()` as
+    before.
+  - **A read is bounded by its reader, never by the file.** `maxBytes` is
+    the most the report may hold as it was: `MAX_RESULT_BYTES` for a
+    report served, the archive, a pod's file and the results read to be
+    stored, `MAX_ENTRY_BYTES` for the comparison. A compressed file that
+    states or stores more is not read (`ETOOBIG`, the code of a file as it
+    is that holds more); the others are inflated with
+    `maxOutputLength` at the smaller of what the file states and that
+    bound. One that inflates past it, is cut, or whose size or CRC is not
+    the report's is refused with the code `EREPORTFILE` (`why`: `form`,
+    `size`, `too_long`, `cut`, `check`). **A reader answers it as its file
+    that cannot be read, by the code, never by the message**: the 500 of a
+    report served, the 422 of a comparison, a report left out of an
+    archive, a run whose results are not stored and whose log says so.
+  - **A limit or a budget counts the report as it was**
+    (`countedBytesOf()`: the size the header states plus the 34 bytes of
+    the first envelope, which is the length of the same report stored as it
+    is). The 50 files and 200 MB a run of `runResults.js`, `resultsRoom`
+    and `oscar_run_results_bytes` mean what they meant: what a run may send
+    and what a read holds in memory, not what the disk holds.
+    `extractStructuredResults()` is told that count by the reader once the
+    file's first bytes are read (`onCounted`), takes its room there, and
+    the rest is read after: the file is opened once. `listRunResults()`
+    reads the folder's names and opens nothing.
+  - **Off the thread means the calls, too.** Compressing and inflating are
+    zlib's asynchronous calls; what the thread does for a report is the
+    cipher on a tenth of the bytes, and the calls themselves. One
+    asynchronous zlib call takes about 0.2 to 0.3 ms of the thread from a
+    cold start whatever the size, 4 bytes or 6 MB, so three things keep a
+    small report at the cost it had. The output is asked in one chunk
+    (`chunkSize`: a quarter of the report to compress, the bound plus one
+    byte to inflate), since zlib hands each chunk over on the thread and
+    joins them there: inflating 6.4 MB took 7 ms of the thread with the
+    default 16 KB and under 1 ms in one chunk. The compressed envelope's
+    one write and its rename go through `fs`'s callbacks, about 0.05 ms a
+    file less than `fs.promises`. And the results reader opens its file
+    once (above). A report of an empty buffer makes no zlib call.
+  - **In pod mode a report is compressed twice and inflated once**: stored
+    compressed by the call that takes the pod's file, read back by the
+    runner, masked if it is the results, and stored again by
+    `storeArtifact()`. All of it is off the thread; the run image, the
+    pod's program and what a pod sends are unchanged.
+  - **Nothing else changed its reading.** The retention pass removes files
+    by their path; the backup, restore and `oscar-data.sh` scripts copy
+    files; `encrypt-existing-artifacts.sh` skips a file `isEncryptedBuffer()`
+    knows, so a compressed report is left as it is. A server of an earlier
+    version does not know `OSCARZ` and takes such a file for a plain one:
+    the changelog of 1.11.685 says what going back means.
+  - **Measured** on 100 runs of the measured shape (two files a run, 0.36
+    MB a file on average, two runs of 6 MB a file, 72.6 MB in all), on the
+    development machine, main and branch in turn, four rounds each, the
+    thread's active time read from the event loop's utilisation. On the
+    disk: 72.6 MB as before, 8.6 MB now (8.4 times; production's own
+    reports gave 10.3). The two files of a run written: 1.30 ms of the
+    thread a run before, 1.12 now (the 98 ordinary runs 1.17 to 1.08, a run
+    of 6 MB 7.4 to 3.2). Its results read and stored: 9.56 ms a run before,
+    9.70 now, of which the storing in slices, whose code is the same, 7.09
+    and 7.20; without those slices the whole of a run is 3.77 ms before and
+    3.62 now. `results_read` of `oscar_run_work_seconds`: 2.01 to 1.88 ms a
+    run. The event loop's delay while the runs are stored: 3.7 to 2.6 ms on
+    average, 19.9 to 16.1 ms at the 99th percentile, 65 and 70 ms at most.
+    The one place that takes more: around the read of a small results
+    file, the inflate call's own cost, about 0.16 ms a run outside the
+    clocks, for 0.13 ms less cipher inside them; read alone from a cold
+    start, a results file of 0.35 MB takes 0.43 to 0.51 ms of the thread as
+    it is and 0.70 to 0.74 compressed, one of 1 MB 0.8 to 2.5 and 1.2 to
+    1.3, one of 6.4 MB 4.1 to 4.9 and 2.4 to 2.8. Each HTML report read
+    back: 0.46 ms both. The archive of the 100 runs: 294 ms of the thread
+    before, 79 now, made in 0.09 s where it took 0.55 s. Writing takes
+    longer on the clock (the 98 runs' files in 0.30 s where they took
+    0.16 s): it is the thread pool's time. Two identical rounds differ by
+    up to 5 %: compare back to back, several rounds.
 - **A finished run keeps its detail for a time and its result without a
   limit; what computes a result reads nothing that goes** (#1243, 1.11.684;
   the maintainer's decision of 2026-12-27, written with its measure in the

@@ -107,13 +107,15 @@ describe('readRunFile', () => {
   });
 
   test('reads with the ceiling of a run\'s file: a file that holds one byte more is not read', async () => {
-    const parts = jest.spyOn(atRest, 'decryptFromFileInParts');
+    const parts = jest.spyOn(atRest, 'decryptEitherFromFileInParts');
     const opened = jest.spyOn(fs.promises, 'readFile');
     const past = path.join(runDir, 'past-ceiling.bin');
     ofSize(CEILING + 1)(past);
     await expect(readRunFile(past)).rejects.toMatchObject({ code: 'ETOOBIG' });
-    // The ceiling is the reader's own (at-rest-in-parts.test.js holds what it does with it).
-    expect(parts).toHaveBeenCalledWith(past, { maxBytes: CEILING });
+    // The ceiling is the reader's own: the most the file holds as it was
+    // (#1743; report-file.test.js holds what the reader does with it). For a
+    // file stored as it is, that is this many bytes on the disk, as before.
+    expect(parts).toHaveBeenCalledWith(past, { maxBytes: MAX_RESULT_BYTES });
     expect(CEILING).toBe(100 * 1024 * 1024 + 34);
     expect(opened).not.toHaveBeenCalled();
     fs.rmSync(past);
@@ -134,12 +136,12 @@ describe('GET /v1/runs/:id/artifacts/:aid', () => {
     const { id, file } = artifact('results.json', 'json_results', encrypted(data));
     const whole = jest.spyOn(atRest, 'decryptFromFile');
     const sync = jest.spyOn(fs, 'readFileSync');
-    const parts = jest.spyOn(atRest, 'decryptFromFileInParts');
+    const parts = jest.spyOn(atRest, 'decryptEitherFromFileInParts');
     const res = await read(id);
     expect(res.status).toBe(200);
     expect(res.body.equals(data)).toBe(true);
     expect(parts).toHaveBeenCalledTimes(1);
-    expect(parts).toHaveBeenCalledWith(file, { maxBytes: CEILING });
+    expect(parts).toHaveBeenCalledWith(file, { maxBytes: MAX_RESULT_BYTES });
     expect(whole).not.toHaveBeenCalled();
     expect(sync.mock.calls.filter(([name]) => name === file)).toEqual([]);
   });
