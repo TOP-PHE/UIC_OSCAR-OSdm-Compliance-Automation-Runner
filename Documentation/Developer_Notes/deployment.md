@@ -59,6 +59,55 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   Alertmanager): create it again with both, never a bare `docker compose up -d
   oscar`. The container's label `com.docker.compose.project.config_files`
   names them; the installation guide's two lines read it (#1397).
+- **The VPS's proxy keeps its connections to the server, and is the one that
+  closes them** (#1727). `oscar.conf.example` names the server in an
+  `upstream` block with `keepalive`, and its `location /` asks it in HTTP/1.1
+  with an empty `Connection` header. A `proxy_pass` to the address, or a
+  `Connection` header of any other value, opens a connection for each request:
+  on Ubuntu's nginx 1.24, ten requests of one browser connection were ten
+  connections to the server before, and one since.
+  - **The upstream's `keepalive_timeout` stays under the server's
+    `KEEP_ALIVE_TIMEOUT_MS`** (60 s under 95 s), with ten seconds between
+    them at least: a request sent on a connection the server has just closed
+    is answered 502. `nginx-example.test.js` reads both figures; the CI job
+    sees the proxy close an idle connection after 60 s.
+  - **The `Connection` header is empty while OSCAR has no WebSocket and no
+    server-sent events.** A test reads `src/` and `public/` for either. The
+    day a page has one, its location gets `Upgrade` lines of its own, as
+    Grafana's has (`oscar-metrics.conf.snippet`).
+  - **HTTP/2 is `listen … ssl http2;` on Ubuntu 24.04's nginx**, the form of
+    nginx up to 1.25.0, which refuses `http2 on;` (`unknown directive`).
+    certbot writes the listener, as `listen 443 ssl;`: the guide's one `sed`
+    adds the word. The CI job runs that command on a listener written as
+    certbot writes it, and fails the day its nginx accepts `http2 on;`, which
+    is the day to change the form.
+  - **What nginx buffers is measured with a reader on a link of Ethernet's
+    packet size, never over the loopback.** Over `lo` (packets of 64 KB) the
+    kernel takes megabytes for a slow reader, and nginx writes no temporary
+    file whatever its sizes. Through a veth pair (1500 bytes), answers of
+    573 KB, 930 KB and 2.4 MB each went through a file with nginx's own sizes
+    (36 KB), a fast reader's too; with the example's (1 MB), the last one
+    only. The file is removed from its folder as soon as it is opened: it is
+    seen in `/proc/<worker>/fd`, or by the `warn` line of the error log,
+    which Ubuntu's `nginx.conf` does not write (its level is `error`).
+  - **The CI job's stand-in is a Node server with the server's own
+    time-outs** (`OSCAR_Deploy/nginx/ci/stand-in.js`), which says on each
+    answer the connection it came on, and lists who closed each. Python's
+    `http.server` answered in HTTP/1.0 and kept nothing. Node's own agent
+    reads an answer's `Keep-Alive` header and closes first; nginx does not: a
+    test of "the server closes" uses a bare socket.
+  - **A count of lines in a file that has comments is anchored at the line's
+    start**: the example quotes the listener it tells to write, and
+    `grep -c 'listen 443 ssl http2'` counted two.
+  - **A request of a CI step to this machine under a made-up name says
+    `--noproxy '*'`**: with `--resolve` alone, a proxy the environment names
+    is asked instead.
+  - **The daily check of the host reads a `proxy_pass` to an upstream block**
+    that holds OSCAR's port (`proxy_upstreams()`), as one to the address. An
+    installed check is installed again before the site is changed: the one
+    before reads `no_proxy_block_found`, which is alerted. A name with another
+    character than letters, digits, `_`, `.` and `-` is not read, so that no
+    name is a regular expression of its own.
 - **Under `pipefail`, a text is given to `grep -q` by a here-string, never by
   a pipe** (#1701). `printf '%s\n' "$text" | grep -q …` reads "not found" when
   grep leaves at its first match while printf still writes: printf is stopped
@@ -118,6 +167,43 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - **A promotion does not make the monitoring again**: a change of a
     monitoring service needs its step in the guide (*Server Admin Guide*,
     13.20), and until then the daily host check says `differs`.
+- **Loki keeps the logs 30 days and deletes none on request** (#1727):
+  `limits_config.retention_period` in `OSCAR_Deploy/loki/loki-config.yaml`,
+  the one file a Docker host and a cluster read, applied by the compactor.
+  Until then nothing was removed, on the disk a Docker host shares with the
+  database. The copy of the audit lines the server writes in its log is kept
+  as long as the logs: the guides say so.
+  - **Loki 3 refuses retention without `compactor.delete_request_store`**,
+    and does not start. `-verify-config` on the pinned image says it in a
+    second: `docker run --rm -v <file>:/etc/loki/loki-config.yaml:ro <image>
+    -config.file=/etc/loki/loki-config.yaml -verify-config`.
+  - **With retention on, Loki's own deletion mode serves
+    `/loki/api/v1/delete` to whoever reaches it**: answered 204 on 3.7.11,
+    and Loki has no sign-in. Grafana's data source refuses the request, but
+    the test of a webhook contact point, which an Editor may write, sends it.
+    `deletion_mode: disabled` answers 403. The CI job asks.
+  - **`disabled` makes Loki 3.7 write an error and a warning at every query**
+    ("deletion is not available for this tenant"; `gennumber_loader.go` keeps
+    nothing after an error and asks again). No setting stops it. On a Docker
+    host Alloy leaves those two lines out (`stage.match`, after the labels it
+    selects on and after `stage.output`, so that the line is the container's
+    text), and counts them. A cluster's Alloy reads the namespace `oscar`
+    only.
+  - **A trial of the removal reads the disk and the compactor's figures,
+    never a query.** Shortened to `24h`, `1m` and `1m`, the pinned Loki took
+    a line five days old out of its index at the first pass after that index
+    had reached the store (15 minutes after the line was written, without a
+    restart), and its file off the disk two minutes later. The line was still
+    answered for 20 minutes after the pass, from Loki's memory. After a
+    restart it is answered again, from the ingester's journal.
+  - **The retention is applied ten minutes after the start, then every
+    quarter of an hour** (`compaction_interval: 10m`): no CI job waits for
+    it. The job *Docker host* reads `/config`, which is what Loki runs with,
+    once `/ready` answers: it says 503 for Loki's first twenty seconds or so
+    (the ingester waits 15 s), and a step that asks at once fails.
+  - **Loki and Alloy read their file at their start, and a promotion makes
+    neither again**: `up -d --no-deps --force-recreate loki alloy` with the
+    compose files of the running server (Server Admin Guide, 13.22).
 - **No container mounts the Docker socket** (#1434): restarts of unhealthy
   containers are a host timer (`scripts/oscar-autoheal.sh`, installed to
   `/usr/local/sbin` by `oscar-autoheal-schedule.sh`), and Alloy reads the

@@ -5,8 +5,10 @@
 # multi-tenancy, no auth (the only client is Grafana inside the same
 # docker network — and externally the Loki port isn't exposed).
 #
-# Default retention: indefinite. To cap, add a `compactor` block with
-# `retention_enabled: true` and a `limits_config.retention_period: 30d`.
+# Logs are kept 30 days (#1727): `limits_config.retention_period` below, the
+# one line to change for another period. The compactor at the end of this
+# file is what removes them. Until #1727 nothing was ever removed, on the disk
+# a Docker host shares with OSCAR's database.
 
 auth_enabled: false
 
@@ -34,6 +36,20 @@ limits_config:
   max_global_streams_per_user: 5000
   reject_old_samples: true
   reject_old_samples_max_age: 168h   # 7 days
+  # How long a log line is kept, counted from its own time. The one line to
+  # change for another period: 24h at least, in hours or days (90d, 2160h);
+  # 0 keeps everything. Loki reads it at its start: make its container again
+  # after a change (a cluster: apply monitoring/stack, then restart
+  # statefulset/loki). A shorter period removes the older logs at the next
+  # pass of the compactor; a longer one brings back nothing already removed.
+  retention_period: 30d
+  # No deletion on request: with the compactor's retention on, Loki would
+  # otherwise serve /loki/api/v1/delete to whoever reaches it, and it has no
+  # authentication of its own. Logs leave by their age only. Loki 3.7 then
+  # writes an error and a warning in its own log at every query ("deletion is
+  # not available for this tenant"): nothing has failed. On a Docker host
+  # Alloy leaves those two lines out of what it sends here (alloy/config.alloy).
+  deletion_mode: disabled
 
 schema_config:
   configs:
@@ -44,6 +60,25 @@ schema_config:
       index:
         prefix: index_
         period: 24h
+
+# The compactor applies the period above (#1727). Ten minutes after Loki's
+# start (compaction_interval, Loki's default), and then every quarter of an
+# hour on this version, it takes out of the index the chunks whose every line
+# is older than the period. Their files leave the disk two hours after that
+# (retention_delete_delay, Loki's default: time for a reader that still held
+# the earlier index). So ten minutes after its first start with this file,
+# Loki takes out everything older than the period at once, and the disk has
+# the room back some two hours later. For a while after a pass, a query may
+# still be answered from what Loki holds in memory.
+# delete_request_store is required by Loki 3 as soon as retention is on,
+# though deletion on request is off (deletion_mode above): without it Loki
+# refuses the file and does not start.
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+  compaction_interval: 10m
+  retention_delete_delay: 2h
 
 # Disable the alerting rule manager — we don't have an Alertmanager wired in.
 ruler:
