@@ -59,7 +59,7 @@ block sets them again, because a value is lost when the SSH session ends.
 | `HOST` (`$HostName` in PowerShell) | the machine's DNS name, e.g. `oscar-test.example.org` | the A record of section 1, *The name* | 1, 6, 6a, 7, 8a |
 | `LE_EMAIL` | the e-mail Let's Encrypt writes to about the certificate | yours, or your team's | 3 |
 | `ARCHIVE` | the backup's file name, e.g. `oscar-backup-20261110-091500.tar.gz.gpg` | `ls ~/oscar-backups` on the VPS, or the folder that keeps the archives | 6a |
-| `RELEASE` | a release tag, e.g. `release-2026.533` | the backup's `release_tag` (6a step 1) or a later one ([releases](https://github.com/TOP-PHE/UIC_OSCAR-OSdm-Compliance-Automation-Runner/releases)) | 6a |
+| `RELEASE` | a release tag, e.g. `release-2026.732` | the backup's `release_tag` (6a step 1) or a later one ([releases](https://github.com/TOP-PHE/UIC_OSCAR-OSdm-Compliance-Automation-Runner/releases)) | 6a |
 | `ME` | your account on this machine: `root`, or the user you sign in with | how you connect with `ssh` | 6a |
 
 ## 1. The machine, its name and its firewall
@@ -492,6 +492,9 @@ curl -sS --retry 5 --retry-delay 3 -w '\nHTTP %{http_code}\n' "https://$HOST/hea
   pod mode. Its images are the published ones of a release
   (`ghcr.io/top-phe/oscar` and `oscar-run`): `newTag` and `RUN_IMAGE` name the
   same release.
+- The overlay has kept run pods on (`RUN_KEPT_PODS=on`, #1727): the runs of
+  a batch go one after another to a pod kept for that batch. What that is,
+  and how to switch it off: section 9, *Kept run pods*.
 - The first `https` request can take a minute while Traefik obtains the
   certificate.
 - `/health` names the release and says `"compatibility_status": "tested"`,
@@ -630,6 +633,10 @@ sudo kubectl -n oscar rollout status deployment/oscar --timeout=600s
   that does not exist, and the rollout waits (`0 of 1 updated replicas`,
   then *exceeded its progress deadline*). Change the line and run the block
   again.
+- The overlay has kept run pods on (section 9, *Kept run pods*). **With a
+  `RELEASE` before 2026.638, switch them off** once this block has run (the
+  block of that section): those releases do not yet take a run's end only
+  with the value given for that run (#1476).
 - OSCAR starts with an empty database: **do not create an administrator**.
 
 **5. The data.** OSCAR stops for the copy, the database is checked against
@@ -1155,8 +1162,9 @@ cd /opt/oscar
 diff -r OSCAR_Deploy/kubernetes/overlays/k3s OSCAR_Deploy/kubernetes/overlays/site
 ```
 
-It shows your name, the release and, if you switched them on, kept run pods
-(`RUN_KEPT_PODS`, below), nothing else. Any other line is a change of yours:
+It shows your name, the release and, if your choice is not the overlay's,
+kept run pods (`RUN_KEPT_PODS`, below: the overlay has them on from release
+2026.736, off before), nothing else. Any other line is a change of yours:
 make it again in `overlays/site` after the next block, then run its `apply`
 again.
 
@@ -1165,7 +1173,7 @@ again.
 ```bash
 HOST=oscar-test.example.org     # ← yours: this machine's DNS name
 RELEASE=release-YYYY.NNN        # ← yours: the release to move to
-KEPT_PODS=off                   # ← yours: on keeps a run pod for a batch (Kept run pods, below)
+KEPT_PODS=on                    # ← yours: on keeps a run pod for a batch, off gives each run a pod (Kept run pods, below)
 cd /opt/oscar
 git fetch --tags origin
 git checkout "$RELEASE"
@@ -1200,6 +1208,10 @@ curl -sS --retry 5 --retry-delay 3 -w '\nHTTP %{http_code}\n' "https://$HOST/hea
   first time this block is run**, and `networkpolicy.networking.k8s.io/oscar-run
   configured` is printed then. A release from before December 2026 has no
   such script: `sudo kubectl apply -k OSCAR_Deploy/kubernetes/runs` there.
+- `KEPT_PODS`: the overlay has kept run pods on from release 2026.736
+  (#1727), and the block is printed with that answer. **A machine that ran
+  with `off` and takes the block as printed moves to `on`**: write `off` to
+  stay as you were. With `on`, `RELEASE` is 2026.638 or later.
 - The `grep` shows your release twice (`newTag`, `RUN_IMAGE`) and your name
   three times, as in 6a step 4, and `RUN_KEPT_PODS` with your choice.
   `YYYY` there means `RELEASE` was not changed. A release from before
@@ -1259,7 +1271,14 @@ One line that names OSCAR's pod (`pod="oscar-…"`) and ends `=> 1 @[…]`.
 
 ### Kept run pods
 
-Off by default. With `RUN_KEPT_PODS=on`, the runs of one batch go one after
+On in this guide's overlay from release 2026.736 (#1727): the maintainer's
+choice for k3s on one machine, from the campaigns on the test machine's etcd
+(22 to 32 runs a minute with kept pods, 15 with a pod for each run: the
+figures are at the end of this section). Off everywhere else: OSCAR's base
+settings and the Kubernetes and OpenShift overlays leave it off, and a Docker
+host has no run pod.
+
+With `RUN_KEPT_PODS=on`, the runs of one batch go one after
 another to a pod kept for that batch, instead of a pod each (#1309). On the
 test machine, about 8 s of a run's 30 s were its pod's making and removal
 (#1312): a kept pod pays them once for its batch. The runs, their checks and
@@ -1292,11 +1311,11 @@ What it keeps to:
   Run Limit* says: on the test machine a kept pod stalled before Bruno, and
   with that limit off (production's setting) its run held a slot for an hour.
 
-**To switch it on, or off again,** with no run going (OSCAR restarts, about
+**To switch it off, or on again,** with no run going (OSCAR restarts, about
 a minute):
 
 ```bash
-KEPT_PODS=on                    # ← yours: on, or off to go back
+KEPT_PODS=off                   # ← yours: off, or on to go back
 cd /opt/oscar
 GOING=$(sudo kubectl -n oscar exec deploy/oscar -c oscar -- node --no-warnings -e 'const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync("/app/data/oscar.db", { readOnly: true }); process.stdout.write(String(db.prepare("SELECT COUNT(*) AS n FROM runs WHERE status IN (?, ?)").get("QUEUED", "RUNNING").n));')
 if [ "$GOING" != "0" ]; then echo "STOP: '$GOING' runs are still queued or running. Nothing was changed."; else
@@ -1313,7 +1332,7 @@ fi
   the overlay was made from a release before 2026.589. Move to a newer one
   first (the release block above).
 - The release block asks for it again (`KEPT_PODS`): give the same answer,
-  or the new release goes back to off.
+  or the new release takes the block's (`on` as printed).
 
 **What to watch**, in Grafana's *OSCAR · Overview* (8a):
 

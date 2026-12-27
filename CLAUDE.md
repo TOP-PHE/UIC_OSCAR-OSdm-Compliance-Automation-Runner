@@ -477,6 +477,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - The nodes' own addresses are closed to the run pods by `apply-runs.sh`, not by `runs/` alone
   - The probe of what a run pod reaches answers what its tries say once the pod is in the node's rules: those of the second half of its time.
   - Pod mode holds about one run per vCPU
+  - The k3s overlay has kept run pods on; the base and the other overlays leave them off
   - Monitoring on a cluster
   - OSCAR on k3s from a backup
 

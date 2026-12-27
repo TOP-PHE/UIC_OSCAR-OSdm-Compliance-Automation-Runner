@@ -746,6 +746,28 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     (results stored 2 to 3 times slower at a batch's start). A limit raised
     with `kubectl set resources` is undone by the next `apply -k`: change
     the overlay instead.
+  - **The k3s overlay has kept run pods on; the base and the other overlays
+    leave them off** (#1727, the maintainer's choice of 2026-12-27, from the
+    campaigns on etcd: 22 to 32 runs a minute with kept pods, 15 with a pod
+    for each run). `RUN_KEPT_PODS=on` is a merge into `oscar-settings` in
+    `overlays/k3s` alone: `kept-pod-metrics.test.js` holds the base to off
+    and every other overlay to not setting it. **An overlay that has them on
+    names a release from 2026.638 on, for both images** (#1476: a run's end
+    is taken only with the value the server gave for that run): the overlay
+    moved from release 2026.529 to 2026.732. **A release listed in
+    `compatibility.json` has cluster images only if it was tagged**: 2026.731,
+    2026.733 and 2026.734 are listed and have none. Look before naming one,
+    without an account: a token from
+    `https://ghcr.io/token?scope=repository:top-phe/oscar:pull`, then `GET
+    https://ghcr.io/v2/top-phe/oscar/manifests/release-YYYY.NNN` (200 or
+    404), and the same for `oscar-run`. **The k3s CI job sets nothing before
+    it proves the overlay's setting** (a step that set it would prove the
+    step): the smoke step looks that the server has `on`, and its one run
+    goes to a kept pod (`started oscar-pod-`); `ci/kept-pods.sh` proves one
+    kept pod for a batch of three; a last step switches to `off` and proves
+    a pod for each run (`KEPT_PODS=off`). The kind job switches it on over
+    the base's off, as before. The k3s guide's release block is printed with
+    `KEPT_PODS=on`: a machine that ran with off writes `off` there.
   - **Monitoring on a cluster** (#1147, guide k3s section 8a).
     `monitoring/stack` (k3s): kube-prometheus-stack as a k3s `HelmChart`
     (pinned `version`; release name `kube-prometheus-stack`, so the

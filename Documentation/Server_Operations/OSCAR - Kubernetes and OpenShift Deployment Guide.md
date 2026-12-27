@@ -657,7 +657,8 @@ To switch:
 
 Details to know:
 
-- **Kept run pods** (`RUN_KEPT_PODS`, off by default, #1309). With `on` in
+- **Kept run pods** (`RUN_KEPT_PODS`, off by default, #1309; the k3s overlay
+  alone has it on, from release 2026.736, #1727). With `on` in
   `oscar-settings`, the runs of one batch go one after another to a pod kept
   for that batch, instead of a pod each, which saves each run its pod's start
   (about 8 s of 30 on the k3s test machine). Set it with a merge into
@@ -665,8 +666,9 @@ Details to know:
   does not set this key. It is read in pod mode only; another value, or `on`
   without pod mode, stops every run. What it keeps to, how to switch it and
   what to watch: *OSCAR - k3s on one VPS*, section 9, *Kept run pods*. The
-  CI checks it on kind and k3s (`ci/kept-pods.sh`: a batch of three runs in
-  one pod). From server 1.11.597 (#1476) the run image must be of the
+  CI checks both settings (`ci/kept-pods.sh`): on kind, switched on, a batch
+  of three runs in one pod; on k3s, the overlay's `on` as deployed, then
+  `off`, a pod for each run. From server 1.11.597 (#1476) the run image must be of the
   server's release: the server gives the pod's program a value with each
   run and takes the run's end only with it, which an older run image does
   not send.

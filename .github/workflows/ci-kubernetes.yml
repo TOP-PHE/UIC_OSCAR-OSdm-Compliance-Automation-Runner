@@ -704,8 +704,11 @@ jobs:
             ready "$w"
           done
 
-      - name: A scenario in a pod of its own (ci/smoke.sh)
+      # #1727: the k3s overlay sets RUN_KEPT_PODS=on, and nothing here sets
+      # it: the scenario's run, a batch of one, goes to a kept pod.
+      - name: A scenario in a run pod, kept for its batch as the overlay sets it (ci/smoke.sh)
         run: |
+          test "$(kubectl -n oscar exec deploy/oscar -c oscar -- printenv RUN_KEPT_PODS)" = on
           kubectl -n oscar port-forward service/oscar 3001:3001 > "$RUNNER_TEMP/port-forward.log" 2>&1 &
           for _ in $(seq 1 30); do
             if curl -fsS -o /dev/null http://127.0.0.1:3001/health; then break; fi
@@ -713,7 +716,7 @@ jobs:
           done
           OSCAR_URL=http://127.0.0.1:3001 SIM_BASE="http://$NODE_IP:3002" \
             SMOKE_ACCOUNT_FILE="$RUNNER_TEMP/smoke-account.json" OSCAR_Deploy/kubernetes/ci/smoke.sh
-          kubectl -n oscar logs deploy/oscar-dispatcher | grep -q 'started oscar-run-'
+          kubectl -n oscar logs deploy/oscar-dispatcher | grep -q 'started oscar-pod-'
           # #1438: that run's pod had the uid and group the k3s overlay names.
           test "$(kubectl -n oscar exec deploy/oscar-dispatcher -- printenv RUN_POD_USER)" = 1000:1000
           # #1441: neither container can write its root file system, and no
@@ -792,19 +795,32 @@ jobs:
       - name: Monitoring, what it reads and who reaches it (ci/check-monitoring.sh)
         run: SMOKE_ACCOUNT_FILE="$RUNNER_TEMP/smoke-account.json" OSCAR_Deploy/kubernetes/ci/check-monitoring.sh
 
-      # #1324: with RUN_KEPT_PODS=on, the runs of a batch in one kept pod, as
-      # the guide switches it on (section 9): last, the server restarts.
+      # #1324, #1727: the runs of a batch in one kept pod, with the setting
+      # the overlay gives (RUN_KEPT_PODS=on): nothing switches it on here, and
+      # the script's first check is that the server has it.
       - name: The runs of a batch in one kept pod (ci/kept-pods.sh)
         run: |
           pkill -f 'port-forward service/oscar 3001:3001' || true
-          kubectl -n oscar set env deployment/oscar RUN_KEPT_PODS=on
-          kubectl -n oscar rollout status deployment/oscar --timeout=300s
           kubectl -n oscar port-forward service/oscar 3001:3001 > "$RUNNER_TEMP/port-forward-kept.log" 2>&1 &
           for _ in $(seq 1 30); do
             if curl -fsS -o /dev/null http://127.0.0.1:3001/health; then break; fi
             sleep 1
           done
           OSCAR_URL=http://127.0.0.1:3001 SMOKE_ACCOUNT_FILE="$RUNNER_TEMP/smoke-account.json" OSCAR_Deploy/kubernetes/ci/kept-pods.sh
+
+      # #1727: the other setting, as the guide switches it off (section 9):
+      # the same batch, a pod for each run. Last, the server restarts.
+      - name: With RUN_KEPT_PODS=off, a pod for each run of the batch (ci/kept-pods.sh)
+        run: |
+          pkill -f 'port-forward service/oscar 3001:3001' || true
+          kubectl -n oscar set env deployment/oscar RUN_KEPT_PODS=off
+          kubectl -n oscar rollout status deployment/oscar --timeout=300s
+          kubectl -n oscar port-forward service/oscar 3001:3001 > "$RUNNER_TEMP/port-forward-single.log" 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3001/health; then break; fi
+            sleep 1
+          done
+          KEPT_PODS=off OSCAR_URL=http://127.0.0.1:3001 SMOKE_ACCOUNT_FILE="$RUNNER_TEMP/smoke-account.json" OSCAR_Deploy/kubernetes/ci/kept-pods.sh
 
       # #1438: the CIS benchmark of k3s, on the k3s installed as the guide
       # installs it (k3s/config.yaml), with the overlay, the runs and the

@@ -349,7 +349,9 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   overlay (a merge into `oscar-settings`, which the component leaves alone);
   the k3s guide's release block asks `KEPT_PODS` (else a new release goes
   back to off). `ci/kept-pods.sh` (kind pod mode and k3s, `kubectl set env`
-  then a new port-forward) proves a batch of three in ONE kept pod.
+  then a new port-forward) proves a batch of three in ONE kept pod. (On in
+  the k3s overlay since #1727, and proved there as deployed: `deployment.md`,
+  *The k3s overlay has kept run pods on*.)
   Metrics `oscar_kept_pods{state}` (collect from `keptPods.snapshot()`),
   `oscar_kept_pod_runs_total{pod}` (`first`/`again`, in the pool),
   `oscar_kept_pods_stopped_total{reason}` (in the starter's stop listener);
