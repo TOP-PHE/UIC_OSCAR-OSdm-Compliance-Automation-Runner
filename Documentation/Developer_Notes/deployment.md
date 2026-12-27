@@ -173,11 +173,14 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - **A promotion does not make the monitoring again**: a change of a
     monitoring service needs its step in the guide (*Server Admin Guide*,
     13.20), and until then the daily host check says `differs`.
-- **Loki keeps the logs 30 days and deletes none on request** (#1727):
-  `limits_config.retention_period` in `OSCAR_Deploy/loki/loki-config.yaml`,
-  the one file a Docker host and a cluster read, applied by the compactor.
-  Until then nothing was removed, on the disk a Docker host shares with the
-  database. The copy of the audit lines the server writes in its log is kept
+- **Loki keeps the logs one year and deletes none on request** (#1727,
+  #1754): `limits_config.retention_period` in
+  `OSCAR_Deploy/loki/loki-config.yaml`, the one file a Docker host and a
+  cluster read, applied by the compactor. Until #1727 nothing was removed,
+  on the disk a Docker host shares with the database; #1727 set 30 days, a
+  proposal made before anything was measured, and #1754 one year
+  (maintainer, 2026-12-27: production's logs of seven and a half months
+  took 50 MB). The copy of the audit lines the server writes in its log is kept
   as long as the logs: the guides say so.
   - **Loki 3 refuses retention without `compactor.delete_request_store`**,
     and does not start. `-verify-config` on the pinned image says it in a
@@ -210,6 +213,21 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - **Loki and Alloy read their file at their start, and a promotion makes
     neither again**: `up -d --no-deps --force-recreate loki alloy` with the
     compose files of the running server (Server Admin Guide, 13.23).
+  - **Loki prints a period in its largest whole unit, a year being 365
+    days** (`model.Duration` of prometheus/common; years and weeks only
+    when nothing is left over): `365d` reads `1y` on `/config`, `168h`
+    reads `1w`, `721h` reads `30d1h`. The file says `1y`, so that the CI
+    step compares Loki's answer with the file's own text, and `hoursOf()`
+    of `loki-retention.test.js` knows the units.
+  - **One search covers `max_query_length`, 30 days and an hour, whatever
+    the period** (Loki's default, `721h`). The file leaves it: the admin
+    guide says the year is read a month at a time, and the CI step reads
+    the value from `/config`. Raising it is a change to measure first, on
+    a server that holds a year of logs.
+  - **A change of the period is a release**: a Docker host's checkout moves
+    to the release a promotion names, and a file changed on the host only
+    makes the daily check report the checkout as differing. Release
+    2026.737 carried this file alone, with the server version unchanged.
 - **No container mounts the Docker socket** (#1434): restarts of unhealthy
   containers are a host timer (`scripts/oscar-autoheal.sh`, installed to
   `/usr/local/sbin` by `oscar-autoheal-schedule.sh`), and Alloy reads the

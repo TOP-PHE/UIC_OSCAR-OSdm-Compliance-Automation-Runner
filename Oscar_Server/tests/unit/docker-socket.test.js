@@ -268,7 +268,7 @@ describe('Alloy', () => {
     expect(at('stage.match {')).toBeGreaterThan(at('stage.output {'));
     // What makes Loki write them is in Loki's file, and the reason is the one the CI job reads.
     expect(yaml.load(read('OSCAR_Deploy/loki/loki-config.yaml')).limits_config.deletion_mode).toBe('disabled');
-    const step = yaml.load(read('.github/workflows/ci-kubernetes.yml')).jobs['docker-host'].steps.find((s) => String(s.name).startsWith('Loki keeps logs 30 days'));
+    const step = yaml.load(read('.github/workflows/ci-kubernetes.yml')).jobs['docker-host'].steps.find((s) => String(s.name).startsWith('Loki keeps logs one year'));
     expect(step.run).toContain("noise='deletion is not available for this tenant'");
     expect(step.run).toContain('reason="loki_deletion_refused"');
   });

@@ -429,13 +429,16 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - A list of settings that spans lines ends each line with a comma, the last one too
   - A line read back from Loki is compared without a line break at its end
   - A promotion does not make the monitoring again
-- Loki keeps the logs 30 days and deletes none on request
+- Loki keeps the logs one year and deletes none on request
   - Loki 3 refuses retention without `compactor.delete_request_store`
   - With retention on, Loki's own deletion mode serves `/loki/api/v1/delete` to whoever reaches it
   - `disabled` makes Loki 3.7 write an error and a warning at every query
   - A trial of the removal reads the disk and the compactor's figures, never a query.
   - The retention is applied ten minutes after the start, then every quarter of an hour
   - Loki and Alloy read their file at their start, and a promotion makes neither again
+  - Loki prints a period in its largest whole unit, a year being 365 days
+  - One search covers `max_query_length`, 30 days and an hour, whatever the period
+  - A change of the period is a release
 - No container mounts the Docker socket
 - The VPS's `oscar` and `oscar-runner` containers are read-only
 - The volume the server shares with Alertmanager is the server's to write; Alertmanager only reads it

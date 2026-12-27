@@ -1269,7 +1269,7 @@ Every line of the audit log (13.10) written from the first start of server 1.11.
 | The e-mails | To every administrator whose account is in use: when the trail starts, when a check finds that it does not hold, when a command started it again. |
 | The alerts | `OscarAuditTrailBroken`, `OscarAuditTrailShorter`, `OscarAuditTrailNotChecked` (14.2), on a server with the monitoring. |
 | The lines of the audit log | `audit_trail_started`, `audit_trail_broken:<what>`, `audit_trail_checked:<state>` (a check an administrator asked for), `audit_trail_restarted:<reason>`. |
-| The copy outside the database | Each line written is also a line of the server's log, `audit line`, with its place in the trail. Loki keeps it as long as it keeps the logs: 30 days since #1727 (13.23). |
+| The copy outside the database | Each line written is also a line of the server's log, `audit line`, with its place in the trail. Loki keeps it as long as it keeps the logs: one year (13.23). |
 
 - **What a check names:** a line changed (its e-mail, event, address, browser or time, or its account or company pointed at another), a line removed, a line added, the last lines removed, and the record of the trail removed or changed. It gives the place in the trail, the line's number and its time, never what the line says.
 - **What OSCAR does itself breaks nothing:** deleting an account or a company cuts the link of their lines, which stay. A check accepts a link that was cut and refuses one that names another account or company.
@@ -1282,7 +1282,7 @@ Every line of the audit log (13.10) written from the first start of server 1.11.
 **When the trail does not hold.**
 
 1. Read the card: the kind of break, the place, the line's number and time. **Check now** gives the present state.
-2. Read what was there. The server's log holds a copy of each line written since the trail started, for as long as Loki keeps the logs (30 days, 13.23): in Grafana, *OSCAR · Logs*, search `audit line` around the time given. Each copy names its place (`seq`) and the line's number (`line`). A backup made before the break holds the lines themselves (*OSCAR - Disaster Recovery*).
+2. Read what was there. The server's log holds a copy of each line written since the trail started, for as long as Loki keeps the logs (one year, 13.23): in Grafana, *OSCAR · Logs*, search `audit line` around the time given. Each copy names its place (`seq`) and the line's number (`line`). A backup made before the break holds the lines themselves (*OSCAR - Disaster Recovery*).
 3. Find who could write the database: an account on the server, a copy of a backup, a tool run in the container. No page and no route of OSCAR removes or changes a line.
 4. Once it is understood, start the trail again, giving the reason in a few words. From then on the lines written before are no longer covered; the reason is kept in the trail, and every administrator is told at the server's next check.
 
@@ -1694,20 +1694,22 @@ The data files of the companies and the other encrypted files are written as bef
 
 ### 13.23 How long the logs are kept (#1727)
 
-Loki keeps a log line 30 days, counted from the line's own time, and removes what is older. Until #1727 it removed nothing, on the disk a Docker host shares with OSCAR's database. The period is one line of `OSCAR_Deploy/loki/loki-config.yaml`, the file a Docker host and a cluster both read:
+Loki keeps a log line one year, counted from the line's own time, and removes what is older. Until #1727 it removed nothing, on the disk a Docker host shares with OSCAR's database; #1727 set 30 days, and #1754 one year: on a production server the logs of seven and a half months took 50 MB, and a fault found weeks later is read in them. The period is one line of `OSCAR_Deploy/loki/loki-config.yaml`, the file a Docker host and a cluster both read:
 
 ```yaml
 limits_config:
-  retention_period: 30d
+  retention_period: 1y
 ```
 
 **What this covers.** The containers' logs: the server's, the runner's and the monitoring's, which *OSCAR · Logs* and the log panel of *OSCAR · Overview* read. Not the database, not a run's results or its own output (13.21), not Prometheus's figures (15 days, its own setting).
 
-**The copy of the audit lines is among them.** The server writes each line of the audit log in its log too (13.14), and that copy is now kept 30 days like the rest. The audit log itself is in the database and is kept without a limit, with the backups. If the copy must stay longer, give the logs a longer period.
+**The copy of the audit lines is among them.** The server writes each line of the audit log in its log too (13.14), and that copy is kept one year like the rest. The audit log itself is in the database and is kept without a limit, with the backups. If the copy must stay longer, give the logs a longer period.
 
-**Another period.** Change that line: 24 hours at least, in hours or days (`90d`, `2160h`); `0` keeps everything. Then make Loki's container again (below). A shorter period removes the older lines at the compactor's next pass; a longer one brings back nothing already removed. The file is the checkout's: changed on the server only, the daily check reports the checkout as differing (13.15). For a period that lasts, change the line in the repository the server is deployed from.
+**Another period.** Change that line: 24 hours at least, in hours, days or years (`2160h`, `90d`, `1y`; Loki counts a year as 365 days); `0` keeps everything. Then make Loki's container again (below). A shorter period removes the older lines at the compactor's next pass; a longer one brings back nothing already removed. The file is the checkout's: changed on the server only, the daily check reports the checkout as differing (13.15). For a period that lasts, change the line in the repository the server is deployed from.
 
-**At the release that brings this**, as the deploy user. A promotion does not do it: it makes `oscar` and `oscar-runner` again and leaves the monitoring as it runs. Loki and Alloy read their files when they start:
+**One search covers 30 days and one hour at most.** This is Loki's own limit on a search (`max_query_length`), which the file leaves as it is, whatever the period. An older line is found by moving the dates of the search, in *OSCAR · Logs* as anywhere else: the year is kept, and read a month at a time.
+
+**At the release that brings this, or another period**, as the deploy user. A promotion does not do it: it makes `oscar` and `oscar-runner` again and leaves the monitoring as it runs. Loki and Alloy read their files when they start:
 
 ```bash
 cd /opt/OSCAR/OSCAR_Deploy
@@ -1720,9 +1722,9 @@ Loki's volume stays, with every log it holds. While Loki is away, Alloy keeps wh
 
 **What happens then:**
 
-- **Ten minutes after Loki's start**, its compactor makes a first pass and takes out of the index, at once, everything older than 30 days. On a server that has kept its logs for months, that is most of them.
+- **Ten minutes after Loki's start**, its compactor makes a first pass and takes out of the index, at once, everything older than one year. A server whose logs are younger loses nothing. A server that ran with the 30 days of #1727 has already lost what was older than 30 days: a longer period brings nothing back.
 - **Two hours later** their files leave the disk: this is when the room comes back. Nothing brings them back.
-- Then a pass every quarter of an hour: each takes out what has become older than 30 days.
+- Then a pass every quarter of an hour: each takes out what has become older than one year.
 - For a while after a pass, a query for a time that was taken out may still be answered, from what Loki holds in memory: 20 minutes in a trial.
 
 **To check**, ten minutes after the start for the second line, two hours later for the third:
@@ -1733,7 +1735,7 @@ curl -s http://127.0.0.1:3100/metrics | grep '^loki_compactor_apply_retention_la
 sudo du -sh "$(sudo docker volume inspect -f '{{.Mountpoint}}' "$(sudo docker volume ls -q --filter label=com.docker.compose.volume=loki-data)")"
 ```
 
-- The first prints `retention_enabled: true`, `deletion_mode: disabled` and `retention_period: 30d` (and a `retention_period: 0s`, which is another setting's own and is not in use). Without them, Loki still runs with its earlier file: its container was not made again.
+- The first prints `retention_enabled: true`, `deletion_mode: disabled` and `retention_period: 1y` (and a `retention_period: 0s`, which is another setting's own and is not in use). Without them, Loki still runs with its earlier file: its container was not made again. With `retention_period: 30d`, it runs with the file of #1727: the checkout is at a release before #1754.
 - The second prints nothing until the first pass, then the time of the last pass (seconds since 1970: `date -d @<the number without its decimals>`).
 - The third is the room Loki's logs take on the disk.
 
