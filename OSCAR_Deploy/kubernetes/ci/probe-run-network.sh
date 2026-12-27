@@ -21,9 +21,9 @@
 # when they did not agree. A pod's traffic follows the policy only once the
 # node has taken the pod's address into its rules, a moment after the pod
 # starts, and a try made in that moment says nothing of the policy (#1308:
-# a try at 17:18:30.3, the rule at 17:18:30.9). When the tries did not all
-# agree, they are printed on the error output, each with its time in
-# milliseconds from the pod's start.
+# a try at 17:18:30.3, the rule at 17:18:30.9). The tries are printed on the
+# error output, each with its time in milliseconds from the pod's start: a
+# job's log keeps what the pod saw.
 #
 # A pod that did not run, or that ended without one of the three answers,
 # says nothing: the script fails then, since "closed" would be read as a
@@ -87,8 +87,11 @@ case "$code" in
   11) answer=changing ;;
   *) echo "The probe pod ended without an answer (exit ${code:-none}): nothing is known of $host:$port." >&2; exit 1 ;;
 esac
+# What the pod saw, for whoever reads the answer: on the error output.
 tries=$(sed -n 's/^tries: //p' <<< "$log")
-case "$tries" in
-  *open*closed*|*closed*open*) echo "$name, each try with its time in ms from the pod's start: $tries" >&2 ;;
-esac
+if [ -n "$tries" ]; then
+  echo "$name, each try with its time in ms from the pod's start: $tries" >&2
+else
+  echo "$name: the pod's tries could not be read; its answer stands." >&2
+fi
 echo "$answer"

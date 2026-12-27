@@ -400,23 +400,22 @@ describe('probe-run-network.sh, with a kubectl of the test\'s own', () => {
     }
   });
 
-  bashTest('tries that all agree are not printed; tries that do not are, on the error output, with the pod\'s name', () => {
-    const same = run({ log: AGREE });
-    expect(same).toMatchObject({ status: 0, out: 'closed\n', err: '' });
-    const first = run({ log: FIRST_ONLY });
-    expect(first).toMatchObject({ status: 0, out: 'closed\n' });
-    expect(first.err).toBe('probe-public, each try with its time in ms from the pod\'s start: 14:open 520:closed 1022:closed\n');
-    const refusedFirst = run({ phase: 'Succeeded', code: '0', log: 'tries: 9:closed 512:open\nanswer: open\n' });
-    expect(refusedFirst.out).toBe('open\n');
-    expect(refusedFirst.err).toContain('9:closed 512:open');
-    const changing = run({ code: '11', log: 'tries: 0:open 5000:open 5500:closed\nanswer: changing\n' });
-    expect(changing.out).toBe('changing\n');
-    expect(changing.err).toContain('0:open 5000:open 5500:closed');
+  const printed = tries => `probe-public, each try with its time in ms from the pod's start: ${tries}\n`;
+
+  bashTest('the tries are printed on the error output with the pod\'s name, whatever they say, and the word alone on the output', () => {
+    expect(run({ log: AGREE })).toMatchObject({ status: 0, out: 'closed\n', err: printed('0:closed 500:closed 1000:closed') });
+    expect(run({ log: FIRST_ONLY })).toMatchObject({ status: 0, out: 'closed\n', err: printed('14:open 520:closed 1022:closed') });
+    expect(run({ phase: 'Succeeded', code: '0', log: 'tries: 9:closed 512:open\nanswer: open\n' }))
+      .toMatchObject({ status: 0, out: 'open\n', err: printed('9:closed 512:open') });
+    expect(run({ code: '11', log: 'tries: 0:open 5000:open 5500:closed\nanswer: changing\n' }))
+      .toMatchObject({ status: 0, out: 'changing\n', err: printed('0:open 5000:open 5500:closed') });
   });
 
-  bashTest('an output that cannot be read does not change the answer', () => {
-    expect(run({ logsFail: true })).toMatchObject({ status: 0, out: 'closed\n', err: '' });
-    expect(run({ log: '' })).toMatchObject({ status: 0, out: 'closed\n', err: '' });
+  bashTest('tries that cannot be read are said, and the answer stands', () => {
+    const unread = 'probe-public: the pod\'s tries could not be read; its answer stands.\n';
+    expect(run({ logsFail: true })).toMatchObject({ status: 0, out: 'closed\n', err: unread });
+    expect(run({ log: '' })).toMatchObject({ status: 0, out: 'closed\n', err: unread });
+    expect(run({ phase: 'Succeeded', code: '0', log: 'answer: open\n' })).toMatchObject({ status: 0, out: 'open\n', err: unread });
   });
 
   bashTest('the pod is removed whatever it said, after its exit and its output are read', () => {
@@ -498,7 +497,7 @@ describe('where the answer is read', () => {
     const at = k3sGuide.indexOf('OSCAR_Deploy/kubernetes/ci/probe-run-network.sh node-check "$ADDRESS" 6443');
     expect(at).toBeGreaterThan(0);
     const said = k3sGuide.slice(at, at + 700).replace(/\s+/g, ' ');
-    for (const word of ['prints `closed`:', '`open`: run section 4\'s command, then this check again.', '`changing`: the pod\'s tries did not agree', '*The probe pod did not run*:']) {
+    for (const word of ['It prints the pod\'s tries, each with its time, then `closed`:', '`open`: run section 4\'s command, then this check again.', '`changing`: the pod\'s tries did not agree', '*The probe pod did not run*:']) {
       expect(said.includes(word)).toBe(true);
     }
   });

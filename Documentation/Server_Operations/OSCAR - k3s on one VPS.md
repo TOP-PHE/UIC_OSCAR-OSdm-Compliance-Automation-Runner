@@ -888,12 +888,12 @@ ADDRESS=$(sudo kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.ty
 sudo PROBE_IMAGE="$IMAGE" OSCAR_Deploy/kubernetes/ci/probe-run-network.sh node-check "$ADDRESS" 6443
 ```
 
-  It takes about ten seconds and prints `closed`: a pod made as a run pod
-  is got no answer from this machine's address on the Kubernetes API's
-  port. `open`: run section 4's command, then this check again. `changing`:
-  the pod's tries did not agree to the end, and they are printed above the
-  word, each with its time; run the check again. *The probe pod did not
-  run*: the image was not there within 90 seconds; run the check again.
+  It takes about ten seconds. It prints the pod's tries, each with its
+  time, then `closed`: a pod made as a run pod is got no answer from this
+  machine's address on the Kubernetes API's port. `open`: run section 4's
+  command, then this check again. `changing`: the pod's tries did not agree
+  to the end; run the check again. *The probe pod did not run*: the image
+  was not there within 90 seconds; run the check again.
 
 - **A copy of the production data (section 6a) runs against the providers'
   real systems**: it holds their real endpoints and the testers' credentials,

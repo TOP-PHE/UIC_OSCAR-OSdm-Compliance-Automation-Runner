@@ -24,7 +24,7 @@
 // of the rules (#1308). The answer wanted is the one that holds once the pod
 // is in them, so the first half only gives the node the time. Every try is
 // written on the pod's output, with its time from the start in
-// milliseconds: the script prints them when they did not all agree.
+// milliseconds, and the script prints them on its error output.
 //
 // Any other exit is no answer (a Node that could not run this file ends 1):
 // the script then says nothing of the port. Only `node:` modules: the file

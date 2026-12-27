@@ -721,9 +721,9 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     did not run, fails it: a Node that fails ends 1, which is why the
     answers do not. **A check compares the word with the one it expects,
     so `changing` passes none**: never write one that reads "not open" as
-    closed, or "not closed" as open. Tries that did not all agree are
-    printed on the error output with their times, so a job's log shows
-    what the pod's first moment was. Before, the first try that connected
+    closed, or "not closed" as open. The tries are printed on the error
+    output with their times, so a job's log keeps what the pod saw from
+    its first moment on. Before, the first try that connected
     was the answer: the step *What a run pod may reach* failed at its
     first attempt five times in five days on k3s and once on kind, each
     time with an answer given before the ten seconds a `closed` takes, and
