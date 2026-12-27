@@ -708,6 +708,28 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     moment after the namespace, between kubectl's read and its create. It
     failed the k3s job twice in two days. `apply-runs.sh` and the CI's two
     steps apply a second time; the Kubernetes guide says to.
+  - **The probe of what a run pod reaches answers what its tries say once
+    the pod is in the node's rules: those of the second half of its
+    time.** A node takes a new pod's address into its rules a moment after
+    the pod starts (#1308 measured 0.6 s on k3s), and a try made in that
+    moment says nothing of the policy. `ci/probe-run-network.sh` gives its
+    pod the file beside it, `ci/probe-run-network.js` (`node -e`, then the
+    host, the port and the time), which tries for `PROBE_SECONDS`, every
+    half second, and ends 0 (`open`: every try of the second half
+    connected), 10 (`closed`: none did) or 11 (`changing`: they did not
+    agree). The script prints the word; any other exit, like a pod that
+    did not run, fails it: a Node that fails ends 1, which is why the
+    answers do not. **A check compares the word with the one it expects,
+    so `changing` passes none**: never write one that reads "not open" as
+    closed, or "not closed" as open. Tries that did not all agree are
+    printed on the error output with their times, so a job's log shows
+    what the pod's first moment was. Before, the first try that connected
+    was the answer: the step *What a run pod may reach* failed at its
+    first attempt five times in five days on k3s and once on kind, each
+    time with an answer given before the ten seconds a `closed` takes, and
+    passed when run again. Tests: `run-pod-probe.test.js` (the rule with a
+    clock of the test's own, the file as the pod's Node gets it, the
+    script with a stand-in `kubectl`).
   - **Pod mode holds about one run per vCPU** (#1150, measured on the 6
     vCPU k3s test machine with production's data): Bruno's start takes 0.4
     to 0.7 CPU, then about 0.25, plus the pod's making and removal. 10 and

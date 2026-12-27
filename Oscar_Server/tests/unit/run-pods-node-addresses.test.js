@@ -252,10 +252,10 @@ describe('where the script is used', () => {
     expect(guide).toContain('Run the command again');
   });
 
-  test('the probe says nothing of a pod that did not run', () => {
-    expect(probe).toContain('Succeeded) echo open ;;');
-    expect(probe).toContain('Failed) echo closed ;;');
+  // The probe's own tests are in run-pod-probe.test.js.
+  test('the probe says nothing of a pod that did not run, or that ended without an answer', () => {
     expect(probe).toContain('The probe pod did not run');
+    expect(probe).toContain('The probe pod ended without an answer');
     expect(probe).not.toContain('else echo closed');
   });
 });

@@ -466,6 +466,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - Each of the pods' resolvers must answer the machine
   - On one machine k3s elects no leader
   - The nodes' own addresses are closed to the run pods by `apply-runs.sh`, not by `runs/` alone
+  - The probe of what a run pod reaches answers what its tries say once the pod is in the node's rules: those of the second half of its time.
   - Pod mode holds about one run per vCPU
   - Monitoring on a cluster
   - OSCAR on k3s from a backup
