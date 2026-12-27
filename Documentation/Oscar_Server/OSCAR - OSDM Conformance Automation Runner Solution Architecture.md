@@ -1108,6 +1108,9 @@ What was measured on it: *OSCAR - Kubernetes run campaigns*.
   own, to start a run or a kept pod.
   - It makes the Secret and the Job, follows the pod's log, and reports the
     pod's address and its end.
+  - It follows the pods of all its runs by one watch of the Kubernetes API
+    (#1727), where each run listed its own pod once a second: a run's own
+    calls are six, whatever the time its pod takes to start.
   - It removes everything it made when it starts.
   - It waits up to 2 minutes for the Kubernetes API when it does not answer
     (#1272), instead of failing the runs.

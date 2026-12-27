@@ -10,8 +10,8 @@
 /**
  * The run dispatcher (run isolation, option 4, #1130): each run in a pod of
  * its own. A small Deployment of its own, the only component with Kubernetes
- * rights: create, watch and delete Jobs and Secrets in the runs' namespace,
- * and read their pods' logs. The server holds no Kubernetes credentials; it
+ * rights: create, read and delete Jobs and Secrets in the runs' namespace,
+ * watch their pods and read their logs. The server holds no Kubernetes credentials; it
  * asks for a run over the runner agent's protocol (runner-agent/protocol.js,
  * a `run` request with the run's secret token).
  *
@@ -20,6 +20,10 @@
  * its address once known ({ t: 'pod' }, for the server to bind the run's
  * secret to it), then its exit code. A stop request or a dropped connection
  * deletes the Job; at start, the Jobs and Secrets it made before are removed.
+ *
+ * The pods are followed by one watch for all the runs (podWatch.js, #1727):
+ * a run reads its pod in the copy that watch keeps, where it listed it once
+ * a second before.
  *
  * A kept pod (#1309; part 3 = #1320) goes the same way: a `pod` request, a
  * Secret holding the pod's secret and the internal port's address (nothing of
@@ -60,6 +64,7 @@ const P = require('../runner-agent/protocol');
 const { SERVER_SECRETS } = require('../runner-agent/agent');
 const J = require('./jobSpec');
 const { createKubeClient, inClusterConfig } = require('./kube');
+const { createPodWatch } = require('./podWatch');
 
 const SERVER_DATABASES = Object.freeze(['/app/data/oscar.db']);
 // Waiting reasons that do not get better by waiting.
@@ -70,7 +75,9 @@ const EXIT_NOT_STARTED = 125;   // the pod never ran
 const EXIT_STOPPED = 143;       // stopped on the server's word, or the server went away
 const NAME_RE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 const RETRY_MAX_MS = 8000;      // the longest pause between two tries of the API
-const EXIT_TRIES = 30;          // polls for the container's end once its log stream closed
+const EXIT_TRIES = 30;          // times pollMs: how long the container's end is awaited once its log stream closed
+const JOB_READ_MAX = 8;         // times pollMs: the longest pause between two reads of a Job that has no pod
+const OUT_OF_STEP_MS = 60000;   // a run looks again that often while the pods cannot be read
 const MAX_RESUMES = 20;         // times a run's log is followed again after being cut
 const RESUME_MARGIN_MS = 2000;  // a resumed log starts this much earlier: lines may repeat, none is lost
 // What a run, or a kept pod, is called in the lines sent to the server.
@@ -157,9 +164,21 @@ function startupProblem(env = process.env, settings = settingsOf(env), exists = 
   return null;
 }
 
+/**
+ * What the dispatcher says at its start without refusing to start (#1727):
+ * an internal address a run pod would ask the resolvers outside the cluster
+ * for before the cluster's own (jobSpec.js DNS_NDOTS).
+ */
+function startupNotes(settings) {
+  let host = '';
+  try { host = new URL(settings.resultsUrl).hostname; } catch { host = ''; }
+  if (!J.asksOutsideFirst(host)) return [];
+  return [`RUN_RESULTS_URL names ${host}: a run pod asks the resolvers outside the cluster for that name before the cluster's own. `
+    + `Write its full name (${host}.cluster.local, or your cluster's domain), in the server's RUN_SERVER_URL too.`];
+}
+
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const ignoreGone = (promise) => promise.catch((err) => { if (err?.status !== 404) throw err; });
-const podsOf = async (kube, name) => (await kube.listPods(`job-name=${name}`))?.items || [];
 const runStatusOf = (pod) => pod?.status?.containerStatuses?.find((c) => c.name === J.CONTAINER) || pod?.status?.containerStatuses?.[0];
 
 /**
@@ -181,53 +200,85 @@ async function jobOutcome(kube, name) {
   return null;
 }
 
+// Why a pod that neither runs nor has ended will not start, or null: a
+// waiting reason that does not get better by waiting, or a pod that failed.
+function willNotStart(pod, state) {
+  const waiting = state.waiting?.reason;
+  if (waiting && FAILED_WAITING.has(waiting)) return `${waiting} ${state.waiting.message || ''}`.trim().slice(0, 300);
+  if (pod?.status?.phase === 'Failed') return String(pod.status.reason || 'the pod failed').slice(0, 300);
+  return null;
+}
+const lateToStart = (pod, startTimeoutMs) => `the pod did not start within ${Math.round(startTimeoutMs / 1000)} s `
+  + `(${runStatusOf(pod)?.state?.waiting?.reason || pod?.status?.phase || 'not scheduled'})`;
+// What ends the wait for a pod, whatever the time: { pod } once it runs or
+// has ended, { failed } when it will not start; null while it may still start.
+function settled(pod) {
+  const state = runStatusOf(pod)?.state || {};
+  if (state.running || state.terminated) return { pod };
+  const failed = willNotStart(pod, state);
+  return failed ? { failed } : null;
+}
+// When a run that waits for its pod looks again without a change: at the end
+// of the pod's time to start, and while its Job has no pod, when the Job is read.
+const lookAgainAt = (pod, until, readJobAt) => (pod ? until + 1 : Math.min(until + 1, readJobAt));
+// How long a run waits for a change before it looks again: until `at` in
+// step, and while the pods cannot be read, until they can.
+const nextLook = (inStep, at) => (inStep ? Math.max(1, at - Date.now()) : OUT_OF_STEP_MS);
+
 /**
  * The run's pod once it runs or has ended, { ended } when its Job ended with
  * no pod left to read (a deadline reached before the pod was seen running),
  * or { failed } saying why it will not start.
+ *
+ * The pod is read in the copy the watch keeps (`follower`, podWatch.js), at
+ * each of its changes. While the Job has no pod, the Job itself is read:
+ * after pollMs, then at a pause that doubles up to JOB_READ_MAX times pollMs.
+ * That a pod is not there, and that it is late, are judged in step only.
  */
-async function waitForPod(kube, name, { pollMs, startTimeoutMs, isStopped }) {
+async function waitForPod(follower, kube, name, { pollMs, startTimeoutMs, isStopped }) {
   const until = Date.now() + startTimeoutMs;
+  let jobPause = pollMs;
+  let readJobAt = Date.now() + jobPause;
   for (;;) {
     if (isStopped()) return { failed: 'stopped' };
-    const pod = (await podsOf(kube, name))[0];
-    const state = runStatusOf(pod)?.state || {};
-    if (state.running || state.terminated) return { pod };
-    if (!pod) {
+    const { pods, inStep } = follower.now();
+    const pod = pods[0];
+    const known = settled(pod);
+    if (known) return known;
+    if (inStep && !pod && Date.now() >= readJobAt) {
       const ended = await jobOutcome(kube, name);
       if (ended) return { ended };
+      jobPause = Math.min(jobPause * 2, JOB_READ_MAX * pollMs);
+      readJobAt = Date.now() + jobPause;
+      continue;                     // the pod may have come while the Job was read
     }
-    const waiting = state.waiting?.reason;
-    if (waiting && FAILED_WAITING.has(waiting)) return { failed: `${waiting} ${state.waiting.message || ''}`.trim().slice(0, 300) };
-    if (pod?.status?.phase === 'Failed') return { failed: String(pod.status.reason || 'the pod failed').slice(0, 300) };
-    if (Date.now() > until) {
-      return { failed: `the pod did not start within ${Math.round(startTimeoutMs / 1000)} s (${waiting || pod?.status?.phase || 'not scheduled'})` };
-    }
-    await sleep(pollMs);
+    if (inStep && Date.now() > until) return { failed: lateToStart(pod, startTimeoutMs) };
+    await follower.changed(nextLook(inStep, lookAgainAt(pod, until, readJobAt)));
   }
 }
 
+// How a container that ended, ended.
+const exitCodeOf = (ended) => ({ code: Number.isInteger(ended.exitCode) ? ended.exitCode : 1, reason: ended.reason || '' });
+
 /**
  * How the run's container ended, { code, reason }, once its log stream
- * closed; or { running: true } when it still runs after `tries` polls: the
- * stream was cut, not ended (#1272: the API server went away).
+ * closed; or { running: true } when it still runs `tries` times pollMs
+ * later: the stream was cut, not ended (#1272: the API server went away).
+ * A run stopped while the pods cannot be read waits no more.
  */
-async function exitOf(kube, name, podName, { pollMs, tries = EXIT_TRIES }) {
-  let gone = false;
-  for (let i = 0; i < tries; i++) {
-    const pods = await podsOf(kube, name);
+async function exitOf(follower, kube, name, podName, { pollMs, tries = EXIT_TRIES, isStopped = () => false }) {
+  const until = Date.now() + tries * pollMs;
+  for (;;) {
+    const { pods, inStep } = follower.now();
     const pod = pods.find((p) => p.metadata?.name === podName);
     const ended = runStatusOf(pod)?.state?.terminated;
-    if (ended) return { code: Number.isInteger(ended.exitCode) ? ended.exitCode : 1, reason: ended.reason || '' };
-    if (!pod) {
-      gone = true;
-      break;
-    }
-    await sleep(pollMs);
+    if (ended) return exitCodeOf(ended);
+    if (!inStep && isStopped()) return { code: EXIT_STOPPED };
+    // No pod any more: the Job's conditions say why.
+    if (inStep && !pod) return (await jobOutcome(kube, name)) || { code: 1, reason: 'the pod ended without an exit code' };
+    if (inStep && Date.now() >= until) return { running: true };
+    await follower.changed(nextLook(inStep, until));
   }
-  if (!gone) return { running: true };
-  // No pod any more: the Job's conditions say why.
-  return (await jobOutcome(kube, name)) || { code: 1, reason: 'the pod ended without an exit code' };
 }
 
 // Follows the run's log from sinceTime (null: from its start), until the
@@ -279,12 +330,20 @@ async function removeLeftovers(kube, log = console) {
 
 /**
  * The dispatcher's server (not listening yet).
- * @param {{ kube: object, settings: object, log?: object, pollMs?: number, retryMs?: number }} options
+ * @param {{ kube: object, settings: object, log?: object, pollMs?: number, retryMs?: number, watching?: object }} options
+ *   pollMs: the pace of what is still asked at intervals (a Job that has no pod; the pods, where they cannot be watched).
  *   retryMs: the first pause before the API is tried again; it doubles, up to RETRY_MAX_MS.
+ *   watching: the times of the pods' watch (podWatch.js: seconds, lingerMs, silenceMs, listOnlyMs).
  */
-function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryMs = 500 }) {
+function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryMs = 500, watching = {} }) {
   const running = new Set();
   const apiWaitMs = settings.apiWaitMs ?? 120000;
+  // The pods of every run and kept pod, by one watch (#1727). A run that
+  // waited apiWaitMs for it ends as one whose own call failed that long.
+  const watch = createPodWatch({
+    ...watching, kube, log, apiWaitMs, pollMs, retryMs, isPassing, failureOf,
+    unavailable: (err) => new ApiUnavailable(apiWaitMs, 'watching the pods', err),
+  });
 
   // One API call of a run, tried again while its failure is one waiting can
   // cure (#1272, #1276), for up to apiWaitMs from its first failure. A stopped
@@ -320,7 +379,6 @@ function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryM
       createJob: wait('creating the Job', kube.createJob),
       getJob: wait('reading the Job', kube.getJob),
       deleteJob: wait('deleting the Job', kube.deleteJob),
-      listPods: wait('reading the pod', kube.listPods),
       followLog: wait('following the log', kube.followLog),
     };
   }
@@ -378,6 +436,7 @@ function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryM
   // server went away), is read again from a little before its last output:
   // the run goes on, and no line of it is lost.
   async function followToTheEnd(run, k, podName, send) {
+    const exit = { pollMs, isStopped: () => run.stopped };
     let lastOutputAt = Date.now();
     let sinceTime = null;
     // A piece of the log may end inside a character: it is sent once whole.
@@ -393,7 +452,7 @@ function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryM
     for (let reads = 1; ; reads += 1) {
       const cut = await followLog(k, podName, sinceTime, reader());
       if (run.stopped) return { code: EXIT_STOPPED };
-      const ended = await exitOf(k, run.name, podName, { pollMs });
+      const ended = await exitOf(run.follower, k, run.name, podName, exit);
       if (!ended.running && !cut) return endedWith(ended, send, run);
       if (reads > MAX_RESUMES) {
         return ended.running ? { code: 1, reason: `the run's log was cut ${reads} times` } : endedWith(ended, send, run);
@@ -410,7 +469,17 @@ function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryM
     if (run.stopped) return { code: EXIT_STOPPED };
     send({ t: 'started' });
     log.info?.(`[run-dispatcher] started ${run.name}`);
-    const started = await waitForPod(k, run.name, { pollMs, startTimeoutMs: settings.startTimeoutMs, isStopped: () => run.stopped });
+    run.follower = watch.follow(run.name);
+    try {
+      return await followRun(run, k, send);
+    } finally {
+      run.follower.release();
+    }
+  }
+
+  // The run from its Job made to its end, its pod read in the watch's copy.
+  async function followRun(run, k, send) {
+    const started = await waitForPod(run.follower, k, run.name, { pollMs, startTimeoutMs: settings.startTimeoutMs, isStopped: () => run.stopped });
     if (started.failed) {
       if (!run.stopped) send({ t: 'err', d: `[run-dispatcher] ${run.words.pod} did not start: ${started.failed}\n` });
       return { code: run.stopped ? EXIT_STOPPED : EXIT_NOT_STARTED };
@@ -421,7 +490,7 @@ function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryM
     return followToTheEnd(run, k, podName, send);
   }
 
-  return net.createServer((socket) => {
+  const server = net.createServer((socket) => {
     let run = null;
     const send = (msg) => { if (!socket.destroyed && !socket.writableEnded) socket.write(P.line(msg)); };
     const finish = (msg) => { send(msg); socket.end(); };
@@ -435,6 +504,7 @@ function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryM
     const stop = () => {
       if (!run || run.stopped || run.done) return;
       run.stopped = true;
+      run.follower?.wake();               // a run that waits for its pod looks now
       void removeRun(run);                // the pod is stopped; its log, then the run, end (removeRun logs its own failure)
     };
 
@@ -456,6 +526,7 @@ function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryM
         words: kept ? KEPT_POD_WORDS : RUN_WORDS,
         stopped: false,
         done: false,
+        follower: null,
       };
       running.add(run);
       execute(run, send).then(
@@ -478,6 +549,8 @@ function createDispatcher({ kube, settings, log = console, pollMs = 1000, retryM
     socket.on('close', stop);
     socket.on('error', () => { /* 'close' follows */ });
   });
+  server.on('close', () => watch.close());
+  return server;
 }
 
 /* istanbul ignore next: the process entry point */
@@ -494,6 +567,7 @@ if (require.main === module) {
     console.error(`[run-dispatcher] Not started: ${problem}`);
     process.exit(1);
   }
+  for (const note of startupNotes(settings)) console.warn(`[run-dispatcher] ${note}`);
   const cluster = inClusterConfig();
   const kube = createKubeClient({
     base: cluster.base, ca: cluster.ca, tokenFile: cluster.tokenFile, namespace: settings.namespace || cluster.ownNamespace,
@@ -505,6 +579,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  createDispatcher, settingsOf, startupProblem, removeLeftovers, waitForPod, exitOf, isPassing, resumeFrom,
+  createDispatcher, settingsOf, startupProblem, startupNotes, removeLeftovers, waitForPod, exitOf, isPassing, resumeFrom,
   EXIT_TIMEOUT, EXIT_NOT_STARTED, EXIT_STOPPED,
 };

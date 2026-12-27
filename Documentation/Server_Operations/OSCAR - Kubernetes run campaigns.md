@@ -209,6 +209,7 @@ measure campaign.js before "$BEFORE" "$S" this "$S" 2099-01-01T00:00:00Z
 measure step-times.js before "$BEFORE" "$S" this "$S" 2099-01-01T00:00:00Z
 measure failures.js "$S"
 sudo kubectl -n oscar logs deploy/oscar -c oscar --since-time="$S" | grep -c 'too many open files'
+sudo kubectl -n oscar logs deploy/oscar-dispatcher --since-time="$S" | grep 'the pods were followed'
 ```
 
 - `NRestarts` and the `fatal` count stay at 0.
@@ -217,7 +218,12 @@ sudo kubectl -n oscar logs deploy/oscar -c oscar --since-time="$S" | grep -c 'to
 - `step-times.js` gives one column per window (section 3).
 - `failures.js` lists the runs not completed, by exit code and message, then
   the longest run's steps and log lines.
-- The last count stays at 0.
+- The count of `too many open files` stays at 0.
+- From release 2026.736, the dispatcher says what following its pods asked
+  of the API server, 30 s after its last pod: the lists it made, the watches
+  it opened, the changes they sent. One list and one watch a minute for all
+  the runs together; no watch opened, no change received or many more lists
+  is a watch that does not work.
 
 **3. One run in detail**, for a run `failures.js` names:
 

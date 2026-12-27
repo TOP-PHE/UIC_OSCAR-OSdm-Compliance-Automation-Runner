@@ -17,6 +17,11 @@
 #     the dispatcher by OSCAR's pod only.
 # The overlay sets RUN_IMAGE (oscar-dispatcher-settings) to its run image,
 # build-images.sh's third: <prefix>/oscar-run:<tag>.
+# RUN_SERVER_URL and RUN_RESULTS_URL name the internal Service in full
+# (#1727): a run pod asks a name with two dots or more as it is first
+# (ndots:2), so the three-part form (<service>.<namespace>.svc) would go to
+# the resolvers outside the cluster before the cluster's own. On a cluster
+# whose domain is not cluster.local, patch both.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 resources:
@@ -31,12 +36,12 @@ configMapGenerator:
       - INTERNAL_PORT=3003
       - RUN_AGENT_HOST=oscar-dispatcher
       - RUN_AGENT_PORT=3002
-      - RUN_SERVER_URL=http://oscar-internal.oscar.svc:3003
+      - RUN_SERVER_URL=http://oscar-internal.oscar.svc.cluster.local:3003
   - name: oscar-dispatcher-settings
     literals:
       - RUN_NAMESPACE=oscar-runs
       - RUN_IMAGE=oscar-run
-      - RUN_RESULTS_URL=http://oscar-internal.oscar.svc:3003
+      - RUN_RESULTS_URL=http://oscar-internal.oscar.svc.cluster.local:3003
       - RUN_SERVICE_ACCOUNT=oscar-run
       - RUN_DISPATCHER_MAX_RUNS=50
       # How long a run waits for the Kubernetes API to answer again (#1272).

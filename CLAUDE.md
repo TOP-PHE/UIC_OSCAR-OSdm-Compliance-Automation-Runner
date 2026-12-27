@@ -503,6 +503,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - The nodes' own addresses are closed to the run pods by `apply-runs.sh`, not by `runs/` alone
   - The probe of what a run pod reaches answers what its tries say once the pod is in the node's rules: those of the second half of its time.
   - Pod mode holds about one run per vCPU
+  - The k3s overlay has kept run pods on; the base and the other overlays leave them off
   - Monitoring on a cluster
   - OSCAR on k3s from a backup
 
@@ -605,6 +606,21 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - A known deviation's line is one the run's company declares
   - The server's comparison and its line are the collection's.
 - In a run's pod too, a file the run's processes wrote is read as the file it is, and copied as a new file
+- A run pod asks a name with two dots or more as it is; an address inside the cluster is a Service's full name
+  - `RUN_SERVER_URL` and `RUN_RESULTS_URL` are `oscar-internal.oscar.svc.cluster.local`
+  - The run image's resolver is glibc's
+  - The dispatcher warns at its start, it does not refuse
+  - Proved by the CI on kind and on k3s
+- The dispatcher follows its pods by one watch, and a run reads what its pod is, never what happened to it
+  - One watch for every pod the dispatcher made
+  - A watch that ends is followed by one list, and a new watch from the position that list gives.
+  - What a pod was seen to be stays true; that a pod is not there, or is late, is judged in step only
+  - The wait of #1272 is each run's own.
+  - The Role gives `watch` on pods
+  - The time of a watch is what finds a connection lost without a word.
+  - The stand-in API server is `tests/helpers/fake-kube-api.js`
+  - Counted on the stand-in, at production's pace:
+  - A run that ended does not show that the watch works; the dispatcher's own line does.
 
 ### `server-routes.md`: Rules for any server route
 

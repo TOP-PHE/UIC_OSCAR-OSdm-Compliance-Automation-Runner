@@ -506,7 +506,14 @@ kubectl apply -k OSCAR_Deploy/kubernetes/runs
 It holds the dispatcher's rights, and a release may change them (2026.629:
 the dispatcher removes its runs' Secrets by label, `deletecollection`, and no
 longer lists them; without it, its log says `leftovers not removed` at each
-start). What did not move prints `unchanged`. Where the nodes have public
+start. 2026.736: it watches its runs' pods, `watch` on pods; without it the
+runs go on, the dispatcher lists the pods once a second as it did before,
+and its log says `the pods cannot be watched (HTTP 403 Forbidden)` once.
+It takes the watch by itself within a minute of the namespace being
+applied. To see the watch at work, 30 s after a run:
+`kubectl -n oscar logs deploy/oscar-dispatcher | grep 'the pods were followed'`
+prints the lists it made, the watches it opened and the changes they
+sent). What did not move prints `unchanged`. Where the nodes have public
 addresses, `OSCAR_Deploy/kubernetes/apply-runs.sh` in place of that command,
 each time (section 10a step 2).
 
@@ -653,7 +660,8 @@ To switch:
 
 Details to know:
 
-- **Kept run pods** (`RUN_KEPT_PODS`, off by default, #1309). With `on` in
+- **Kept run pods** (`RUN_KEPT_PODS`, off by default, #1309; the k3s overlay
+  alone has it on, from release 2026.736, #1727). With `on` in
   `oscar-settings`, the runs of one batch go one after another to a pod kept
   for that batch, instead of a pod each, which saves each run its pod's start
   (about 8 s of 30 on the k3s test machine). Set it with a merge into
@@ -661,8 +669,9 @@ Details to know:
   does not set this key. It is read in pod mode only; another value, or `on`
   without pod mode, stops every run. What it keeps to, how to switch it and
   what to watch: *OSCAR - k3s on one VPS*, section 9, *Kept run pods*. The
-  CI checks it on kind and k3s (`ci/kept-pods.sh`: a batch of three runs in
-  one pod). From server 1.11.597 (#1476) the run image must be of the
+  CI checks both settings (`ci/kept-pods.sh`): on kind, switched on, a batch
+  of three runs in one pod; on k3s, the overlay's `on` as deployed, then
+  `off`, a pod for each run. From server 1.11.597 (#1476) the run image must be of the
   server's release: the server gives the pod's program a value with each
   run and takes the run's end only with it, which an older run image does
   not send.
@@ -670,6 +679,18 @@ Details to know:
   RoleBinding and the network policy in `runs/`, and `RUN_SERVER_URL` and
   `RUN_RESULTS_URL` in the component. They say `oscar`; patch all four for
   another name.
+- **A name a run pod asks inside the cluster is written in full** (#1727,
+  from server 1.11.686). A run pod, and a kept pod, resolve names with
+  `ndots:2`, where a cluster's own setting is 5: a provider's name
+  (`api.example.com`) is asked as it is, where it was first tried with each
+  of the pod's search domains, at every connection. `RUN_SERVER_URL` and
+  `RUN_RESULTS_URL` therefore name the internal Service in full,
+  `oscar-internal.<namespace>.svc.cluster.local`, as the component does; on a
+  cluster whose domain is not `cluster.local`, patch both with yours. The
+  two-part form (`oscar-internal.oscar`) is answered by the cluster too,
+  through the search domains. Never the three-part form (`oscar-internal.oscar.svc`): it has two dots, so a run pod asks the resolvers outside the cluster for it first, and the cluster's own only once they have said no.
+  With that form in `RUN_RESULTS_URL`, the dispatcher writes a warning at its
+  start (`kubectl -n oscar logs deploy/oscar-dispatcher`).
 - **A provider on a private address** (a VPN, a peering) also needs its
   range in the run pods' policy (`runs/network-policy.yaml`), as well as
   `ALLOW_PRIVATE_TARGETS` (section 7). The CI's `ci/pod-runs` does so for
@@ -773,6 +794,7 @@ Details to know:
 | Pod mode: every run fails at once, *the runner agent could not be reached* | the dispatcher is not running: `kubectl -n oscar logs deploy/oscar-dispatcher` |
 | Pod mode: the dispatcher stops at once, naming a setting, a secret or the database | `RUN_IMAGE` or `RUN_RESULTS_URL` is missing, or it was given the server's settings: it refuses to run beside them |
 | Pod mode: runs fail with *The run did not go to its end*, their log saying *the Kubernetes API still failed after 120 s* | the cluster's API was unavailable for longer than the wait: `kubectl -n oscar logs deploy/oscar-dispatcher` names each run refused; on k3s, `journalctl -u k3s` says why it stopped. Run them again |
+| Pod mode: the dispatcher's log says *the pods cannot be watched (HTTP 403 Forbidden): they are listed every 1 s instead* | the runs' namespace is an earlier release's: its Role has no `watch` on pods (2026.736, #1727). The runs go on, the pods listed once a second for all the runs together. Apply this release's `OSCAR_Deploy/kubernetes/runs` (section 10): the dispatcher takes the watch by itself within a minute, and its log says *the pods are watched again* |
 | Pod mode: runs end as *the run's pod did not start* | `kubectl -n oscar-runs get events`: the run image cannot be pulled (`RUN_IMAGE`, the registry's credentials), the quota is full, or the pod is refused by the namespace's pod security |
 | Pod mode: runs stop at their first request, *Required scenario variable … is empty* | the run pod cannot reach the internal port: the network policies, or `RUN_SERVER_URL` does not name OSCAR's namespace |
 | Pod mode: runs read *Failed*, *No check was recorded*, and their log says `[run-pod] … not sent: fetch failed (ECONNREFUSED)` | the run pods could not reach the internal port at the end of the run. Under a large batch: `kubectl -n oscar get events` shows OSCAR's readiness probe failing (a server short of CPU); give the `oscar` container more CPU or lower *Max Concurrent Runs*. Check that `oscar-internal` has `publishNotReadyAddresses: true` (`kubectl -n oscar get svc oscar-internal -o yaml`; the manifests have it since November 2026: pull and apply the overlay again) |

@@ -122,15 +122,39 @@ describe('the manifests and the proof on a cluster', () => {
   const K8S = path.join(DEPLOY, 'kubernetes');
   const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
 
-  test('off by default: in the base settings and the k3s overlay, never set by the component', () => {
+  const settingOf = (overlay) => {
+    const settings = (yaml.load(read(K8S, 'overlays', overlay, 'kustomization.yaml')).configMapGenerator || []).find((g) => g.name === 'oscar-settings');
+    return { behavior: settings?.behavior, lines: (settings?.literals || []).filter((l) => l.startsWith('RUN_KEPT_PODS=')) };
+  };
+
+  // #1727: on in the k3s overlay, the maintainer's choice for k3s on one
+  // machine. Off everywhere else: the base says so and no other overlay,
+  // nor the component, sets the key.
+  test('off in the base settings, on in the k3s overlay alone, never set by the component', () => {
     expect(read(K8S, 'base', 'settings.env')).toMatch(/^RUN_KEPT_PODS=off$/m);
-    const overlay = yaml.load(read(K8S, 'overlays', 'k3s', 'kustomization.yaml'));
-    const settings = overlay.configMapGenerator.find((g) => g.name === 'oscar-settings');
-    expect(settings.behavior).toBe('merge');
-    expect(settings.literals).toContain('RUN_KEPT_PODS=off');
+    expect(settingOf('k3s')).toEqual({ behavior: 'merge', lines: ['RUN_KEPT_PODS=on'] });
+    const overlays = fs.readdirSync(path.join(K8S, 'overlays'));
+    expect(overlays).toEqual(expect.arrayContaining(['k3s', 'kubernetes', 'openshift']));
+    for (const overlay of overlays.filter((o) => o !== 'k3s')) expect([overlay, settingOf(overlay).lines]).toEqual([overlay, []]);
     const component = yaml.load(read(K8S, 'components', 'pod-runs', 'kustomization.yaml'));
     const set = component.configMapGenerator.flatMap((g) => g.literals || []);
     expect(set.filter((l) => l.startsWith('RUN_KEPT_PODS='))).toEqual([]);
+  });
+
+  // #1476: with kept pods, a run's end is taken only with the value the
+  // server gave for that run, from server 1.11.597 (release 2026.638) on: an
+  // overlay that has them on names a release that has it, for both images.
+  test('the k3s overlay, which has them on, names a release whose server and run image give each run its value', () => {
+    const overlay = yaml.load(read(K8S, 'overlays', 'k3s', 'kustomization.yaml'));
+    const tag = overlay.images.find((i) => i.newName === 'ghcr.io/top-phe/oscar').newTag;
+    const releases = JSON.parse(read(__dirname, '..', '..', '..', 'compatibility.json')).releases;
+    const listed = releases.find((r) => `release-${r.release}` === tag);
+    expect([tag, Boolean(listed)]).toEqual([tag, true]);
+    const [major, minor, patch] = listed.server.split('.').map(Number);
+    expect([major, minor]).toEqual([1, 11]);
+    expect(patch).toBeGreaterThanOrEqual(597);
+    const dispatcher = overlay.patches.map((p) => yaml.load(p.patch)).find((p) => p?.metadata?.name === 'oscar-dispatcher-settings');
+    expect(dispatcher.data.RUN_IMAGE).toBe(`ghcr.io/top-phe/oscar-run:${tag}`);
   });
 
   test('the guide\'s line finds the overlay\'s setting once, and sets it either way', () => {
@@ -138,24 +162,76 @@ describe('the manifests and the proof on a cluster', () => {
     const seds = guide.match(/sed -i "s\/RUN_KEPT_PODS=o\[nf\]\*\/RUN_KEPT_PODS=\$KEPT_PODS\/" OSCAR_Deploy\/kubernetes\/overlays\/site\/kustomization\.yaml/g);
     expect(seds).toHaveLength(2);                         // the release block and the switch
     const overlay = read(K8S, 'overlays', 'k3s', 'kustomization.yaml');
-    expect(overlay.match(/RUN_KEPT_PODS=o[nf]*/g)).toEqual(['RUN_KEPT_PODS=off']);
-    const on = overlay.replace(/RUN_KEPT_PODS=o[nf]*/, 'RUN_KEPT_PODS=on');
-    expect(on.replace(/RUN_KEPT_PODS=o[nf]*/, 'RUN_KEPT_PODS=off')).toBe(overlay);
+    expect(overlay.match(/RUN_KEPT_PODS=o[nf]*/g)).toEqual(['RUN_KEPT_PODS=on']);
+    const off = overlay.replace(/RUN_KEPT_PODS=o[nf]*/, 'RUN_KEPT_PODS=off');
+    expect(off).not.toBe(overlay);
+    expect(off.replace(/RUN_KEPT_PODS=o[nf]*/, 'RUN_KEPT_PODS=on')).toBe(overlay);
+    // The release block's answer, as the guide prints it, is the overlay's:
+    // an operator who copies the block as it is keeps what the overlay gives.
+    const block = /^RELEASE=release-YYYY\.NNN .*\nKEPT_PODS=(\w+) /m.exec(guide);
+    expect(block?.[1]).toBe('on');
+    // The switch of section 9 shows the way out.
+    expect(guide).toMatch(/^KEPT_PODS=off +# ← yours: off, or on to go back$/m);
   });
 
-  test('kind and k3s switch it on and run ci/kept-pods.sh, on scenarios the simulator has', () => {
-    const workflow = yaml.load(read(__dirname, '..', '..', '..', '.github', 'workflows', 'ci-kubernetes.yml'));
-    for (const job of ['kind', 'k3s']) {
-      const step = workflow.jobs[job].steps.find((s) => /kept-pods\.sh/.test(s.run || ''));
-      expect([job, Boolean(step)]).toEqual([job, true]);
-      expect(step.run).toMatch(/kubectl -n oscar set env deployment\/oscar RUN_KEPT_PODS=on/);
-      expect(step.run).toMatch(/SMOKE_ACCOUNT_FILE=/);
-    }
+  const stepsOf = (job) => yaml.load(read(__dirname, '..', '..', '..', '.github', 'workflows', 'ci-kubernetes.yml')).jobs[job].steps;
+  const keptSteps = (job) => stepsOf(job).filter((s) => /kept-pods\.sh/.test(s.run || ''));
+
+  test('kind switches it on and runs ci/kept-pods.sh, on scenarios the simulator has', () => {
+    const [step, ...others] = keptSteps('kind');
+    expect(others).toEqual([]);
+    expect(step.run).toMatch(/kubectl -n oscar set env deployment\/oscar RUN_KEPT_PODS=on/);
+    expect(step.run).toMatch(/SMOKE_ACCOUNT_FILE=/);
+    expect(step.run).not.toMatch(/KEPT_PODS=off/);
     const script = read(K8S, 'ci', 'kept-pods.sh');
     const codes = JSON.parse(/^scenarios='(\[.*\])'$/m.exec(script)[1]);
     const datafile = JSON.parse(read(__dirname, '..', '..', '..', 'Bruno_Collection', 'data_base', 'simulator_datafile.json'));
     for (const code of codes) expect([code, datafile.scenarios.some((s) => s.code === code)]).toEqual([code, true]);
     expect(codes).toHaveLength(3);
+  });
+
+  // #1727: on k3s the overlay has it on. Nothing in the job sets it before
+  // the proof (a step that did would prove the step, not the overlay), and
+  // the other setting is proved after it.
+  test('k3s proves the overlay\'s setting as deployed, then the off setting', () => {
+    const steps = stepsOf('k3s');
+    const [on, off, ...others] = steps.filter((s) => /kept-pods\.sh/.test(s.run || ''));
+    expect(others).toEqual([]);
+    const sets = steps.map((s, i) => [i, s.run || '']).filter(([, run]) => /RUN_KEPT_PODS=/.test(run) && /set env|patch|edit|sed/.test(run));
+    expect(sets.map(([i]) => i)).toEqual([steps.indexOf(off)]);
+    expect(steps.indexOf(on)).toBeLessThan(steps.indexOf(off));
+    expect(on.run).toMatch(/SMOKE_ACCOUNT_FILE=\S+ OSCAR_Deploy\/kubernetes\/ci\/kept-pods\.sh$/m);
+    expect(on.run).not.toMatch(/KEPT_PODS=/);
+    expect(off.run).toMatch(/kubectl -n oscar set env deployment\/oscar RUN_KEPT_PODS=off\n\s*kubectl -n oscar rollout status deployment\/oscar/);
+    expect(off.run).toMatch(/^\s*KEPT_PODS=off OSCAR_URL=\S+ SMOKE_ACCOUNT_FILE=\S+ OSCAR_Deploy\/kubernetes\/ci\/kept-pods\.sh$/m);
+    // The scenario's run of the smoke step goes to a kept pod too, and the
+    // step looks that the server has the setting before it asks for the run.
+    const smoke = steps.find((s) => /ci\/smoke\.sh/.test(s.run || ''));
+    expect(smoke.run.indexOf('printenv RUN_KEPT_PODS)" = on')).toBeGreaterThan(-1);
+    expect(smoke.run.indexOf('printenv RUN_KEPT_PODS)" = on')).toBeLessThan(smoke.run.indexOf('ci/smoke.sh'));
+    expect(smoke.run).toContain("grep -q 'started oscar-pod-'");
+  });
+
+  test('the script proves either setting: one kept pod for the batch, or a pod for each run and no kept pod', () => {
+    const script = read(K8S, 'ci', 'kept-pods.sh');
+    expect(script).toContain('KEPT_PODS=${KEPT_PODS:-on}');
+    expect(script).toContain('printenv RUN_KEPT_PODS)" = "$KEPT_PODS"');
+    // On: one kept pod, no pod of a single run, one run first and two again.
+    expect(script).toContain('[ "$kept" = 1 ] || fail');
+    expect(script).toContain('[ "$single" = 0 ] || fail');
+    expect(script).toContain('[ "$first" = 1 ] && [ "$again" = 2 ] || fail');
+    // Off: no kept pod, a pod for each of the three runs, no run handed.
+    expect(script).toContain('[ "$kept" = 0 ] || fail');
+    expect(script).toContain('[ "$single" = 3 ] || fail');
+    expect(script).toContain('[ "$first" = 0 ] && [ "$again" = 0 ] || fail');
+    // The runs handed are counted from before the batch: on k3s the smoke
+    // step's run was handed to a kept pod before this script.
+    expect(script).toContain('first=$(( $(handed first) - first_before ))');
+    expect(script).toContain('again=$(( $(handed again) - again_before ))');
+    expect(script.indexOf('first_before=$(handed first)')).toBeLessThan(script.indexOf('call POST /v1/runs'));
+    // A run's log says where it went, and each setting refuses the other's.
+    expect(script).toContain('if [ "$KEPT_PODS" = on ] && [ "$went" = no ]; then fail');
+    expect(script).toContain('if [ "$KEPT_PODS" = off ] && [ "$went" = yes ]; then fail');
   });
 });
 

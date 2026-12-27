@@ -25,7 +25,7 @@ function jobs() {
   const settings = settingsOf({
     RUN_NAMESPACE: 'oscar-runs',
     RUN_IMAGE: 'ghcr.io/top-phe/oscar-run:release-scan',
-    RUN_RESULTS_URL: 'http://oscar-internal.oscar.svc:3003',
+    RUN_RESULTS_URL: 'http://oscar-internal.oscar.svc.cluster.local:3003',
     RUN_POD_USER: process.env.RUN_POD_USER || '',
   });
   // The dispatcher names the namespace in the address it posts to; the

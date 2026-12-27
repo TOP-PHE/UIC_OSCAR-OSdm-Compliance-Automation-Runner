@@ -676,8 +676,10 @@ moments itself; nothing is read from what the run prints.
   results were not stored (Bruno's own times are read from them).
 - A step is given only when both its ends were seen. A run refused before it
   was launched, or stopped by an emergency stop, gives none.
-- The dispatcher looks at a pod once a second, so `pod` and `end` are known
-  to the second.
+- The dispatcher follows its pods by a watch of the Kubernetes API (#1727):
+  `pod` and `end` are noted when the API server sends the pod's change.
+  Before server 1.11.686 it looked once a second, and both were known to
+  the second.
 - Not counted: the time a run waits in the queue (it depends on the batch),
   and the removal of the Job and the Secret, which the dispatcher does after
   the run's end.

@@ -10,7 +10,8 @@
 #   kubectl apply -k OSCAR_Deploy/kubernetes/runs
 #   kubectl -n oscar apply -k OSCAR_Deploy/kubernetes/overlays/k3s
 # Before that, change below: oscar.example.org (here and in ingress.yaml),
-# and the release (newTag and RUN_IMAGE name the same one).
+# and the release (newTag and RUN_IMAGE name the same one: with kept run
+# pods, a server and a run image of two releases stop each other's runs).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -26,7 +27,7 @@ components:
 images:
   - name: oscar-bundle
     newName: ghcr.io/top-phe/oscar
-    newTag: release-2026.529
+    newTag: release-2026.732
 
 configMapGenerator:
   - name: oscar-settings
@@ -35,9 +36,13 @@ configMapGenerator:
       - APP_URL=https://oscar.example.org
       - ALLOWED_REDIRECT_HOSTS=oscar.example.org
       # on: the runs of a batch one after another in a pod kept for them
-      # (#1309), which saves each run its pod's start. The k3s guide, section
-      # 9, "Kept run pods": how to switch it on, what to watch.
-      - RUN_KEPT_PODS=off
+      # (#1309), which saves each run its pod's start. The maintainer's
+      # choice for k3s on one machine (#1727), from the campaigns on etcd:
+      # 22 to 32 runs a minute, against 15 with a pod for each run. off: a
+      # pod for each run. The k3s guide, section 9, "Kept run pods": what a
+      # kept pod keeps to, how to switch it off, what to watch. Needs a
+      # release from 2026.638 on, the server's and the run image's alike.
+      - RUN_KEPT_PODS=on
 
 patches:
   # The volume (k3s's local-path, a folder of the machine) written by the
@@ -55,7 +60,7 @@ patches:
       metadata:
         name: oscar-dispatcher-settings
       data:
-        RUN_IMAGE: ghcr.io/top-phe/oscar-run:release-2026.529
+        RUN_IMAGE: ghcr.io/top-phe/oscar-run:release-2026.732
         # The run pods under the run image's own uid and group, named
         # (#1438), as the server's and the dispatcher's are.
         RUN_POD_USER: "1000:1000"
