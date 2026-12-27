@@ -125,7 +125,7 @@ secrets and still report green.
 | `ci-kubernetes.yml` | CI · Kubernetes | PR and push on its paths, weekly | OSCAR on kind (OpenShift-like and Kubernetes) and on k3s, a run on the simulator; Kubescape and Trivy on the manifests and Dockerfiles, kube-bench on k3s (`scans/accepted.json`). Not required |
 | `codeql.yml` | CodeQL | push, PR, weekly | Analysis of the JavaScript and of the workflow files (`javascript-typescript`, `actions`), config `.github/codeql/codeql-config.yml` |
 | `gitleaks.yml` | Gitleaks (secret scan) | push, PR | Every commit of the PR |
-| `sonar.yml` | SonarCloud | push, PR | Tests with coverage (server, simulator, MCP, API test tool), then the scan |
+| `sonar.yml` | SonarCloud | PR, push on its paths (§ 7) | Tests with coverage (server, simulator, MCP, API test tool), then the scan |
 | `labeler.yml` | PR labeler | PR, not from a fork | Labels by path (`.github/labeler.yml`). On `pull_request` since December 2026: see below |
 | `publish-image.yml` | Publish · server image to GHCR | push to `main` | `:edge`, `:sha-…`, `:server-v…`. Production unchanged |
 | `auto-tag-on-release.yml` | Release · auto-tag on merge | push to `main` | When `compatibility.json#current_release` changes, mints `release-YYYY.NNN` |
@@ -198,6 +198,17 @@ uses it.** Recorded on 2026-12-10 (#1565).
   verdict and fails the job when the gate is red: the gate holds a pull
   request through the required check `SonarCloud Code Analysis` (§ 2), and
   GitHub requires nothing under the step's name.
+- **When `main` is analysed:** on a push that touches a folder
+  `sonar-project.properties` names as a source or as tests (the server, the
+  collection's library, the simulator, the MCP server, the API test tool),
+  that file or the workflow. Any other merge (a guide, a data file of the
+  collection, a deployment file) starts none, and SonarCloud goes on showing
+  `main` as of the last analysis. Every pull request is analysed, whatever it
+  touches: the check is required, and a required check with a path filter
+  would never report. An analysis of `main` can be started by hand
+  (`gh workflow run sonar.yml --ref main`). The collection's library had no
+  path until #1747; `lint-config.test.js` holds the paths to the properties
+  file.
 - **Quality gate "OSCAR Gate"**, set in SonarCloud, not in the repository.
   Its conditions on new code, as SonarCloud answers them (§ 10):
 
