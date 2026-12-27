@@ -765,3 +765,13 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
     it makes 6 of its own, and the pods are listed once and watched once a
     minute for all the runs together. Ten runs at once: 210 calls, now 62.
     Not measured: runs a minute on a cluster.
+  - **A run that ended does not show that the watch works; the dispatcher's
+    own line does.** Where the pods are only listed, a run ends all the
+    same. When the watch is left, the dispatcher writes `the pods were
+    followed for 95 s (lists: 2, watches: 2, changes received: 14)`
+    (`said()`): a watch opened that sent no change, or many lists for the
+    time, is a watch that does not work. `ci/pods-watched.sh` reads that
+    line on kind and on k3s after the last run in a pod, with the
+    dispatcher's right to watch; a campaign reads it for what following the
+    pods cost. The line's words and the script's `shape` go together: a test
+    gives the script the line the dispatcher wrote.

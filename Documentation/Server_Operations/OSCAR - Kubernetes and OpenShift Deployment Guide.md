@@ -510,7 +510,10 @@ start. 2026.736: it watches its runs' pods, `watch` on pods; without it the
 runs go on, the dispatcher lists the pods once a second as it did before,
 and its log says `the pods cannot be watched (HTTP 403 Forbidden)` once.
 It takes the watch by itself within a minute of the namespace being
-applied). What did not move prints `unchanged`. Where the nodes have public
+applied. To see the watch at work, 30 s after a run:
+`kubectl -n oscar logs deploy/oscar-dispatcher | grep 'the pods were followed'`
+prints the lists it made, the watches it opened and the changes they
+sent). What did not move prints `unchanged`. Where the nodes have public
 addresses, `OSCAR_Deploy/kubernetes/apply-runs.sh` in place of that command,
 each time (section 10a step 2).
 

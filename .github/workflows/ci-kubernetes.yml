@@ -456,6 +456,12 @@ jobs:
           done
           OSCAR_URL=http://127.0.0.1:3001 SMOKE_ACCOUNT_FILE="$RUNNER_TEMP/smoke-account-pod.json" OSCAR_Deploy/kubernetes/ci/kept-pods.sh
 
+      # #1727: a run ends as well where the dispatcher can only list its
+      # pods, so the runs above say nothing of its watch. The dispatcher's
+      # own line of what it asked does: watches opened, changes received.
+      - name: Pod mode, the dispatcher followed its pods by the watch (ci/pods-watched.sh)
+        run: OSCAR_Deploy/kubernetes/ci/pods-watched.sh
+
       - name: What the cluster shows (on failure)
         if: failure()
         run: |
@@ -821,6 +827,11 @@ jobs:
             sleep 1
           done
           KEPT_PODS=off OSCAR_URL=http://127.0.0.1:3001 SMOKE_ACCOUNT_FILE="$RUNNER_TEMP/smoke-account.json" OSCAR_Deploy/kubernetes/ci/kept-pods.sh
+
+      # #1727: as on kind, the dispatcher's own line of what following its
+      # pods asked of the API server, for the runs and the kept pods above.
+      - name: The dispatcher followed its pods by the watch (ci/pods-watched.sh)
+        run: OSCAR_Deploy/kubernetes/ci/pods-watched.sh
 
       # #1438: the CIS benchmark of k3s, on the k3s installed as the guide
       # installs it (k3s/config.yaml), with the overlay, the runs and the

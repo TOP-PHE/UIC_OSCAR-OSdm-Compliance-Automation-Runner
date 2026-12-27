@@ -852,3 +852,190 @@ describe('the client\'s watch', () => {
     stream.destroy();
   });
 });
+
+// A run ends as well where the pods are only listed: so that a cluster can
+// show its watch works, the dispatcher says what following its pods asked.
+describe('what following the pods asked of the API server, in one line of the log (#1727)', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const yaml = require('js-yaml');
+
+  const REPO = path.resolve(__dirname, '../../..');
+  const SCRIPT = path.join(REPO, 'OSCAR_Deploy/kubernetes/ci/pods-watched.sh');
+  const hasBash = process.platform !== 'win32' && spawnSync('bash', ['-c', 'true']).status === 0;
+  const bashTest = hasBash ? test : test.skip;
+  const SHAPE = /^\[run-dispatcher\] the pods were followed for (\d+) s \(lists: (\d+), watches: (\d+), changes received: (\d+)\)$/;
+  const said = (w) => w.infos().filter((line) => line.includes('the pods were followed for'));
+  const figures = (line) => SHAPE.exec(line).slice(1).map(Number);
+  const check = (log) => spawnSync('bash', [SCRIPT, 'check'], { input: log, encoding: 'utf8' });
+  const lineOf = (seconds, lists, watches, changes) => `[run-dispatcher] the pods were followed for ${seconds} s (lists: ${lists}, watches: ${watches}, changes received: ${changes})`;
+  // The changes the stand-in sent after its list number `n`: the ones a watch opened from that list carries.
+  const sentAfterList = (w, n) => w.api.s.events.filter((e) => e.rv > w.api.s.listed[n]).length;
+
+  test('once the watch is left: one list, one watch, and the changes of the run\'s pod', async () => {
+    const w = await world({ watching: { lingerMs: 80 } });
+    const req = runRequest();
+    w.api.s.scripts.set(req.runId, { lines: ['a\n'], exitCode: 0, startsAfterMs: 50 });
+    expect(last(await w.ask(req))).toMatchObject({ t: 'exit', code: 0 });
+    expect(said(w)).toEqual([]);                           // not while the watch is open
+    await until(() => said(w).length === 1);
+    const [seconds, lists, watches, changes] = figures(said(w)[0]);
+    expect([lists, watches]).toEqual([w.count('LIST pods'), w.count('WATCH pods')]);
+    expect([lists, watches]).toEqual([1, 1]);
+    // The pod started and ended, at the least. The pod made before the list is in the list: no watch sends it.
+    expect(changes).toBeGreaterThanOrEqual(2);
+    expect(changes).toBe(sentAfterList(w, 0));
+    expect(changes).toBeLessThan(w.api.s.events.length);
+    expect(seconds).toBeLessThan(5);
+  });
+
+  test('each time the pods are followed anew, the count starts again', async () => {
+    const w = await world({ watching: { lingerMs: 60 } });
+    await w.ask(runRequest());
+    await until(() => said(w).length === 1);
+    const first = sentAfterList(w, 0);
+    expect(figures(said(w)[0]).slice(1)).toEqual([1, 1, first]);
+    await w.ask(runRequest());
+    await until(() => said(w).length === 2);
+    expect([w.count('LIST pods'), w.count('WATCH pods')]).toEqual([2, 2]);
+    expect(figures(said(w)[1]).slice(1)).toEqual([1, 1, sentAfterList(w, 1)]);
+    expect(sentAfterList(w, 1)).toBeGreaterThanOrEqual(2);
+  });
+
+  test('a watch the API server ends is counted with the list that follows it', async () => {
+    const w = await world({ watching: { lingerMs: 60, seconds: 0.05 } });
+    const req = runRequest();
+    w.api.s.scripts.set(req.runId, { lines: ['a\n'], exitCode: 0, startsAfterMs: 200 });
+    await w.ask(req);
+    await until(() => said(w).length === 1);
+    const [, lists, watches] = figures(said(w)[0]);
+    expect([lists, watches]).toEqual([w.count('LIST pods'), w.count('WATCH pods')]);
+    expect(lists).toBeGreaterThanOrEqual(3);                // watches of 50 ms: a list for each
+  });
+
+  test('where the watch is refused the line says so: lists, no watch opened, no change received', async () => {
+    const w = await world({ pollMs: 20, watching: { lingerMs: 60, listOnlyMs: 10000 } });
+    w.api.s.watch.refuse = { status: 403, reason: 'Forbidden' };
+    const req = runRequest();
+    w.api.s.scripts.set(req.runId, { lines: ['a\n'], exitCode: 0, startsAfterMs: 100 });
+    expect(last(await w.ask(req))).toMatchObject({ t: 'exit', code: 0 });
+    await until(() => said(w).length === 1);
+    const [, lists, watches, changes] = figures(said(w)[0]);
+    expect([watches, changes]).toEqual([0, 0]);
+    expect(lists).toBe(w.count('LIST pods'));
+    expect(lists).toBeGreaterThanOrEqual(3);
+  });
+
+  test('a line of a watch that is not a pod\'s change is not counted', async () => {
+    const w = await world({ watching: { lingerMs: 80 } });
+    const req = runRequest();
+    w.api.s.scripts.set(req.runId, { lines: ['a\n'], hang: true });
+    const messages = [];
+    const asked = w.ask(req, { onMessage: (m) => messages.push(m) });
+    await until(() => out(messages) === 'a\n');
+    w.api.bookmark();
+    w.api.endRun(req.runId, 0);
+    await asked;
+    await until(() => said(w).length === 1);
+    expect(figures(said(w)[0])[3]).toBe(sentAfterList(w, 0));
+  });
+
+  bashTest('ci/pods-watched.sh takes the line the dispatcher writes, and what it must refuse', async () => {
+    const w = await world({ watching: { lingerMs: 80 } });
+    await w.ask(runRequest());
+    await until(() => said(w).length === 1);
+    const started = '[run-dispatcher] started oscar-run-1';
+    const real = check(`${started}\n${said(w)[0]}\n`);
+    expect([real.status, real.stdout.trim(), real.stderr]).toEqual([0, said(w)[0], '']);
+    // Several stretches, each held: the first that fails is named.
+    expect(check(`${lineOf(95, 2, 2, 14)}\n${lineOf(31, 1, 1, 5)}\n`).status).toBe(0);
+    const refused = (log, why) => {
+      const result = check(log);
+      expect([result.status, result.stderr.trim()]).toEqual([1, `FAIL: ${why}`]);
+    };
+    refused(`${started}\n`, 'the dispatcher\'s log has no line of what it asked');
+    refused(`${lineOf(95, 4, 0, 0)}\n`, `no watch was opened: ${lineOf(95, 4, 0, 0)}`);
+    refused(`${lineOf(95, 2, 2, 14)}\n${lineOf(95, 2, 2, 0)}\n`, `the watch sent no change of a pod: ${lineOf(95, 2, 2, 0)}`);
+    // A watch a minute: 95 s is 5 lists at the most; a watch that ends as it opens makes many.
+    expect(check(`${lineOf(95, 5, 5, 14)}\n`).status).toBe(0);
+    refused(`${lineOf(95, 6, 6, 14)}\n`, `more lists than the watches of that time need: ${lineOf(95, 6, 6, 14)}`);
+    refused(`${lineOf(95, 2, 2, 14)} and more\n`, `a line this script cannot read: ${lineOf(95, 2, 2, 14)} and more`);
+    for (const word of [
+      '[run-dispatcher] the pods cannot be watched (HTTP 403 Forbidden): they are listed every 1 s instead. Apply the runs\' namespace of this release',
+      '[run-dispatcher] watching the pods failed (the API server does not answer); trying again for up to 120 s',
+      '[run-dispatcher] watching the pods stopped: boom',
+    ]) refused(`${word}\n${lineOf(95, 2, 2, 14)}\n`, `the dispatcher says its watch did not hold: ${word}`);
+  });
+
+  describe('on a cluster, with a kubectl of the test\'s own', () => {
+    const made = [];
+    afterAll(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true }); });
+
+    /** Runs the script; `logs` are what `kubectl logs` prints at each read, the last one from then on. */
+    function run({ can = 'yes', logs, env = {} }) {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-pods-watched-'));
+      made.push(root);
+      const bin = path.join(root, 'bin');
+      fs.mkdirSync(bin);
+      logs.forEach((text, i) => fs.writeFileSync(path.join(root, `log-${i + 1}`), text));
+      fs.writeFileSync(path.join(bin, 'kubectl'), [
+        '#!/usr/bin/env bash',
+        'echo "$*" >> "$STUB_ROOT/calls"',
+        'case "$*" in',
+        '  "auth can-i "*) echo "$STUB_CAN" ;;',
+        '  *" logs "*) n=$(grep -c " logs " "$STUB_ROOT/calls"); if [ "$n" -gt "$STUB_LOGS" ]; then n=$STUB_LOGS; fi; cat "$STUB_ROOT/log-$n" ;;',
+        '  *) echo "a call the script is not to make: $*" >&2; exit 1 ;;',
+        'esac',
+        '',
+      ].join('\n'));
+      fs.chmodSync(path.join(bin, 'kubectl'), 0o755);
+      const result = spawnSync('bash', [SCRIPT], {
+        env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, STUB_ROOT: root, STUB_CAN: can, STUB_LOGS: String(logs.length), WAIT_PAUSE: '0', ...env },
+        encoding: 'utf8',
+      });
+      return { status: result.status, stdout: result.stdout, stderr: result.stderr.trim(), calls: fs.readFileSync(path.join(root, 'calls'), 'utf8').trim().split('\n') };
+    }
+    const started = (name) => `[run-dispatcher] started ${name}\n`;
+
+    bashTest('it asks whether the dispatcher may watch, waits for the line of the last pod started, and holds every line', () => {
+      const early = `${started('oscar-run-1')}${lineOf(40, 1, 1, 6)}\n${started('oscar-pod-2')}`;
+      const result = run({ logs: [early, early, `${early}${lineOf(95, 2, 2, 14)}\n`] });
+      expect([result.status, result.stderr]).toEqual([0, '']);
+      expect(result.calls).toEqual([
+        'auth can-i watch pods -n oscar-runs --as=system:serviceaccount:oscar:oscar-dispatcher',
+        '-n oscar logs deploy/oscar-dispatcher', '-n oscar logs deploy/oscar-dispatcher', '-n oscar logs deploy/oscar-dispatcher',
+      ]);
+      expect(result.stdout).toContain(`${lineOf(40, 1, 1, 6)}\n${lineOf(95, 2, 2, 14)}\nOK: the dispatcher followed its pods by the watch\n`);
+    });
+
+    bashTest('a dispatcher that may not watch, one that started no pod, and a last pod with no line after it are refused', () => {
+      const whole = `${started('oscar-run-1')}${lineOf(40, 1, 1, 6)}\n`;
+      expect(run({ can: 'no', logs: [whole] })).toMatchObject({ status: 1, stderr: 'FAIL: the dispatcher may not watch pods in oscar-runs (kubectl auth can-i: no)' });
+      expect(run({ logs: [`${lineOf(40, 1, 1, 6)}\n`] })).toMatchObject({ status: 1, stderr: 'FAIL: the dispatcher started no pod: nothing to read' });
+      const waiting = run({ logs: [`${whole}${started('oscar-run-2')}`], env: { WAIT_TRIES: '3' } });
+      expect(waiting).toMatchObject({ status: 1, stderr: 'FAIL: no line of what the dispatcher asked after the last pod it started: [run-dispatcher] started oscar-run-2' });
+      expect(waiting.calls.filter((c) => c.includes(' logs '))).toHaveLength(3);
+      // The lines are held on the cluster too, not only waited for.
+      expect(run({ logs: [`${started('oscar-run-1')}${lineOf(40, 1, 1, 0)}\n`] })).toMatchObject({ status: 1, stderr: `FAIL: the watch sent no change of a pod: ${lineOf(40, 1, 1, 0)}` });
+    });
+
+    test('the other namespaces are the script\'s to be told', () => {
+      const text = fs.readFileSync(SCRIPT, 'utf8');
+      expect(text).toContain('kubectl auth can-i watch pods -n "$RUNS_NAMESPACE" --as="system:serviceaccount:$OSCAR_NAMESPACE:oscar-dispatcher"');
+      expect(text).toContain('kubectl -n "$OSCAR_NAMESPACE" logs deploy/oscar-dispatcher');
+    });
+  });
+
+  test('both clusters of the CI run it after their last run in a pod', () => {
+    const workflow = yaml.load(fs.readFileSync(path.join(REPO, '.github/workflows/ci-kubernetes.yml'), 'utf8'));
+    for (const job of ['kind', 'k3s']) {
+      const runs = workflow.jobs[job].steps.map((step) => step.run || '');
+      const proof = runs.findIndex((text) => text.includes('OSCAR_Deploy/kubernetes/ci/pods-watched.sh'));
+      const lastRun = runs.findLastIndex((text) => /ci\/(smoke|kept-pods)\.sh/.test(text));
+      expect(proof).toBeGreaterThan(lastRun);
+      expect(workflow.jobs[job].steps[proof].if).toBeUndefined();
+    }
+  });
+});

@@ -594,6 +594,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - The time of a watch is what finds a connection lost without a word.
   - The stand-in API server is `tests/helpers/fake-kube-api.js`
   - Counted on the stand-in, at production's pace:
+  - A run that ended does not show that the watch works; the dispatcher's own line does.
 
 ### `server-routes.md`: Rules for any server route
 

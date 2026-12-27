@@ -29,7 +29,9 @@
  *
  * The watch is open only while a run or a kept pod is followed, and a short
  * time after (lingerMs: the next run of a batch finds it). A dispatcher with
- * no run asks nothing.
+ * no run asks nothing. When it is left, one line of the log says how long the
+ * pods were followed and what that asked of the API server: the lists, the
+ * watches opened, the changes they sent.
  *
  * The Role must allow `watch` on pods (OSCAR_Deploy/kubernetes/runs). Where
  * it does not yet (the runs' namespace of an earlier release), the list
@@ -125,6 +127,7 @@ class PodWatch {
     this.listOnlyUntil = 0;         // until then the pods are listed, not watched
     this.toldListOnly = false;
     this.wakeLoop = null;           // ends the loop's pause early
+    this.asked = { since: 0, lists: 0, watches: 0, changes: 0 };   // what following the pods asked of the API server, since the loop began
   }
 
   wanted() { return !this.closed && (this.followers.size > 0 || this.linger !== null); }
@@ -196,6 +199,7 @@ class PodWatch {
     if (event?.type === 'ERROR') return false;
     const name = event?.object?.metadata?.name;
     if (typeof name !== 'string' || !['ADDED', 'MODIFIED', 'DELETED'].includes(event.type)) return true;   // a bookmark, or a kind added since
+    this.asked.changes += 1;
     if (event.type === 'DELETED') this.pods.delete(name);
     else this.pods.set(name, event.object);
     this.tellAll(jobOf(event.object));
@@ -207,6 +211,7 @@ class PodWatch {
     const res = await this.kube.watchPods(J.MANAGED_SELECTOR, version, this.seconds);
     res.setEncoding('utf8');           // a character cut between two pieces is read whole
     this.stream = res;
+    this.asked.watches += 1;
     if (this.toldListOnly) this.log.info?.('[run-dispatcher] the pods are watched again');
     this.toldListOnly = false;
     await new Promise((resolve) => {
@@ -242,6 +247,7 @@ class PodWatch {
 
   // The pods as the API server holds them now; the position to watch from.
   async list() {
+    this.asked.lists += 1;
     const list = await this.kube.listPods(J.MANAGED_SELECTOR);
     // An answer that is not a list (cut, or too long to be read whole) is
     // never taken for "no pod".
@@ -290,6 +296,7 @@ class PodWatch {
 
   async loop() {
     this.looping = true;
+    this.asked = { since: Date.now(), lists: 0, watches: 0, changes: 0 };
     let retryPause = this.retryMs;
     while (this.wanted()) {
       const next = await this.round(retryPause);
@@ -299,6 +306,17 @@ class PodWatch {
     this.looping = false;
     this.inStep = false;
     this.pods.clear();
+    this.said();
+  }
+
+  // What following the pods asked of the API server, from the first pod
+  // followed to the watch left: one list and one watch a minute whatever the
+  // number of runs, where each run listed its pod once a second. No watch
+  // opened, a watch that sent no change, or more lists than a watch a minute
+  // needs: a watch that does not work (ci/pods-watched.sh reads this line).
+  said() {
+    const { since, lists, watches, changes } = this.asked;
+    this.log.info?.(`[run-dispatcher] the pods were followed for ${Math.round((Date.now() - since) / 1000)} s (lists: ${lists}, watches: ${watches}, changes received: ${changes})`);
   }
 
   start() {
