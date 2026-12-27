@@ -385,7 +385,7 @@ To restore, stop the server, replace `oscar.db` with the backup, and restart.
 
 ### 8.2 Cleaning Up Old Artifacts
 
-Artifacts accumulate in `data/artifacts/` — one folder per run. To free disk space, delete old run folders manually (the run record in the database will remain, but artifact download links will show "file missing").
+Since server 1.11.684 the server removes the report files of old runs itself, with the rest of their detail: `data/artifacts/` holds one folder per run whose detail is kept, 90 days by default (section 13.21). Nothing has to be deleted by hand, and nothing should be: a folder removed by hand leaves the run's rows as they were, and its report links answer "not found".
 
 ---
 
@@ -832,6 +832,7 @@ Once you log in as **administrator**, the top navigation exposes a set of admin-
   - **The mail server's settings are shown, not changed** (server 1.11.565, #1363): they are the server's environment's (section 7, "SMTP"). The page says where the ones in use come from. A save that asks for another value is refused, named in the answer and written to the audit log (`config_mail_change_refused`).
   - **Max Waiting Runs per Account** (`MAX_WAITING_RUNS_PER_ACCOUNT`, server 1.11.568, #1369): the runs one person or one Company API account may have queued or running at once, all companies and providers together; 5,000 by default, 100 to 100,000. A launch that would go over is refused (`429`) and queues nothing. A campaign is a few hundred scenarios on each of a few providers: the default is there for a pipeline that asks in a loop, whose runs would otherwise fill the queue and the disk shared by every company.
   - **Max Waiting Runs per Company** (`MAX_WAITING_RUNS_PER_COMPANY`, server 1.11.601, #1489): the runs a company and its providers may have queued or running at once, whoever launched them; 10,000 by default, 100 to 1,000,000. A launch that would go over is refused the same way (`429`, nothing queued; the answer's `of` says `account` or `company`). The limit per account does not bound a company, which may have many people and several API accounts.
+  - **Run Detail Kept (days)** (`RUN_DETAIL_RETENTION_DAYS`, server 1.11.684, #1243): how long a finished run keeps its detail; 90 by default, 30 to 3,650, and `0` keeps everything. The page says under the field how many finished runs have their detail today, how many wait for the next pass and what the last pass did. Section 13.21 says what the detail is, what stays, and what a first pass does.
   - **An empty number field means the default** (#1338). Saving it empty removes the stored value, and the setting reads its `.env` value, else its default, again; the empty field shows that default (*Empty = default (…)*). Type `0` to turn a limit off. Before 1.11.555 an empty field was stored as `0`. A save of the page turned the *Silent Run Limit* and the *Run Pod First Line Limit* off wherever they had never been set: check both after an upgrade.
 - **Server Info** — read-only: version, Node version, platform, uptime, collection path, Bruno binary path, DB path. Useful when filing a bug or talking to support.
 
@@ -1629,6 +1630,34 @@ What to know:
 
 - **The volume `promtail-data` stays.** It holds the file where Promtail wrote its positions, which Alloy reads once, at its first start, while it has none of its own. A host installed since has an empty volume there, and Alloy reads each file from its first line.
 - Alloy runs as root in its container, as Promtail did: the log files Docker writes are root's alone. It mounts them read-only.
+
+### 13.21 How long a run's detail is kept (server 1.11.684, #1243)
+
+A run is kept in two parts.
+
+- **Its result is kept without a limit**: the run itself, its suites, its requests by name, address and HTTP status, every check with its failure text, its warning lines, and what the reports read of it (the problem code, title and detail of an answer that was an error, the lines of the offer request option report). Coverage, trends, finding suggestions, the Report Builder's figures, the detection of simulated errors and published coverage reports read the result: they say the same before and after.
+- **Its detail is kept for a time**: the bodies and headers of its requests and answers, its log, and its report files (`data/artifacts/<run id>/`). This is nearly all of what a run takes on the disk.
+
+**The setting** is *Run Detail Kept (days)* on *Server Config* (`RUN_DETAIL_RETENTION_DAYS`): 90 by default, 30 at least, 3,650 at most, a whole number. `0` keeps everything: nothing is ever removed. The floor of 30 days is there because the runs of the month are still being read and discussed with the provider, and so that a number mistyped (9 for 90) is refused instead of removing nearly every detail at the next pass. The same name in the server's environment is read while *Server Config* holds no value; a value outside these limits reads as 90.
+
+**Which runs.** A finished run (completed, failed or cancelled) whose end is older than the setting. The date that counts is the one the run ended at, or the one it was queued at for a run that never started. **A run shared with certifiers, or with the company that operates its provider, keeps its detail while it is shared**; so do the runs of a published coverage report shared with certifiers, which are shared with it. Once the share is withdrawn, the run is taken at the next pass, its age still counted from its end. A run waiting for its deletion, or deleted, is not touched: deleting a run does what it did.
+
+**The pass.** The first one comes ten minutes after the server starts, then one an hour. It takes the oldest run first, one run at a time, and waits after each: a tenth of a second, or three times as long as the run took if that is more. **It does nothing while a run is queued or running**: it stops when one starts, between two runs or in the middle of a large one, and is tried again a minute later. For one run it removes the files, then the rows, and writes last on the run that its detail is gone and since when; a run it could not finish (a file that cannot be removed, a run that started) is taken again at the next pass, from where it was. A file that is not there is not an error, and a link is removed as a link: what it names is never touched.
+
+**What the server says of it:**
+
+- *Server Config*, under the field: the finished runs that have their detail today, those that wait for the next pass, those old enough that keep it because they are shared, and the last pass (how many runs, and why it stopped if it did).
+- One line of the audit log for each pass that removed something or left a run: `run_detail_removed:runs=<n>:left=<n>:days=<n>`. Counts only: no run, no company.
+- In `/metrics`: `oscar_run_detail_removed_total`, `oscar_run_detail_waiting`, and the time the work held the server's thread, `oscar_run_work_seconds{work="detail_removal"}` (*Metrics and monitoring*, *A run's detail, kept for a time*; the row of that name of the dashboard *OSCAR · Overview*).
+- In the server's log, a run that was left: its id, `files` or `rows`, and the code of the error (`EACCES`, `ENOTEMPTY`…). Five runs left in a row end the pass; the next one tries again. The usual cause is a folder of `data/artifacts/` the server's user cannot write.
+
+**What a user sees.** The run stays in every list and every report with its result. Its page says, in a banner, *The detail of this run is no longer kept (removed on <date>)*, and shows its checks, their failure texts and its warnings as before; the log, the request and response of a step, the report files, a new comparison with another run and the batch's ZIP of reports say the same in place of their content. A comparison stored before stays readable.
+
+**The first pass after the upgrade** meets every run older than the setting at once: on a server that has run for a year, some ten thousand. Measured on a scratch database of that shape (12,000 runs to do, each of 16 requests, 446 log lines, 259 checks and two report files, the disk cache emptied first): the pass needed 22 minutes without a run, held the server's thread 8 ms a run on average and 44 ms at most, 7 % of the time in all, and did no more work once a run was queued. The database file kept its size, with 72 % of its pages free for the runs to come, and the report files went from 11.9 GB to 1.4 GB. These are a development machine's figures: on a slower disk a run takes longer, and the pass waits longer after it. It needs no maintenance window: a launch stops it within a slice of work, and it goes on from there an hour, or a minute, later. To choose another number of days first, set it on *Server Config* in the ten minutes that follow the start, or put `RUN_DETAIL_RETENTION_DAYS` in the server's environment before the upgrade (`0` to remove nothing until you have decided).
+
+**The disk.** The files leave the disk at once. The database file does not shrink: the pages the rows leave are used again by the runs that follow, so it stops growing for a while instead. Nothing compacts it (no `VACUUM`), and nothing needs to. A backup made before the pass still holds the detail; one made after does not.
+
+**There is no way back** for a run whose detail was removed, other than a backup: check the number of days before the first pass.
 
 ## 14. Operational Monitoring & Alerting (v1.8)
 

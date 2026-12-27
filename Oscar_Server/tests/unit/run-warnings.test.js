@@ -296,6 +296,133 @@ describe('the readers get the rows their statements gave', () => {
   });
 });
 
+// #1243: a run's log is kept for a time. Before the log of a run goes, the
+// pass copies the warning lines of a run that is not marked and marks it. So
+// the readers get, of a run without its log, the rows their statements gave
+// while it had one.
+describe('once a run\'s log is gone, the readers still get the rows their statements gave (#1243)', () => {
+  const R = require('../../src/worker/runDetailRetention');
+  const next = drawer(20261227);
+  const batches = ['rw-gone-a', 'rw-gone-b'];
+  const noPause = () => Promise.resolve();
+  const runs = [];
+  const expected = { ofRun: new Map(), ofRuns: [], ofBatch: new Map(), ids: new Map() };
+  const results = [];
+
+  beforeAll(async () => {
+    // Finished runs of last spring. One in three is marked (its lines are
+    // kept by the writer); the others are runs of before the mark: one of
+    // them has its warning lines in its log alone, as a run stored before
+    // the table of warning lines has.
+    const statuses = ['COMPLETED', 'FAILED', 'CANCELLED'];
+    for (let i = 0; i < 24; i++) {
+      const queuedAt = `2026-03-0${1 + (i % 3)} 10:00:0${Math.floor(next() * 3)}`;
+      const id = newRun({ batch: batches[i % batches.length], status: statuses[i % statuses.length], queuedAt, code: `GONE_${i % 5}` });
+      run('UPDATE runs SET completed_at = ? WHERE id = ?', [queuedAt, id]);
+      runs.push({ id, kind: ['marked', 'not marked', 'log only'][i % 3] });
+    }
+    for (let n = 0; n < 700; n++) {
+      const target = runs[Math.floor(next() * runs.length)];
+      const draw = next();
+      let level = 'stdout';
+      if (draw < 0.3) level = 'warn';
+      else if (draw < 0.4) level = 'info';
+      const step = next() < 0.7 ? `0${1 + Math.floor(next() * 7)}. Step` : null;
+      const text = `[${level === 'warn' ? 'WARNING' : 'INFO'}] gone line ${n}`;
+      if (target.kind === 'log only') {
+        run('INSERT INTO run_events (run_id, level, message, request_name) VALUES (?, ?, ?, ?)', [target.id, level, colEncrypt(text), step]);
+      } else {
+        queueRunLogLine(line(target.id, level, text, step));
+        if (n % 89 === 0) flushRunLogs();
+      }
+    }
+    flushRunLogs();
+    for (const { id, kind } of runs) mark(id, kind === 'marked');
+    // A run of before with a part of its lines kept already: copied once.
+    const partly = runs.find((r) => r.kind === 'not marked').id;
+    expect(get('SELECT COUNT(*) AS n FROM run_warning_lines WHERE run_id = ?', [partly]).n).toBeGreaterThan(0);
+
+    // What the statements of before answer, while every run has its log.
+    const ids = runs.map((r) => r.id);
+    for (const id of ids) {
+      expected.ofRun.set(id, before.ofRun(id, 2000));
+      expected.ids.set(id, all("SELECT id FROM run_events WHERE run_id = ? AND level = 'warn' ORDER BY id", [id]).map((row) => row.id));
+    }
+    for (let trial = 0; trial < 30; trial++) {
+      const some = ids.filter(() => next() < 0.4);
+      if (some.length === 0) continue;
+      const limit = [1, 5, 40, 20000][trial % 4];
+      expected.ofRuns.push({ ids: some, limit, rows: before.ofRuns(some, limit) });
+    }
+    for (const batch of batches) {
+      for (const limit of [1, 7, 20000]) expected.ofBatch.set(`${batch}|${limit}`, before.ofBatch(companyId, batch, limit));
+    }
+
+    // The detail of every one of them goes, as the pass removes it. (Run by
+    // run: this file's other tests hold runs that are RUNNING, and a pass
+    // does nothing while one is.)
+    const cutoff = R.cutoffOf(R.DEFAULT_DAYS, Date.parse('2026-12-27T00:00:00Z'));
+    for (const id of ids) results.push((await R.removeDetailOf(id, { cutoff, pause: noPause, root: path.join(__dirname, 'no-such-folder') })).state);
+  });
+
+  test('the log of each run went, its warning lines with it, and each run is marked', () => {
+    expect(results).toEqual(runs.map(() => 'removed'));
+    for (const { id } of runs) {
+      expect(get("SELECT COUNT(*) AS n FROM run_events WHERE run_id = ? AND level = 'warn'", [id]).n).toBe(0);
+      expect(get('SELECT warn_lines_kept AS kept, detail_removed_at AS at FROM runs WHERE id = ?', [id])).toEqual({ kept: 1, at: expect.stringMatching(/^\d{4}-/) });
+    }
+  });
+
+  test('there was something to compare: warnings in runs of each kind', () => {
+    for (const kind of ['marked', 'not marked', 'log only']) {
+      const lines = runs.filter((r) => r.kind === kind).reduce((n, r) => n + expected.ofRun.get(r.id).length, 0);
+      expect([kind, lines > 20]).toEqual([kind, true]);
+    }
+  });
+
+  test('one run, as a run\'s detail reads it: the same lines, with their steps, in the same order', () => {
+    for (const { id } of runs) {
+      for (const limit of [1, 3, 2000]) {
+        expect(only(W.warningRowsOf([id], limit), 'request_name', 'message')).toEqual(expected.ofRun.get(id).slice(0, limit));
+      }
+    }
+  });
+
+  test('each line is kept under the id its log line had, once', () => {
+    for (const { id } of runs) {
+      expect(all('SELECT event_id FROM run_warning_lines WHERE run_id = ? ORDER BY event_id', [id]).map((row) => row.event_id)).toEqual(expected.ids.get(id));
+    }
+  });
+
+  test('several runs at once under a limit, as the coverage report reads them', () => {
+    expect(expected.ofRuns.length).toBeGreaterThan(20);
+    for (const { ids, limit, rows } of expected.ofRuns) {
+      expect(only(W.warningRowsOf(ids, limit), 'run_id', 'message')).toEqual(rows);
+    }
+  });
+
+  test('a batch\'s finished runs, as the AI analysis reads them, and through the reader itself', () => {
+    for (const batch of batches) {
+      for (const limit of [1, 7, 20000]) {
+        const rows = W.warningRowsOfBatch(companyId, batch, FINISHED, limit);
+        expect(only(rows, 'run_id', 'request_name', 'message', 'scenario_code')).toEqual(expected.ofBatch.get(`${batch}|${limit}`));
+      }
+      const whole = expected.ofBatch.get(`${batch}|20000`);
+      const got = warningsOfBatch(companyId, batch);
+      expect(got.truncated).toBe(false);
+      expect(got.warnings.map((w) => [w.runId, w.step, w.message])).toEqual(whole.map((row) => [row.run_id, row.request_name, colDecrypt(row.message)]));
+    }
+  });
+
+  test('the pass run again on these runs changes nothing', async () => {
+    const cutoff = R.cutoffOf(R.DEFAULT_DAYS, Date.parse('2026-12-27T00:00:00Z'));
+    const kept = () => all(`SELECT event_id, run_id, request_name, message FROM run_warning_lines WHERE run_id IN (${marks(runs.length)}) ORDER BY event_id`, runs.map((r) => r.id));
+    const was = kept();
+    for (const { id } of runs) expect((await R.removeDetailOf(id, { cutoff, pause: noPause })).state).toBe('not_taken');
+    expect(kept()).toEqual(was);
+  });
+});
+
 describe('reading a marked run does not touch the log table', () => {
   let statements;
   let spy;

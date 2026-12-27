@@ -17,11 +17,25 @@
 const { all, colDecrypt } = require('../../db/db');
 const { warningRowsOfBatch } = require('./runWarnings');
 const S = require('../../utils/findingSuggestions');
+const { problemFromKept } = require('../../utils/requestProblem');
 const { isWarningLine } = require('../../utils/aiAnalysis');
 
 const MAX_FAILURES = 5000;
 const MAX_WARNING_EVENTS = 20000;
 const FINISHED = new Set(['COMPLETED', 'FAILED']);
+
+// What an answer said was wrong: the code, title and detail kept beside its
+// request (#1243, utils/requestProblem.js), else (nothing written yet: a
+// request stored before those columns) what its body says.
+function problemOfRow(row) {
+  const opened = (stored) => {
+    try { return stored ? colDecrypt(stored) : null; } catch { return null; }
+  };
+  if (row.problem_code !== null && row.problem_code !== undefined) {
+    return problemFromKept(row.problem_code, opened(row.problem_text));
+  }
+  return S.problemOf(opened(row.response_body));
+}
 
 /**
  * The failed checks of a finished batch's runs, oldest first, at most
@@ -32,7 +46,8 @@ const FINISHED = new Set(['COMPLETED', 'FAILED']);
 function failuresOfBatch(companyId, batchId) {
   const rows = all(
     `SELECT a.assertion_name, a.error_msg, rq.id AS request_id, rq.request_name, rq.http_status, rq.http_method, rq.http_url,
-            rq.response_body, r.id AS run_id, r.scenario_code, r.completed_at, s.scenario_name
+            rq.problem_code, rq.problem_text, CASE WHEN rq.problem_code IS NULL THEN rq.response_body END AS response_body,
+            r.id AS run_id, r.scenario_code, r.completed_at, s.scenario_name
        FROM run_assertions a
        JOIN run_requests rq ON rq.id = a.request_id
        JOIN run_suites   s  ON s.id  = a.suite_id
@@ -44,11 +59,7 @@ function failuresOfBatch(companyId, batchId) {
   );
   const problems = new Map();   // one decryption per request
   return rows.map((r) => {
-    if (!problems.has(r.request_id)) {
-      let body = null;
-      try { body = r.response_body ? colDecrypt(r.response_body) : null; } catch { body = null; }
-      problems.set(r.request_id, S.problemOf(body));
-    }
+    if (!problems.has(r.request_id)) problems.set(r.request_id, problemOfRow(r));
     const p = problems.get(r.request_id);
     return {
       runId: r.run_id, at: r.completed_at || null, scenarioCode: r.scenario_code || r.scenario_name || null,

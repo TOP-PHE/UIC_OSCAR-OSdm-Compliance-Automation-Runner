@@ -277,12 +277,28 @@ describe('dashboard.html — tenant strings are escaped (S11)', () => {
     user: { id: 'me', role: 'administrator' }, selected: new Set(), compared: new Set(), canDelete: true };
 
   test('renderRunRow escapes api_base_used, submitted_by and the label', () => {
-    const render = loadFunction('dashboard.html', 'renderRunRow', baseCtx);
+    const reportCountHtml = loadFunction('dashboard.html', 'reportCountHtml', { esc });
+    const render = loadFunction('dashboard.html', 'renderRunRow', { ...baseCtx, reportCountHtml });
     const html = render({ id: '00000000-1111-2222-3333-444444444444', status: 'FAILED',
       api_base_used: XSS, submitted_by: XSS, env_name_used: XSS, user_id: 'other', artifact_count: 0 }, {});
     expect(html).not.toContain('<img src=x onerror=');       // no breakout
     expect(html).toContain('&lt;img src=x onerror=');          // present, escaped
     expect(html).not.toContain('"><img');
+  });
+
+  // #1243: a run's detail is kept for a time. Its Reports cell then says so,
+  // and what the server gave as the date is text there, never markup.
+  test('the Reports cell of a run counts its files, or says that its detail is no longer kept', () => {
+    const cell = loadFunction('dashboard.html', 'reportCountHtml', { esc });
+    expect(cell({ artifact_count: 2 })).toBe('2');
+    expect(cell({ artifact_count: 0 })).toBe('-');
+    expect(cell({ artifact_count: 0, detail_removed_at: null })).toBe('-');
+    const gone = cell({ artifact_count: 0, detail_removed_at: '2026-12-27 10:00:00' });
+    expect(gone).toContain('>removed</span>');
+    expect(gone).toContain('The detail of this run is no longer kept (removed on 2026-12-27). Its result stays.');
+    const hostile = cell({ artifact_count: 0, detail_removed_at: XSS });
+    expect(hostile).not.toContain('"><img');
+    expect(hostile).toContain('&quot;&gt;&lt;img');
   });
 
   test('renderAdminDeletedRuns escapes env_name_used, api_base_used and deleted_by', () => {
@@ -840,6 +856,158 @@ describe('pages — helpers taken out of nested conditionals (#527)', () => {
     expect(configPlaceholder({ type: 'number', description: 'No default' })).toBe('No default');
     expect(configPlaceholder({ type: 'string', description: 'SMTP server hostname' })).toBe('SMTP server hostname');
     expect(configPlaceholder({ type: 'string' })).toBe('');
+  });
+
+  // #1243: the detail of a run is kept for a number of days. The page says
+  // the limits of the setting, and what the server counts of the runs.
+  describe('admin.html — how long a run\'s detail is kept (#1243)', () => {
+    const esc = require('../../public/js/esc.js').esc;
+    const configRangeHint = loadFunction('admin.html', 'configRangeHint', { esc });
+    const runDetailNote = loadFunction('admin.html', 'runDetailNote', { esc, Object, Number, String });
+    const text = (html) => html.replace(/<[^>]+>/g, '');
+
+    test('a setting with a floor takes 0, or the floor at least; any other its two limits', () => {
+      expect(configRangeHint({ type: 'number', min: 0, max: 3650, floor: 30 })).toBe('(0, or 30 – 3650)');
+      expect(configRangeHint({ type: 'number', min: 1, max: 100 })).toBe('(1 – 100)');
+      expect(configRangeHint({ type: 'number' })).toBe('');
+      expect(configRangeHint({ type: 'string', min: 1, max: 2 })).toBe('');
+      expect(configRangeHint({ type: 'number', min: 0, max: '<b>', floor: '"><i>' })).not.toMatch(/<b>|<i>/);
+    });
+
+    test('the runs that have their detail, those that wait, and no pass yet', () => {
+      const note = runDetailNote({ days: 90, with_detail: 23170, waiting: 12400, kept_shared: 0, last_pass: null });
+      expect(note).toContain('id="run-detail-note"');
+      expect(text(note)).toBe('23,170 finished runs have their detail today. 12,400 ended more than 90 days ago and wait for the next pass, which removes their detail and keeps their result. '
+        + 'No pass since the server started: the first comes ten minutes after a start, then one an hour, and none while a run is queued or running.');
+    });
+
+    test('one run, the runs kept because they are shared, and the last pass with why it stopped', () => {
+      const note = text(runDetailNote({ days: 120, with_detail: 1, waiting: 0, kept_shared: 3,
+        last_pass: { at: '2026-12-27T10:15:30.000Z', days: 120, removed: 40, left: 2, stopped: 'runs_active', waiting: 5 } }));
+      expect(note).toContain('1 finished run has their detail today.');
+      expect(note).toContain('0 ended more than 120 days ago');
+      expect(note).toContain('3 as old keep their detail because they are shared with a certifier or an operator.');
+      expect(note).toContain('Last pass 2026-12-27 10:15 UTC: 40 removed, 2 left for the next pass (a file or a row could not be removed: see the server log); '
+        + 'it stopped because a run started, and goes on once none is queued or running.');
+      for (const [stopped, words] of [['setting_changed', 'it stopped because the setting changed'], ['errors', 'it stopped on errors: see the server log'], ['off', 'the setting was 0']]) {
+        expect(text(runDetailNote({ days: 90, with_detail: 0, waiting: 0, kept_shared: 0, last_pass: { at: 'x', removed: 0, left: 0, stopped } }))).toContain(words);
+      }
+      // A pass that reached its end says no reason.
+      expect(text(runDetailNote({ days: 90, with_detail: 0, waiting: 0, kept_shared: 0, last_pass: { at: '2026-12-27T10:15:30Z', removed: 7, left: 0, stopped: null } })))
+        .toMatch(/Last pass 2026-12-27 10:15 UTC: 7 removed\.$/);
+    });
+
+    test('0 days: every detail is kept, and nothing waits', () => {
+      const note = text(runDetailNote({ days: 0, with_detail: 12, waiting: 0, kept_shared: 0, last_pass: null }));
+      expect(note).toContain('12 finished runs have their detail today. Every detail is kept: the setting above is 0.');
+      expect(note).not.toContain('wait for the next pass');
+    });
+
+    test('what the server sent is text: a value that is not a count is not drawn, a reason it does not know is not said', () => {
+      const hostile = '<img src=x onerror=alert(1)>';
+      const note = runDetailNote({ days: hostile, with_detail: hostile, waiting: hostile, kept_shared: 1,
+        last_pass: { at: hostile, removed: hostile, left: 1, stopped: hostile } });
+      expect(note).not.toContain('<img');
+      expect(text(note)).toContain('? finished runs');
+      expect(text(note)).not.toContain('it stopped');
+      expect(runDetailNote(null)).toBe('');
+      expect(runDetailNote('text')).toBe('');
+    });
+  });
+
+  // #1243: what the run page says of a run whose detail is no longer kept.
+  describe('run-detail.html — the detail of a run is no longer kept (#1243)', () => {
+    const detailRemovedDay = loadFunction('run-detail.html', 'detailRemovedDay');
+
+    function page({ withBanner = false } = {}) {
+      const placed = [];
+      const element = (tag) => ({
+        tag, children: [], attributes: {},
+        append(...nodes) { this.children.push(...nodes); },
+        setAttribute(name, value) { this.attributes[name] = value; },
+        set innerHTML(_markup) { throw new Error('the banner is built as text only'); },
+      });
+      const waiting = { textContent: 'Waiting for logs...' };
+      const nodes = {
+        meta: { insertAdjacentElement: (where, node) => placed.push([where, node]) },
+        'log-box': { querySelector: (selector) => (selector === 'span[style]' ? waiting : null) },
+        'detail-gone-banner': withBanner ? {} : null,
+      };
+      const document = { createElement: element, getElementById: (id) => nodes[id] || null };
+      return { placed, waiting, show: loadFunction('run-detail.html', 'showDetailGoneBanner', { document, detailRemovedDay }) };
+    }
+
+    test('the day is the date\'s first ten characters, whatever is given', () => {
+      expect(detailRemovedDay('2026-12-27 10:11:12')).toBe('2026-12-27');
+      expect(detailRemovedDay(null)).toBe('');
+      expect(detailRemovedDay(undefined)).toBe('');
+      expect(detailRemovedDay(20261227101112)).toBe('2026122710');
+    });
+
+    test('a banner of its own after the run\'s head, as text, and the log box says so too', () => {
+      const p = page();
+      p.show({ detail_removed_at: '2026-12-27 10:11:12' });
+      expect(p.placed).toHaveLength(1);
+      const [where, banner] = p.placed[0];
+      expect(where).toBe('afterend');
+      expect([banner.id, banner.className, banner.attributes.role]).toEqual(['detail-gone-banner', 'detail-gone-banner', 'status']);
+      expect(banner.children.map((child) => child.textContent)).toEqual([
+        'The detail of this run is no longer kept (removed on 2026-12-27).',
+        "A run's detail is kept for a time: the bodies and headers of its requests and answers, its log and its report files were removed. Its result stays: the checks below, their failure texts and its warnings.",
+      ]);
+      expect(banner.children[0].className).toBe('dg-title');
+      expect(p.waiting.textContent).toBe('The log of this run is no longer kept.');
+    });
+
+    test('a run that has its detail gets no banner, and the banner is drawn once', () => {
+      for (const run of [{}, { detail_removed_at: null }, { detail_removed_at: '' }]) {
+        const p = page();
+        p.show(run);
+        expect(p.placed).toEqual([]);
+        expect(p.waiting.textContent).toBe('Waiting for logs...');
+      }
+      const again = page({ withBanner: true });
+      again.show({ detail_removed_at: '2026-12-27 10:11:12' });
+      expect(again.placed).toEqual([]);
+    });
+
+    test('the page shows it whenever it reads the run, and has the banner\'s style', () => {
+      const script = read('js/run-detail.js');
+      expect(script).toMatch(/function updateStatus\(run\) \{[^]*?showDetailGoneBanner\(run\);/);
+      expect(read('run-detail.html')).toContain('.detail-gone-banner{');
+      // The list of requests and a request opened say it as text or escaped.
+      expect(script).toContain('no longer kept: removed on ${escHtml(detailRemovedDay(requestsData.detail_removed_at))})');
+      expect(script).toMatch(/gone\.textContent = `The request and the response of this step are no longer kept \(removed on \$\{detailRemovedDay\(d\.detail_removed_at\)\}\)/);
+    });
+  });
+
+  // #1243: the Report Builder, for runs whose detail is no longer kept.
+  describe('report-builder.html — the log and the requests of a run are no longer kept (#1243)', () => {
+    const escHtml = require('../../public/js/esc.js').esc;
+    const logGoneHtml = loadFunction('report-builder.html', 'logGoneHtml', { escHtml, Array, String });
+    const httpDetailGoneHtml = loadFunction('report-builder.html', 'httpDetailGoneHtml', { escHtml, String });
+
+    test('the log: how many runs of the report have none, and since when; nothing when all have theirs', () => {
+      expect(logGoneHtml([])).toBe('');
+      expect(logGoneHtml(undefined)).toBe('');
+      expect(logGoneHtml('text')).toBe('');
+      expect(logGoneHtml([{ run_id: 'a', detail_removed_at: '2026-12-01 08:00:00' }, { run_id: 'b', detail_removed_at: '2026-12-27 10:00:00' }]))
+        .toBe('<div class="log-empty">The log of 2 of the runs of this report is no longer kept (removed on 2026-12-27).</div>');
+      expect(logGoneHtml([{ run_id: 'a', detail_removed_at: '<b>x</b>' }])).not.toContain('<b>');
+    });
+
+    test('the HTTP tab: the requests and responses of the run are no longer kept, its result stays', () => {
+      expect(httpDetailGoneHtml('2026-12-27 10:00:00')).toBe('<div class="json-tree-empty">The requests and responses of this run are no longer kept (removed on 2026-12-27). '
+        + 'Its result stays: its checks, their failure texts and its warnings.</div>');
+      expect(httpDetailGoneHtml('<i>2026</i>')).not.toContain('<i>');
+    });
+
+    test('both are drawn where the lines and the exchanges are', () => {
+      const script = read('js/report-builder.js');
+      expect(script).toContain("content.innerHTML = logGoneHtml(reportData.detail_removed) + html;");
+      expect(script).toContain("_httpDetailRemovedAt = data.detail_removed_at || null;");
+      expect(script).toContain("if (data.detail_removed_at) return httpDetailGoneHtml(data.detail_removed_at);");
+    });
   });
 
   describe('admin.html — Alertmanager on Kubernetes (#1175)', () => {

@@ -78,11 +78,6 @@
       "count": 1
     }
   },
-  "src/api/helpers/batchFailures.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/api/routes/admin.js": {
     "complexity": {
       "count": 1

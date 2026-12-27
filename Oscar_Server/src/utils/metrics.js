@@ -57,10 +57,13 @@ const httpDuration = new promClient.Histogram({
 // results_read (#1218) is the results file decrypted, parsed and planned
 // before the slices of results_store. One block a run until #221; in pieces
 // since, each timed: its length is their sum, as results_store's is.
-const RUN_WORK_KINDS = ['datafile_copy', 'results_read', 'results_store'];
+// detail_removal (#1243) is a run's detail removed once it is older than the
+// time it is kept (worker/runDetailRetention.js): in pieces too, their sum
+// observed once a run.
+const RUN_WORK_KINDS = ['datafile_copy', 'results_read', 'results_store', 'detail_removal'];
 const runWork = new promClient.Histogram({
   name: 'oscar_run_work_seconds',
-  help: "Synchronous work for a run on the server's thread, by kind: its data file copy, its results file read, its results stored",
+  help: "Synchronous work for a run on the server's thread, by kind: its data file copy, its results file read, its results stored, its detail removed",
   labelNames: ['work'],
   buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
   registers: [register]
@@ -93,6 +96,23 @@ const runLogLines = new promClient.Counter({
 const runLogSeconds = new promClient.Counter({
   name: 'oscar_run_log_seconds_total',
   help: "Time spent storing runs' log lines, on the server's thread",
+  registers: [register]
+});
+
+// ─── A run's detail, kept for a time (#1243) ─────────────────────────────────
+// worker/runDetailRetention.js removes the detail of the runs older than the
+// time it is kept (Server Config, RUN_DETAIL_RETENTION_DAYS). The counter is
+// the runs done since the server started; the gauge is the runs that waited
+// when the last pass ended, or when it last looked: 0 on a server that keeps
+// up, and it stays above 0 while a pass cannot finish.
+const runDetailRemoved = new promClient.Counter({
+  name: 'oscar_run_detail_removed_total',
+  help: 'Runs whose detail (bodies, headers, log, report files) was removed, older than the time it is kept',
+  registers: [register]
+});
+const runDetailWaiting = new promClient.Gauge({
+  name: 'oscar_run_detail_waiting',
+  help: 'Runs older than the time their detail is kept, whose detail is still there, when the pass last looked',
   registers: [register]
 });
 
@@ -574,6 +594,8 @@ module.exports = {
   runResultsBytes,
   runLogLines,
   runLogSeconds,
+  runDetailRemoved,
+  runDetailWaiting,
   dbCommitSeconds,
   dbSynchronous,
   dbMemoryBytes,

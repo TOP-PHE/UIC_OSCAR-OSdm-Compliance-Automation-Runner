@@ -79,7 +79,17 @@ function problemOf(body) {
   const source = (b.code || b.type) ? b : first;
   if (!source) return null;
   const text = (v) => (typeof v === 'string' ? v.slice(0, 300) : null);
-  return { code: problemCodeOf(source.code || source.type), title: text(source.title), detail: text(source.detail) };
+  return { code: keptCode(problemCodeOf(source.code || source.type)), title: text(source.title), detail: text(source.detail) };
+}
+
+// A problem's code is kept beside the request when the answer's body goes
+// (#1243, utils/requestProblem.js). So it is text a database gives back as
+// it took it (whole characters, none of them NUL), and 300 characters at
+// most, as the title and the detail are.
+const MAX_PROBLEM_CODE = 300;
+function keptCode(code) {
+  if (code === null) return null;
+  return code.slice(0, MAX_PROBLEM_CODE).toWellFormed().replaceAll('\u0000', '');
 }
 
 // ── Grouping ──────────────────────────────────────────────────────────────────

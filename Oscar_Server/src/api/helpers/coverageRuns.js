@@ -69,7 +69,11 @@ const FAILED_SQL = `SELECT a.run_id, a.assertion_name, a.error_msg, a.category, 
                      ORDER BY a.id ASC LIMIT ?`;
 const STEPS_SQL = `SELECT run_id, request_name, http_status FROM run_requests
                     WHERE run_id IN (${MARKS}) ORDER BY id ASC LIMIT ?`;
-const BODIES_SQL = `SELECT id, response_body FROM run_requests WHERE id IN (${MARKS})`;
+// The problem code kept beside the request (#1243, utils/requestProblem.js),
+// and the answer's body only where none was written: a request stored before
+// the column, whose body is still there.
+const BODIES_SQL = `SELECT id, problem_code, CASE WHEN problem_code IS NULL THEN response_body END AS response_body
+                      FROM run_requests WHERE id IN (${MARKS})`;
 
 // The rows a statement may give, and whether more were there: one more than
 // the limit is asked, and left out.
@@ -77,17 +81,24 @@ function upTo(rows, limit) {
   return rows.length > limit ? { rows: rows.slice(0, limit), whole: false } : { rows, whole: true };
 }
 
-// The problem code of each error answer, by request id: one decryption a
-// request, `limit` of them at most (the others group without a code).
+// The problem code of one error answer: the one kept beside its request,
+// else (nothing written yet) the one its body says, at one decryption.
+function problemCodeOfRow(row) {
+  if (row.problem_code !== null && row.problem_code !== undefined) return row.problem_code;
+  let body = null;
+  try { body = row.response_body ? colDecrypt(row.response_body) : null; } catch { body = null; }
+  return problemOf(body)?.code;
+}
+
+// The problem code of each error answer, by request id, `limit` of them at
+// most (the others group without a code).
 function problemCodesOf(requestIds, limit) {
   const codes = new Map();
   const ids = requestIds.slice(0, Math.max(0, limit));
   for (let i = 0; i < ids.length; i += RUNS_PER_READ) {
     const chunk = ids.slice(i, i + RUNS_PER_READ);
     for (const row of all(BODIES_SQL, filled(chunk))) {
-      let body = null;
-      try { body = row.response_body ? colDecrypt(row.response_body) : null; } catch { body = null; }
-      const code = problemOf(body)?.code;
+      const code = problemCodeOfRow(row);
       if (code) codes.set(row.id, code);
     }
   }
@@ -225,10 +236,15 @@ function forgetRunParts() {
   kept.clear();
 }
 
+/** Forgets the kept part of one run: for a writer that changes that run only. */
+function forgetRunPart(runId) {
+  kept.delete(runId);
+}
+
 /** What is kept: { entries, chars } (tests, and a look at the memory). */
 const keptRunParts = () => kept.stats();
 
 // The statements, for the test that reads their plans.
 const STATEMENTS = Object.freeze({ counts: COUNTS_SQL, failed: FAILED_SQL, steps: STEPS_SQL, bodies: BODIES_SQL });
 
-module.exports = { runPartsOf, forgetRunParts, keptRunParts, RUNS_PER_READ, TURN_MS, PER_READ, IN_ALL, MAX_KEPT, MAX_KEPT_CHARS, STATEMENTS };
+module.exports = { runPartsOf, forgetRunParts, forgetRunPart, keptRunParts, RUNS_PER_READ, TURN_MS, PER_READ, IN_ALL, MAX_KEPT, MAX_KEPT_CHARS, STATEMENTS };

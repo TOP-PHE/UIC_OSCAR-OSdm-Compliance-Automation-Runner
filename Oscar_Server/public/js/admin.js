@@ -1047,6 +1047,7 @@ const CONFIG_LABELS = {
   RUN_FIRST_LINE_TIMEOUT_MS: 'Run Pod First Line Limit (ms)',
   MAX_WAITING_RUNS_PER_ACCOUNT: 'Max Waiting Runs per Account',
   MAX_WAITING_RUNS_PER_COMPANY: 'Max Waiting Runs per Company',
+  RUN_DETAIL_RETENTION_DAYS: 'Run Detail Kept (days)',
   LOG_LEVEL:           'Log Level',
   SMTP_HOST:   'SMTP Host',
   SMTP_PORT:   'SMTP Port',
@@ -1105,6 +1106,44 @@ function privateTargetsNote(set) {
     '⚠️ <strong>Private targets are allowed.</strong> <code>ALLOW_PRIVATE_TARGETS</code> is set in the server\'s environment: OSCAR\'s outbound calls (a provider\'s endpoint and token URL, an AI service, the simulator\'s administration) are not kept to public https addresses. ' +
     'It is meant for a development PC or for providers on a private network. Otherwise remove it from the server\'s environment and create the server again.' +
     '</div>';
+}
+
+// The limits of a number setting, as shown beside its help. A setting with a
+// floor (#1243) takes 0, or the floor at least.
+function configRangeHint(cfg) {
+  if (cfg.type !== 'number' || cfg.min == null) return '';
+  if (cfg.floor != null) return `(0, or ${esc(cfg.floor)} – ${esc(cfg.max)})`;
+  return `(${esc(cfg.min)} – ${esc(cfg.max)})`;
+}
+
+// What the server says of the runs' detail (#1243, server_info.run_detail):
+// the finished runs that have theirs today, those that wait for the next
+// pass, those kept because they are shared, and the last pass. Every value is
+// the server's: a count is drawn as a whole number or not at all.
+function runDetailNote(info) {
+  if (!info || typeof info !== 'object') return '';
+  const n = (value) => (Number.isInteger(value) && value >= 0 ? value.toLocaleString('en-GB') : '?');
+  const runs = (value) => n(value) + (value === 1 ? ' finished run' : ' finished runs');
+  const parts = ['<strong>' + esc(runs(info.with_detail)) + '</strong> ' + (info.with_detail === 1 ? 'has' : 'have') + ' their detail today.'];
+  if (info.days === 0) {
+    parts.push('Every detail is kept: the setting above is 0.');
+  } else {
+    parts.push('<strong>' + esc(n(info.waiting)) + '</strong> ended more than ' + esc(n(info.days)) + ' days ago and wait for the next pass, which removes their detail and keeps their result.');
+    if (info.kept_shared > 0) parts.push(esc(n(info.kept_shared)) + ' as old keep their detail because they are shared with a certifier or an operator.');
+  }
+  const last = info.last_pass;
+  if (last && typeof last === 'object') {
+    const when = esc(String(last.at || '').slice(0, 16).replace('T', ' ')) + ' UTC';
+    const why = { runs_active: 'it stopped because a run started, and goes on once none is queued or running', setting_changed: 'it stopped because the setting changed', errors: 'it stopped on errors: see the server log', off: 'the setting was 0' };
+    let text = 'Last pass ' + when + ': ' + esc(n(last.removed)) + ' removed';
+    if (last.left > 0) text += ', ' + esc(n(last.left)) + ' left for the next pass (a file or a row could not be removed: see the server log)';
+    if (last.stopped && Object.hasOwn(why, last.stopped)) text += '; ' + why[last.stopped];
+    parts.push(text + '.');
+  } else {
+    parts.push('No pass since the server started: the first comes ten minutes after a start, then one an hour, and none while a run is queued or running.');
+  }
+  return '<div id="run-detail-note" style="font-size:12px;color:#546e7a;margin:-4px 0 14px;padding:10px 14px;background:#f5fcff;border-left:3px solid #0090D4;border-radius:4px">'
+    + parts.join(' ') + '</div>';
 }
 
 // The id of a Server Config field. A setting the page only shows (#1363: the
@@ -1248,7 +1287,7 @@ async function loadConfig() {
     const isNum = cfg.type === 'number';
     const isEnum = cfg.type === 'enum';
     const isSensitive = cfg.sensitive;
-    const rangeHint = isNum && cfg.min != null ? `(${esc(cfg.min)} – ${esc(cfg.max)})` : '';
+    const rangeHint = configRangeHint(cfg);
     const fieldId = configFieldId(key, cfg);
 
     let control;
@@ -1280,6 +1319,7 @@ async function loadConfig() {
 
   let html = '<div style="font-size:13px;font-weight:700;color:#546e7a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:10px">Runner Settings</div>';
   html += runnerKeys.map(configRow).join('');
+  html += runDetailNote(si.run_detail);
   if (loggingKeys.length) {
     html += '<div style="font-size:13px;font-weight:700;color:#6a1b9a;text-transform:uppercase;letter-spacing:.4px;margin:20px 0 10px;padding-top:14px;border-top:1px solid #eceff1">Logging</div>';
     html += loggingKeys.map(configRow).join('');

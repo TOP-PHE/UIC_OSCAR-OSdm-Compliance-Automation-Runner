@@ -53,7 +53,10 @@ const session = `Bearer ${jwt.sign({ sub: U.id, email: U.email, companyId: U.com
 const RUN = crypto.randomUUID();
 
 // What the answer no longer holds of a request.
-const LEFT_OUT = ['context', 'request_body', 'request_headers', 'response_body', 'response_headers', 'parent_request_id'];
+// The six members the answer lost, and the two columns added since (#1243:
+// what is kept of an answer's problem, the reports' own), which no answer
+// of the checks ever gave: both are stored after the bodies.
+const LEFT_OUT = ['context', 'request_body', 'request_headers', 'response_body', 'response_headers', 'parent_request_id', 'problem_code', 'problem_text'];
 // The five of them stored encrypted, each of any size.
 const LARGE = ['context', 'request_body', 'request_headers', 'response_body', 'response_headers'];
 // A stored value with the prefix of an encrypted one that no key opens.

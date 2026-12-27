@@ -1593,6 +1593,40 @@ const MIGRATIONS = [
       _safeAlter('ALTER TABLE runs ADD COLUMN collection_check TEXT');
       _safeAlter('ALTER TABLE runs ADD COLUMN collection_fingerprint TEXT');
   }},
+  { version: 76, name: 'run-detail-kept-for-a-time', up: () => {
+      // A run's detail is kept for a time, its result without a limit
+      // (#1243, worker/runDetailRetention.js). The detail is the bodies and
+      // headers of its requests and answers, its log and its report files.
+      //
+      // runs.detail_removed_at says since when a run's detail is gone; NULL
+      // while it is kept, which is every run of before.
+      _safeAlter('ALTER TABLE runs ADD COLUMN detail_removed_at TEXT');
+      _safeAlter('ALTER TABLE runs ADD COLUMN shared_with_certifier_at TEXT');   // migration 18's, for the index
+      // What stays of an answer's problem when its body goes
+      // (utils/requestProblem.js). run_requests.problem_code is the code the
+      // reports group a failure by, as utils/findingSuggestions.js
+      // problemOf() reads it: NULL = not written (a request stored before
+      // this column, whose body still says it); '' = written, the answer
+      // names none. It is not encrypted: a code is a short name, as the
+      // status beside it. problem_text is the problem's title and detail,
+      // which a suggested finding quotes, encrypted as the body was.
+      _safeAlter('ALTER TABLE run_requests ADD COLUMN problem_code TEXT');
+      _safeAlter('ALTER TABLE run_requests ADD COLUMN problem_text TEXT');
+      // The index the pass finds its next runs through: the runs whose detail
+      // is kept, by the date they ended (else the date they were queued),
+      // oldest first. Status and the certifier's share ride along, so a run
+      // the pass leaves is passed over in the index, and the counts of the
+      // Server Config page read no row of `runs`. The mark itself is its
+      // last column, always empty there: without it SQLite reads each run's
+      // row to check the condition the index was made with (39 ms against
+      // 1.2 ms for 30,000 runs). A run leaves the index the day its detail
+      // goes. Made here and not in schema.sql: it names columns a migration
+      // adds.
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_runs_detail_kept
+                 ON runs(COALESCE(completed_at, queued_at), id, status, shared_with_certifier_at, detail_removed_at)
+               WHERE detail_removed_at IS NULL`);
+      countedIfStatistics('idx_runs_detail_kept', 'runs');
+  }},
 ];
 
 // An index a migration makes on a table whose statistics the database holds

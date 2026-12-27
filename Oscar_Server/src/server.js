@@ -999,6 +999,14 @@ const SAFE_RUNID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 // The form of a run's file, as its export's line names it (#1682): never the file's name.
 const formOfRunFile = (filename) => (filename.toLowerCase().endsWith('.html') ? 'html' : 'json');
 
+// A report file that is not there: 404. #1243: for a run whose detail is no
+// longer kept, the answer says why, in plain text.
+function reportNotThere(res, run) {
+  const gone = require('./utils/runDetailGone');
+  if (gone.removedAt(run)) return res.status(404).type('text/plain').send(`${gone.goneTitle(run)} ${gone.WHAT_STAYS}`);
+  return res.status(404).send('Not found');
+}
+
 app.get('/artifacts/:runId/:filename', fileDownloadLimiter, async (req, res) => {
   const { runId, filename } = req.params;
   if (!SAFE_RUNID_RE.test(runId || '')) return res.status(400).send('Bad request');
@@ -1026,7 +1034,7 @@ app.get('/artifacts/:runId/:filename', fileDownloadLimiter, async (req, res) => 
     return res.status(400).send('Bad request');
   }
   const fs = require('node:fs');
-  if (!fs.existsSync(filePath)) return res.status(404).send('Not found');
+  if (!fs.existsSync(filePath)) return reportNotThere(res, run);
 
   // Phase 2 of issue #60 (v1.11.0): files are encrypted at rest with the
   // OSCAR1 envelope (AES-256-GCM). The reader handles both the new
@@ -1315,6 +1323,24 @@ if (process.env.INTERNAL_PORT !== undefined && process.env.INTERNAL_PORT !== '')
   httpServers.push(internalApp.listen(INTERNAL_PORT, () => log.info({ port: INTERNAL_PORT }, 'Internal port for run calls listening')));
 }
 
+// #1243: a run's detail (the bodies and headers of its requests and answers,
+// its log, its report files) is kept RUN_DETAIL_RETENTION_DAYS days, its
+// result without a limit. The pass that removes it does nothing at the
+// start: its first turn comes ten minutes later, then one an hour, and none
+// while a run is queued or running. What is kept in memory of a finished run
+// is forgotten for each run it changes. Everything it calls is loaded here:
+// its timer loads nothing.
+const forgetRunCountsOf = require('./api/routes/runs').forgetRunCountsOf;
+const { forgetDetail } = require('./api/helpers/runDetail');
+const { forgetRunPart } = require('./api/helpers/coverageRuns');
+const stopRunDetailPass = require('./worker/runDetailRetention').schedule({
+  onRunChanged: (runId) => {
+    forgetRunCountsOf(runId);
+    forgetDetail(runId);
+    forgetRunPart(runId);
+  },
+});
+
 module.exports = app;
 module.exports.internalApp = internalApp;
 // Tests only: where a run's secret is taken from, which supertest cannot vary.
@@ -1326,3 +1352,7 @@ module.exports._podCallOf = podCallOf;
 // process from ending. Not `listeners`: the app is an EventEmitter, which
 // has a method of that name.
 module.exports._httpServers = httpServers;
+// Tests only: stops the timer of the pass that removes the detail of old
+// runs (#1243), which a test file's load would otherwise leave to a later
+// file of the same Jest process.
+module.exports._stopRunDetailPass = stopRunDetailPass;

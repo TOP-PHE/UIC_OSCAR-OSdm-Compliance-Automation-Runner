@@ -566,17 +566,21 @@ describe('what is kept stays true: a finished run is written by the runner alone
     return entry.name.endsWith('.js') ? [full] : [];
   });
 
-  test('the files that write a run\'s checks, requests or log rows are the three known', () => {
+  test('the files that write a run\'s checks, requests or log rows are the four known', () => {
     // The runner stores a run's results and log before its final status, and
-    // a deleted company's rows go with it. Another writer of these tables
-    // must say what it does to a finished run, and call forgetRunParts().
+    // a deleted company's rows go with it. The pass that removes the detail
+    // of an old run (#1243, worker/runDetailRetention.js) writes a finished
+    // run: it keeps what a report reads of it first, and server.js forgets
+    // the run's parts for each run it changes (forgetRunPart()). Another
+    // writer of these tables must say what it does to a finished run, and
+    // call forgetRunParts().
     const writes = /\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:run_assertions|run_requests|run_events|run_warning_lines)\b/;
     const writers = filesOf(SRC)
       .filter((file) => !file.startsWith(path.join(SRC, 'db') + path.sep))
       .filter((file) => writes.test(fs.readFileSync(file, 'utf8')))
       .map((file) => path.relative(SRC, file).split(path.sep).join('/'))
       .sort();
-    expect(writers).toEqual(['reports/structureResults.js', 'utils/companyPurge.js', 'worker/runLog.js']);
+    expect(writers).toEqual(['reports/structureResults.js', 'utils/companyPurge.js', 'worker/runDetailRetention.js', 'worker/runLog.js']);
   });
 
   test('the report\'s route reads a run through the helper: it names none of these tables', () => {

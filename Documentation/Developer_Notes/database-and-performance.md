@@ -15,8 +15,10 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   which `run-warnings.test.js` holds against the old statements on drawn
   data. **A new reader of warnings goes through the helper**, or it walks
   whole logs again (1.9 s against 48 ms for 300 runs on the bench). **The
-  runs of before are not copied and `run_events` gets no index**: it is the
-  largest table (the #1295 rule). `FINISHED` in `batchFailures.js` is a
+  runs of before are not copied while they have their log, and `run_events`
+  gets no index**: it is the largest table (the #1295 rule). A run of before
+  is copied and marked the day its log goes (#1243, the entry on a run's
+  detail below). `FINISHED` in `batchFailures.js` is a
   `Set`: a helper that takes it spreads it (`statuses.length` was undefined,
   "column index out of range"; a scratch call with an array had passed).
   **A file of the collection is parsed once per version by
@@ -678,3 +680,120 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     stored, entry kept or read again. Tests pass `smallBytes: 0` (every
     file in parts), `keepBytes: 0` (every entry read again) and a `room`
     of their own.
+- **A finished run keeps its detail for a time and its result without a
+  limit; what computes a result reads nothing that goes** (#1243, 1.11.684;
+  the maintainer's decision of 2026-12-27, written with its measure in the
+  issue). The detail is what is opened to see what was exchanged: the four
+  body and header columns of `run_requests`, the run's log (`run_events`)
+  and its report files (`run_artifacts` and `data/artifacts/<runId>/`). The
+  result is the run's row, its suites, its requests by name and status,
+  every check with its failure text (`run_assertions`) and its warning
+  lines. `runs.detail_removed_at` (migration 76) says since when a run's
+  detail is gone; nothing is ever removed of a result. The setting is
+  `RUN_DETAIL_RETENTION_DAYS` of Server Config: 90 by default, 0 keeps
+  everything, otherwise 30 to 3650 whole days (`floor` and `whole` in
+  `CONFIG_SCHEMA`; the pass reads any value outside them as 90).
+  - **A new reader of the four columns, of `run_events` or of
+    `run_artifacts` is one of two kinds.** One that *shows* the detail says
+    that it is gone, with the words of `utils/runDetailGone.js`
+    (`goneTitle()`, `goneProblem()`: "The detail of this run is no longer
+    kept (removed on <day>)") and the status its route had for "nothing
+    there": never an empty page, never a 500. One that *computes a result*
+    reads what stays, and `run-detail-result-kept.test.js` is extended with
+    it: that test builds runs with everything, reads the coverage (by
+    capability, points, by function), a published report's comparison, the
+    trends, the suggested findings, a batch's failures, the offer option
+    report, the fault detection and the Company API's results, runs the
+    pass and compares. `api/helpers/runDetail.js` is of the second kind in
+    spite of its name: a run's failed checks and warnings for the API.
+  - **What the result needed of the detail is kept before the detail
+    goes, in three places.** (1) What an answer said was wrong:
+    `run_requests.problem_code` (in clear; `''` when the answer names none,
+    `NULL` while nothing was written) and `problem_text` (the title and
+    detail as JSON, encrypted), written when a run's results are stored
+    (`structureResults.js`) and by the pass for a run stored before, in the
+    statement that empties the four columns. Both go through
+    `utils/requestProblem.js`; a reader takes the column first and the body
+    only where the code is `NULL` (`batchFailures.js`, `coverageRuns.js`,
+    `runDetail.js`). (2) The warning lines of a run that is not marked
+    `warn_lines_kept`: copied to `run_warning_lines` under the ids of their
+    log lines, and the run marked, before any line of its log goes;
+    `run-warnings.test.js` holds the three readers to the rows their old
+    statements gave. (3) Two kinds of log lines stay in `run_events`: those
+    of category `offer_options` (the offer request option report) and a
+    line of another level than `warn` that holds a `[WARNING]` line (the
+    fault detection and the known deviations read them, through
+    `logRowsWithWarningsOf()`). The log route serves none of them for a run
+    without its detail.
+  - **The pass is `worker/runDetailRetention.js`, started by `server.js`
+    alone** (`schedule()`: the first ten minutes after a start, then one an
+    hour, timers that do not keep the process; `closeLoadedServers` stops
+    it in tests). It takes the runs COMPLETED, FAILED or CANCELLED that
+    ended (`completed_at`, else `queued_at`) before the limit, are not
+    shared and are not done, oldest first, by pages of 50 read through
+    `idx_runs_detail_kept`. For one run: its files first (through
+    `listRunFolder()` and `removeRunFile()`, a link removed as a link, a
+    folder deeper than two levels left), then its rows in slices of about
+    20 ms, each one `transaction()`, in an order that lets a slice stop
+    anywhere (file rows, requests four at a time, the warning lines, the
+    log 500 lines at a time, the mark last). Every step can be done again:
+    a run interrupted or left is taken whole by the next pass. A pause
+    follows each slice and each run (100 ms, or three times the time just
+    spent). **Nothing while a run is QUEUED or RUNNING**: the pass looks
+    before each run and between two slices, stops, and is tried again a
+    minute later. Five runs in a row that cannot be done end the pass; an
+    error is logged by its code, never its text. One audit line a pass that
+    did something, with counts only (`run_detail_removed:runs=N:left=M:days=D`).
+  - **A writer of a finished run's rows forgets what is kept of that run
+    in memory**: `forgetRunCountsOf()` (`routes/runs.js`), `forgetDetail()`
+    (`api/helpers/runDetail.js`) and `forgetRunPart()`
+    (`api/helpers/coverageRuns.js`), each for one run. `server.js` gives the
+    three to the pass as `onRunChanged`, called for a run changed whole or
+    in part.
+  - **A partial index is covering only when the column of its condition is
+    among its columns.** `idx_runs_detail_kept` is
+    `(COALESCE(completed_at, queued_at), id, status,
+    shared_with_certifier_at, detail_removed_at) WHERE detail_removed_at IS
+    NULL`: without the last column SQLite reads each run's row to check the
+    condition (39 ms against 1.2 ms for 30,000 runs). The pass's four reads
+    of `runs` name the index (`INDEXED BY`) and `run-detail-retention.test.js`
+    reads their plans. No index on `run_requests` or `run_events` (the
+    #1295 rule): a run's rows are found by the indexes they have.
+  - **A run shared with a certifier or an operator keeps its detail while
+    it is shared** (`runs.shared_with_certifier_at`, or a `run_share` row
+    not revoked): proposed with the decision and waiting for the
+    maintainer's word. Once it is no longer shared, the next pass takes it
+    if it is old enough: its age is counted from its end, not from the day
+    the share ended.
+  - **What an answer says of a run without its detail** (statuses as they
+    were). 200 with `detail_removed_at`: `GET /v1/runs/:id` and the lists,
+    `/logs` (no line), `/requests` and one request (the four `null`),
+    `/artifacts` (none), `/v1/reports/requests/:id/messages`, and
+    `/v1/reports/configured` (`detail_removed: [{ run_id,
+    detail_removed_at }]`, the lines of the other runs). 404 with the
+    sentence: a report file by id or by name, and `reports.zip` when no run
+    of the batch has its reports (it holds those of the runs that do).
+    422 with the sentence: `POST /v1/reports/compare`, which reads two
+    results files (a comparison stored before is still answered). The
+    Company API and the MCP tools answer what they did.
+  - **Measured** on a scratch database made with `db.js`: 13,540 runs of
+    production's shape (16 requests, 446 log lines, 259 checks, two report
+    files of 0.9 MB together), 12,000 of them older than the limit, 0.69 MB
+    of database a run where production has 0.38, the file cache emptied
+    first. The 12,000 went in 22 minutes, 111 ms a run with its pause. A
+    run's rows hold the thread 8.0 ms on average (median 7.7, 95th
+    percentile 10.8, 99th 12.9, longest 44); a run is one slice, two for 9
+    of the 12,000; the longest slice is 40 ms (the read of a run's answers
+    from a cold disk) and two of 12,009 pass 25 ms. The thread is held 7 % of the time;
+    the event loop's delay is 1.2 ms on average, 11.7 ms at the 99.9th
+    percentile, 42 ms at most. A run queued in the middle: the pass did no
+    more work and ended 104 ms later, its pause; a pass asked while a run
+    is queued or running takes 2 ms. The page's counts take 21 ms on a cold
+    disk, under 1 ms after. The database file keeps its size (9.3 GB) with
+    72 % of its pages free for the runs to come; the report files go from
+    11.9 GB to 1.4 GB. **The pause is 100 ms for the disk, not for the
+    thread**: with 25 ms the same pass took 8 minutes and 8 slices of
+    12,010 took more than 50 ms, one of them 0.62 s, nearly all of it in
+    their COMMIT: a write to the journal that met the disk busy with the
+    checkpoints and the files being freed; with 100 ms no slice passes 41 ms, and the one that passes 30 ms
+    spent 0.1 ms in its COMMIT. A pass has no hour to keep.

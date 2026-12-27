@@ -23,7 +23,7 @@
 4. [Authoring a scenario](#4-authoring-a-scenario)
 5. [Running tests](#5-running-tests)
 6. [Reading the report](#6-reading-the-report)
-   - Assertions · HTTP Traffic · Test Framework coverage (by capability, points to look at, exports) · Published coverage reports (Test Managers and certifiers)
+   - Assertions · HTTP Traffic · How long a run's detail is kept · Test Framework coverage (by capability, points to look at, exports) · Published coverage reports (Test Managers and certifiers)
 7. [Reference tables](#7-reference-tables)
 8. [Troubleshooting](#8-troubleshooting)
 9. [Testing OSCAR with the OSDM simulator](#9-testing-oscar-with-the-osdm-simulator)
@@ -1716,6 +1716,33 @@ Log says where each trace starts, for example
 Give the provider that id, or the whole `traceparent` of one request, and it
 can find OSCAR's requests in its logs. What is sent is set in the Test
 Framework (§3.1).
+
+### How long a run's detail is kept
+
+A finished run keeps its **detail** for 90 days after it ended: the bodies
+and headers of its requests and responses, its Execution Log and its report
+files. Its **result** is kept without a limit: the run with its status and
+dates, its steps with their HTTP status, every assertion with its failure
+text, its warnings, and the problem code and message of an answer that was
+an error. The Dashboard, the coverage (published reports included), the
+trends, the suggested findings and the AI analysis read the result, so they
+count the same before and after.
+
+Once the detail of a run is gone, its page says *The detail of this run is
+no longer kept (removed on <date>)* above its assertions; the Dashboard
+shows *removed* in the Reports column; the Report Builder says that the
+requests, responses and log of that run are no longer kept; a batch's ZIP
+file holds the reports of the runs that still have theirs; and such a run
+can no longer be compared with another (a comparison made before stays
+readable).
+
+- **Keep what you need longer**: download a run's reports, or a batch's ZIP
+  file, from the Dashboard within the 90 days. A detail that was removed
+  cannot be brought back.
+- **A run shared with certifiers or with an operator keeps its detail** for
+  as long as it is shared.
+- The number of days is your OSCAR administrator's to set (*Server Config*,
+  *Run Detail Kept (days)*); `0` there keeps everything.
 
 ### Test Framework coverage (Report Builder)
 

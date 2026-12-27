@@ -54,6 +54,7 @@ const mailSettings = require('../../utils/mailSettings');
 const bootstrapToken = require('../../utils/bootstrapToken');
 const { allowPrivate } = require('../../utils/urlPolicy');
 const { deploymentKind } = require('../../utils/deployment');
+const runDetailRetention = require('../../worker/runDetailRetention');
 const { isPlainAddress, NOT_PLAIN } = require('../../utils/emailAddress');
 const log = require('../../utils/logger').child({ module: 'admin' });
 
@@ -1181,6 +1182,13 @@ const CONFIG_SCHEMA = {
   // #1489: the runs a company and its providers may have queued or running at
   // once, whoever launched them (helpers/runLaunch.js).
   MAX_WAITING_RUNS_PER_COMPANY: { description: 'Runs one company and its providers may have queued or running at once, whoever launched them. A launch that would go over is refused and queues nothing (default 10000: twice what one account may have waiting).', type: 'number', default: 10000, min: 100, max: 1000000 },
+  // #1243: a run's detail (the bodies and headers of its requests and
+  // answers, its log, its report files) is kept this many days; its result
+  // is kept without a limit (worker/runDetailRetention.js). 0 keeps every
+  // detail. Otherwise 30 days at least (`floor`): what was run this month is
+  // still being read, and a number mistyped (9 for 90) is refused instead of
+  // removing nearly every detail at the next pass.
+  RUN_DETAIL_RETENTION_DAYS: { description: 'Days a finished run keeps its detail: the bodies and headers of its requests and answers, its log and its report files. Its result (its checks and their failure texts, its warnings, what the reports count) is kept without a limit. Default 90; 0 keeps every detail, otherwise 30 days at least. A run shared with a certifier or with an operator keeps its detail while it is shared. A detail removed cannot be brought back.', type: 'number', default: 90, min: 0, max: 3650, floor: 30, whole: true },
   // Logging — applied immediately on save
   LOG_LEVEL: {
     description: 'Server log verbosity (info = production-friendly, debug = verbose for troubleshooting)',
@@ -1265,6 +1273,10 @@ router.get('/config', (req, res) => {
     // #1371: ALLOW_PRIVATE_TARGETS is on, so outbound calls are not kept to
     // public https addresses.
     private_targets_allowed: allowPrivate(),
+    // #1243: the days a run's detail is kept, the finished runs that have
+    // theirs today, those that wait for the next pass, those old enough that
+    // keep it because they are shared, and the last pass.
+    run_detail: runDetailRetention.counts(),
   };
   if (serverInfo.alerting_mode === 'kubernetes') serverInfo.alerting_commands = alertmanagerConfig.KUBERNETES_COMMANDS;
   // #1649: with a file, whose file Alertmanager has, whether the server's
@@ -1314,8 +1326,12 @@ function checkedNumber(key, schema, rawValue) {
   if (isEmptyField(rawValue)) return { reset: true };
   const value = Number(rawValue);
   if (Number.isNaN(value)) return { error: `${key}: must be a number` };
+  if (schema.whole && !Number.isInteger(value)) return { error: `${key}: must be a whole number` };
   if (schema.min != null && value < schema.min) return { error: `${key}: minimum is ${schema.min}` };
   if (schema.max != null && value > schema.max) return { error: `${key}: maximum is ${schema.max}` };
+  // A setting with a floor (#1243): 0 is its own meaning, and any other
+  // value is the floor at least.
+  if (schema.floor != null && value !== 0 && value < schema.floor) return { error: `${key}: 0, or ${schema.floor} at least` };
   return { value };
 }
 

@@ -37,7 +37,7 @@ describe('the indexes after migration 55 (#1239)', () => {
   test('runs: the active runs have their own; (company_id) alone and (user_id) alone are gone', () => {
     expect(indexesOf('runs')).toEqual([
       'idx_runs_active', 'idx_runs_company_batch', 'idx_runs_company_queued', 'idx_runs_company_scenario',
-      'idx_runs_shared_with_certifier', 'idx_runs_status', 'idx_runs_user_queued',
+      'idx_runs_detail_kept', 'idx_runs_shared_with_certifier', 'idx_runs_status', 'idx_runs_user_queued',
     ]);
   });
 
@@ -292,9 +292,12 @@ describe('migration 69 on a database that had the index on the user alone', () =
       // The table's rows as they are now, then the rows a user has: what SQLite could not know of an index made after the ANALYZE.
       expect(statistics.idx_runs_user_queued).toMatch(new RegExp(`^${RUNS + LATER} ${(RUNS + LATER) / PEOPLE} `));
       expect(statistics.idx_runs_user_id).toBeUndefined();
-      // Every other index, of runs and of any table, keeps the statistics it had: one index was read, not the database.
+      // A later migration that makes an index counts its own the same way: migration 76 (#1243) ran again here.
+      expect(statistics.idx_runs_detail_kept).toMatch(new RegExp(`^${RUNS + LATER} 1 `));
+      // Every other index, of runs and of any table, keeps the statistics it had: the indexes made were read, not the database.
       expect(statistics.idx_runs_company_queued).toMatch(new RegExp(`^${RUNS} ${RUNS / COMPANIES} `));
-      expect(q("SELECT tbl, idx, stat FROM sqlite_stat1 WHERE idx IS NOT 'idx_runs_user_queued' ORDER BY tbl, idx").map((row) => ({ ...row }))).toEqual(others.map((row) => ({ ...row })));
+      const untouched = (rows) => rows.filter((row) => row.idx !== 'idx_runs_detail_kept').map((row) => ({ ...row }));
+      expect(untouched(q("SELECT tbl, idx, stat FROM sqlite_stat1 WHERE idx IS NOT 'idx_runs_user_queued' ORDER BY tbl, idx"))).toEqual(untouched(others));
       expect(others.length).toBeGreaterThan(5);
     } finally {
       again.db.close();

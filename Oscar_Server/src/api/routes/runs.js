@@ -55,6 +55,7 @@ const { queuePlaces } = require('../../utils/queuePlaces');
 const { facetsFor } = require('../helpers/runCandidates');
 const { launchReadiness, launchDatafile, enqueueBatch, waitingRoomRefusal } = require('../helpers/runLaunch');
 const { sendBatchReports, archivePlace, ARCHIVES_AT_ONCE } = require('../helpers/batchReports');
+const { removedAt, goneProblem } = require('../../utils/runDetailGone');
 
 const router = express.Router();
 router.use(requireAuth, enforceTenant);
@@ -380,7 +381,7 @@ router.get('/', refuseBadCursor, (req, res) => {
       sql: `SELECT r.id, r.company_id, c.name AS company_name, r.status,
               r.auth_mode_used, r.api_base_used, r.env_name_used,
               r.queued_at, r.started_at, r.completed_at, r.exit_code,
-              r.deleted_by, r.previous_status, r.batch_id, r.scenario_code,
+              r.deleted_by, r.previous_status, r.batch_id, r.scenario_code, r.detail_removed_at,
               u.email AS submitted_by
        FROM runs r
        JOIN users u ON u.id = r.user_id
@@ -416,7 +417,7 @@ router.get('/', refuseBadCursor, (req, res) => {
               r.auth_mode_used, r.api_base_used, r.env_name_used,
               r.queued_at, r.started_at, r.completed_at, r.exit_code,
               r.user_id, r.deleted_by, r.batch_id, r.scenario_code,
-              r.shared_with_certifier_at, r.shared_with_certifier_by,
+              r.shared_with_certifier_at, r.shared_with_certifier_by, r.detail_removed_at,
               u.email AS submitted_by
        FROM runs r
        JOIN users u ON u.id = r.user_id
@@ -499,6 +500,12 @@ function keepRunCounts(id, counts) {
 function forgetRunCounts(max = MAX_KEPT_RUN_COUNTS) {
   keptRunCounts.clear();
   maxKeptRunCounts = max;
+}
+
+// The counts kept for one run are forgotten: for a writer that changes a
+// finished run's reports (#1243, the pass that removes a run's detail).
+function forgetRunCountsOf(runId) {
+  keptRunCounts.delete(runId);
 }
 
 // The reports and scenarios of the runs `ids`, read into `counts`, 500 runs
@@ -929,7 +936,7 @@ router.get('/batch/:batchId', (req, res) => {
   // order to find the batch's (#1227, #221 review). The id breaks a tie, as
   // that walk did.
   const allBatchRuns = all(`
-    SELECT id, status, scenario_code, queued_at, started_at, completed_at, exit_code
+    SELECT id, status, scenario_code, queued_at, started_at, completed_at, exit_code, detail_removed_at
     FROM runs ${batchFilter}
     ORDER BY +queued_at ASC, id ASC
   `, params);
@@ -974,7 +981,7 @@ router.get('/batch/:batchId/reports.zip', bulkDownloadLimiter, async (req, res) 
   }
 
   const batchRuns = all(
-    `SELECT id, scenario_code, env_name_used, queued_at, started_at
+    `SELECT id, scenario_code, env_name_used, queued_at, started_at, detail_removed_at
        FROM runs WHERE batch_id = ? AND company_id = ? ORDER BY +queued_at ASC, id ASC`,   // `+`: see GET /batch/:batchId
     [req.params.batchId, companyId]
   );
@@ -1020,6 +1027,12 @@ router.get('/:id', (req, res) => {
 router.get('/:id/logs', (req, res) => {
   const runRow = readableRun(req);
   if (!runRow) return res.status(404).json({ status: 404, title: 'Run not found.' });
+
+  // #1243: the log is part of a run's detail. Once it is no longer kept the
+  // answer says so, and gives none of the few lines the reports still read.
+  if (removedAt(runRow)) {
+    return res.json({ run_id: req.params.id, status: runRow.status, events: [], has_more: false, detail_removed_at: removedAt(runRow) });
+  }
 
   // The lines still waiting to be written are written first (#1210), so a
   // running run's log shows every line logged until now.
@@ -1208,6 +1221,8 @@ router.get('/:id/requests', (req, res) => {
     total: requests.length,
     filter,
     scenario: scenario || null,
+    // #1243: since when the bodies and headers of these requests are gone.
+    detail_removed_at: removedAt(runRow),
     requests
   });
 });
@@ -1242,6 +1257,10 @@ router.get('/:id/requests/:reqId', (req, res) => {
   reqRow.response_body    = shown(colDecrypt(reqRow.response_body));
   reqRow.response_headers = shown(colDecrypt(reqRow.response_headers));
   reqRow.context          = shown(colDecrypt(reqRow.context));
+  // What is kept of the answer's problem beside the request (#1243) is the
+  // reports' own: the answer's body above says it while the body is kept.
+  delete reqRow.problem_code;
+  delete reqRow.problem_text;
 
   // Parent (if any) — compact summary
   let parent = null;
@@ -1273,7 +1292,9 @@ router.get('/:id/requests/:reqId', (req, res) => {
   return res.json({
     request: named(reqRow),
     parent: named(parent),
-    children: children.map(named)
+    children: children.map(named),
+    // #1243: since when this request's bodies and headers are gone.
+    detail_removed_at: removedAt(runRow)
   });
 });
 
@@ -1283,7 +1304,8 @@ router.get('/:id/artifacts', (req, res) => {
   if (!runRow) return res.status(404).json({ status: 404, title: 'Run not found.' });
 
   const artifacts = all(`SELECT id, type, filename FROM run_artifacts WHERE run_id = ?`, [req.params.id]);
-  return res.json({ run_id: req.params.id, artifacts });
+  // #1243: since when the report files are gone.
+  return res.json({ run_id: req.params.id, artifacts, detail_removed_at: removedAt(runRow) });
 });
 
 // ── GET /v1/runs/:id/artifacts/:aid ──────────────────────────────────────────
@@ -1301,6 +1323,9 @@ router.get('/:id/artifacts/:aid', artifactReadLimiter, async (req, res) => {
   if (!runRow) return res.status(404).json({ status: 404, title: 'Run not found.' });
 
   const artifact = get(`SELECT * FROM run_artifacts WHERE id = ? AND run_id = ?`, [req.params.aid, req.params.id]);
+  // #1243: a report of a run whose detail is no longer kept: 404 as for any
+  // report that is not there, saying why.
+  if (!artifact && removedAt(runRow)) return res.status(404).json(goneProblem(404, runRow));
   if (!artifact) return res.status(404).json({ status: 404, title: 'Artifact not found.' });
 
   // Security: verify artifact path is inside the artifacts directory (prevent path traversal)
@@ -1652,6 +1677,7 @@ router.delete('/:id', (req, res) => {
 
 module.exports = router;
 module.exports.forgetRunCounts = forgetRunCounts;
+module.exports.forgetRunCountsOf = forgetRunCountsOf;
 module.exports.MAX_KEPT_RUN_COUNTS = MAX_KEPT_RUN_COUNTS;
 module.exports.BATCH_RUNS_SQL = BATCH_RUNS_SQL;
 module.exports.REQUEST_LINE_COLUMNS = REQUEST_LINE_COLUMNS;

@@ -64,7 +64,7 @@ describe('the metrics of run work (#1205)', () => {
     expect(types.get('oscar_run_log_seconds_total')).toBe('counter');
     expect(types.get('oscar_run_results_bytes')).toBe('histogram');
     expect(metrics.runWork.labelNames).toEqual(['work']);
-    expect(metrics.RUN_WORK_KINDS).toEqual(['datafile_copy', 'results_read', 'results_store']);
+    expect(metrics.RUN_WORK_KINDS).toEqual(['datafile_copy', 'results_read', 'results_store', 'detail_removal']);
   });
 
   test('timeRunWork() gives the work\'s result and counts it once, failed or not', async () => {
@@ -77,7 +77,10 @@ describe('the metrics of run work (#1205)', () => {
   test('the server times each kind where it runs, and every log line', () => {
     const server = read('Oscar_Server/src/server.js');
     const runner = read('Oscar_Server/src/worker/runner.js');
-    const timed = [...`${server}\n${runner}`.matchAll(/(?:timeRunWork|runWorkClock)\('([a-z_]+)'/g)].map((m) => m[1]).sort();
+    // #1243: the pass that removes the detail of old runs times the slices of each run.
+    const retention = read('Oscar_Server/src/worker/runDetailRetention.js');
+    expect(retention).toMatch(/const clock = metrics\.runWorkClock\('detail_removal'\);[\s\S]{0,200}const spent = clock\.time\(\(\) => slice\(work\)\);[\s\S]{0,400}\} finally \{\s+clock\.done\(\);\s+\}/);
+    const timed = [...`${server}\n${runner}\n${retention}`.matchAll(/(?:timeRunWork|runWorkClock)\('([a-z_]+)'/g)].map((m) => m[1]).sort();
     expect(timed).toEqual([...metrics.RUN_WORK_KINDS].sort());
     // Made once per version of its inputs since #1235, timed whether made or kept.
     expect(server).toMatch(/timeRunWork\('datafile_copy', \(\) => runDatafile\.runCopy\(company\.id, runCopyVersion\(company\.id, filePath\), \(\) => \{\s+const body = withTripCalendars\(withFrameworkWarnings\(/);

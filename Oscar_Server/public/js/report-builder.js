@@ -433,13 +433,22 @@ function renderMilestone(e) {
     + '</div>';
 }
 
+// #1243: a run's log is kept for a time. The report names the runs whose log
+// is gone (`detail_removed`): said above the lines of the others, or alone.
+function logGoneHtml(removed) {
+  var gone = Array.isArray(removed) ? removed : [];
+  if (gone.length === 0) return '';
+  return '<div class="log-empty">The log of ' + escHtml(gone.length) + ' of the runs of this report is no longer kept (removed on '
+    + escHtml(String(gone[gone.length - 1].detail_removed_at || '').slice(0, 10)) + ').</div>';
+}
+
 function renderLogs() {
   var content = document.getElementById('logs-content');
   var counter = document.getElementById('logs-count');
   var events = getFilteredLogs();
   counter.textContent = events.length + ' event' + (events.length === 1 ? '' : 's');
   if (events.length === 0) {
-    content.innerHTML = '<div class="log-empty">No log events for the selected filter (try enabling "Include logs from requests whose assertions all passed").</div>';
+    content.innerHTML = logGoneHtml(reportData.detail_removed) || '<div class="log-empty">No log events for the selected filter (try enabling "Include logs from requests whose assertions all passed").</div>';
     return;
   }
 
@@ -552,7 +561,7 @@ function renderLogs() {
     if (!rendered[m.id]) html += renderMilestone(m);
   });
 
-  content.innerHTML = html;
+  content.innerHTML = logGoneHtml(reportData.detail_removed) + html;
 }
 
 /* ── Vendor Capability Matrix ──────────────────────────────────────────────
@@ -1024,6 +1033,14 @@ document.querySelectorAll('input[name="http_filter"]').forEach(function(r) {
   r.addEventListener('change', function() { if (reportData) renderHttpTraffic().catch(oscarReportError); });
 });
 
+// #1243: a run's detail (its requests and answers among it) is kept for a
+// time. What the HTTP tab says of a run whose detail is gone, as escaped text.
+var _httpDetailRemovedAt = null;
+function httpDetailGoneHtml(at) {
+  return '<div class="json-tree-empty">The requests and responses of this run are no longer kept (removed on '
+    + escHtml(String(at).slice(0, 10)) + '). Its result stays: its checks, their failure texts and its warnings.</div>';
+}
+
 async function renderHttpTraffic() {
   var card = document.getElementById('http-card');
   var include = document.getElementById('http-include').checked;
@@ -1041,6 +1058,8 @@ async function renderHttpTraffic() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var data = await res.json();
     _httpRequests = data.requests || [];
+    // #1243: since when the requests and answers of this run are gone, or null.
+    _httpDetailRemovedAt = data.detail_removed_at || null;
     _httpDetailCache = {};   // invalidate detail cache when filter changes
     document.getElementById('http-count').textContent =
       _httpRequests.length + (filter === 'all' ? ' request(s)' : ' ' + filter + ' request(s)');
@@ -1073,7 +1092,7 @@ function renderHttpList() {
       html += renderHttpRow(r);
     });
   });
-  document.getElementById('http-content').innerHTML = html;
+  document.getElementById('http-content').innerHTML = (_httpDetailRemovedAt ? httpDetailGoneHtml(_httpDetailRemovedAt) : '') + html;
 }
 
 // The colour class of an HTTP status: s2 to s5 by hundreds, s0 when there is
@@ -1181,6 +1200,8 @@ function initialHttpTab(hasResBody, hasReqBody, hasResHdr) {
 
 function renderHttpDetail(data) {
   var r = data.request || {};
+  // #1243: the request and the answer went with the run's detail.
+  if (data.detail_removed_at) return httpDetailGoneHtml(data.detail_removed_at);
   var nav = '';
   if (data.parent) {
     nav += '<button class="nav-arrow parent" data-nav-req-id="' + data.parent.id + '">'
