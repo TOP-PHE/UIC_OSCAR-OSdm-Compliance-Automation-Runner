@@ -182,7 +182,9 @@ describe('Alloy', () => {
     // In the order that makes them: read the line, name the container, date
     // the line, label it, keep the text, drop the path.
     const order = [...pipeline.matchAll(/\n\s*stage\.([a-z_]+) \{/g)].map((m) => m[1]);
-    expect(order).toEqual(['json', 'regex', 'template', 'timestamp', 'labels', 'output', 'label_drop']);
+    // "match" (#1727) leaves two lines of Loki's own log out: after the
+    // labels it selects on, and after the line is the container's own text.
+    expect(order).toEqual(['json', 'regex', 'template', 'timestamp', 'labels', 'output', 'match', 'label_drop']);
   });
 
   test('the container\'s name and compose labels come from the line Docker wrote', () => {
@@ -243,6 +245,32 @@ describe('Alloy', () => {
   test('git gives the file the line endings a Linux container reads, on any checkout', () => {
     const rules = read('.gitattributes').split('\n').map((line) => line.trim());
     expect(rules).toContain('*.alloy text eol=lf');
+  });
+
+  // #1727: Loki refuses deletion on request, and Loki 3.7 then writes two
+  // lines at every query. Alloy leaves those out of what it sends to Loki.
+  test('leaves out Loki\'s two lines about a refused deletion, and nothing else', () => {
+    const match = settingsOf(bodyOf(pipeline, 'stage.match'));
+    expect(match).toEqual({
+      selector: `{container="${compose.services.loki.container_name}"} |= "deletion is not available for this tenant"`,
+      action: 'drop',
+      drop_counter_reason: 'loki_deletion_refused',
+    });
+    expect(compose.services.loki.container_name).toBe('oscar-loki');
+    // One such stage: no other line of any container is left out.
+    expect(pipeline.match(/stage\.match \{/g)).toHaveLength(1);
+    expect(pipeline.match(/action\s*=\s*"drop"/g)).toHaveLength(1);
+    // After the labels are set (the selector reads one) and the line is the
+    // container's own text, not Docker's JSON around it.
+    const at = (text) => pipeline.indexOf(text);
+    expect(at('stage.labels {')).toBeGreaterThan(-1);
+    expect(at('stage.match {')).toBeGreaterThan(at('stage.labels {'));
+    expect(at('stage.match {')).toBeGreaterThan(at('stage.output {'));
+    // What makes Loki write them is in Loki's file, and the reason is the one the CI job reads.
+    expect(yaml.load(read('OSCAR_Deploy/loki/loki-config.yaml')).limits_config.deletion_mode).toBe('disabled');
+    const step = yaml.load(read('.github/workflows/ci-kubernetes.yml')).jobs['docker-host'].steps.find((s) => String(s.name).startsWith('Loki keeps logs 30 days'));
+    expect(step.run).toContain("noise='deletion is not available for this tenant'");
+    expect(step.run).toContain('reason="loki_deletion_refused"');
   });
 
   test('the CI job "Docker host" starts Loki and Alloy from the compose files and asks Loki what it holds', () => {

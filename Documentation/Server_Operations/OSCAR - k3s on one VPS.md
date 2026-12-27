@@ -912,7 +912,13 @@ machine:
   dashboards.
 
 It takes about 1.5 GB of memory. Prometheus keeps 15 days (8 GB at most);
-Loki keeps the logs without limit, as on the VPS.
+Loki keeps the logs 30 days, as on the VPS (#1727; without a limit until
+then). The period is `retention_period` in `OSCAR_Deploy/loki/loki-config.yaml`.
+A cluster installed before applies the monitoring again, then restarts Loki,
+which reads its file at its start (`sudo kubectl -n monitoring rollout restart
+statefulset/loki`): ten minutes later Loki takes out what is older, and the
+volume has the room back two hours after that (*OSCAR - Server Admin Guide*,
+13.23).
 
 **1. Alertmanager's configuration. Needed, before step 2.** Alertmanager
 reads its configuration only from the Secret `oscar-alertmanager` in this

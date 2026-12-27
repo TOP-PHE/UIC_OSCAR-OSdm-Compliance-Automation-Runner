@@ -125,17 +125,18 @@ describe('oscar-host-check.sh, as written', () => {
     expect(code).toContain('WORK=$(mktemp -d "$(work_parent)/oscar-host-check.XXXXXX") || not_written');
     expect(code).toContain('work_parent() { if [ -d /run ] && [ -w /run ]; then printf /run; else printf \'%s\' "${TMPDIR:-/tmp}"; fi; }');
     expect(code).toContain('NEW="$DATA_DIR/.host-check.$$"');
-    // The one program in another language, which compares numbers with ">":
-    // it reads its input and prints two numbers, nothing else.
-    const from = code.indexOf("awk -v port=\"$APP_PORT\" '");
-    const to = code.indexOf("\n    }'\n", from);
-    expect(from).toBeGreaterThan(-1);
-    expect(to).toBeGreaterThan(from);
-    const awk = code.slice(from, to);
-    expect(awk).not.toMatch(/\bsystem\s*\(|\bgetline\b|\bprintf?\b[^\n]*>|\|\s*"|\bclose\s*\(/);
-    expect(awk.match(/\bprint\b[^\n]*/g)).toEqual(['print blocks, without']);
+    // The two programs in another language, which compare numbers with ">":
+    // each reads its input and prints (names; two numbers), nothing else.
+    const programs = [...code.matchAll(/awk -v port="\$APP_PORT"[^\n]*'\n[\s\S]*?\n {4}}'\n/g)].map((m) => m[0]);
+    expect(programs).toHaveLength(2);
+    for (const awk of programs) {
+      expect(awk).not.toMatch(/\bsystem\s*\(|\bgetline\b|\bprintf?\b[^\n]*>|\|\s*"|\bclose\s*\(/);
+    }
+    expect(programs.map((awk) => awk.match(/\bprint\b[^\n]*/g))).toEqual([['print name }'], ['print blocks, without']]);
+    // No other awk program than these and the one-line reader of a setting.
+    expect(code.match(/\bawk\b[^\n]*/g)).toHaveLength(3);
     // Every redirection to a file: the temporary result, or nowhere.
-    const shell = code.slice(0, from) + code.slice(to);
+    const shell = programs.reduce((text, awk) => text.replace(awk, '\n'), code);
     const targets = [...shell.matchAll(/(?<![0-9&<])>\s*("?[^\s;|)&]+)/g)].map((m) => m[1]);
     expect([...new Set(targets)].sort()).toEqual(['"$WORK/result"', '/dev/null']);
   });
@@ -911,9 +912,62 @@ describe('oscar-host-check.sh, run', () => {
     expect(proxyOf(['sites-enabled/oscar', siteOf(...braces, 'location /v1/ {', `    ${PASS}`, '    proxy_set_header Host $host;', '}')])).toMatchObject({ state: 'differs', count: 1 });
   });
 
+  // The form of the repository's example since #1727: the server named in an
+  // upstream block, which is what lets nginx keep its connections to it.
+  const UPSTREAM = ['upstream oscar_server {', '    server 127.0.0.1:3001;', '    keepalive 16;', '}'].join('\n');
+  const NAMED = 'proxy_pass http://oscar_server;';
+
+  bashTest('proxy: a block that hands requests to an upstream block holding OSCAR\'s port is held to the rule too', () => {
+    expect(SITE).toMatch(/^upstream oscar_server \{$/m);
+    expect(SITE).toMatch(/^\s+proxy_pass\s+http:\/\/oscar_server;$/m);
+    const good = siteOf('location / {', `    ${NAMED}`, `    ${XFF}`, '}');
+    const bad = siteOf('location / {', `    ${NAMED}`, '    proxy_set_header Host $host;', '}');
+    expect(proxyOf(['sites-enabled/oscar', `${UPSTREAM}\n${good}`])).toMatchObject({ state: 'ok', codes: [], count: null });
+    expect(proxyOf(['sites-enabled/oscar', `${UPSTREAM}\n${bad}`])).toEqual({ id: 'proxy', state: 'differs', codes: ['no_forwarded_address'], names: [], count: 1 });
+    // The upstream block may be in another file, printed before the site or after it.
+    expect(proxyOf(['conf.d/upstream.conf', UPSTREAM], ['sites-enabled/oscar', bad]).state).toBe('differs');
+    expect(proxyOf(['sites-enabled/oscar', bad], ['conf.d/zz.conf', UPSTREAM]).state).toBe('differs');
+    expect(proxyOf(['sites-enabled/oscar', good], ['conf.d/zz.conf', UPSTREAM]).state).toBe('ok');
+    // On one line, in capitals, with a parameter after the address, with a comment: nginx reads them alike.
+    expect(proxyOf(['sites-enabled/oscar', `upstream OSCAR_Server { keepalive 4; server localhost:3001 max_fails=0; } # the server\n${bad}`]).state).toBe('differs');
+    expect(proxyOf(['sites-enabled/oscar', `upstream oscar.server-1 {\n    keepalive 4;\n    server [::1]:3001;   # OSCAR\n}\n${bad.replace('oscar_server', 'oscar.server-1')}`]).state).toBe('differs');
+    // Both forms in one site: each block counts.
+    const both = siteOf('location / {', `    ${NAMED}`, '    proxy_set_header Host $host;', '}', 'location /v1/ {', `    ${PASS}`, '    proxy_set_header Host $host;', '}');
+    expect(proxyOf(['sites-enabled/oscar', `${UPSTREAM}\n${both}`])).toMatchObject({ state: 'differs', count: 2 });
+  });
+
+  bashTest('proxy: an upstream block that goes elsewhere, another name, or one path through it, is not held to it', () => {
+    const app = ['location / {', `    ${PASS}`, `    ${XFF}`, '}'];
+    const named = (target) => ['location /x/ {', `    proxy_pass ${target};`, '    proxy_set_header Host $host;', '}'];
+    // Another port, a longer port, another machine, a socket, a line that is commented out, the end of a line that is.
+    for (const server of ['server 127.0.0.1:3000;', 'server 127.0.0.1:30010;', 'server 10.0.0.5:3001;', 'server unix:/run/oscar.sock;', '# server 127.0.0.1:3001;\n    server 127.0.0.1:9090;', 'server 127.0.0.1:9090; # before; server 127.0.0.1:3001;']) {
+      const site = `upstream oscar_server {\n    ${server}\n}\n${siteOf(...app, ...named('http://oscar_server'))}`;
+      expect([server, proxyOf(['sites-enabled/oscar', site]).state]).toEqual([server, 'ok']);
+    }
+    // A name that is not the block's: longer at either end, a host of that spelling with a port, and a character of the
+    // block's name read as a regular expression's (a dot as "any character", a plus as "once or more").
+    for (const [block, target] of [['oscar_server', 'http://oscar_server2'], ['oscar_server', 'http://my_oscar_server'], ['oscar_server', 'http://oscar_server:8080'],
+      ['oscar.server', 'http://oscarxserver'], ['oscar+server', 'http://oscarrserver']]) {
+      const site = `upstream ${block} {\n    server 127.0.0.1:3001;\n}\n${siteOf(...app, ...named(target))}`;
+      expect([target, proxyOf(['sites-enabled/oscar', site]).state]).toEqual([target, 'ok']);
+    }
+    // One path of OSCAR through the block, as one path of its address.
+    expect(proxyOf(['sites-enabled/oscar', `${UPSTREAM}\n${siteOf(...app, ...named('http://oscar_server/v1/auth/sso-check'))}`]).state).toBe('ok');
+    // The same blocks are counted when the name is the block's.
+    expect(proxyOf(['sites-enabled/oscar', `${UPSTREAM}\n${siteOf(...app, ...named('http://oscar_server'))}`])).toMatchObject({ state: 'differs', count: 1 });
+    // Nothing else of the site goes to OSCAR: the line cannot say "ok".
+    expect(proxyOf(['sites-enabled/oscar', `upstream oscar_server {\n    server 127.0.0.1:9090;\n}\n${siteOf(...named('http://oscar_server'))}`])).toMatchObject({ state: 'unknown', codes: ['no_proxy_block_found'] });
+    // A block whose name holds another character is not read.
+    expect(proxyOf(['sites-enabled/oscar', `upstream oscar+server {\n    server 127.0.0.1:3001;\n}\n${siteOf(...named('http://oscar+server'))}`])).toMatchObject({ state: 'unknown', codes: ['no_proxy_block_found'] });
+  });
+
   bashTest('proxy: OSCAR on another port is looked for on that port', () => {
     const site = siteOf('location / {', '    proxy_pass http://127.0.0.1:3101;', '    proxy_set_header Host $host;', '}');
     stubFile('nginx.conf', nginxOf(['sites-enabled/oscar', site]));
+    expect(check().lines.proxy).toMatchObject({ state: 'unknown', codes: ['no_proxy_block_found'] });
+    expect(check({ OSCAR_APP_PORT: '3101' }).lines.proxy).toMatchObject({ state: 'differs', codes: ['no_forwarded_address'], count: 1 });
+    // In an upstream block as well.
+    stubFile('nginx.conf', nginxOf(['sites-enabled/oscar', `upstream oscar_server {\n    server 127.0.0.1:3101;\n}\n${siteOf('location / {', `    ${NAMED}`, '    proxy_set_header Host $host;', '}')}`]));
     expect(check().lines.proxy).toMatchObject({ state: 'unknown', codes: ['no_proxy_block_found'] });
     expect(check({ OSCAR_APP_PORT: '3101' }).lines.proxy).toMatchObject({ state: 'differs', codes: ['no_forwarded_address'], count: 1 });
     // 3001 is not found in 30010.

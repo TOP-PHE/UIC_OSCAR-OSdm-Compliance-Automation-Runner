@@ -98,6 +98,22 @@ loki.process "containers" {
     source = "output"
   }
 
+  // Loki's own log, of which two lines are not sent (#1727). Loki's
+  // configuration refuses deletion on request (deletion_mode: disabled), and
+  // Loki 3.7 then writes an error and a warning at every query it answers,
+  // both saying "deletion is not available for this tenant": some seven
+  // lines a query, measured on 3.7.11, and the OSCAR · Logs dashboard asks
+  // six queries every five seconds while it is open. Nothing has failed, and
+  // Loki would be storing its own noise. Every other line of Loki is sent,
+  // and these two stay in Docker's own log of the container (docker logs
+  // oscar-loki). Alloy counts what it leaves out:
+  // loki_process_dropped_lines_total{reason="loki_deletion_refused"}.
+  stage.match {
+    selector            = "{container=\"oscar-loki\"} |= \"deletion is not available for this tenant\""
+    action              = "drop"
+    drop_counter_reason = "loki_deletion_refused"
+  }
+
   // The file's path changes each time a container is made again: never a
   // label of its own.
   stage.label_drop {

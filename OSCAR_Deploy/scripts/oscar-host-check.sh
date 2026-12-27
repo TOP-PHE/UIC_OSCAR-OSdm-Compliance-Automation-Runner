@@ -246,15 +246,46 @@ check_containers() {
 }
 
 # ── proxy ────────────────────────────────────────────────────────────────────
+# The names of the upstream blocks that hold OSCAR's port on this machine, one
+# a line, in lower case (nginx compares them without regard to case). A name
+# is read when it is made of letters, digits, "_", "." and "-": a block named
+# otherwise is not counted, and a site that only proxies through it reads
+# "unknown", never "ok". The block may be in another file than the proxy_pass
+# that names it, before or after it.
+proxy_upstreams() {
+  awk -v port="$APP_PORT" '
+    BEGIN { name = ""; server = "^[ \t]*server[ \t]+(localhost|127\\.0\\.0\\.1|\\[::1\\]):" port "([ \t].*)?$" }
+    /^# configuration file / { name = ""; next }
+    {
+      low = tolower($0); sub(/#.*/, "", low)
+      if (low ~ /^[ \t]*upstream[ \t]+[a-z0-9_.-]+[ \t]*[{]/) {
+        name = low; sub(/^[ \t]*upstream[ \t]+/, "", name); sub(/[ \t]*[{].*/, "", name)
+        sub(/^[^{]*[{]/, "", low)
+      }
+      if (name == "") next
+      closed = sub(/[}].*/, "", low)
+      count = split(low, said, ";")
+      for (i = 1; i <= count; i++) if (said[i] ~ server && !(name in seen)) { seen[name] = 1; print name }
+      if (closed) name = ""
+    }'
+}
 # Every block of nginx that hands requests to OSCAR as they are (a proxy_pass
 # to its port with no path) must set X-Forwarded-For to the caller's address:
 # in the block itself, or, when the block sets no header at all, where nginx
 # takes them from (the levels above it). Prints "<blocks> <without>".
+# A proxy_pass to the name of an upstream block that holds OSCAR's port counts
+# as one to the address (#1727: the repository's example names the server in
+# such a block, which is what lets nginx keep its connections to it).
+# $1: those names, as proxy_upstreams prints them.
 # A brace counts as a block's only outside a quoted text, a comment and a
 # variable written ${name}; braces are written [{] and [}], which every awk
 # reads alike.
 proxy_blocks() {
-  awk -v port="$APP_PORT" '
+  local upstreams
+  # The names as alternatives of a regular expression. A dot is written [.],
+  # which needs no backslash on awk's command line.
+  upstreams=$(printf '%s' "${1:-}" | sed 's/[.]/[.]/g' | tr '\n' '|')
+  awk -v port="$APP_PORT" -v upstreams="$upstreams" '
     function reset() { depth = 0; split("", kind); split("", pass); split("", any); split("", xff) }
     function structure(s) {
       gsub(/"[^"]*"/, "", s); gsub(/\047[^\047]*\047/, "", s)
@@ -273,7 +304,8 @@ proxy_blocks() {
       else if (!said) without++
     }
     BEGIN { reset(); blocks = 0; without = 0; pending = 0; above_any = 0; above_xff = 0
-            target = "proxy_pass[ \t]+https?://(localhost|127\\.0\\.0\\.1|\\[::1\\]):" port "[ \t]*;" }
+            target = "proxy_pass[ \t]+https?://(localhost|127\\.0\\.0\\.1|\\[::1\\]):" port "[ \t]*;"
+            named = (upstreams == "") ? "" : "proxy_pass[ \t]+https?://(" upstreams ")[ \t]*;" }
     /^# configuration file / { reset(); next }
     {
       plain = $0; sub(/#.*/, "", plain); low = tolower(plain)
@@ -291,7 +323,7 @@ proxy_blocks() {
         if (in_server) { any[depth] = 1; if (good) xff[depth] = 1 }
         else { above_any = 1; if (good) above_xff = 1 }
       }
-      if (depth >= 1 && low ~ target) pass[depth] = 1
+      if (depth >= 1 && (low ~ target || (named != "" && low ~ named))) pass[depth] = 1
       for (i = 0; i < closes && depth >= 1; i++) {
         if (pass[depth]) settle(depth)
         depth--
@@ -305,7 +337,7 @@ proxy_blocks() {
 check_proxy() {
   local conf result blocks without
   if ! conf=$(nginx -T 2>/dev/null) || [ -z "$conf" ]; then unknown proxy_not_read; return; fi
-  result=$(printf '%s\n' "$conf" | proxy_blocks)
+  result=$(printf '%s\n' "$conf" | proxy_blocks "$(printf '%s\n' "$conf" | proxy_upstreams)")
   blocks="${result%% *}"; without="${result##* }"
   if ! [[ "$blocks" =~ ^[0-9]+$ ]] || ! [[ "$without" =~ ^[0-9]+$ ]]; then unknown proxy_not_read; return; fi
   if [ "$blocks" -eq 0 ]; then unknown no_proxy_block_found; return; fi

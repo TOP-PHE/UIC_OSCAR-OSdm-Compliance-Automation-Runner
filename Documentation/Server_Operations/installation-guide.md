@@ -255,6 +255,14 @@ Replace `oscar.example.org` below with your hostname.
 
 ```nginx
 # /etc/nginx/sites-available/oscar
+
+# The server, and the connections nginx keeps open to it (see below).
+upstream oscar_server {
+    server 127.0.0.1:3001;
+    keepalive 16;
+    keepalive_timeout 60s;     # under the 95 s OSCAR keeps an idle connection
+}
+
 server {
     listen 80;
     server_name oscar.example.org;
@@ -288,14 +296,19 @@ server {
     gzip_types      application/json application/problem+json application/javascript text/javascript text/css text/plain text/csv application/xml image/svg+xml;
 
     location / {
-        proxy_pass         http://127.0.0.1:3001;
+        proxy_pass         http://oscar_server;
         proxy_http_version 1.1;
+        proxy_set_header   Connection        "";
         proxy_set_header   Host              $host;
         proxy_set_header   X-Real-IP         $remote_addr;
         proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header   X-Forwarded-Proto $scheme;
-        proxy_set_header   Upgrade           $http_upgrade;
-        proxy_set_header   Connection        "upgrade";
+
+        # Where nginx holds an answer while the browser takes it (see below)
+        proxy_buffer_size       16k;
+        proxy_buffers           64 16k;
+        proxy_busy_buffers_size 128k;
+
         proxy_read_timeout 600s;   # Bruno runs can be long
     }
 }
@@ -342,6 +355,106 @@ names it). On a distribution whose `nginx.conf` has none, add the line. A
 reload cuts no connection and stops no run. Done this way on production on
 2026-11-22: the Test Config script went from 555,602 to 150,043 bytes on the
 wire.
+
+**Kept connections, HTTP/2 and buffers (#1727).** Three settings of the site
+above, each for a cost that was paid at every request.
+
+- **The connections to the server are kept.** A `proxy_pass` to an address
+  opens a connection to OSCAR for each request and closes it after the answer;
+  a page of OSCAR is some twenty requests, and the Dashboard asks again every
+  3 s. Through the `upstream` block, with `proxy_http_version 1.1` and an
+  empty `Connection` header in the location, a connection that has answered
+  serves the next request. `keepalive 16` is the number of idle connections
+  each nginx worker keeps, not a limit on those in use. `keepalive_timeout`
+  must stay under the time OSCAR keeps an idle connection (95 s,
+  `KEEP_ALIVE_TIMEOUT_MS`): the proxy must be the one that closes it, or a
+  request sent on a connection the server has just closed is answered 502.
+  OSCAR has no WebSocket and no server-sent events, so the location needs no
+  `Upgrade` line. Grafana's does, and keeps its own
+  (`OSCAR_Deploy/nginx/oscar-metrics.conf.snippet`).
+- **HTTP/2 to the browser.** Over HTTP/1.1 a browser opens six connections
+  and its requests wait their turn on them; over HTTP/2 they share one. The
+  site above says `listen 443 ssl http2;`. A site made from
+  `OSCAR_Deploy/nginx/oscar.conf.example` gets its TLS listener from certbot,
+  which writes `listen 443 ssl;`: HTTP/1.1 only. The command below adds the
+  word to every TLS listener of the site that lacks it, and changes nothing
+  when it is there. This is the form of nginx up to 1.25.0, the 1.24 of
+  Ubuntu 24.04 included, which refuses the line `http2 on;`; from nginx
+  1.25.1, write that line in the server block instead.
+- **Buffers.** nginx's own sizes hold 36 KB of an answer. OSCAR, on the same
+  machine, writes faster than a browser reads, and what is over goes through
+  a temporary file under `/var/lib/nginx/proxy`, on the disk the database is
+  on. With the three `proxy_buffer…` lines an answer of up to 1 MB stays in
+  memory, which is nearly every JSON answer and the Test Config script; a
+  longer one still uses the file for what is over. Measured on Ubuntu's nginx
+  1.24 with a reader on a link of Ethernet's packet size: answers of 573 KB
+  and 930 KB went through a file with nginx's own sizes and through none with
+  these; one of 2.4 MB went through one with both.
+
+```bash
+SITE=/etc/nginx/sites-available/oscar     # ← yours
+sudo sed -i -E '/^\s*listen\s[^;]*\bssl\b/{/\bhttp2\b/!s/\bssl\b/ssl http2/}' "$SITE"
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+To check, from any machine and on the server:
+
+```bash
+HOST=oscar.example.org     # ← yours
+curl -s -o /dev/null -w 'HTTP/%{http_version}\n' --http2 "https://$HOST/index.html"
+# On the server, within a minute of a page of OSCAR being loaded:
+sudo ss -Htn state established '( dport = :3001 )'
+```
+
+The first prints `HTTP/2`. The second prints the connections nginx keeps to
+OSCAR: a line or a few, which stay up to a minute after the last request.
+With a `proxy_pass` to the address it prints nothing once the page is loaded.
+
+**A proxy installed before 27/12/2026 (#1727)** has none of the three: an
+installed site is yours, and no release changes it. In this order:
+
+1. **The daily check of the host first**, where it is installed (*OSCAR -
+   Server Admin Guide*, 13.15), from a checkout that holds this change:
+   `sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install`.
+   The check before it does not know a `proxy_pass` to a named block: after
+   step 6 its `proxy` line would read *unknown*, and the alert
+   `OscarHostCheckDiffers` would be sent.
+2. **A copy of the site**, out of nginx's folders:
+   `sudo cp -p /etc/nginx/sites-available/oscar /root/oscar-site.before-1727`.
+3. **The `upstream` block, in a file of its own**, as for the compression
+   (no line of the site's file is moved for it, and removing the file and
+   step 4 goes back):
+
+   ```bash
+   printf '%s\n' 'upstream oscar_server {' '    server 127.0.0.1:3001;' '    keepalive 16;' '    keepalive_timeout 60s;' '}' | sudo tee /etc/nginx/conf.d/oscar-upstream.conf > /dev/null
+   ```
+
+4. **The site's file, by hand**, in the block `location / { … }` that holds
+   `proxy_pass http://127.0.0.1:3001;` and in that block only. The block of
+   Grafana (`location /grafana/`) keeps its `Upgrade` and `Connection` lines,
+   and the sign-on check (`location = /auth/sso-check`) is left as it is.
+   - `proxy_pass http://127.0.0.1:3001;` becomes `proxy_pass http://oscar_server;`
+   - `proxy_set_header Connection 'upgrade';`, however its value is written,
+     becomes `proxy_set_header Connection "";`
+   - the lines `proxy_set_header Upgrade $http_upgrade;` and
+     `proxy_cache_bypass $http_upgrade;` are removed, where the block has them
+   - `proxy_http_version 1.1;` stays, or is added
+   - the three lines `proxy_buffer_size 16k;`, `proxy_buffers 64 16k;` and
+     `proxy_busy_buffers_size 128k;` are added
+5. **HTTP/2**: the command above. It changes nothing where the listener
+   already says `http2`.
+6. **`sudo nginx -t`, and the reload only when it says `test is
+   successful`**: `sudo systemctl reload nginx`. A reload cuts no connection
+   and stops no run. When nginx refuses the configuration, nothing is in
+   service yet: put the copy of step 2 back, remove the file of step 3, and
+   `sudo nginx -t` again.
+7. **Check** with the two commands above, then
+   `sudo nginx -T 2>/dev/null | grep -nE 'upstream oscar_server|keepalive|proxy_pass|proxy_buffers|listen .*ssl'`
+   (what nginx runs with) and, where the daily check is installed,
+   `sudo /usr/local/sbin/oscar-host-check`: its `proxy` line reads `ok`.
+
+Running certbot again for the site (`certbot --nginx`) may write its listener
+again: run the HTTP/2 command after it.
 
 ---
 
