@@ -761,10 +761,10 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
     #1295 rule): a run's rows are found by the indexes they have.
   - **A run shared with a certifier or an operator keeps its detail while
     it is shared** (`runs.shared_with_certifier_at`, or a `run_share` row
-    not revoked): proposed with the decision and waiting for the
-    maintainer's word. Once it is no longer shared, the next pass takes it
-    if it is old enough: its age is counted from its end, not from the day
-    the share ended.
+    not revoked): proposed with the decision and confirmed by the
+    maintainer on 2026-12-27. Once it is no longer shared, the next pass
+    takes it if it is old enough: its age is counted from its end, not from
+    the day the share ended.
   - **What an answer says of a run without its detail** (statuses as they
     were). 200 with `detail_removed_at`: `GET /v1/runs/:id` and the lists,
     `/logs` (no line), `/requests` and one request (the four `null`),
