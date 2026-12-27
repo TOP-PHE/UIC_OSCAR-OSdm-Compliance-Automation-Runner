@@ -36,7 +36,7 @@ const { launch, launchRun, launcherProblem, isolationMode, keptPodsOn } = requir
 const keptRunPool = require('./keptRunPool');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { get, run: dbRun, decrypt, colEncrypt, colDecrypt, getConfig } = require('../db/db');
-const { encryptToFileAsync } = require('../utils/at-rest');
+const { storeReportFile } = require('../utils/reportFile');
 const runDatafile = require('../utils/runDatafile');
 const { storedFramework, storedFrameworkObject } = require('../utils/storedFramework');
 const {
@@ -932,11 +932,12 @@ async function readReportFile(runId, valDir, name, reports) {
 }
 
 // Stores `content` as an encrypted artifact (Phase 2 of issue #60): anyone
-// running `cat <dest>` from SSH sees the OSCAR1 envelope only. Returns whether
-// it was stored.
+// running `cat <dest>` from SSH sees an envelope only. A report file is
+// compressed first, off this thread (#1743, utils/reportFile.js). Returns
+// whether it was stored.
 async function storeArtifact(runId, content, dest) {
   try {
-    await encryptToFileAsync(content, dest);
+    await storeReportFile(content, dest);
     return true;
   } catch (err) {
     logEvent(runId, 'error', `[runner] ${path.basename(dest)} could not be stored: ${err.message}`);

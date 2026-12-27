@@ -75,7 +75,7 @@ the simulator's every 30 s, see *The OSDM simulator* below.
 All logs shipped via Alloy (#1698; Promtail until then) from the log files Docker writes for each container
 (no Docker socket, #1434). Loki keeps them 30 days (#1727; until then,
 without a limit): `retention_period` in `OSCAR_Deploy/loki/loki-config.yaml`,
-and *OSCAR - Server Admin Guide*, 13.22, for another period and for what a
+and *OSCAR - Server Admin Guide*, 13.23, for another period and for what a
 server installed before does at the release.
 
 **Plus, since v1.8.0, an end-to-end watchdog stack:**
@@ -245,7 +245,10 @@ work is measured where it runs:
   whose detail a pass worked on; see *A run's detail, kept for a time*
   below);
 - `oscar_run_results_bytes`, a histogram (from 1.11.506): the size of each
-  run's results file, as stored;
+  run's results file as the run wrote it. Since 1.11.685 (#1743) the file
+  takes about a tenth of that on the disk, where it is stored compressed;
+  the figure is still the results' own size, which is what the read holds
+  in memory;
 - `oscar_results_slice_seconds`, a histogram (from 1.11.520, #1240): each
   slice of a run's results stored. A slice stops once about 20 ms are spent,
   checked after each check since 1.11.520 (after each request before, which

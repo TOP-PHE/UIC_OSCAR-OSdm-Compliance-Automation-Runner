@@ -9,15 +9,17 @@
 
 /**
  * The result files a run sends to the server (utils/runResults.js, #1130):
- * kept encrypted in a folder the server owns, one file per name, within a
- * run's limits.
+ * kept compressed and encrypted in a folder the server owns (#1743), one file
+ * per name, within a run's limits, which are on what the run sent.
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, randomBytes } = require('node:crypto');
+const zlib = require('node:zlib');
 const R = require('../../src/utils/runResults');
-const { isEncryptedBuffer } = require('../../src/utils/at-rest');
+const atRest = require('../../src/utils/at-rest');
+const { isEncryptedBuffer } = atRest;
 
 const ARTIFACTS_DIR = path.resolve(__dirname, '../../data/artifacts');
 const runs = [];
@@ -63,7 +65,8 @@ describe('keeping a run\'s result files', () => {
     const runId = newRun();
     const name = '.bru_results_1a2b3c4d.json';
     // More than a part: the file is written, then read, a part at a time.
-    const content = Buffer.alloc(2 * 1024 * 1024 + 17, 'r');
+    // Bytes that do not compress, so the file is stored as it is (#1743).
+    const content = randomBytes(2 * 1024 * 1024 + 17);
     await R.storeRunResult(runId, name, content);
     expect((await R.readRunResult(runId, name)).equals(content)).toBe(true);
     // A file of more than a result file holds, without its bytes: its size is all that is looked at.
@@ -123,6 +126,92 @@ describe('keeping a run\'s result files', () => {
     Object.setPrototypeOf(big, Buffer.prototype);           // a Buffer by type, without 100 MB of memory
     await expect(R.storeRunResult(runId, 'big_Report.html', big)).rejects.toMatchObject({ status: 413 });
     expect(fs.existsSync(path.join(ARTIFACTS_DIR, runId, 'incoming'))).toBe(false);
+  });
+
+  // #1743: a file a run sent is kept compressed like every report file.
+  describe('a file is kept compressed, and a run\'s limits are on what it sent', () => {
+    const MB = 1024 * 1024;
+    const incoming = (runId, name) => path.join(ARTIFACTS_DIR, runId, 'incoming', name);
+    const report = Buffer.from(`<html>${'<tr><td>a check of a run</td><td class="pass">PASS</td></tr>\n'.repeat(4000)}</html>`);
+    afterEach(() => jest.restoreAllMocks());
+
+    // A file kept in the folder without its megabytes: one stored compressed
+    // that states `bytes`, or one stored as it is of that many bytes.
+    async function kept(runId, name, bytes, form) {
+      fs.mkdirSync(path.join(ARTIFACTS_DIR, runId, 'incoming'), { recursive: true });
+      if (form === 'compressed') return atRest.encryptCompressedToFileAsync(zlib.gzipSync(Buffer.from('x'), { level: 1 }), bytes, incoming(runId, name));
+      fs.writeFileSync(incoming(runId, name), atRest.encryptBuffer(Buffer.from('x')));
+      return fs.truncateSync(incoming(runId, name), bytes + atRest.HEADER_LEN);
+    }
+
+    test('a report is stored compressed then encrypted, and read back as it was sent', async () => {
+      const runId = newRun();
+      await R.storeRunResult(runId, 'a_Report.html', report);
+      const onDisk = fs.readFileSync(incoming(runId, 'a_Report.html'));
+      expect(onDisk.subarray(0, 6).toString('latin1')).toBe('OSCARZ');
+      expect(onDisk.readUInt32LE(atRest.HEADER_LEN)).toBe(report.length);
+      expect(onDisk.length).toBeLessThan(report.length / 8);
+      expect(onDisk.includes(Buffer.from('a check of a run'))).toBe(false);
+      expect((await R.readRunResult(runId, 'a_Report.html')).equals(report)).toBe(true);
+      // Nothing is left beside it.
+      expect(fs.readdirSync(path.join(ARTIFACTS_DIR, runId, 'incoming'))).toEqual(['a_Report.html']);
+    });
+
+    test('a file that compression does not make smaller is stored as it is', async () => {
+      const runId = newRun();
+      const bytes = randomBytes(4096);
+      await R.storeRunResult(runId, 'a_Report.html', bytes);
+      const onDisk = fs.readFileSync(incoming(runId, 'a_Report.html'));
+      expect(onDisk.subarray(0, 6).toString('latin1')).toBe('OSCAR1');
+      expect(onDisk.length).toBe(bytes.length + atRest.HEADER_LEN);
+      expect((await R.readRunResult(runId, 'a_Report.html')).equals(bytes)).toBe(true);
+    });
+
+    test.each(['compressed', 'as it is'])('the bytes of a run are those it sent: a file kept %s counts for what it held, and the header of before', async (form) => {
+      const runId = newRun();
+      // Two files of 100 MB less ten bytes together, each counted with the 34 bytes of a file stored as it is.
+      await kept(runId, 'one_Report.html', 100 * MB - atRest.HEADER_LEN, form);
+      await kept(runId, 'two_Report.html', 100 * MB - atRest.HEADER_LEN - 10, form);
+      await expect(R.storeRunResult(runId, 'three_Report.html', Buffer.alloc(11, 0x61))).rejects.toMatchObject({ status: 413, message: `A run's result files hold at most ${R.MAX_RUN_RESULT_BYTES} bytes together.` });
+      expect(fs.existsSync(incoming(runId, 'three_Report.html'))).toBe(false);
+      await expect(R.storeRunResult(runId, 'three_Report.html', Buffer.alloc(10, 0x61))).resolves.toBeUndefined();
+      expect(await R.listRunResults(runId)).toEqual(['one_Report.html', 'three_Report.html', 'two_Report.html']);
+    });
+
+    test('what a compressed file takes on the disk is not what it counts for', async () => {
+      const runId = newRun();
+      // 60 MB of text is some kilobytes once stored: the fourth such file is over what a run sends.
+      const text = Buffer.alloc(60 * MB, 'a check of a run ');
+      for (const name of ['one', 'two', 'three']) await R.storeRunResult(runId, `${name}_Report.html`, text);
+      const onDisk = ['one', 'two', 'three'].reduce((sum, name) => sum + fs.statSync(incoming(runId, `${name}_Report.html`)).size, 0);
+      expect(onDisk).toBeLessThan(3 * MB);
+      await expect(R.storeRunResult(runId, 'four_Report.html', text)).rejects.toMatchObject({ status: 413 });
+      expect(await R.listRunResults(runId)).toHaveLength(3);
+      expect((await R.readRunResult(runId, 'two_Report.html')).equals(text)).toBe(true);
+    }, 60000);
+
+    test('the files of a run are listed by name: none is opened for it', async () => {
+      const runId = newRun();
+      await R.storeRunResult(runId, 'b_Report.html', report);
+      await R.storeRunResult(runId, 'a_Report.html', report);
+      const opened = jest.spyOn(fs.promises, 'open');
+      const stat = jest.spyOn(fs.promises, 'stat');
+      expect(await R.listRunResults(runId)).toEqual(['a_Report.html', 'b_Report.html']);
+      expect(opened).not.toHaveBeenCalled();
+      expect(stat).not.toHaveBeenCalled();
+    });
+
+    test('a file that is not the one sent is refused when read back, by its code', async () => {
+      const runId = newRun();
+      await R.storeRunResult(runId, 'a_Report.html', report);
+      // Another report's compressed bytes under this one's size.
+      const other = zlib.gzipSync(Buffer.from('another report'), { level: 1 });
+      await atRest.encryptCompressedToFileAsync(other, report.length, incoming(runId, 'a_Report.html'));
+      await expect(R.readRunResult(runId, 'a_Report.html')).rejects.toMatchObject({ code: 'EREPORTFILE', why: 'size' });
+      // One that states more than a result file holds: refused on what it states.
+      await kept(runId, 'b_Report.html', R.MAX_RESULT_BYTES + 1, 'compressed');
+      await expect(R.readRunResult(runId, 'b_Report.html')).rejects.toMatchObject({ code: 'ETOOBIG' });
+    });
   });
 
   test('the files go once linked; a run that sent none lists none', async () => {

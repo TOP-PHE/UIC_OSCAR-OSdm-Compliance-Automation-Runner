@@ -1049,6 +1049,73 @@ describe('GET /artifacts/:runId/:filename', () => {
     }
   });
 
+  // #1743: a report file is stored compressed since this version; the files
+  // of before are stored as they are and are not converted.
+  test('a report stored compressed is answered as the one stored as it is: its bytes, its type, its length', async () => {
+    const { storeReportFile } = require('../../src/utils/reportFile');
+    const { companyId, userId } = seedCompanyUser();
+    const runId = uuidv4();
+    run(`INSERT INTO runs (id, company_id, user_id, status) VALUES (?, ?, ?, 'COMPLETED')`, [runId, companyId, userId]);
+    const cookie = `oscar_session=${makeToken('company_user', userId, companyId)}`;
+    const runDir = path.join(ARTIFACTS_DIR, runId);
+    fs.mkdirSync(runDir, { recursive: true });
+    const html = Buffer.from(`<html><body>Zürich ✓ ${'<tr><td>a check of a run</td><td>PASS</td></tr>'.repeat(800)}</body></html>`, 'utf8');
+    const json = Buffer.from(JSON.stringify({ results: Array.from({ length: 300 }, (_, i) => ({ name: `request ${i}`, status: 'pass' })) }));
+    try {
+      await storeReportFile(html, path.join(runDir, 'report.html'));
+      await storeReportFile(json, path.join(runDir, 'results.json'));
+      encryptToFile(html, path.join(runDir, 'report-before.html'));
+      encryptToFile(json, path.join(runDir, 'results-before.json'));
+      const stored = (name) => fs.readFileSync(path.join(runDir, name));
+      expect(['report.html', 'results.json', 'report-before.html'].map((name) => stored(name).subarray(0, 6).toString('latin1'))).toEqual(['OSCARZ', 'OSCARZ', 'OSCAR1']);
+      expect(stored('report.html').length).toBeLessThan(html.length / 8);
+      const read = (name) => request(app).get(`/artifacts/${runId}/${name}`).set('Cookie', cookie).buffer().parse((answer, done) => {
+        const chunks = [];
+        answer.on('data', (chunk) => chunks.push(chunk));
+        answer.on('end', () => done(null, Buffer.concat(chunks)));
+      });
+      for (const [name, before, content, type] of [['report.html', 'report-before.html', html, /text\/html/], ['results.json', 'results-before.json', json, /application\/json/]]) {
+        const [now, then] = [await read(name), await read(before)];
+        expect([now.status, then.status]).toEqual([200, 200]);
+        expect(now.body.equals(content)).toBe(true);
+        expect(then.body.equals(content)).toBe(true);
+        expect(now.headers['content-type']).toMatch(type);
+        expect(now.headers['content-type']).toBe(then.headers['content-type']);
+        expect(now.headers['content-length']).toBe(String(content.length));
+        expect(now.headers['content-security-policy']).toBe(then.headers['content-security-policy']);
+      }
+    } finally {
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
+  test('a compressed file that is not the report that was stored is not served: 500, as a file that cannot be read', async () => {
+    const zlib = require('node:zlib');
+    const atRest = require('../../src/utils/at-rest');
+    const { companyId, userId } = seedCompanyUser();
+    const runId = uuidv4();
+    run(`INSERT INTO runs (id, company_id, user_id, status) VALUES (?, ?, ?, 'COMPLETED')`, [runId, companyId, userId]);
+    const cookie = `oscar_session=${makeToken('company_user', userId, companyId)}`;
+    const runDir = path.join(ARTIFACTS_DIR, runId);
+    fs.mkdirSync(runDir, { recursive: true });
+    const html = Buffer.from(`<html>${'<p>a check of a run</p>'.repeat(300)}</html>`);
+    try {
+      // The size it states is one byte more than the report it holds.
+      await atRest.encryptCompressedToFileAsync(zlib.gzipSync(html, { level: 1 }), html.length + 1, path.join(runDir, 'size.html'));
+      // Cut on the disk after it was stored.
+      await atRest.encryptCompressedToFileAsync(zlib.gzipSync(html, { level: 1 }), html.length, path.join(runDir, 'cut.html'));
+      fs.truncateSync(path.join(runDir, 'cut.html'), fs.statSync(path.join(runDir, 'cut.html')).size - 9);
+      for (const name of ['size.html', 'cut.html']) {
+        const res = await request(app).get(`/artifacts/${runId}/${name}`).set('Cookie', cookie);
+        expect(res.status).toBe(500);
+        expect(res.text).toBe('Artifact decryption failed');
+        expect(res.text).not.toContain('a check of a run');
+      }
+    } finally {
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
   // #1614: a file of a run holds up to 100 MB, and is read as every file of a
   // run is since #1607 (run-file-reads.test.js holds the reader itself).
   test('the file is read off the thread, a part at a time, with the ceiling of a run\'s file: never in one piece', async () => {
@@ -1064,13 +1131,15 @@ describe('GET /artifacts/:runId/:filename', () => {
     encryptToFile(Buffer.from('{"kept":true}'), filePath);
     const whole = jest.spyOn(atRest, 'decryptFromFile');
     const sync = jest.spyOn(fs, 'readFileSync');
-    const parts = jest.spyOn(atRest, 'decryptFromFileInParts');
+    // #1743: through the reader of a report file, whose bound is on the
+    // report as it was (report-file.test.js holds what it does with it).
+    const parts = jest.spyOn(atRest, 'decryptEitherFromFileInParts');
     try {
       const res = await request(app).get(`/artifacts/${runId}/results.json`).set('Cookie', `oscar_session=${token}`);
       expect(res.status).toBe(200);
       expect(res.text).toBe('{"kept":true}');
       expect(parts).toHaveBeenCalledTimes(1);
-      expect(parts).toHaveBeenCalledWith(filePath, { maxBytes: MAX_RESULT_BYTES + atRest.HEADER_LEN });
+      expect(parts).toHaveBeenCalledWith(filePath, { maxBytes: MAX_RESULT_BYTES });
       expect(whole).not.toHaveBeenCalled();
       expect(sync.mock.calls.filter(([name]) => name === filePath)).toEqual([]);
     } finally {

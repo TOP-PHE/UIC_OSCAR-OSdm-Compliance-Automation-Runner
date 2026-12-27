@@ -26,7 +26,7 @@
 const fs   = require('node:fs');
 const path = require('node:path');
 const { safeJoinUuid } = require('../utils/paths');
-const { decryptFromFileInParts, HEADER_LEN } = require('../utils/at-rest');
+const { readReportFile } = require('../utils/reportFile');
 const { MAX_ENTRY_BYTES } = require('./resultsParts');
 
 const ARTIFACTS_DIR = path.resolve(__dirname, '../../data/artifacts');
@@ -52,14 +52,15 @@ async function parseResults(runId) {
   if (!jsonPath || !fs.existsSync(jsonPath)) return null;
 
   // v1.11.5 — since v1.11.0 artifact files on disk are AES-256-GCM
-  // encrypted (OSCAR1 envelope). Use the at-rest helper which decrypts
-  // OSCAR1-wrapped files and passes legacy plaintext files through
-  // unchanged (the backward-compat fall-through).
+  // encrypted. The reader of a report file takes every form one is stored
+  // in: compressed then encrypted (#1743), encrypted as it is, or the plain
+  // file of before v1.11.0.
   // #221: this reader parses the file whole, so it reads one up to the size
-  // of what is parsed in one piece, off the thread and a part at a time.
+  // of what is parsed in one piece, off the thread and a part at a time. The
+  // bound is on the results as they were, whichever form they are stored in.
   let plain;
   try {
-    plain = await decryptFromFileInParts(jsonPath, { maxBytes: MAX_ENTRY_BYTES + HEADER_LEN });
+    plain = await readReportFile(jsonPath, { maxBytes: MAX_ENTRY_BYTES });
   } catch (err) {
     if (err?.code !== 'ETOOBIG') throw err;
     throw new Error(`The results of run ${runId} hold more than ${MAX_ENTRY_BYTES / 1048576} MB: results that large are not compared.`);

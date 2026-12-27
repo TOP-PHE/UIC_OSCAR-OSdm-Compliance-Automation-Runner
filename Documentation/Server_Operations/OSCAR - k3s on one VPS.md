@@ -918,7 +918,7 @@ A cluster installed before applies the monitoring again, then restarts Loki,
 which reads its file at its start (`sudo kubectl -n monitoring rollout restart
 statefulset/loki`): ten minutes later Loki takes out what is older, and the
 volume has the room back two hours after that (*OSCAR - Server Admin Guide*,
-13.22).
+13.23).
 
 **1. Alertmanager's configuration. Needed, before step 2.** Alertmanager
 reads its configuration only from the Secret `oscar-alertmanager` in this

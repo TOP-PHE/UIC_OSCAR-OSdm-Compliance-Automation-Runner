@@ -209,7 +209,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     (the ingester waits 15 s), and a step that asks at once fails.
   - **Loki and Alloy read their file at their start, and a promotion makes
     neither again**: `up -d --no-deps --force-recreate loki alloy` with the
-    compose files of the running server (Server Admin Guide, 13.22).
+    compose files of the running server (Server Admin Guide, 13.23).
 - **No container mounts the Docker socket** (#1434): restarts of unhealthy
   containers are a host timer (`scripts/oscar-autoheal.sh`, installed to
   `/usr/local/sbin` by `oscar-autoheal-schedule.sh`), and Alloy reads the

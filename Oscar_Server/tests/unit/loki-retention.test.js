@@ -64,7 +64,7 @@ describe('Loki keeps the logs for a stated period (#1727)', () => {
     expect(config.compactor.compaction_interval).toBe('10m');
     expect(config.compactor.retention_delete_delay).toBe('2h');
     const admin = read('Documentation/Server_Operations/OSCAR - Server Admin Guide.md');
-    const section = admin.slice(admin.indexOf('### 13.22 How long the logs are kept (#1727)'), admin.indexOf('## 14. Operational Monitoring & Alerting'));
+    const section = admin.slice(admin.indexOf('### 13.23 How long the logs are kept (#1727)'), admin.indexOf('## 14. Operational Monitoring & Alerting'));
     expect(section).toContain('**Ten minutes after Loki\'s start**');
     expect(section).toContain('**Two hours later** their files leave the disk');
   });
@@ -86,7 +86,7 @@ describe('the guides say how long the logs are kept, and what a server installed
   const period = yaml.load(read('OSCAR_Deploy/loki/loki-config.yaml')).limits_config.retention_period;
   const days = Number(/^(\d+)d$/.exec(period)[1]);
   const admin = read('Documentation/Server_Operations/OSCAR - Server Admin Guide.md');
-  const section = admin.slice(admin.indexOf('### 13.22 How long the logs are kept (#1727)'), admin.indexOf('## 14. Operational Monitoring & Alerting'));
+  const section = admin.slice(admin.indexOf('### 13.23 How long the logs are kept (#1727)'), admin.indexOf('## 14. Operational Monitoring & Alerting'));
 
   test('the admin guide has the section, with the file\'s period', () => {
     expect(section.length).toBeGreaterThan(2000);
@@ -117,7 +117,7 @@ describe('the guides say how long the logs are kept, and what a server installed
     expect(section).toContain(`that copy is now kept ${days} days like the rest`);
     expect(section).toContain('The audit log itself is in the database and is kept without a limit');
     // The audit trail's own section says it where it names the copy.
-    expect(admin).toContain(`Loki keeps it as long as it keeps the logs: ${days} days since #1727 (13.22).`);
+    expect(admin).toContain(`Loki keeps it as long as it keeps the logs: ${days} days since #1727 (13.23).`);
     expect(admin).not.toContain('with its place in the trail. Loki keeps it. |');
   });
 
