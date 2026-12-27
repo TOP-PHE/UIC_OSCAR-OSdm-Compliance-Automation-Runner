@@ -1976,6 +1976,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.686] / [collection-OTST_V2.0.298] — 2026-12-27
+
+Release 2026.736 (`current_release`). Servers 1.11.684 to 1.11.686, listed as 2026.734 to 2026.736, are released with it. The collection moves from OTST_V2.0.297 to OTST_V2.0.298. The simulator stays at 0.92.0.
+
+**Release 2026.736 (`current_release`)**, with everything merged since 2026.732:
+- Collection OTST_V2.0.298 (2026.733, PR #1745, issue #1744): `confirmationDeadlineOf()` of `library-bruno/bookings.js` is three short functions. No behaviour changes.
+- Without version (PR #1748, issue #1747): SonarCloud analyses `main` after a merge that changes only the collection's library.
+- Without version (PR #1746): the CI's check of what a run pod reaches answers what holds once the pod is in the node's rules.
+- Server 1.11.684 (2026.734, PR #1749, issue #1243): a finished run's detail is kept 90 days, its result without a limit. One new setting, migration 76.
+- Server 1.11.685 (2026.735, PR #1750, issue #1743): a run's report files are stored compressed, about ten times less disk.
+- Without version (PR #1751, issue #1727): the example of the VPS's proxy keeps its connections to the server and serves HTTP/2; Loki keeps the logs 30 days; the daily check of a Docker host knows the proxy's new form.
+- Server 1.11.686 (2026.736, PR #1752, issue #1727): on a cluster, a run pod asks a provider's name as it is, the run dispatcher follows its pods by one watch, and the k3s overlay has kept run pods on. Nothing changes on a Docker host.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Two periods to decide before it, because what they remove does not come back** (except from a backup):
+  - **A run's detail: 90 days.** Ten minutes after the server starts with this release, the first pass removes the detail (the bodies and headers of the requests, the log, the report files) of every run that ended more than 90 days ago, then one pass an hour. A run's result is kept without a limit, and a shared run keeps its detail while it is shared. To keep everything until you have decided, put `RUN_DETAIL_RETENTION_DAYS=0` in the server's environment before the promotion, or save another number of days on Server Config (*Run Detail Kept (days)*) within those ten minutes.
+  - **Loki's logs: 30 days.** Nothing is removed until Loki's container is made again (step 3 below). Ten minutes after that, Loki takes out every log older than 30 days, the copy of the audit lines it holds among them; the audit log itself is in the database and is kept without a limit. For another period, change `retention_period` in `OSCAR_Deploy/loki/loki-config.yaml` in the repository before step 3 (*Server Admin Guide*, 13.23).
+- **Tags:** `server-v1.11.684`, `server-v1.11.685` and `server-v1.11.686` are made. No *Release · auto-tag on merge* run waits.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.736`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The image carries the collection OTST_V2.0.298, and this pull request writes the manifest of that collection: the server's comparison of the collection it runs with the one its release published reads `same` once the image runs.
+- **At the start:** migration 76 adds one column to `runs`, two to `run_requests` and one partial index on `runs`. No index is made on a large table.
+- **After it, on the VPS, once, in this order:**
+  1. install the daily check of the host again: `sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install` (*Server Admin Guide*, 13.15). First, because the check installed before does not know the proxy's new form: with nginx moved and the check not installed again, its `proxy` line reads unknown and `OscarHostCheckDiffers` is sent. Until it is installed again, its `scripts` line says that the installed copy differs from the checkout's;
+  2. nginx, when you choose: the seven steps of *installation-guide.md*, section 6, *A proxy installed before 27/12/2026*. `sudo nginx -t` before the reload; a reload cuts no connection and stops no run. A site left as it is works as before;
+  3. Loki and Alloy, made again once with the compose files of the running server (*Server Admin Guide*, 13.23). This is the step that starts the removal of the logs older than the period.
+  No rule of Prometheus changed: it is not restarted. Grafana reads the changed dashboard by itself (a new row, *A run's detail, kept for a time*).
+- **Before going back to an earlier server version, know this:** a version before 1.11.685 does not know the compressed form of a report file. There, the reports of the runs stored since this release cannot be read until the server is at 1.11.685 or later again. Nothing is lost: the files are intact, and the runs with their checks, failure texts, warnings, requests and log are in the database (*Server Admin Guide*, 13.22).
+- **After it, to read once:** on Server Config, under *Run Detail Kept (days)*, how many finished runs have their detail, how many wait for the next pass and what the last pass did; the disk, which shrinks as the runs of before reach the days their detail is kept (the files of before are not converted, and the database file keeps its size: its freed pages are used again).
+- **After it, for the users:** two news entries: a run's detail is kept three months, and a run's report files take about a tenth of the disk. Tell the Test Managers that a report wanted for longer is to be downloaded within the 90 days.
+- **The simulator** does not move: nothing to approve for it.
+- **The cluster images** of the release are published by the tag's own workflow.
+- **On a cluster, when it moves to this release:** apply the release's runs' namespace before OSCAR's pods, as at every release (it gives the dispatcher the right to watch its pods; forgotten, nothing breaks: its log says so once and the pods are listed as before). An overlay of your own that patches `RUN_SERVER_URL` or `RUN_RESULTS_URL` writes the internal Service's full name there. On a k3s machine, the guide's release block is printed with `KEPT_PODS=on`: write `off` to keep a pod for each run. For Loki's period, apply the monitoring again, then restart `statefulset/loki`. Nothing of this release was measured on a cluster (the test machine is off): the runs a minute of the watch and of the name lookups are still to be measured.
+- **The Tester User Guide:** its opening note names this release. Its PDF is still the guide of 15 December 2026: it is not made again here.
+
+---
+
 ## [server-1.11.683] / [collection-OTST_V2.0.297] — 2026-12-26
 
 Release 2026.732 (`current_release`). Servers 1.11.675 to 1.11.683, listed as 2026.723 to 2026.732, are released with it. The collection moves from OTST_V2.0.295 to OTST_V2.0.297. The simulator moves to 0.92.0, by its own release (`simulator-0.92.0`, below).
