@@ -1798,6 +1798,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.683] / [collection-OTST_V2.0.297] — 2026-12-26
+
+Release 2026.732 (`current_release`). Servers 1.11.675 to 1.11.683, listed as 2026.723 to 2026.732, are released with it. The collection moves from OTST_V2.0.295 to OTST_V2.0.297. The simulator moves to 0.92.0, by its own release (`simulator-0.92.0`, below).
+
+**Release 2026.732 (`current_release`)**, with everything merged since 2026.722:
+- Server 1.11.675 (2026.723, PR #1730, issue #1717): a data file is stored within a stated nesting and size, and a known deviation's text reaches a run as plain text.
+- Collection OTST_V2.0.296 (2026.724, PR #1731, issue #1718): the look at a provider's answer takes time in proportion to the answer's size.
+- Server 1.11.676 (2026.725, PR #1732, issue #1719): the server's process names its heap, its thread pool and the time its public listener keeps a connection.
+- Server 1.11.677 (2026.726, PR #1733, issue #1242): a configured report reads 50 runs at most.
+- Server 1.11.678 (2026.727, PR #1734, issue #1720): a request's row is written once when a run's results are stored.
+- Without version (PR #1735, issue #1721): the two host scripts that leave a file beside the database make it in a folder of their own, and the daily check reads the checkout as its owner.
+- Server 1.11.679 (2026.728, PR #1736, issue #1722): what is sent for the AI analysis masks three more things, and four places are held to the form of what they write.
+- Server 1.11.680 (2026.729, PR #1737, issue #1726): four reads made at each run, each poll or each load are made once.
+- Server 1.11.681 (2026.730, PR #1738, issue #1596): the ZIP file of a batch's reports is compressed, about eight times smaller.
+- Server 1.11.682 (2026.731, PR #1739, issue #1129): Grafana shows the container that runs the scenarios, and an alert watches its memory. One new alert.
+- Server 1.11.683 and collection OTST_V2.0.297 (2026.732, PR #1740, issue #1724): comments, headers and notes say what the code does today, and functions no code calls are gone. No behaviour changes.
+- Simulator 0.92.0 (PR #1741, issue #1723): its administration journal keeps one line a window for refused keys, is read a piece at a time whatever its size, and a start says when it goes more than one line past its recorded end.
+
+Their entries are under *[Unreleased]* above; the simulator's is its own section below.
+
+**What to do with this release.**
+- **Tags, before merging this PR:** `server-v1.11.675` to `server-v1.11.683` are not made yet. Nine *Release · auto-tag on merge* runs stand for them: #785 (1.11.675) waits for your approval, #794 (1.11.683) is queued behind it, and #787 to #793 (1.11.676 to 1.11.682, in that order) were cancelled by the merges that followed, as a queued run is. In this order: approve #785; approve #794 when it asks; then open #787 to #793, *Re-run all jobs*, and approve each. A re-run reads the commit it was made for, so each tags its own version. #786 was the collection's change (PR #1731): no server version moved in it, so it has nothing to tag and needs no re-run. Do this before merging this PR, or its own run joins the queue and cancels #794. `simulator-0.92.0` is made by the simulator's own workflow, *Simulator · tag and release*, at the merge of PR #1741.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.732`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The image carries the collection OTST_V2.0.297, and this pull request writes the manifest of that collection: the server's comparison of the collection it runs with the one its release published reads `same` once the image runs.
+- **At the start:** no migration. Read once in the log the start's line `Process settings`: it gives the heap's size, the thread pool's size and the two times of the public listener (#1719). On a host that uses the repository's `docker-compose.yml` the settings come with the promotion; **a host with a compose file of its own adds the two lines** (`NODE_OPTIONS`, `UV_THREADPOOL_SIZE`) as the repository's file has them. The `oscar` container still has no memory limit: none was measured, so none is set.
+- **After it, on the VPS, once, in this order:**
+  1. restart Prometheus so that it reads the new rule `OscarRunnerMemoryHigh` (*Server Admin Guide*, section 14.8). Its image does not move. Grafana reads the dashboard again by itself;
+  2. install the daily check of the host again: `sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install` (*Server Admin Guide*, 13.15);
+  3. run the backup schedule again with your frequency (`oscar-backup-schedule.sh daily`, `weekly` or `monthly`: *Disaster Recovery*, 4), which installs the status script again. Until steps 2 and 3 are done, the check's `scripts` line says that the installed copies differ from the checkout's.
+- **After it, to read once:** where the runs are isolated (`RUN_ISOLATION=isolated`), Grafana's dashboard *OSCAR · Overview*, row *OSCAR host*, shows the runner container in the panel *Runner memory against its limit* (in the other modes the panel has no data); a batch's reports downloaded from the Dashboard come as a ZIP file about eight times smaller, and the button counts the files.
+- **The simulator** moves to 0.92.0 by its own workflow: approve *Simulator · update the installed simulator* at a quiet time (its restart clears every booking and token). No setting changes. Its journal is read as it is.
+- **For a tool of your own that downloads a batch's reports:** the answer's header `X-Archive-Size-Estimate` is replaced by `X-Archive-Entries`; an entry of the archive is stored or deflated, as its header says.
+- **After it, for the users:** two news entries: the smaller ZIP file of a batch's reports, and the runner container in Grafana (for who runs OSCAR).
+- **The cluster images** of the release are published by the tag's own workflow.
+- **On a k3s machine, when it moves to this release:** the k3s guide, section 9, *A new OSCAR release*; the process settings come with `apply -k`, and `monitoring/oscar` is applied again for the new rule. In pod mode the server writes none of the runner container's lines (oscartest is off for now: nothing of this release was measured on a cluster).
+
+---
+
 ## [simulator-0.92.0] — 2026-12-26
 
 Issue #1723. Simulator 0.92.0. Server and collection unchanged. The administration journal keeps one line a window for refused keys, is read a piece at a time whatever its size, and a start says when it goes more than one line past its recorded end.
