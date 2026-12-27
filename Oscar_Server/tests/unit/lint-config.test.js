@@ -8,8 +8,8 @@
 'use strict';
 
 /**
- * lint-config.test.js — what `npm run lint` reads, and the version SonarCloud
- * files an analysis under.
+ * lint-config.test.js — what `npm run lint` reads, the version SonarCloud
+ * files an analysis under, and when it analyses main.
  *
  * Until 1.11.571 ESLint read src/ and public/ only: the tests, the scripts
  * and the Bruno collection's library (some 110,000 lines) had no linter. And
@@ -21,6 +21,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const yaml = require('js-yaml');
 
 const SERVER = path.join(__dirname, '..', '..');
 const REPO = path.join(SERVER, '..');
@@ -267,5 +268,44 @@ describe('the version SonarCloud files an analysis under', () => {
   test('is refused unless it is digits and dots: it goes into the scan\'s arguments', () => {
     expect(workflow).toContain("''|*[!0-9.]*)");
     expect(JSON.parse(read(SERVER, 'package.json')).version).toMatch(/^\d+[.]\d+[.]\d+$/);
+  });
+});
+
+// #1747: the collection's library was a source without a path in the push
+// trigger, so a merge that changed only it was analysed on its pull request
+// and never on main, where SonarCloud went on showing the state of before.
+describe('when SonarCloud analyses main', () => {
+  const triggers = yaml.load(read(REPO, '.github', 'workflows', 'sonar.yml')).on;
+  const properties = read(REPO, 'sonar-project.properties');
+
+  // The comma-separated value of one key of the properties file.
+  const listOf = (key) => {
+    const line = properties.split('\n').find((l) => l.startsWith(`${key}=`));
+    return line.slice(key.length + 1).split(',').map((entry) => entry.trim()).filter(Boolean);
+  };
+  // A path of the trigger covers a folder when it is that folder followed by
+  // "/**", or a folder above it; it covers a file when it names it.
+  const covers = (pattern, entry) => {
+    if (pattern === entry) return true;
+    if (!pattern.endsWith('/**')) return false;
+    const folder = pattern.slice(0, -'/**'.length);
+    return entry === folder || entry.startsWith(`${folder}/`);
+  };
+
+  test('a push to main starts an analysis for every source and every test folder the properties name', () => {
+    const analysed = [...listOf('sonar.sources'), ...listOf('sonar.tests')];
+    expect(analysed).toContain('Bruno_Collection/library-bruno');
+    expect(analysed.length).toBeGreaterThan(10);
+    expect(triggers.push.branches).toEqual(['main']);
+    const left = analysed.filter((entry) => !triggers.push.paths.some((pattern) => covers(pattern, entry)));
+    expect(left).toEqual([]);
+  });
+
+  test('and for a change of the scan\'s own settings', () => {
+    expect(triggers.push.paths).toEqual(expect.arrayContaining(['sonar-project.properties', '.github/workflows/sonar.yml']));
+  });
+
+  test('a pull request always gets it: a required check with a path filter would never report', () => {
+    expect(triggers.pull_request).toEqual({ branches: ['main'] });
   });
 });

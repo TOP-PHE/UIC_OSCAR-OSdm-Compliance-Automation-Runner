@@ -7,8 +7,14 @@
 
 name: SonarCloud
 
-# Runs on every push to main and on every PR targeting main, scoped to
-# server-relevant files.
+# Runs on every PR targeting main, and on a push to main that touches what
+# SonarCloud analyses.
+#
+# The push paths cover every folder sonar-project.properties names as a source
+# or as tests (#1747: the collection's library was a source and had no path, so
+# a merge that changed only it left SonarCloud showing main as it was before).
+# A source added there needs its path here: lint-config.test.js holds the two
+# together.
 #
 # Two-step job: "SonarCloud Scan" uploads the analysis (it exits 0 once the
 # upload succeeds — it does NOT know or care whether the Quality Gate passed);
@@ -27,6 +33,7 @@ on:
     branches: [main]
     paths:
       - 'Oscar_Server/**'
+      - 'Bruno_Collection/library-bruno/**'
       - 'OSDM_Simulator/**'
       - 'OSCAR_MCP/**'
       - 'OSCAR_API_TestTool/**'
