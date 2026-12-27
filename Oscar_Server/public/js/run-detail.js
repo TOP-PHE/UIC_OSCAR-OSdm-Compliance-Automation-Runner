@@ -92,6 +92,33 @@ function showIntrusionBanner(run) {
   document.getElementById('meta').insertAdjacentElement('beforebegin', banner);
 }
 
+// #1243: a run's detail (the bodies and headers of its requests and answers,
+// its log, its report files) is kept for a time; `detail_removed_at` says
+// since when it is gone. A banner of its own, built as text only: this is
+// not an error of the run, and the run's error banner below reads any text
+// it does not know as an OAuth2 failure.
+function detailRemovedDay(at) {
+  return String(at || '').slice(0, 10);
+}
+function showDetailGoneBanner(run) {
+  if (!run.detail_removed_at || document.getElementById('detail-gone-banner')) return;
+  const banner = document.createElement('div');
+  banner.id = 'detail-gone-banner';
+  banner.className = 'detail-gone-banner';
+  banner.setAttribute('role', 'status');
+  const title = document.createElement('div');
+  title.className = 'dg-title';
+  title.textContent = `The detail of this run is no longer kept (removed on ${detailRemovedDay(run.detail_removed_at)}).`;
+  const what = document.createElement('div');
+  what.textContent = "A run's detail is kept for a time: the bodies and headers of its requests and answers, its log and its report files were removed. Its result stays: the checks below, their failure texts and its warnings.";
+  banner.append(title, what);
+  document.getElementById('meta').insertAdjacentElement('afterend', banner);
+  // The log box says so too, in place of "Waiting for logs...".
+  const box = document.getElementById('log-box');
+  const waiting = box?.querySelector('span[style]');
+  if (waiting) waiting.textContent = 'The log of this run is no longer kept.';
+}
+
 // #1287: Bruno ended the run with a code that is not a test result. The code
 // is a number from the server; the meaning is OscarRunExit's own text.
 function notFinishedBannerHtml(code) {
@@ -145,6 +172,7 @@ function updateStatus(run) {
   if (run.batch_id) metaItems.push({ lbl: 'Batch', html: `<a href="/dashboard.html" style="color:#0090D4;text-decoration:none">${escHtml(run.batch_id.slice(0,8))}... (view batch)</a>` });
   document.getElementById('meta').innerHTML = metaItems.map(m => `<div class="meta-item"><div class="lbl">${m.lbl}</div><div class="val">${m.html ?? escHtml(m.val)}</div></div>`).join('');
   showIntrusionBanner(run);
+  showDetailGoneBanner(run);
 
   // Auth error banner — shown when runner detected a token problem
   const existingBanner  = document.getElementById('auth-error-banner');
@@ -760,8 +788,13 @@ async function loadRequests() {
 function renderRequests() {
   if (!requestsData) return;
   const reqs = requestsData.requests || [];
+  // #1243: once the run's detail is gone, the list says that its requests and
+  // answers are no longer kept, in place of the invitation to open one.
+  const hint = requestsData.detail_removed_at
+    ? `(their requests &amp; responses are no longer kept: removed on ${escHtml(detailRemovedDay(requestsData.detail_removed_at))})`
+    : '(click an endpoint to load its request &amp; response)';
   document.getElementById('requests-summary').innerHTML =
-    `<strong>${esc(reqs.length)}</strong> request${reqs.length!==1?'s':''} <span style="color:#90a4ae;font-size:11px;margin-left:6px">(click an endpoint to load its request &amp; response)</span>`;
+    `<strong>${esc(reqs.length)}</strong> request${reqs.length!==1?'s':''} <span style="color:#90a4ae;font-size:11px;margin-left:6px">${hint}</span>`;
 
   // Group by suite, preserving first-seen order.
   const order = [];
@@ -962,6 +995,14 @@ async function loadRequestBodies(reqId, bodyEl) {
     if (!res.ok) { bodyEl.innerHTML = '<div class="msg-loading">Could not load this message.</div>'; return; }
     const d = await res.json();
     const r = d.request || {};
+    // #1243: the request and the answer went with the run's detail.
+    if (d.detail_removed_at) {
+      const gone = document.createElement('div');
+      gone.className = 'msg-loading';
+      gone.textContent = `The request and the response of this step are no longer kept (removed on ${detailRemovedDay(d.detail_removed_at)}). ${r.http_method || ''} ${r.http_url || ''}`.trim();
+      bodyEl.replaceChildren(gone);
+      return;
+    }
     const reqMeta = `${escHtml(r.http_method||'')} ${escHtml(r.http_url||'')}`.trim();
     const resMeta = r.http_status != null ? `HTTP ${escHtml(r.http_status)}` : '';
     // #325: pass step + scenario into renderMessage so the Download button can

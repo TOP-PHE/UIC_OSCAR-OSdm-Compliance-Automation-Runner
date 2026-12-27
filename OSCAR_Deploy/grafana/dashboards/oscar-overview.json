@@ -1253,7 +1253,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "Share of the server's one thread taken, a second, by the work done for each run: its data file copy, its results stored, its log lines. Near 100 % in all, every page waits behind them.",
+      "description": "Share of the server's one thread taken, a second, by the work done for each run: its data file copy, its results stored, its log lines, and the detail of an old run removed (detail_removal, #1243). Near 100 % in all, every page waits behind them.",
       "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 20, "lineWidth": 1, "showPoints": "never", "spanNulls": true, "stacking": { "mode": "normal" } }, "unit": "percentunit" } },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 102 },
       "id": 30,
@@ -1363,6 +1363,40 @@
         { "expr": "sum(increase(oscar_db_slow_statements_total[5m]))", "legendFormat": "slow, in 5 minutes", "refId": "C" }
       ],
       "title": "Database statements: the slow ones",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 134 },
+      "id": 46,
+      "panels": [],
+      "title": "A run's detail, kept for a time (#1243)",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Finished runs older than Run Detail Kept (days), 90 by default, whose detail is still there: the bodies and headers of their requests and answers, their log and their report files. A pass removes it an hour, one run at a time, and none while a run is queued or running; a run's result is kept. The line falls while a pass goes and is near 0 between two passes. A line that stays up means the passes do not reach their end: the Server Config page says why the last one stopped. Runs shared with a certifier or an operator are not counted. 0 when the setting is 0.",
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 20, "lineWidth": 1, "showPoints": "never", "spanNulls": true }, "unit": "short", "min": 0 } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 135 },
+      "id": 47,
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["lastNotNull", "max"] }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        { "expr": "max(oscar_run_detail_waiting)", "legendFormat": "runs waiting for the pass", "refId": "A" }
+      ],
+      "title": "Runs whose detail waits to be removed",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Runs whose detail a pass removed, in the last hour. The time this work holds the server's thread is in the row OSCAR's thread, under the kind detail_removal: its share of the thread, and one run's rows at the 95th percentile.",
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "bars", "fillOpacity": 40, "lineWidth": 1, "showPoints": "never", "spanNulls": true }, "unit": "short", "min": 0 } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 135 },
+      "id": 48,
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["lastNotNull", "max"] }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        { "expr": "sum(increase(oscar_run_detail_removed_total[1h]))", "legendFormat": "runs, in the last hour", "refId": "A" }
+      ],
+      "title": "Runs whose detail was removed, an hour",
       "type": "timeseries"
     }
   ],

@@ -488,8 +488,13 @@ Known deviations and the findings suggested from runs; the AI analysis of result
     is asked at each report**, so a new run or a run taken away shows at once.
   - **A new writer of `run_assertions`, `run_requests`, `run_events` or
     `run_warning_lines` for a finished run calls `forgetRunParts()`**:
-    `coverage-runs.test.js` lists the three files that write them, and the
-    route names none of these tables.
+    `coverage-runs.test.js` lists the four files that write them, and the
+    route names none of these tables. The fourth is the pass that removes
+    the detail of an old run (#1243, 1.11.684): it calls `forgetRunPart()`
+    for each run it changes, and what a report reads of a run is kept
+    before its detail goes (the entry on it in
+    `database-and-performance.md`; the problem code of an error answer is
+    read from `run_requests.problem_code` first).
   - Limits per reading (`PER_READ`) and per report (`IN_ALL`); a reading that
     reaches one is not kept. Each statement has one text whatever the number
     of runs (a short list is filled with its first id) and reads by an index.

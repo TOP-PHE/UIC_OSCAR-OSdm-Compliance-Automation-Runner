@@ -96,6 +96,8 @@ function nameAs(name, kind) {
 const RUN_FIELDS = [
   'id', 'company_id', 'status', 'batch_id', 'scenario_code', 'queued_at', 'started_at', 'completed_at',
   'exit_code', 'api_base_used', 'env_name_used', 'auth_mode_used',
+  // #1243: since when the run's detail is no longer kept.
+  'detail_removed_at',
 ];
 
 /** The run row as the company shared with sees it. */

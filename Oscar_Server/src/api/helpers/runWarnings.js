@@ -111,4 +111,48 @@ function warningRowsOfBatch(companyId, batchId, statuses, limit) {
   return merged(fromOwn, fromLog, earlierInBatch, limit);
 }
 
-module.exports = { warningRowsOf, warningRowsOfBatch, keptAmong, merged, MAX_RUNS };
+/** Two lists each sorted by id, as one: a row of both is given once, `limit` rows at most. */
+function unionById(a, b, limit) {
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (out.length < limit && (i < a.length || j < b.length)) {
+    if (j >= b.length || (i < a.length && a[i].id <= b[j].id)) {
+      if (j < b.length && b[j].id === a[i].id) j += 1;
+      out.push(a[i++]);
+    } else {
+      out.push(b[j++]);
+    }
+  }
+  return out;
+}
+
+/**
+ * The rows of these runs' logs for a reader that looks for warning lines in
+ * every row, whatever its level (the fault detection, which finds a warning
+ * line in a row logged as an error too): [{ id, run_id, message }], oldest
+ * first, `limit` at most. What `SELECT … FROM run_events WHERE run_id IN (…)
+ * ORDER BY id LIMIT ?` gives while the runs have their log.
+ *
+ * #1243: a run's log is kept for a time. Once it is gone, the warning lines
+ * are in run_warning_lines and the other rows that hold one are still in the
+ * log (worker/runDetailRetention.js keeps them). So the rows are the log's
+ * and the warning lines kept on their own, a row of both given once, which is
+ * the same rows for a run with its log, without it, or losing it now.
+ *
+ * Under the limit too: the rows are the first `limit` of the two lists by
+ * id, so a log read that fills the limit is answered as it was.
+ */
+function logRowsWithWarningsOf(runIds, limit) {
+  const ids = [...new Set(runIds)];
+  if (ids.length === 0 || !readsSomething(limit)) return [];
+  const fromLog = all(
+    `SELECT id, run_id, message FROM run_events
+      WHERE run_id IN (${marks(ids.length)}) ORDER BY id ASC LIMIT ?`, [...ids, limit]);
+  const fromOwn = all(
+    `SELECT event_id AS id, run_id, message FROM run_warning_lines
+      WHERE run_id IN (${marks(ids.length)}) ORDER BY event_id ASC LIMIT ?`, [...ids, limit]);
+  return unionById(fromLog, fromOwn, limit);
+}
+
+module.exports = { warningRowsOf, warningRowsOfBatch, logRowsWithWarningsOf, keptAmong, merged, unionById, MAX_RUNS };

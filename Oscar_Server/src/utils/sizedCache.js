@@ -53,6 +53,8 @@ function createSizedCache({ maxEntries, maxChars }) {
       while (kept.size > maxEntries || chars > maxChars) drop(kept.keys().next().value);
       return true;
     },
+    /** Forgets the value kept under `key`, if any. */
+    delete: drop,
     clear() {
       kept.clear();
       chars = 0;

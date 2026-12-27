@@ -135,6 +135,17 @@ function batchCertifierQuestion(share) {
 }
 
 // ── Render a single run row (used for both unbatched and batch-child rows) ───
+// The Reports cell of a run: how many report files it has. #1243: a run's
+// detail (its report files among it) is kept for a time; once it is gone the
+// cell says so, the date in its title. Text only.
+function reportCountHtml(r) {
+  if (r.detail_removed_at) {
+    const day = esc(String(r.detail_removed_at).slice(0, 10));
+    return `<span style="color:#90a4ae;font-weight:400" title="The detail of this run is no longer kept (removed on ${day}). Its result stays.">removed</span>`;
+  }
+  return r.artifact_count > 0 ? esc(r.artifact_count) : '-';
+}
+
 function renderRunRow(r, opts) {
   const isBatchChild = opts && opts.batchChild;
   const batchAttr = isBatchChild ? ` data-batch-id="${r.batch_id}"` : '';
@@ -194,7 +205,7 @@ function renderRunRow(r, opts) {
       <div class="url" title="${esc(r.api_base_used || '')}">${esc(r.api_base_used || '-')}</div>
       <div style="color:#546e7a;font-size:12px">${fmtDate(r.queued_at)}</div>
       <div style="color:#546e7a;font-size:12px">${duration(r.started_at, r.completed_at)}</div>
-      <div style="font-size:12px;font-weight:600;color:#0090D4;text-align:center">${r.artifact_count > 0 ? r.artifact_count : '-'}</div>
+      <div style="font-size:12px;font-weight:600;color:#0090D4;text-align:center">${reportCountHtml(r)}</div>
       <div class="cb-cell">
         <input type="checkbox" value="${r.id}" class="cmp-cb" data-action="compare" ${compared.has(r.id)?'checked':''}>
       </div>

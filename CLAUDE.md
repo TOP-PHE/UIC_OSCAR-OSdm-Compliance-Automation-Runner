@@ -380,6 +380,15 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   - `extractStructuredResults()`
   - `resultsRoom`
   - The comparison of two runs
+- A finished run keeps its detail for a time and its result without a limit; what computes a result reads nothing that goes
+  - A new reader of the four columns, of `run_events` or of `run_artifacts` is one of two kinds.
+  - What the result needed of the detail is kept before the detail goes, in three places.
+  - The pass is `worker/runDetailRetention.js`, started by `server.js` alone
+  - A writer of a finished run's rows forgets what is kept of that run in memory
+  - A partial index is covering only when the column of its condition is among its columns.
+  - A run shared with a certifier or an operator keeps its detail while it is shared
+  - What an answer says of a run without its detail
+  - Measured
 
 ### `deployment.md`: Deployment and operations
 

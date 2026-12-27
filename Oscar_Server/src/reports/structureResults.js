@@ -23,6 +23,7 @@ const fs   = require('node:fs');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const { safeJoinUuid } = require('../utils/paths');
+const { keptProblemOf } = require('../utils/requestProblem');
 const { db: database, run: dbRun, get, transaction, colEncrypt, colDecrypt, decrypt } = require('../db/db');
 
 // Inline UUID regex (see comment in reports/diff.js) — Sonar's taint
@@ -421,8 +422,9 @@ const REQUEST_SQL = `INSERT INTO run_requests
      (suite_id, run_id, company_id, request_name, http_method, http_url,
       http_status, duration_ms, context,
       request_body, request_headers, response_body, response_headers,
-      parent_request_id, total, passed, failed, result, vendor_capability)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      parent_request_id, total, passed, failed, result, vendor_capability,
+      problem_code, problem_text)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 const CHECK_SQL = `INSERT INTO run_assertions (request_id, suite_id, run_id, company_id,
       assertion_key, assertion_name, type, category, domain, offer_part, severity,
       passed, error_msg, expected_value, actual_value, parameterized)
@@ -740,13 +742,18 @@ function startRequest(plan, work) {
   // per-call values the vendor would prefer to keep private.
   const checks = checksOf(entry);
   const totals = totalsOf(checks, httpStatus, reqName);
+  // What the answer says was wrong, kept beside the request (#1243): the
+  // reports read it there, and it stays when the body goes. Read from the
+  // text stored as the body, so both say the same.
+  const problem = keptProblemOf(resBody);
   const requestId = plan.sql.request.run(
     group.suiteId, plan.runId, plan.companyId, reqName, method, url, httpStatus, duration,
     colEncrypt(context),
     colEncrypt(reqBody), colEncrypt(reqHeaders),
     colEncrypt(resBody), colEncrypt(resHeaders),
     parentRequestId,
-    totals.total, totals.passed, totals.failed, totals.result, totals.capability
+    totals.total, totals.passed, totals.failed, totals.result, totals.capability,
+    problem.code, colEncrypt(problem.text)
   ).lastInsertRowid;
   if (url) storedOf(plan, group.scenario).push({ id: requestId, url });
   plan.counts.requests++;

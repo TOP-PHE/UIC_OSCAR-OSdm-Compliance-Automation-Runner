@@ -33,6 +33,7 @@ const { topFailures, resultsOfCheck, limitOf } = require('../helpers/checkTrends
 const { offerOptionReportsOf } = require('../helpers/offerOptionReports');
 const { enforceTenant, scopedCompanyId } = require('../middleware/tenant');
 const { compareRuns } = require('../../reports/diff');
+const { removedAt, goneTitle } = require('../../utils/runDetailGone');
 
 const router = express.Router();
 router.use(requireAuth, enforceTenant);
@@ -93,9 +94,9 @@ router.post('/compare', async (req, res) => {
   // Compute diff
   let diff;
   try {
-    diff = await compareRuns(run_a_id, run_b_id);
+    diff = await compareKept(runA, runB);
   } catch (err) {
-    return res.status(422).json({ status: 422, title: 'Unprocessable', detail: err.message });
+    return res.status(422).json({ status: 422, title: 'Unprocessable', detail: err.message, ...err.answer });
   }
   // #221: the files are read off the thread, so other requests were served
   // meanwhile. What was true before the reading is asked again: the runs may
@@ -122,6 +123,50 @@ router.post('/compare', async (req, res) => {
     ...diff
   });
 });
+
+// #1243: two runs are compared from their results files, which are part of a
+// run's detail, kept for a time. Once one of them is no longer kept, the
+// comparison is refused as for any run without results to compare (422), and
+// the answer says which run and since when. A comparison stored before is
+// answered before this is asked, as it was.
+async function compareKept(runA, runB) {
+  for (const [run, which] of [[runA, 'run A'], [runB, 'run B']]) {
+    if (removedAt(run)) {
+      const gone = new Error(`${goneTitle(run, which)} Two runs are compared from their results files.`);
+      gone.answer = { detail_removed_at: removedAt(run) };
+      throw gone;
+    }
+  }
+  return compareRuns(runA.id, runB.id);
+}
+
+// The log lines of a configured report, and the runs of it whose log is gone.
+// #1243: the log is part of a run's detail, kept for a time. The runs whose
+// detail is gone are named in the answer (`detail_removed`), and none of the
+// few lines the reports still read of them is given.
+function logOfRuns(runIds) {
+  const marks = runIds.map(() => '?').join(',');
+  const detail_removed = all(
+    `SELECT id AS run_id, detail_removed_at FROM runs WHERE id IN (${marks}) AND detail_removed_at IS NOT NULL`, [...runIds]);
+  const withoutLog = new Set(detail_removed.map(r => r.run_id));
+  const logRunIds = runIds.filter(id => !withoutLog.has(id));
+  if (logRunIds.length === 0) return { detail_removed, eventRows: [] };
+  const eventRows = all(
+    `SELECT id, run_id, ts, level, message, category, phase,
+            suite_name, request_name, http_status,
+            event_kind, attempt_index, attempt_total, scenario_name
+     FROM run_events
+     WHERE run_id IN (${logRunIds.map(() => '?').join(',')})
+       AND (
+         (suite_name IS NOT NULL AND request_name IS NOT NULL)
+         OR (event_kind IS NOT NULL AND event_kind != 'log')
+       )
+     ORDER BY id ASC
+     LIMIT 5000`,
+    logRunIds
+  );
+  return { detail_removed, eventRows };
+}
 
 // ── GET /v1/reports/comparisons ───────────────────────────────────────────────
 router.get('/comparisons', (req, res) => {
@@ -367,20 +412,7 @@ router.post('/configured', (req, res) => {
   });
 
   let events = [];
-  const eventRows = all(
-    `SELECT id, run_id, ts, level, message, category, phase,
-            suite_name, request_name, http_status,
-            event_kind, attempt_index, attempt_total, scenario_name
-     FROM run_events
-     WHERE run_id IN (${placeholders})
-       AND (
-         (suite_name IS NOT NULL AND request_name IS NOT NULL)
-         OR (event_kind IS NOT NULL AND event_kind != 'log')
-       )
-     ORDER BY id ASC
-     LIMIT 5000`,
-    [...run_ids]
-  );
+  const { detail_removed, eventRows } = logOfRuns(run_ids);
   events = eventRows
     .filter(e => {
       // Milestones always pass (they describe scenario boundaries).
@@ -469,6 +501,7 @@ router.post('/configured', (req, res) => {
     by_category: byCategory,
     suites,
     events,
+    detail_removed,
     capability_matrix,
     offer_options,
     assertions
@@ -517,7 +550,8 @@ router.get('/requests/:id/messages', (req, res) => {
   // 1..N and read every tenant's decrypted request and response bodies,
   // whether or not the run had been shared. Gate on the run, not on the role.
   // 404 rather than 403 so the id space cannot be probed for existence.
-  if (!canUserSeeRun(row.run_id, req.user)) {
+  const runRow = canUserSeeRun(row.run_id, req.user);
+  if (!runRow) {
     return res.status(404).json({ status: 404, title: 'Request not found.' });
   }
 
@@ -571,6 +605,9 @@ router.get('/requests/:id/messages', (req, res) => {
     req_body:      colDecrypt(row.request_body)  || null,
     resp_headers:  safeParseHeaders(colDecrypt(row.response_headers)),
     resp_body:     colDecrypt(row.response_body) || null,
+    // #1243: since when the headers and bodies above are gone (they are part
+    // of a run's detail, kept for a time), or null while they are kept.
+    detail_removed_at: removedAt(runRow),
     // Chain navigation
     prev_id:       prevRow ? prevRow.id : null,
     next_id:       nextRow ? nextRow.id : null,

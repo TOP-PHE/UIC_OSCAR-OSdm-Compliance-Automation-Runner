@@ -35,6 +35,9 @@ Two pre-built Grafana dashboards at **`https://oscar.uic.org/grafana/`**:
 - Row *A run's time, step by step* (#1312): the mean seconds of each step of
   a run, from the slot it is given to its final status, and the 95th
   percentile of each (see *A run's time, step by step* below)
+- Row *A run's detail, kept for a time* (#1243): the runs whose detail waits
+  to be removed, and the runs whose detail was removed in the last hour (see
+  *A run's detail, kept for a time* below)
 
 Which address is slow: Grafana → **Explore** → Prometheus, the 99th
 percentile by listener, method and route over the last 5 minutes:
@@ -234,7 +237,11 @@ work is measured where it runs:
   has the file; one block until 1.11.637, in pieces from 1.11.638, and only
   the pieces' time is counted) and `results_store` (the run's checks,
   steps and requests stored; from 1.11.505 in slices, and only the slices'
-  time is counted, not the waits between them);
+  time is counted, not the waits between them) and `detail_removal` (from
+  1.11.684, #1243: the rows of an old run's detail removed, in slices of
+  about 20 ms; only the slices' time is counted, one observation per run
+  whose detail a pass worked on; see *A run's detail, kept for a time*
+  below);
 - `oscar_run_results_bytes`, a histogram (from 1.11.506): the size of each
   run's results file, as stored;
 - `oscar_results_slice_seconds`, a histogram (from 1.11.520, #1240): each
@@ -863,6 +870,35 @@ a pod per run the state stays `not_compared` and neither alert fires.
 | `OscarCollectionOtherVersion` (warning) | `oscar_collection_check_state{state="other_version"}` | the folder holds another version than the published one, for 15 minutes |
 
 Their unit tests for `promtool` are `prometheus/tests/collection-check.test.yml`.
+
+### A run's detail, kept for a time (#1243)
+
+From server 1.11.684 a finished run keeps its detail (the bodies and headers
+of its requests and answers, its log, its report files) for the days of the
+setting **Run Detail Kept (days)**, 90 by default, and its result without a
+limit (*Server Admin Guide*, 13.21). A pass removes the detail of the runs
+older than that: the first ten minutes after the server starts, then one an
+hour, one run at a time, and none while a run is queued or running
+(`Oscar_Server/src/worker/runDetailRetention.js`).
+
+| Metric | What it holds |
+|---|---|
+| `oscar_run_detail_removed_total` | A counter: the runs whose detail a pass removed, since the server started |
+| `oscar_run_detail_waiting` | A gauge: the finished runs older than the setting whose detail is still there, as counted at the end of the last pass. 0 before the first pass, and when the setting is 0. Runs kept because they are shared with a certifier or an operator are not counted |
+| `oscar_run_work_seconds{work="detail_removal"}` | The time the rows of one run's detail held the server's thread: the sum of its slices, each about 20 ms at most (see *OSCAR's thread* above) |
+
+The row *A run's detail, kept for a time* of *OSCAR · Overview* reads the
+first two; the third is in the row *OSCAR's thread*, with the other kinds of
+work.
+
+| Panel | How to read it |
+|---|---|
+| Runs whose detail waits to be removed | Falls while a pass goes, near 0 between two passes. After the upgrade it starts at the number of runs older than the setting and takes several passes to come down when runs are started in between: a pass stops when a run is queued and goes on a minute after none is. A line that stays up for days means the passes do not reach their end: the Server Config page says why the last one stopped, and the server log names the runs left (`module: "run-detail"`). |
+| Runs whose detail was removed, an hour | The runs done in the last hour. Nothing between two passes that had nothing to do. |
+
+No alert reads these: a pass that cannot go on loses nothing, the detail is
+only kept longer. What to look at then is the free space of the data disk
+(`disk` in `/health`), which the pass is there to keep.
 
 ### On Kubernetes (#1147)
 

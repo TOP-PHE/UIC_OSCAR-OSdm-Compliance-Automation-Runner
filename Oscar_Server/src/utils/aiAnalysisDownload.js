@@ -207,7 +207,10 @@ function fileNameOf(date, company) {
   return `oscar-analysis-${day}-${slug}.md`;
 }
 
-function bodyBlock(label, body) {
+function bodyBlock(label, body, removedAt) {
+  // #1243: a run's detail is kept for a time; a body that went with it is
+  // told apart from one the run never had.
+  if (!body && removedAt) return `**${label}:** no longer kept (the detail of this run was removed on ${oneLine(String(removedAt).slice(0, 10))}).`;
   if (!body) return `**${label}:** none stored.`;
   const note = body.cut ? `\n\n_The ${label.toLowerCase()} is cut here: ${MAX_BODY_CHARS} of its ${body.chars} characters are shown._` : '';
   return `**${label}:**\n\n${fenced(body.text, body.json ? 'json' : '')}${note}`;
@@ -230,11 +233,11 @@ function requestSection(number, r, bodies, failed, hosts) {
     '',
     '**Request:** ' + inlineCode(method + ' ' + address),
     '',
-    bodyBlock('Request body', request),
+    bodyBlock('Request body', request, r.detailRemovedAt),
     '',
     `**Response:** HTTP ${Number.isInteger(r.status) ? r.status : 'status not stored'}`,
     '',
-    bodyBlock('Response body', response),
+    bodyBlock('Response body', response, r.detailRemovedAt),
     '',
   ].join('\n');
 }

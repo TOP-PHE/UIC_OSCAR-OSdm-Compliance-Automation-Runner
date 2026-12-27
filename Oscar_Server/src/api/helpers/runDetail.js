@@ -57,6 +57,18 @@ function oneLine(value) {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text;
 }
 
+// The problem code of an error answer: the one kept beside its request
+// (#1243, utils/requestProblem.js), else (nothing written yet: a request
+// stored before the column) the one its body says.
+const PROBLEM_SQL = 'SELECT problem_code, CASE WHEN problem_code IS NULL THEN response_body END AS response_body FROM run_requests WHERE id = ?';
+function problemCodeOfRequest(id) {
+  const [row] = all(PROBLEM_SQL, [id]);
+  if (row?.problem_code !== null && row?.problem_code !== undefined) return row.problem_code;
+  let body = null;
+  try { body = row?.response_body ? colDecrypt(row.response_body) : null; } catch { body = null; }
+  return problemOf(body)?.code;
+}
+
 function failuresOf(runId) {
   const rows = all(`SELECT a.assertion_name, a.error_msg, a.expected_value, a.actual_value, q.request_name, q.http_status, q.id AS request_id
                       FROM run_assertions a JOIN run_requests q ON q.id = a.request_id
@@ -64,10 +76,7 @@ function failuresOf(runId) {
   const codes = new Map();
   const errorRequests = [...new Set(rows.filter(r => Number(r.http_status) >= 400).map(r => r.request_id))];
   for (const id of errorRequests) {
-    const [row] = all('SELECT response_body FROM run_requests WHERE id = ?', [id]);
-    let body = null;
-    try { body = row?.response_body ? colDecrypt(row.response_body) : null; } catch { body = null; }
-    const code = problemOf(body)?.code;
+    const code = problemCodeOfRequest(id);
     if (code) codes.set(id, oneLine(code));
   }
   return {
@@ -141,7 +150,12 @@ function forgetDetails() {
   kept.clear();
 }
 
+/** Forgets the kept detail of one run: for a writer that changes that run. */
+function forgetDetail(runId) {
+  kept.delete(runId);
+}
+
 /** What is kept: { entries, chars } (tests, and a look at the memory). */
 const keptDetails = () => kept.stats();
 
-module.exports = { detailOf, forgetDetails, keptDetails, oneLine, MAX_FAILURES, MAX_WARNINGS, MAX_TEXT, MAX_KEPT, MAX_KEPT_CHARS };
+module.exports = { detailOf, forgetDetails, forgetDetail, keptDetails, oneLine, MAX_FAILURES, MAX_WARNINGS, MAX_TEXT, MAX_KEPT, MAX_KEPT_CHARS };

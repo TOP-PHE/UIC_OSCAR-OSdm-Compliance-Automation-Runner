@@ -72,6 +72,7 @@ const { all } = require('../../db/db');
 const atRest = require('../../utils/at-rest');
 const zipFile = require('../../utils/zip');
 const logger = require('../../utils/logger');
+const { removedAt, WHAT_STAYS } = require('../../utils/runDetailGone');
 
 const ARTIFACTS_DIR = path.resolve(__dirname, '../../../data/artifacts');
 // Read by the Dashboard under the same name (public/js/batch-download.js).
@@ -309,6 +310,15 @@ function stillRead(res, run, mayRead) {
   return false;
 }
 
+// Why a batch has no report to send. The report files are part of a run's
+// detail, kept for a time (#1243): once every run of the batch has lost its
+// detail, the answer says so, with the day the last one went.
+function noReportsText(runs) {
+  const removed = runs.map((run) => removedAt(run)).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  if (removed.length === 0 || removed.length < runs.length) return 'No downloadable artifacts found for this batch yet.';
+  return `The reports of this batch are no longer kept: the detail of its runs was removed on ${removed.at(-1).slice(0, 10)}. ${WHAT_STAYS}`;
+}
+
 async function archiveTo(res, runs, batchId, { mayRead, idleMs, begin }) {
   await turnCame(res, idleMs);
   if (gone(res)) return undefined;
@@ -329,7 +339,7 @@ async function archiveTo(res, runs, batchId, { mayRead, idleMs, begin }) {
     if (data === null) continue;
     if (!(await addEntry(res, zip, entryName(run, artifact, used), data, head))) return undefined;
   }
-  if (!zip.entries) return refuse(res, 404, 'No reports', 'No downloadable artifacts found for this batch yet.');
+  if (!zip.entries) return refuse(res, 404, 'No reports', noReportsText(runs));
   return res.end(zip.end());
 }
 

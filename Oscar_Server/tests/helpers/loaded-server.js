@@ -49,6 +49,8 @@ function loadServer() {
  */
 async function closeLoadedServers() {
   for (const { server, db } of loads.splice(0)) {
+    // The timer of the pass that removes the detail of old runs (#1243).
+    server._stopRunDetailPass?.();
     await Promise.all(server._httpServers.map((listener) => new Promise((resolve) => listener.close(resolve))));
     await db.stopCheckpointThread();
   }

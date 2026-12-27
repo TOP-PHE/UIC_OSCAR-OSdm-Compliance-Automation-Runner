@@ -52,6 +52,7 @@ const { auditLog } = require('../helpers/shared');
 const { asDownload } = require('../helpers/exports');
 const { toApiFinding } = require('../helpers/findings');
 const { failuresOfBatch, warningsOfBatch, batchesOf, runsOfBatch, MAX_FAILURES, FINISHED } = require('../helpers/batchFailures');
+const { logRowsWithWarningsOf } = require('../helpers/runWarnings');
 const { decryptFromFileAsync } = require('../../utils/at-rest');
 const C = require('../../utils/aiConfig');
 const AN = require('../../utils/aiAnalysis');
@@ -394,7 +395,7 @@ function failingRequestsOf(companyId, batchIds) {
   if (!batchIds.length) return [];
   const rows = all(
     `SELECT rq.id AS request_id, rq.request_name, rq.http_method, rq.http_url, rq.http_status,
-            r.id AS run_id, r.batch_id, r.scenario_code, s.scenario_name
+            r.id AS run_id, r.batch_id, r.scenario_code, r.detail_removed_at, s.scenario_name
        FROM run_requests rq
        JOIN runs       r ON r.id = rq.run_id
        JOIN run_suites s ON s.id = rq.suite_id
@@ -407,6 +408,8 @@ function failingRequestsOf(companyId, batchIds) {
   return rows.map((r) => ({
     requestId: r.request_id, runId: r.run_id, batchId: r.batch_id, scenarioCode: r.scenario_code || r.scenario_name || null,
     step: r.request_name, method: r.http_method || null, url: r.http_url || null, status: r.http_status,
+    // #1243: since when the bodies of this request's run are no longer kept.
+    detailRemovedAt: r.detail_removed_at || null,
   }));
 }
 
@@ -477,12 +480,11 @@ router.post('/ai-analysis/history/:id/groups/:index/draft', readLimiter, (req, r
 const MAX_FAULT_EVENTS = 20000;
 
 // The [WARNING] lines the runs logged (a log row may hold several lines).
+// Read through the helper: a run's log is kept for a time (#1243), and the
+// rows that hold a warning line are kept after it.
 function warningsOf(runIds) {
   if (!runIds.length) return [];
-  const rows = all(
-    `SELECT run_id, message FROM run_events WHERE run_id IN (${runIds.map(() => '?').join(', ')}) ORDER BY id ASC LIMIT ?`,
-    [...runIds, MAX_FAULT_EVENTS]
-  );
+  const rows = logRowsWithWarningsOf(runIds, MAX_FAULT_EVENTS);
   const out = [];
   for (const row of rows) {
     let text = '';

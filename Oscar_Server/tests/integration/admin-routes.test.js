@@ -1474,6 +1474,133 @@ describe('Server Config: an empty number field is the default, never 0 (#1338)',
     expect(src('worker/queue.js')).toContain(`getConfig('MAX_CONCURRENT_RUNS', '${defaults.MAX_CONCURRENT_RUNS}')`);
     expect(src('worker/queue.js')).toContain(`getConfig('PARALLEL_STAGGER_MS', '${defaults.PARALLEL_STAGGER_MS}')`);
     expect(src('utils/mailer.js')).toContain(`getConfig('SMTP_PORT', '${defaults.SMTP_PORT}')`);
+    // #1243: the days a run keeps its detail, read by the pass.
+    run("DELETE FROM server_config WHERE key = 'RUN_DETAIL_RETENTION_DAYS'");
+    const retention = require('../../src/worker/runDetailRetention');
+    expect(retention.retentionDays()).toBe(defaults.RUN_DETAIL_RETENTION_DAYS);
+    expect(retention.DEFAULT_DAYS).toBe(defaults.RUN_DETAIL_RETENTION_DAYS);
+  });
+});
+
+// ── How long a run's detail is kept (#1243) ──────────────────────────────────
+describe('Server Config: the days a run keeps its detail (#1243)', () => {
+  const KEY = 'RUN_DETAIL_RETENTION_DAYS';
+  const retention = require('../../src/worker/runDetailRetention');
+  const stored = () => get('SELECT value FROM server_config WHERE key = ?', [KEY])?.value;
+  const patch = (value) => request(app).patch('/v1/admin/config')
+    .set('Authorization', `Bearer ${makeToken('administrator')}`).send({ [KEY]: value });
+  const read = () => request(app).get('/v1/admin/config')
+    .set('Authorization', `Bearer ${makeToken('administrator')}`);
+  let saved;
+  beforeAll(() => { saved = stored(); });
+  afterAll(() => {
+    if (saved === undefined) run('DELETE FROM server_config WHERE key = ?', [KEY]);
+    else run('INSERT INTO server_config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [KEY, saved]);
+  });
+
+  test('the setting is a whole number of days with the pass\'s own limits', async () => {
+    const res = await read();
+    expect(res.status).toBe(200);
+    expect(res.body.config[KEY]).toMatchObject({
+      type: 'number', default: retention.DEFAULT_DAYS, min: 0, max: retention.MAX_DAYS, floor: retention.MIN_DAYS, whole: true,
+    });
+    expect(res.body.config[KEY].description).toMatch(/Its result .* is kept without a limit/);
+    expect([retention.DEFAULT_DAYS, retention.MIN_DAYS, retention.MAX_DAYS]).toEqual([90, 30, 3650]);
+  });
+
+  test.each([[30, '30'], ['90', '90'], [365, '365'], [3650, '3650'], [0, '0'], ['0', '0']])('%p is stored, and is what the pass reads', async (value, kept) => {
+    const res = await patch(value);
+    expect(res.status).toBe(200);
+    expect(res.body.errors).toEqual([]);
+    expect(stored()).toBe(kept);
+    expect(retention.retentionDays()).toBe(Number(kept));
+  });
+
+  test.each([
+    [29, `${KEY}: 0, or 30 at least`], [1, `${KEY}: 0, or 30 at least`], [9, `${KEY}: 0, or 30 at least`],
+    [-1, `${KEY}: minimum is 0`], [3651, `${KEY}: maximum is 3650`],
+    [45.5, `${KEY}: must be a whole number`], ['90.5', `${KEY}: must be a whole number`], ['ninety', `${KEY}: must be a number`],
+  ])('%p is refused, and what is stored stays', async (value, error) => {
+    await patch(120);
+    const res = await patch(value);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ status: 400, title: 'Bad Request', detail: error });
+    expect(stored()).toBe('120');
+    expect(retention.retentionDays()).toBe(120);
+    // Beside a setting that is taken, it is refused alone.
+    const both = await request(app).patch('/v1/admin/config')
+      .set('Authorization', `Bearer ${makeToken('administrator')}`).send({ [KEY]: value, RUN_IDLE_TIMEOUT_MS: 120000 });
+    expect(both.status).toBe(200);
+    expect(both.body.errors).toEqual([error]);
+    expect(both.body.updated).toEqual([{ key: 'RUN_IDLE_TIMEOUT_MS', value: '120000' }]);
+    expect(stored()).toBe('120');
+    run("DELETE FROM server_config WHERE key = 'RUN_IDLE_TIMEOUT_MS'");
+  });
+
+  test('an emptied field is the default again', async () => {
+    await patch(120);
+    const res = await patch('');
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toEqual([{ key: KEY, value: 'default' }]);
+    expect(stored()).toBeUndefined();
+    expect(retention.retentionDays()).toBe(90);
+    expect((await read()).body.config[KEY].value).toBe('');
+  });
+
+  test('a stored value outside the limits is read as the default', () => {
+    const store = (value) => run('INSERT INTO server_config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [KEY, value]);
+    for (const value of ['7', '29', '3651', '-5', '45.5', 'soon', '']) {
+      store(value);
+      expect([value, retention.retentionDays()]).toEqual([value, 90]);
+    }
+    run('DELETE FROM server_config WHERE key = ?', [KEY]);
+  });
+
+  test('the page is told how many runs have their detail and how many wait: counts only', async () => {
+    const companyOf = get('SELECT company_id FROM users WHERE id = ?', [roleUserIds.administrator]).company_id;
+    const ids = [];
+    const add = (days, more = {}) => {
+      const id = uuidv4();
+      ids.push(id);
+      run(`INSERT INTO runs (id, company_id, user_id, status, scenario_code, queued_at, completed_at, shared_with_certifier_at, detail_removed_at)
+           VALUES (?, ?, ?, ?, 'DETAIL', datetime('now', ?), datetime('now', ?), ?, ?)`,
+      [id, companyOf, roleUserIds.administrator, more.status || 'COMPLETED', `-${days} days`, `-${days} days`, more.shared || null, more.removed || null]);
+    };
+    const before = (await read()).body.server_info.run_detail;
+    add(200);                                             // waits
+    add(100, { status: 'FAILED' });                       // waits
+    add(100, { shared: '2026-12-01 10:00:00' });          // as old, kept because shared
+    add(10);                                              // has its detail, too recent to wait
+    add(300, { removed: '2026-12-01 10:00:00' });         // done already
+    add(300, { status: 'DELETED' });                      // not a finished run
+    try {
+      const res = await read();
+      expect(res.status).toBe(200);
+      const info = res.body.server_info.run_detail;
+      expect(Object.keys(info).sort()).toEqual(['days', 'kept_shared', 'last_pass', 'waiting', 'with_detail']);
+      expect(info.days).toBe(90);
+      expect(info.with_detail - before.with_detail).toBe(4);
+      expect(info.waiting - before.waiting).toBe(2);
+      expect(info.kept_shared - before.kept_shared).toBe(1);
+      expect(info.last_pass).toBeNull();
+      // With 0 days nothing waits.
+      await patch(0);
+      const off = (await read()).body.server_info.run_detail;
+      expect([off.days, off.waiting, off.kept_shared]).toEqual([0, 0, 0]);
+      expect(off.with_detail).toBe(info.with_detail);
+    } finally {
+      for (const id of ids) run('DELETE FROM runs WHERE id = ?', [id]);
+      run('DELETE FROM server_config WHERE key = ?', [KEY]);
+    }
+  });
+
+  test('only an administrator reads or changes it', async () => {
+    for (const role of ['test_manager', 'company_user', 'certification_user']) {
+      const token = makeToken(role);
+      expect((await request(app).get('/v1/admin/config').set('Authorization', `Bearer ${token}`)).status).toBe(403);
+      expect((await request(app).patch('/v1/admin/config').set('Authorization', `Bearer ${token}`).send({ [KEY]: 30 })).status).toBe(403);
+    }
+    expect(stored()).toBeUndefined();
   });
 });
 
