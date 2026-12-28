@@ -781,7 +781,8 @@ describe('where the dispatcher may list the pods and not watch them (the Role of
     expect(w.warnings()).toHaveLength(1);
     w.api.s.watch.refuse = null;                            // the runs' namespace of this release is applied
     await until(() => w.api.s.watchers.length === 1);
-    expect(w.infos()).toContain('[run-dispatcher] the pods are watched again');
+    // The stand-in counts the watch as it answers; the dispatcher writes its line once it has the answer.
+    await until(() => w.infos().includes('[run-dispatcher] the pods are watched again'));
     const lists = w.count('LIST pods');
     await sleep(150);
     expect(w.count('LIST pods')).toBe(lists);               // watched: no more lists
