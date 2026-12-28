@@ -1140,6 +1140,7 @@ app.use('/v1/certifier',       require('./api/routes/certifier-coverage-reports'
 app.use('/v1/admin/audit-trail', require('./api/routes/admin-audit-trail')); // the audit trail's check (#1669)
 app.use('/v1/admin/simulator', require('./api/routes/admin-simulator'));   // the OSDM simulator's accounts (#930)
 app.use('/v1/admin/account-review', require('./api/routes/admin-account-review')); // the periodic review of the accounts (#1684)
+app.use('/v1/admin/components', require('./api/routes/admin-components')); // the open-source components the server carries (#1757)
 app.use('/v1/admin',           require('./api/routes/admin'));
 app.use('/v1/api/oauth',       require('./api/routes/api-oauth'));   // Company API accounts' token endpoint (#1342)
 app.use('/v1/api',             require('./api/routes/api'));   // by API key (#503) or a Company API account's token (#1342)

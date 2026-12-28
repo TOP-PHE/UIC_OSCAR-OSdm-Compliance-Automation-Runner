@@ -30,6 +30,13 @@ function hoursOf(period) {
   return Number(count) * { y: 365 * 24, w: 7 * 24, d: 24, h: 1, m: 1 / 60 }[unit];
 }
 
+/** Section 13.23 of the admin guide: from its heading to the next heading, whatever follows it. */
+function sectionOf(admin) {
+  const start = admin.indexOf('### 13.23 How long the logs are kept (#1727)');
+  const next = /^#{2,3} /m.exec(admin.slice(start + 4));
+  return start < 0 || !next ? '' : admin.slice(start, start + 4 + next.index);
+}
+
 /** How the guides say the file's period. */
 const IN_WORDS = { '1y': 'one year' };
 
@@ -57,7 +64,7 @@ describe('Loki keeps the logs for a stated period (#1727)', () => {
     expect(config.limits_config.max_query_length).toBeUndefined();
     expect(config.limits_config.max_query_lookback).toBeUndefined();
     const admin = read('Documentation/Server_Operations/OSCAR - Server Admin Guide.md');
-    const section = admin.slice(admin.indexOf('### 13.23 How long the logs are kept (#1727)'), admin.indexOf('## 14. Operational Monitoring & Alerting'));
+    const section = sectionOf(admin);
     expect(section).toContain('**One search covers 30 days and one hour at most.**');
     expect(section).toContain('(`max_query_length`)');
     // The year is longer than one search: the guide says how it is read.
@@ -85,7 +92,7 @@ describe('Loki keeps the logs for a stated period (#1727)', () => {
     expect(config.compactor.compaction_interval).toBe('10m');
     expect(config.compactor.retention_delete_delay).toBe('2h');
     const admin = read('Documentation/Server_Operations/OSCAR - Server Admin Guide.md');
-    const section = admin.slice(admin.indexOf('### 13.23 How long the logs are kept (#1727)'), admin.indexOf('## 14. Operational Monitoring & Alerting'));
+    const section = sectionOf(admin);
     expect(section).toContain('**Ten minutes after Loki\'s start**');
     expect(section).toContain('**Two hours later** their files leave the disk');
   });
@@ -107,7 +114,7 @@ describe('the guides say how long the logs are kept, and what a server installed
   const period = yaml.load(read('OSCAR_Deploy/loki/loki-config.yaml')).limits_config.retention_period;
   const kept = IN_WORDS[period];
   const admin = read('Documentation/Server_Operations/OSCAR - Server Admin Guide.md');
-  const section = admin.slice(admin.indexOf('### 13.23 How long the logs are kept (#1727)'), admin.indexOf('## 14. Operational Monitoring & Alerting'));
+  const section = sectionOf(admin);
 
   test('the admin guide has the section, with the file\'s period', () => {
     expect(kept).toBe('one year');

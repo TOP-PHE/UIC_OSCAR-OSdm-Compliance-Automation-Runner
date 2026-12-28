@@ -133,6 +133,30 @@ code=$(call POST /v1/auth/mfa/setup/confirm "" "$(json --arg t "$mfa_token" --ar
 expect "second factor on" 200 "$code"
 admin_token=$(jq -r .token "$work/out")
 
+step "Server Config says what runs, and lists what the image carries (#1757)"
+code=$(call GET /health)
+expect "health" 200 "$code"
+running=$(jq -r .server_version "$work/out")
+code=$(call GET /v1/admin/config "$admin_token")
+expect "Server Config" 200 "$code"
+jq -e --arg v "$running" '.server_info
+    | .version == $v and (.bruno_version | type == "string") and (.system.name | type == "string")
+      and (.database.migration | type == "number") and (.database.bytes > 0)' "$work/out" > /dev/null \
+  || fail "Server Config does not say what runs: $(jq -c '.server_info | {version, bruno_version, system, database}' "$work/out")"
+code=$(call GET /v1/admin/components "$admin_token")
+expect "the list of components" 200 "$code"
+# In the image every list is there: npm's for the server and for Bruno, Node's
+# own, the notice of the pages' script, and the system's.
+jq -e '[.groups[] | select(.count > 0 and (has("unread") | not)) | .key] == ["server", "bruno", "runtime", "pages", "system"]' "$work/out" > /dev/null \
+  || fail "a list of components was not read in the image: $(jq -c '[.groups[] | {key, count, unread}]' "$work/out")"
+jq -e '(.groups[] | select(.key == "bruno")) as $b
+    | ([$b.components[] | select(.name == "@usebruno/cli")] | length == 1) and ($b.title | test("^Bruno CLI [0-9]"))' "$work/out" > /dev/null \
+  || fail "the Bruno CLI is not in its own list, or its version is not read"
+echo "   components: $(jq -r '[.groups[] | "\(.key) \(.count)"] | join(", ")' "$work/out")"
+code=$(call GET /v1/admin/components/download "$admin_token")
+expect "the list as a workbook" 200 "$code"
+[ "$(head -c 2 "$work/out")" = "PK" ] || fail "the workbook of the components is not an .xlsx"
+
 step "company and Test Manager"
 code=$(call POST /v1/admin/companies "$admin_token" "$(json '{name: "CI smoke", slug: "ci-smoke"}')")
 expect "create company" 201 "$code"

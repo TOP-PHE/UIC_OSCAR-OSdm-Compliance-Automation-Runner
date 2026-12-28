@@ -17,6 +17,19 @@
       ]
     },
     {
+      "release": "2026.738",
+      "date": "2026-12-28",
+      "server": "1.11.687",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.687 (#1757, maintainer's request). Admin > Server Config, card Server Information: the card showed \"Version 1.0.0\", a value written when the page was made and never changed, and \"Platform linux\". It now shows the server's own version, the release that lists it and the collection, Node.js, the Bruno CLI that runs the tests, SQLite and the uptime; under them the system the server runs on (in a container: the image's, not the machine's), where it is deployed and how its runs start, the database's migration and size, OpenSSL and the image the deployment names (OSCAR_IMAGE_DIGEST). A warning says when the server and the collection are not a pair this table lists. GET /v1/admin/config: server_info.version is the server's version, and server_info gains release, collection_version, compatibility_status, bruno_version, sqlite_version, openssl_version, system, database, deployment, run_isolation and image_digest (utils/serverFacts.js).",
+        "The open-source components the server carries: a button of the card opens a panel, asked of the server when it opens. Five groups, each folded, with its number of components and its licences counted: the server's npm packages (without what only development needs), Bruno's, what Node.js carries, the script kept for the pages, the system packages of the image. Each line is the name, the version and the licence the component states for itself; a search keeps the lines that hold the text typed; Download gives the list as a workbook (.xlsx: the components, then the licences counted). New routes GET /v1/admin/components and GET /v1/admin/components/download: administrators only, read only, 30 a minute, never kept by the browser; the download writes a line in the audit log (components_downloaded), as every export does since #1682. The list is read from what is installed (npm's own list beside the packages; a package that states no licence there is asked for its own word, in the form of before too), once for the life of the process (utils/installedComponents.js). A name, a version and a licence are kept to one short line and drawn as text; no path of the server is answered.",
+        "Not in it: a Docker host's own system, its Docker and its proxy, which the server cannot see from its container. No migration, no new setting, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.737",
       "date": "2026-12-27",
       "server": "1.11.686",
