@@ -60,12 +60,35 @@
       "count": 2
     }
   },
-  "public/js/scenarios.js": {
+  "public/js/scenarios-detail.js": {
     "complexity": {
-      "count": 26
+      "count": 8
     },
     "max-lines-per-function": {
-      "count": 11
+      "count": 6
+    }
+  },
+  "public/js/scenarios-sections.js": {
+    "complexity": {
+      "count": 4
+    }
+  },
+  "public/js/scenarios-state.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "public/js/scenarios-wizard.js": {
+    "complexity": {
+      "count": 9
+    },
+    "max-lines-per-function": {
+      "count": 5
+    }
+  },
+  "public/js/scenarios.js": {
+    "complexity": {
+      "count": 3
     }
   },
   "public/js/trace-context.js": {
