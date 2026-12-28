@@ -1,16 +1,16 @@
 /* global OscarTripApply, OscarProviderTimeZone, oscarToast */  // defined in other public/ files
+/* global changeCurrencies, changeFareAge, changeMandatoryReservationForm, changeScenarioSearch,
+   clickDirectBookingForm, clickDistributionMode, clickFarePanel, clickScenarioSearch, closeConfigPanels,
+   deleteAllScenarios, deleteAllTestData, deleteDatafile, deleteFramework, deleteScenario, esc,
+   fwNewOfferCombinationSeed, fwSupportsIrops, fwToggleOfferRequestForm, fwToggleOfferSearchOption,
+   fwTogglePartialScope, fwTogglePlaceSelectionFlow, fwToggleTripSearchParameter, handleFileUpload,
+   inputScenarioSearch, loadDatafile, markDirty, openScenarioCreator, overruleCodeChoices, refreshAllSections,
+   renderWizardStep1InSection, renderWizardStep2InSection, restorePreviousDatafile, runConfigurationImport,
+   saveFrameworkDebounced, saveFrameworkFromSection, scenarioTitle, state, toggleSection, user */  // scenarios.js, loaded before this file by the page
 /* global _paxEditOpen, buildLoyaltyCardRow, buildReductionCardRow, cardElementById, cardScenarioIndex,
-   changeCurrencies, changeExchange, changeFareAge, changeMandatoryReservationForm, changeNonTrip,
-   changeScenarioSearch, clickDirectBookingForm, clickDistributionMode, clickFarePanel, clickScenarioSearch,
-   closeConfigPanels, defaultSalesFlowActions, deleteAllScenarios, deleteAllTestData, deleteDatafile, deleteFramework,
-   deleteScenario, esc, fwNewOfferCombinationSeed, fwSupportsIrops, fwToggleOfferRequestForm,
-   fwToggleOfferSearchOption, fwTogglePartialScope, fwTogglePlaceSelectionFlow, fwToggleTripSearchParameter,
-   handleFileUpload, inputDirectBooking, inputFareRefundFee, inputLostCard, inputRequestedSection,
-   inputScenarioSearch, isLockedControl, loadDatafile, markDirty, openScenarioCreator, overruleCodeChoices,
-   reRenderScenarioDetail, refreshAllSections, renderAll, renderScenarioDetail, renderWizardStep1InSection,
-   renderWizardStep2InSection, restorePreviousDatafile, runConfigurationImport, saveFrameworkDebounced,
-   saveFrameworkFromSection, scenarioTitle, scenarioTripIds, selectAll, state, syncPurchaserFromPassenger,
-   toggleDetail, toggleScenario, toggleSection, user */  // scenarios.js, loaded before this file by the page
+   changeExchange, changeNonTrip, defaultSalesFlowActions, inputDirectBooking, inputFareRefundFee, inputLostCard,
+   inputRequestedSection, isLockedControl, reRenderScenarioDetail, renderAll, renderScenarioDetail, scenarioTripIds,
+   selectAll, syncPurchaserFromPassenger, toggleDetail, toggleScenario */  // scenarios-detail.js, loaded before this file by the page
 /* global changeFwList, changeOfferCombination, changeOfferOptionDiscovery, changeOsdmVersion, changePassengerUpdate,
    changePaxAge, changeTraceContext, clickFwList, convertTripType, downloadConfiguration, downloadJson,
    downloadScenarios, downloadUnsavedEdits, inputTraceState, isOsdmVersionText, reportActionError, saveDatafile,

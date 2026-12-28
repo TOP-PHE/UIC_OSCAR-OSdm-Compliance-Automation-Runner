@@ -60,6 +60,14 @@
       "count": 2
     }
   },
+  "public/js/scenarios-detail.js": {
+    "complexity": {
+      "count": 8
+    },
+    "max-lines-per-function": {
+      "count": 6
+    }
+  },
   "public/js/scenarios-state.js": {
     "complexity": {
       "count": 2
@@ -75,10 +83,7 @@
   },
   "public/js/scenarios.js": {
     "complexity": {
-      "count": 15
-    },
-    "max-lines-per-function": {
-      "count": 6
+      "count": 7
     }
   },
   "public/js/trace-context.js": {
