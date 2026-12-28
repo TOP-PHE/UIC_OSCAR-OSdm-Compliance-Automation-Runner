@@ -539,7 +539,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
     printable ASCII: JSON escapes, plus `\uXXXX` from DEL upwards because some
     YAML parsers break lines on U+0085, U+2028 and U+2029.
     The two, `buildEnvYml()` and `serverUrls()` are `worker/envFile.js`
-    since #1728 (1.11.690); the stage of `runner.js` that writes the file
+    since #1728 (1.11.691); the stage of `runner.js` that writes the file
     adds the run's own variables with the same `envVar()`.
     `runner-env-yml.test.js` fails when `runner.js` holds a `- name:` or a
     `value:` line of its own.
@@ -598,7 +598,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   `node jest.js` (record the machine's variables by name only).
   `runner.test.js` gained 34 tests for what the faults showed no test held.
 - **What reads a line of a run's output is `worker/logParser.js`;
-  `worker/runner.js` keeps the run's stages** (#1728, 1.11.689).
+  `worker/runner.js` keeps the run's stages** (#1728, 1.11.690).
   `inferLevel()` and the `LogParser` class, with their three patterns, moved
   as they were (202 lines); `runner.js` takes them by name and still exports
   them, so what took them from `runner.js` finds them there. The file reads
@@ -620,7 +620,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   first streams left five unseen, four for want of a two-digit counter or of
   a 6xx status, added since; the last changes a letter of `oauth` in a
   pattern where `auth` already matches it.
-  **The environment file's writer went the same way** (1.11.690):
+  **The environment file's writer went the same way** (1.11.691):
   `worker/envFile.js` holds `serverUrls()` with its helpers, `yamlQuoted()`,
   `envVar()` and `buildEnvYml()`, 123 lines moved as they were; `runner.js`
   takes the four by name and still exports the three it exported. **A line

@@ -175,6 +175,12 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   - Both `FROM` lines carry a digest.
   - A new Node major is one pull request that moves every place naming it
 - Several Dependabot npm PRs open at once: combine them
+- A new version of the mail library is tried as the real library, against a mail server on the loopback address
+  - `SMTP_FROM` is `Name <address>` or the address alone.
+  - The certificate is made by the test and trusted by the process, never by an option given to `mailer.js`.
+  - A TLS server of a test closes the connection of a handshake that failed.
+  - A connection the mail server closes comes back as `ECONNECTION` or as `ESOCKET`
+  - A stricter reading of addresses is measured on the addresses OSCAR can hold
 - SonarQube Cloud GitHub App is installed
 - SonarCloud type-checks our JavaScript, and one type can cost 20 minutes
 - Express 5 since 2026-09-05 (#492).
