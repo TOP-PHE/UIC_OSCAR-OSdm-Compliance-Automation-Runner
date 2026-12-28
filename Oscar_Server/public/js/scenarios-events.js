@@ -1,9 +1,9 @@
 /* global OscarTripApply, OscarProviderTimeZone, oscarToast */  // defined in other public/ files
-/* global _paxEditOpen, buildLoyaltyCardRow, buildReductionCardRow, cardElementById, cardScenarioIndex,
-   changeCurrencies, changeExchange, changeFareAge, changeFwList, changeMandatoryReservationForm, changeNonTrip,
-   changeOfferCombination, changeOfferOptionDiscovery, changeOsdmVersion, changePassengerUpdate, changePaxAge,
-   changeScenarioSearch, changeTraceContext, clickDirectBookingForm, clickDistributionMode, clickFarePanel,
-   clickFwList, clickScenarioSearch, closeConfigPanels, convertTripType, defaultSalesFlowActions, deleteAllScenarios,
+/* global buildLoyaltyCardRow, buildReductionCardRow, cardElementById, cardScenarioIndex, changeCurrencies,
+   changeExchange, changeFareAge, changeFwList, changeMandatoryReservationForm, changeNonTrip, changeOfferCombination,
+   changeOfferOptionDiscovery, changeOsdmVersion, changePassengerUpdate, changePaxAge, changeScenarioSearch,
+   changeTraceContext, clickDirectBookingForm, clickDistributionMode, clickFarePanel, clickFwList,
+   clickScenarioSearch, closeConfigPanels, convertTripType, defaultSalesFlowActions, deleteAllScenarios,
    deleteAllTestData, deleteDatafile, deleteFramework, deleteScenario, downloadConfiguration, downloadJson,
    downloadScenarios, downloadUnsavedEdits, esc, fwNewOfferCombinationSeed, fwSupportsIrops, fwToggleOfferRequestForm,
    fwToggleOfferSearchOption, fwTogglePartialScope, fwTogglePlaceSelectionFlow, fwToggleTripSearchParameter,
@@ -50,6 +50,12 @@
 
 // ── Event Delegation ─────────────────────────────────────────────────────────
 // Single delegation block for all data-action handlers (replaces inline handlers)
+
+// Per-passenger "Edit ▾" expand state is kept here (keys "pIdx:pi") so a
+// re-render of the scenario detail (e.g. after changing scenario type or
+// tripType) doesn't snap open editors closed. Set survives the lifetime of
+// the page session; cleared when the user navigates away.
+const _paxEditOpen = new Set();
 
 function findAction(target) {
   let el = target;

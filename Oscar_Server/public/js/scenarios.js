@@ -2,6 +2,7 @@
 /* global WIZ_FIRST_NAMES_ANY, WIZ_HUMAN_PAX_TYPES, WIZ_IROPS_MANDATORY, WIZ_IROPS_OPTIONAL, WIZ_PAX_DEFAULT_AGES,
    WIZ_RANDOM_LAST_NAMES, emptyFramework, genPhone, journeySummary, normalizeTrainData, randomPick,
    refreshPlacesStatus, renderWizardStep1, renderWizardStep2, renderWizardStep3, wizData, wizInitScenario, wizProfile */  // scenarios-wizard.js, a later part of this page's script (#1728)
+/* global _paxEditOpen */  // scenarios-events.js, a later part of this page's script (#1728)
 // Copyright [2026] [International Union of Railways (UIC)]
 //
 //    Licensed under the Apache License, Version 2.0 (the "License");
@@ -3896,12 +3897,6 @@ function reRenderScenarioDetail(scIdx) {
 }
 
 // ── Passengers section ────────────────────────────────────────────────────────
-// Per-passenger "Edit ▾" expand state is kept here (keys "pIdx:pi") so a
-// re-render of the scenario detail (e.g. after changing scenario type or
-// tripType) doesn't snap open editors closed. Set survives the lifetime of
-// the page session; cleared when the user navigates away.
-const _paxEditOpen = new Set();
-
 // Renders one free-text row in the Reduction Cards list. Vendor-specific
 // codes — no enum lookup; users type whatever their platform accepts.
 function buildReductionCardRow(pIdx, pi, ci, code, readOnly) {
