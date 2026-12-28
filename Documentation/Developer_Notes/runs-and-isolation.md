@@ -593,7 +593,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   `node jest.js` (record the machine's variables by name only).
   `runner.test.js` gained 34 tests for what the faults showed no test held.
 - **What reads a line of a run's output is `worker/logParser.js`;
-  `worker/runner.js` keeps the run's stages** (#1728, 1.11.688).
+  `worker/runner.js` keeps the run's stages** (#1728, 1.11.689).
   `inferLevel()` and the `LogParser` class, with their three patterns, moved
   as they were (202 lines); `runner.js` takes them by name and still exports
   them, so what took them from `runner.js` finds them there. The file reads
