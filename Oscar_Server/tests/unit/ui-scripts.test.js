@@ -1240,6 +1240,24 @@ describe('pages — helpers taken out of nested conditionals (#527)', () => {
       expect(html).not.toContain('<b>odd</b>');
       expect(html).toContain('second');
     });
+
+    // 1.11.690: the hint on a sender the mail library refuses names the form
+    // "Name <address>", and <address> is an element of HTML: drawn as markup,
+    // the rest of the hint would be inside it and the form would not be read.
+    test("the server's hint on a refused sender is drawn through the page's escaper", () => {
+      const { senderHint } = require('../../src/utils/mailSender');
+      const hint = senderHint('"OSCAR <b>Platform</b> <noreply@oscar.example.org>"');
+      expect(hint).toContain('Write it as Name <address> (for example OSCAR Platform <noreply@yourdomain.com>)');
+      expect(hint).toContain('<b>Platform</b>');
+      const html = mailWarningsHtml([hint]);
+      expect(html).toContain('<div>' + esc(hint) + '</div>');
+      expect(html).toContain('Write it as Name &lt;address&gt; (for example OSCAR Platform &lt;noreply@yourdomain.com&gt;)');
+      expect(html).toContain('&lt;b&gt;Platform&lt;/b&gt;');
+      // The only elements are the page's own two boxes.
+      expect(html.match(/<[^>]*>/g).map(tag => tag.replace(/ .*/, '>'))).toEqual(['<div>', '<div>', '</div>', '</div>']);
+      // It is drawn where the mail settings are, from what the read answers.
+      expect(page).toContain('html += mailWarningsHtml(si.mail_warnings);');
+    });
   });
 
   describe('admin.html — what Send Test Email says of a send that failed', () => {

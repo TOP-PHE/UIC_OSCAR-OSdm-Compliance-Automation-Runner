@@ -242,7 +242,7 @@ shows them and changes none. Also held in
 `OSCAR_Deploy/alertmanager/alertmanager.yml` for Alertmanager — a file
 OSCAR writes from the same settings when "Apply alerting config" is clicked.
 
-Since server 1.11.689 OSCAR sends the key to the mail server on an encrypted
+Since server 1.11.691 OSCAR sends the key to the mail server on an encrypted
 connection only (TLS from the first byte, or STARTTLS), and sends nothing to
 a mail server that offers neither (*Server Admin Guide*, 7).
 

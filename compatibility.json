@@ -4,17 +4,30 @@
   "current_release": "2026.737",
   "releases": [
     {
-      "release": "2026.740",
+      "release": "2026.742",
       "date": "2026-12-28",
-      "server": "1.11.689",
+      "server": "1.11.691",
       "collection": "OTST_V2.0.298",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.689 (#1761): OSCAR sends to the mail server on an encrypted connection, or sends nothing. With SMTP_SECURE not true (the default, port 587) the server now asks for STARTTLS as a condition of the send: a mail server that offers none on that port, or refuses it, receives no user, no password and no message, the send fails with the code ETLS at the command STARTTLS, and Send Test Email shows it with what to set. Before, the server went on without encryption with a mail server whose answer offered no STARTTLS, and signed in there. With SMTP_SECURE=true nothing changes: TLS from the first byte. A mail server that offers STARTTLS, as every usual relay does on port 587, sees the same dialogue as before, line for line. OSCAR sends e-mail only when SMTP_USER and SMTP_PASS are both set, as before: it has no send without a sign-in. No setting allows a sign-in without encryption.",
+        "Server 1.11.691 (#1761): OSCAR sends to the mail server on an encrypted connection, or sends nothing. With SMTP_SECURE not true (the default, port 587) the server now asks for STARTTLS as a condition of the send: a mail server that offers none on that port, or refuses it, receives no user, no password and no message, the send fails with the code ETLS at the command STARTTLS, and Send Test Email shows it with what to set. Before, the server went on without encryption with a mail server whose answer offered no STARTTLS, and signed in there. With SMTP_SECURE=true nothing changes: TLS from the first byte. A mail server that offers STARTTLS, as every usual relay does on port 587, sees the same dialogue as before, line for line. OSCAR sends e-mail only when SMTP_USER and SMTP_PASS are both set, as before: it has no send without a sign-in. No setting allows a sign-in without encryption.",
         "For an installation: one whose mail server offers no STARTTLS on SMTP_PORT sends no e-mail after this version (invitations, password resets, notices), where it sent them without encryption. Set SMTP_PORT to the port where the mail server offers STARTTLS, or to its TLS port with SMTP_SECURE=true (Server Admin Guide, 7). Alertmanager, given the same settings, has always refused such a mail server: its pinned version (0.35.1) was run with the file OSCAR writes against the tests' mail server, and does what OSCAR now does for port 587 with STARTTLS and for port 465 with SMTP_SECURE=true.",
         "Tests: the installed mail library through mailer.js and through the route of Send Test Email, against the tests' mail server on the loopback address, with STARTTLS and without; the same cases pass with nodemailer 10.6.10 in its place. Not verified: a real mail server. After the release that carries this version, on the production server: Admin, Server Config, Send Test Email.",
         "No migration, no new setting, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
+      "release": "2026.741",
+      "date": "2026-12-28",
+      "server": "1.11.690",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.690 (#1762, after #1759). Since nodemailer 11 (server 1.11.688) a sender, SMTP_FROM, that the library does not read as an address stops every e-mail of the server, and only Send Test Email said so (Invalid sender). Admin > Server Config now says it above the mail settings when the page is read: that the server sends no e-mail until the setting is corrected, the two forms to write (Name <address>, or the address alone), where to look (quotation marks kept around the whole value, an @ in the name, text after the address) and what the library refuses, in one short line. The server says it once at its start too, as a warning, by the setting's name and never its value.",
+        "The installed library reads the value, not a rule of OSCAR's: utils/mailSender.js asks nodemailer for its reading of a From header, the one a send consults before it connects (getRefusedAddresses() of the composed message), so the hint is given exactly where a send fails. A value that is neither form and under which the library still sends (a closing bracket missing, two addresses, a space in the address) gets no hint: no e-mail is sent is said only where it is true. GET /v1/admin/config: server_info.mail_warnings may hold this hint, first of the list; no field is added, and the page draws it as it draws the others, through its escaper.",
+        "Tests: mail-sender.test.js gives each value to the installed library for a real send through its JSON transport, which builds the message and connects to nothing: 21 named values and 4,000 drawn from the pieces a sender is written with, the same answer for each and the same text as the error names; mailer-smtp.test.js holds it for its eight cases through mailer.js and an SMTP conversation. 27 faults put one at a time in the new code: a test failed for each. Not verified: a real mail server. No migration, no new setting, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
       ]
     },
     {

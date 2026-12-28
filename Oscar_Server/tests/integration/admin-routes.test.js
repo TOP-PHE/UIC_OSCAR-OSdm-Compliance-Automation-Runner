@@ -1394,6 +1394,84 @@ describe("Server Config: the mail server's settings are not changed from the pag
     store('SMTP_FROM', 'OSCAR <noreply@stored.example>');
     expect((await read()).body.server_info.mail_warnings).toEqual([]);
   });
+
+  // 1.11.690: since nodemailer 11 a sender that is not an address stops
+  // every e-mail. The read says so first, by the mail library's own answer
+  // (utils/mailSender.js; mail-sender.test.js holds it to real sends).
+  describe('a sender the mail library refuses', () => {
+    const ADDRESS = 'noreply@stored.example';
+    const NAMED = `OSCAR Platform <${ADDRESS}>`;
+    const warnings = async () => (await read()).body.server_info.mail_warnings;
+
+    test.each([
+      ['the whole value kept inside double quotes', `"${NAMED}"`, `"${NAMED}"`],
+      ['the whole value kept inside single quotes', `'${NAMED}'`, `'${NAMED}'`],
+      ['a name and no address', 'OSCAR Platform', 'OSCAR Platform'],
+      ['a name that holds an @', `OSCAR@UIC <${ADDRESS}>`, `OSCAR@UIC <${ADDRESS}>`],
+      ['text after the address', `${NAMED} trailing`, `${NAMED} trailing`],
+    ])('%s: the read says that no e-mail is sent, and names the two forms', async (_name, setting, named) => {
+      store('SMTP_FROM', setting);
+      const hints = await warnings();
+      expect(hints).toHaveLength(1);
+      expect(hints[0]).toContain('the server sends no e-mail until it is corrected');
+      expect(hints[0]).toContain('Name <address>');
+      expect(hints[0]).toContain('or as the address alone');
+      expect(hints[0].endsWith(`What the library refuses: ${named}`)).toBe(true);
+    });
+
+    test.each([
+      ['a name and an address', NAMED],
+      ['the address alone', ADDRESS],
+      ['no value: the default', ''],
+    ])('%s: no hint', async (_name, setting) => {
+      store('SMTP_FROM', setting);
+      expect(await warnings()).toEqual([]);
+    });
+
+    test('no sender stored at all: the default, no hint', async () => {
+      run("DELETE FROM server_config WHERE key = 'SMTP_FROM'");
+      expect(await warnings()).toEqual([]);
+    });
+
+    test("the environment's sender is the one read, with the quotation marks it kept", async () => {
+      process.env.SMTP_HOST = 'smtp.env.example';
+      process.env.SMTP_FROM = ` "${NAMED}" `;
+      const res = await read();
+      expect(res.body.config.SMTP_FROM.value).toBe(`"${NAMED}"`);
+      expect(res.body.server_info.mail_warnings).toHaveLength(1);
+      expect(res.body.server_info.mail_warnings[0].endsWith(`What the library refuses: "${NAMED}"`)).toBe(true);
+      // The stored sender is a good one, and is not the one read.
+      process.env.SMTP_FROM = NAMED;
+      store('SMTP_FROM', 'A stored name and no address');
+      expect(await warnings()).toEqual([]);
+    });
+
+    test('it comes first, before the other hints on the sender', async () => {
+      store('SMTP_USER', 'a731f1001@smtp-brevo.com');
+      store('SMTP_FROM', 'OSCAR@UIC <a731f1001@smtp-brevo.com>');
+      const hints = await warnings();
+      expect(hints).toHaveLength(3);
+      expect(hints[0]).toContain('the server sends no e-mail until it is corrected');
+      expect(hints.slice(1).join(' ')).not.toContain('sends no e-mail');
+    });
+
+    test('Send Test Email then fails on the same text, before any connection', async () => {
+      store('SMTP_FROM', `"${NAMED}"`);
+      const [hint] = await warnings();
+      const res = await request(app).post('/v1/admin/test-email').set('Authorization', admin()).send({ to: 'someone@admin-test.com' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ ok: false, code: 'EENVELOPE', command: 'API' });
+      expect(res.body.error).toBe(`Invalid sender ${JSON.stringify(`"${NAMED}"`)}`);
+      expect(hint.endsWith(`What the library refuses: ${JSON.parse(res.body.error.slice('Invalid sender '.length))}`)).toBe(true);
+    });
+
+    test('a save answers no hint of its own: they come with the read', async () => {
+      store('SMTP_FROM', 'OSCAR Platform');
+      const res = await patch({ MAX_CONCURRENT_RUNS: 7 });
+      expect(res.status).toBe(200);
+      expect(res.body.warnings).toEqual([]);
+    });
+  });
 });
 
 // ── An empty number field (#1338) ─────────────────────────────────────────────
