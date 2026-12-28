@@ -77,7 +77,7 @@ require('./db/db');
 // reuse the stored secret. Admins can rotate via POST /v1/admin/rotate-jwt-secret
 // (which invalidates all current sessions intentionally).
 // #1477: kept encrypted under ENCRYPTION_KEY (utils/sessionSecret.js).
-const { get: dbGet, all: dbAll, colDecrypt } = require('./db/db');
+const { get: dbGet, all: dbAll, colDecrypt, getConfig: dbGetConfig } = require('./db/db');
 const SESSION_SECRET_LINES = {
   made: ['info', 'The session secret was made and stored, encrypted'],
   converted: ['info', 'The session secret was stored in clear by an earlier version: it is encrypted now, sessions go on'],
@@ -95,6 +95,11 @@ const mailStored = Object.fromEntries(
 const mailStart = mailSettings.startLine(
   mailSettings.sourceOf(mailStored.SMTP_HOST), mailSettings.replacedByEnvironment(mailStored));
 log[mailStart.level](mailStart.text);
+// 1.11.690: a sender (SMTP_FROM) the mail library refuses stops every e-mail
+// since nodemailer 11; said here too, the setting being the environment's.
+const mailSender = require('./utils/mailSender');
+const senderStart = mailSender.startLine(dbGetConfig('SMTP_FROM', ''));
+if (senderStart) log[senderStart.level](senderStart.text);
 
 // #1365: a bootstrap token left in the environment once an administrator
 // exists creates no account any more; said at each start until it is removed.
