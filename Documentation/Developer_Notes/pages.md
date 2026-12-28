@@ -1,6 +1,6 @@
 # The pages
 
-`Oscar_Server/public/`: a page's script is a file, every image is served by OSCAR, a failed load is not "nothing there yet", and the action tables of Test Config (`Oscar_Server/public/js/scenarios.js`).
+`Oscar_Server/public/`: a page's script is a file, every image is served by OSCAR, a failed load is not "nothing there yet", and the action tables of Test Config (`Oscar_Server/public/js/scenarios-events.js`, a part of the page's script, which is `scenarios.js` and the files cut from it).
 
 - **In the browser, only a 404 means "nothing there yet"** (#534, v1.11.201).
   Test Config read the datafile, the Test Framework and the test data with
@@ -22,12 +22,14 @@
     entry of `providers-and-credentials.md`).
   - **Page functions can be tested without a browser.**
     `tests/unit/scenarios-load-guard.test.js` lifts the real functions out of
-    `scenarios.js` and runs them in a `vm` context with a fake `fetch` and
-    `document`. It only works for top-level functions laid out with `}` at
+    the page's script (`pageScript('scenarios')`: `scenarios.js` and the files
+    cut from it, one after another, #1728) and runs them in a `vm` context
+    with a fake `fetch` and `document`. It only works for top-level functions laid out with `}` at
     column 0, which is how the file is written.
 - **A click in Test Config is looked up in a table** (#1396, 1.11.573; M2,
-  third function). `CLICK_ACTIONS` in `scenarios.js` replaces the click
-  delegate's switch of 95 actions: an entry is one line that calls
+  third function). `CLICK_ACTIONS` (in `scenarios-events.js` with the two
+  other tables and the three delegates since #1728; in `scenarios.js` before)
+  replaces the click delegate's switch of 95 actions: an entry is one line that calls
   (`'x': (el) => { … },`) or the name of a top-level `click<Action>(el, e)`
   function, laid out as the others (`}` at column 0), so `loadFunction()` runs
   one action alone. **A new click action is a line in the table**; the four
@@ -120,7 +122,8 @@
   fixed there. A page's `const esc = window.esc` must come before any code
   run at load that uses it (TDZ; only a browser shows it).
 - **A page's script may be several files, loaded in the order their code
-  needs; the Report Builder's is two** (#1728, 1.11.699).
+  needs; the Report Builder's is two, Test Config's is cut along its
+  banners** (#1728, 1.11.699 and 1.11.702 to 1.11.704).
   `public/js/report-builder.js` is the report of a run;
   `public/js/report-builder-coverage.js` is the coverage report, which was
   its end and moved as it was. The page loads them in that order, the
@@ -154,6 +157,35 @@
   (#1728, the rules file). Test Config also loads
   `public/js/framework-rules.js`, a file the server requires too: see
   `framework-and-sale-features.md`.
+  **Test Config's script is `scenarios.js`, then the files cut from it along
+  its own banners, each moved as it was** (1.11.702 to 1.11.704), in the order
+  the page loads them: `scenarios-state.js` (the changes of the working copy,
+  Save & Apply and the downloads), `scenarios-wizard.js` (the creation wizard
+  in its three steps) and `scenarios-events.js` (the three delegates with the
+  tables they read and the page's first load).
+  They are classic scripts of one page and share their top-level names. So
+  **a `const` declared in two of them stops the second from loading at all,
+  and a name read while a file loads must be in a file loaded before it**; a
+  name read inside a function may be in a later file (`fwTimeZoneHtml()` of
+  the last file is read so). Each file's head names what it takes from each
+  other file, one `/* global */` comment per file: the lint holds that a
+  file reads nothing else, and
+  `scenarios-files.test.js` that each name is declared where the head says
+  and read in the file, that no name is declared twice, the order of the
+  page's tags, and what each file wires and asks as it loads: end to end,
+  what the one file did, and only the last file asks the server anything.
+  **A test reads the page's script through `pageScript('scenarios')`**
+  (`tests/helpers/page-source.js`): the files one after another in the
+  page's order, each as it is, so a function lifted by its text is found
+  whichever file holds it. A cut adds its file to the table at the head of
+  `scenarios-files.test.js` and changes no other test. **A note written
+  before #1728 that says `scenarios.js` means the page's script**: what it
+  names is in whichever file holds it now
+  (`grep -n "^function name" public/js/scenarios*.js`). In the comparison of
+  the page before and after, the page's chance is the pilot's, as its clock
+  is: `Math.random` and `crypto.getRandomValues` give the same numbers in
+  every pass, or two passes of one page differ where the page draws a seed
+  or a name (2 of 369 captures did).
 - **A value a page did not write itself is drawn through the page's escaper,
   also when OSCAR made it** (#1722, 1.11.679). A file's name, an id, a
   request's method or status: `esc()` (`escHtml` in the Report Builder) where

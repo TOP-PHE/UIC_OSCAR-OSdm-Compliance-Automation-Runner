@@ -561,7 +561,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
 
 ### `pages.md`: The pages
 
-`Oscar_Server/public/`: a page's script is a file, every image is served by OSCAR, a failed load is not "nothing there yet", and the action tables of Test Config (`Oscar_Server/public/js/scenarios.js`).
+`Oscar_Server/public/`: a page's script is a file, every image is served by OSCAR, a failed load is not "nothing there yet", and the action tables of Test Config (`Oscar_Server/public/js/scenarios-events.js`, a part of the page's script, which is `scenarios.js` and the files cut from it).
 
 - In the browser, only a 404 means "nothing there yet"
   - Load through `loadForEdit(url, what)`
@@ -572,7 +572,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
 - A change in Test Config is looked up in a table too
 - An input in Test Config is looked up in a table too: no delegate of the page is a switch any more
 - A page carries no script of its own
-- A page's script may be several files, loaded in the order their code needs; the Report Builder's is two
+- A page's script may be several files, loaded in the order their code needs; the Report Builder's is two, Test Config's is cut along its banners
 - A value a page did not write itself is drawn through the page's escaper, also when OSCAR made it
 - Every image a page shows is served by OSCAR
 - A download the page receives itself says how far it is, gives up when nothing arrives, and saves nothing that is not whole
@@ -879,7 +879,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 | `Oscar_Server/src/utils/datafileLock.js` | per-company lock every datafile writer takes, v1.11.197 |
 | `Oscar_Server/src/utils/reportFile.js` | the one writer and the readers of a run's report file: compressed (one gzip member, level 1, off the thread), then encrypted under `at-rest.js`'s second envelope `OSCARZ`; reads either form with the most the report may hold, #1743 |
 | `Oscar_Server/src/api/routes/company-places.js` | Places API cache: `POST /places/refresh` (paginated download) + `GET /places?q=` (ranked search), #450 |
-| `Oscar_Server/public/js/scenarios.js` | **the big one** (over 10,000 lines) — Test Config + Test Framework wizard SPA, incl. `attachPlaceAutocomplete()` |
+| `Oscar_Server/public/js/scenarios.js` | the first file of Test Config's script (4,600 lines), **the big one** (over 10,000 lines) until #1728 cut it along its banners. It keeps the page's state, the Test Framework's panels, the three sections and the detail of a scenario; then, in the page's order: `scenarios-state.js` (the changes of the working copy, Save & Apply and the downloads), `scenarios-wizard.js` (the creation wizard in its three steps, incl. `attachPlaceAutocomplete()`), `scenarios-events.js` (the three delegates with the tables they read and the page's first load). A test reads the script whole through `pageScript('scenarios')` of `tests/helpers/page-source.js` |
 | `Oscar_Server/public/js/scenario-access.js` | the editor's read-only rule (`OscarScenarioAccess`): ownership pinned to `datafileOwnership.js`, plus the view-only allowlist for read-only cards — browser global and CommonJS, v1.11.203 (#515) |
 | `tests/unit/scenario-access.test.js` | client/server ownership parity + default-deny lock + `scenarios.js` wiring checks (no DOM harness exists for `public/`) |
 | `Oscar_Server/public/js/findings.js` | Test Findings & Open Points page |

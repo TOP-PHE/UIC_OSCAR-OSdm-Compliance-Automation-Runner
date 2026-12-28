@@ -200,7 +200,10 @@ The rules of the checks in `Bruno_Collection/library-bruno/`, feature by feature
   the first group product, the source's size brought within its min and max)
   and `OVER_GROUP_SIZE` (`NHF_SALE_GROUP_TOO_LARGE`, source
   `SIM_GROUP_WEEKEND_6PAX_ABSENT_38`: the first product with a max, max + 1
-  passengers, `expectedProductAbsent`), `applyGroupLimit()`. Step 01 grades a
+  passengers, `expectedProductAbsent`), `applyGroupLimit()`. **That party is
+  adults only** (`adultsOf()`, #1780, 1.11.701 / OTST_V2.0.301): resized from
+  the source's list it held children, and a tariff that counts a child as half
+  a person, or not at all, rightly offered the product. Step 01 grades a
   4xx to such a COLLECTIVE request as a refusal before the status check
   (`checkGroupRefused()`, `groupOffers.js`), and ends; a 2xx goes on to "no
   offer holds the product". Each list added to the simulator checklists costs
