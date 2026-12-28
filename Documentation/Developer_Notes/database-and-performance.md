@@ -269,7 +269,7 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   against throwaway DBs, including an "already-versioned DB missing a column"
   regression scenario). Always add a *new* migration instead: a new entry at
   the end of the list in `db/migrations.js`. The list was 1,411 lines of
-  `db.js` until #1728 (1.11.691) and moved as it was, byte for byte. Its
+  `db.js` until #1728 (1.11.692) and moved as it was, byte for byte. Its
   entries call four names of `db.js` (`db`, `_key`, `_safeAlter`,
   `countedIfStatistics`), which `db.js` gives through `migrationsFor()` before
   it applies anything; `crypto` and `checkIndexes` are required by the file

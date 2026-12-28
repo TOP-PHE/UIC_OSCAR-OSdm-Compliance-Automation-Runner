@@ -314,7 +314,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The list of the database's migrations is a file of its own** (#1728, first piece; server 1.11.691, listed as 2026.742 without moving `current_release`; collection unchanged).
+- **The list of the database's migrations is a file of its own** (#1728, first piece; server 1.11.692, listed as 2026.743 without moving `current_release`; collection unchanged).
   - **Before:** `src/db/db.js` held the connection, the encryption of the columns, the statement helpers, the checkpoints, and the list of every migration since the second: 1,411 of its 2,221 lines.
   - **Now** the list is `src/db/migrations.js`, and `db.js` is 814 lines. The 75 entries were moved as they were, byte for byte. They call four names of `db.js` (the connection, the key of the encrypted columns, `_safeAlter()` and `countedIfStatistics()`): `db.js` gives them through `migrationsFor()` and applies the entries as before. A new migration is a new entry at the end of the new file.
   - **Not changed:** what a server does when it starts, on a new database or on one of any earlier version. No migration, no setting, nothing to do on a server.
