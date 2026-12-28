@@ -458,7 +458,7 @@
     {
       "code": "NHF_SALE_GROUP_TOO_LARGE",
       "source": "SIM_GROUP_WEEKEND_6PAX_ABSENT_38",
-      "purpose": "Group of one passenger more than the maximum of the first group product the Test Framework declares with one: the provider must refuse the request or offer it without that product.",
+      "purpose": "Group of adults, one more than the maximum of the first group product the Test Framework declares with one: too large however the tariff counts children. The provider must refuse the request or offer it without that product.",
       "capability": "sale.groupTariff",
       "checks": 192,
       "limit": "OVER_GROUP_SIZE",
