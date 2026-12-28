@@ -23,6 +23,7 @@
 const { catalogueDatafile, catalogueFor } = require('./scenarioCatalogue');
 const { adaptCatalogueDatafile, suggestTrips, journeysMissing } = require('./catalogueMatch');
 const { planCopy } = require('./scenarioCopy');
+const { serviceText } = require('./checklistCorrections');
 
 const CHOICES = Object.freeze(['copy', 'none']);
 const arr = v => (Array.isArray(v) ? v : []);
@@ -31,6 +32,15 @@ const arr = v => (Array.isArray(v) ? v : []);
 function mappingOf(suggested) {
   const [type, id, svc] = String(suggested).split('::');
   return type === 'journey' ? { type, journey_id: id } : { type, train_id: id, service_index: Number(svc) || 0 };
+}
+
+// #1779: what a trip of the copy goes on, for the person reading: "IC 1
+// 08:02–08:55, operator urn:…", or the journey's label.
+function placeText(mapping, testData) {
+  if (mapping.type === 'journey') return arr(testData?.journeys).find(j => String(j.id) === mapping.journey_id)?.label || 'a journey';
+  const train = arr(testData?.trains).find(t => String(t.id) === mapping.train_id);
+  const service = arr(train?.services).find(s => s.index === mapping.service_index);
+  return `${serviceText(service)}, ${train?.operatorCode ? `operator ${train.operatorCode}` : 'no operator code'}`;
 }
 
 /** The codes of a data file's scenarios. */
@@ -43,7 +53,7 @@ function codesOf(datafile) {
  * `testData` the Test Data after it as `testDataChoices()` gives it,
  * `existingCodes` the codes the data file holds.
  *
- * { copy: [{ code, kind, purpose, toComplete }], alreadyThere: [code],
+ * { copy: [{ code, kind, purpose, toComplete, on: [text] }], alreadyThere: [code],
  *   notDeclared: [{ code, missing }], noJourney: [{ code, legs }],
  *   noTestData: [code], noNamedTrain: [code], source, tripMap }
  * noNamedTrain (#1019): sent as a trip specification, which names its train's
@@ -61,14 +71,20 @@ function scenarioPlan({ catalogue, simulator, framework, testData, existingCodes
   const tripMap = {};
   const noTestData = new Set();
   const noNamedTrain = new Set();
+  const placed = new Map();   // code → what its trips go on
   const suggestions = suggestTrips(plan.trips, testData);
   const hasTrains = arr(testData?.trains).length > 0;
   for (const trip of plan.trips) {
     // #1258: a request without a trip needs no Test Data.
     if (trip.nonTrip) continue;
     const suggested = suggestions[trip.id];
-    if (suggested) tripMap[String(trip.id)] = mappingOf(suggested);
-    else if (!trip.needsJourney && (Number(trip.legs) || 1) === 1) {
+    if (suggested) {
+      const mapping = mappingOf(suggested);
+      tripMap[String(trip.id)] = mapping;
+      const text = placeText(mapping, testData);
+      // "CODE (exchange)" is the trip CODE exchanges to.
+      for (const use of trip.usedBy) placed.set(use, text);
+    } else if (!trip.needsJourney && (Number(trip.legs) || 1) === 1) {
       const why = trip.tripType === 'SPECIFICATION' && hasTrains ? noNamedTrain : noTestData;
       trip.usedBy.forEach(code => why.add(code));
     }
@@ -78,6 +94,7 @@ function scenarioPlan({ catalogue, simulator, framework, testData, existingCodes
   return {
     copy: candidates.filter(e => !blocked(e.code)).map(e => ({
       code: e.code, kind: e.kind, purpose: e.purpose, toComplete: adapted.notes[e.code]?.toComplete || [],
+      on: [placed.get(e.code), placed.get(`${e.code} (exchange)`)].filter(Boolean),
     })),
     alreadyThere: allowed.filter(e => have.has(e.code)).map(e => e.code),
     notDeclared: entries.filter(e => e.missing.length > 0).map(e => ({ code: e.code, missing: e.missing })),

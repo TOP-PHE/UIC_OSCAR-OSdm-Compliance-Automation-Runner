@@ -52,6 +52,48 @@ describe('#862 reading the answers', () => {
     expect(C.productOf('urn:x:product-category:IC')).toEqual({ productCategoryName: '', productCategoryRef: 'urn:x:product-category:IC', operatorCode: '' });
     expect(C.productOf('')).toEqual({ productCategoryName: '', productCategoryRef: '', operatorCode: '' });
   });
+
+  // #1777: what a sentence puts after a URN is not part of it.
+  test.each([
+    ['Fast train, operator urn:uic:rics:1185 (Example Rail)', 'urn:uic:rics:1185'],
+    ['Fast train, operator Example Rail (urn:uic:rics:1185)', 'urn:uic:rics:1185'],
+    ['Fast train, operator Example Rail (code urn:uic:rics:1185).', 'urn:uic:rics:1185'],
+    ['Fast train, operator urn:uic:rics:1185.', 'urn:uic:rics:1185'],
+    ['Fast train, operator: "urn:uic:rics:1185"', 'urn:uic:rics:1185'],
+    ['Fast train, operator [urn:uic:rics:1185]: every day', 'urn:uic:rics:1185'],
+    ['Fast train, operator Example Rail (urn:x_own:co:7)', 'urn:x_own:co:7'],
+    ['Fast train, operator urn:x_own:co(7)', 'urn:x_own:co(7)'],
+    ['Fast train, operator Example Rail (urn:x_own:co(7))', 'urn:x_own:co(7)'],
+  ])('the operator of "%s"', (text, operatorCode) => {
+    expect(C.productOf(text)).toEqual({ productCategoryName: 'Fast train', productCategoryRef: '', operatorCode });
+  });
+
+  test('#1777: a category and a station of a provider\'s own scheme, written in brackets', () => {
+    expect(C.productOf('EuroCity (urn:uic:sbc:EC), operator Example Rail (urn:x_own:co:7)')).toEqual({
+      productCategoryName: 'EuroCity', productCategoryRef: 'urn:uic:sbc:EC', operatorCode: 'urn:x_own:co:7',
+    });
+    // No company named: the category is not taken for the operator.
+    expect(C.productOf('IC, operator to be told (urn:uic:sbc:IC)')).toMatchObject({ productCategoryRef: 'urn:uic:sbc:IC', operatorCode: '' });
+    expect(C.stationOf('Example Central (urn:x_own:stop:12).')).toBe('urn:x_own:stop:12');
+    expect(C.stationOf('Example Central (urn:uic:stn:8503000)')).toBe('urn:uic:stn:8503000');
+  });
+
+  test('#1777: a RICS code that is not four letters or digits is said, never refused', () => {
+    const notes = (product) => C.testDataOfChecklist({
+      'svc1.product': product, 'svc1.service.1.origin': '8503000', 'svc1.service.1.destination': '8500010', 'svc1.service.1.departure': '08:00',
+    }).notes;
+    for (const fine of ['IC, operator urn:uic:rics:1185', 'IC, operator (urn:uic:rics:AB12).', 'IC, operator urn:x_own:co:7', 'IC', '']) expect(notes(fine)).toEqual([]);
+    expect(notes('IC, operator urn:uic:rics:118')).toEqual(['Service sheet 1: the operator code urn:uic:rics:118 is not urn:uic:rics: followed by four letters or digits.']);
+    expect(notes('IC, operator urn:uic:rics:1185/EC')).toHaveLength(1);
+    expect(notes(`IC, operator urn:uic:rics:${'9'.repeat(500)}`)[0].length).toBeLessThan(200);
+  });
+
+  test('#1777: reading a very long answer takes no time', () => {
+    const started = Date.now();
+    C.productOf(`operator ${'urn:x:' + ')'.repeat(100000)}`);
+    C.productOf(`operator${' '.repeat(100000)}x`);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
 });
 
 describe('#862 the framework', () => {
@@ -173,10 +215,16 @@ describe('#862 the changes', () => {
   });
 
   test('Test Data: added, already there, removed by replace', () => {
-    const incoming = [{ id: 1, resource_type: 'TRAIN', label: 'T', data: { originURN: 'a' } }, { id: 2, resource_type: 'TRAIN', label: 'U', data: { originURN: 'b' } }];
+    const u = { originURN: 'b', operatorCode: 'urn:x:op', services: [{ vehicleNumber: 'IC 1', departureTime: '08:02:00+01:00', arrivalTime: '08:55:00' }, { vehicleNumber: '', departureTime: '' }] };
+    const incoming = [{ id: 1, resource_type: 'TRAIN', label: 'T', data: { originURN: 'a' } }, { id: 2, resource_type: 'TRAIN', label: 'U', data: u }];
     const existing = [{ id: 'x', resource_type: 'TRAIN', label: 'Old T', data: { originURN: 'a' } }, { id: 'y', resource_type: 'TRAIN', label: 'Other', data: { originURN: 'z' } }];
-    expect(C.testDataChanges(existing, incoming, 'add')).toEqual({ mode: 'add', add: [{ type: 'TRAIN', label: 'U' }], remove: [], alreadyThere: 1, unresolvedLegs: 0 });
-    expect(C.testDataChanges(existing, incoming, 'replace').remove).toEqual([{ type: 'TRAIN', label: 'Old T' }, { type: 'TRAIN', label: 'Other' }]);
+    const plain = label => ({ type: 'TRAIN', label, operator: '', services: [] });
+    // #1779: each with the operator and the trains read, what is missing said.
+    expect(C.testDataChanges(existing, incoming, 'add')).toEqual({
+      mode: 'add', add: [{ type: 'TRAIN', label: 'U', operator: 'urn:x:op', services: ['IC 1 08:02–08:55', 'no train number'] }], remove: [], kept: [plain('Old T')],
+      alreadyThere: 1, unresolvedLegs: 0, corrections: { choice: 'replace', sets: [], left: [] },
+    });
+    expect(C.testDataChanges(existing, incoming, 'replace').remove).toEqual([plain('Old T'), plain('Other')]);
   });
 
   test('the preview\'s hash names what is shown: the same input, the same hash; another framework, another', () => {

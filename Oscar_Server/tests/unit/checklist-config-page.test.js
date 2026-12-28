@@ -41,7 +41,11 @@ const preview = {
   previous: { kind: 'applied', fileName: 'Provider 1.docx', importedAt: '2026-10-01 09:00:00' },
   answerChanges: [{ question: 'fw.osdmVersion', before: '3.6', after: '3.8' }],
   framework: { changes: [{ path: 'osdmVersion', before: '3.6', after: '3.8' }, { path: 'salesFlows', before: ['SALE'], after: ['SALE', 'REFUND_FULL'] }], unplaced: ['fw.ancillaries.other'], created: false },
-  testData: { mode: 'add', add: [{ type: 'TRAIN', label: 'Sheet 1: IC <x>' }, { type: 'JOURNEY', label: 'Journey NRT_IRT' }], remove: [], alreadyThere: 2 },
+  testData: {
+    mode: 'add',
+    add: [{ type: 'TRAIN', label: 'Sheet 1: IC <x>', operator: 'urn:x:<op>', services: ['IC 1 08:02–08:55', 'IC 3 09:02–09:55'] }, { type: 'JOURNEY', label: 'Journey NRT_IRT', legs: ['A–B IC 1 08:02–08:55', 'B–C IC <9> 10:00'] }],
+    remove: [], kept: [{ type: 'TRAIN', label: 'Kept 1', operator: '', services: [] }, { type: 'TRAIN', label: 'Kept 2', operator: 'o', services: ['1 08:00'] }], alreadyThere: 2,
+  },
   skipped: ['Journey NRT_NRT: a leg has no station code.'],
   notes: [],
   hash: 'h',
@@ -79,8 +83,11 @@ describe('#862 the preview', () => {
 
   test('Test Data added, already there, and what could not be built; labels escaped', () => {
     expect(html).toContain('Added (2)');
-    expect(html).toContain('Train set: Sheet 1: IC &lt;x&gt;');
+    // #1779: with the operator and the trains read from the checklist.
+    expect(html).toContain('Train set: Sheet 1: IC &lt;x&gt; — operator urn:x:&lt;op&gt; — IC 1 08:02–08:55; IC 3 09:02–09:55');
+    expect(html).toContain('Journey: Journey NRT_IRT — A–B IC 1 08:02–08:55; B–C IC &lt;9&gt; 10:00');
     expect(html).toContain('Already there, left as they are: 2.');
+    expect(html).toContain('Train set: Kept 1 — no operator code — no train');
     expect(html).toContain('From the checklist, not built:');
     expect(html).toContain('Journey NRT_NRT: a leg has no station code.');
     expect(html).not.toContain('To check:');
@@ -126,7 +133,7 @@ describe('#862 the wiring', () => {
   test('Test Managers only, through the page\'s fetch (which names the provider)', () => {
     expect(SOURCE).toContain("if (user.role !== 'test_manager') return;");
     expect(SOURCE).not.toMatch(/innerHTML\s*=\s*[^;]*\$\{(?!.*esc)/);
-    expect(SOURCE).toContain('JSON.stringify({ hash: current.hash, testData: mode, scenarios: choice })');
+    expect(SOURCE).toContain('JSON.stringify({ hash: current.hash, ...choices })');
   });
 
   test('the box is on Test Config, after the reference', () => {
@@ -193,9 +200,65 @@ describe('#862 PR 2 the reference scenarios', () => {
     expect(P.checklistScenariosHtml(undefined)).toBe('');
   });
 
-  test('the choice goes with every preview and with the apply', () => {
-    // The page's own template text, written in pieces so it does not read as one here.
-    expect(SOURCE).toContain(['preview?testData=$', '{testData}&scenarios=$', '{scenarios}'].join(''));
-    expect(SOURCE).toContain("const scenarios = choice === 'none' ? 'none' : 'copy';");
+  test('every choice goes with every preview and with the apply', () => {
+    expect(SOURCE).toContain('new URLSearchParams(choices)');
+    for (const name of ['testData', 'corrections', 'trips', 'scenarios']) expect(SOURCE).toMatch(new RegExp(`^      ${name}: current\\?`, 'm'));
+  });
+
+  test('#1779: a copied scenario names the train it goes on', () => {
+    const html = P.checklistScenariosHtml({ ...scenarios, copy: [{ code: 'A', purpose: 'p', on: ['IC <1> 08:02–08:55, operator o', 'IC 2'], toComplete: [] }] });
+    expect(html).toContain('A — p [on IC &lt;1&gt; 08:02–08:55, operator o, then exchanged to IC 2]');
+  });
+});
+
+describe('#1778 what the checklist corrects', () => {
+  const corrections = { choice: 'replace', sets: [{ type: 'TRAIN', label: 'Sheet 1: <IC>', what: ['operator a) → a', 'train X 1 08:02 → Y 1 08:02'] }], left: [] };
+  const trips = { choice: 'correct', changes: [{ scenarios: ['CODE_1', 'CODE_<2>'], what: ['operator a) → a'] }, { scenarios: [], what: ['operator b → a'] }] };
+  const page = (over) => P.checklistPreviewHtml({ ...preview, testData: { ...preview.testData, corrections, ...over.testData }, trips: over.trips || trips });
+
+  test('ticked by default, each named with what changes, escaped', () => {
+    const html = page({});
+    expect(html).toContain('id="checklist-corrections" data-checklist-action="corrections" checked> <label for="checklist-corrections">replace what an earlier checklist set up and this one gives otherwise (1)</label>');
+    expect(html).toContain('Sheet 1: &lt;IC&gt; — operator a) → a; train X 1 08:02 → Y 1 08:02');
+    expect(html).toContain('id="checklist-trips" data-checklist-action="trips" checked> <label for="checklist-trips">correct the trips of your scenarios that still hold those values (2)</label>');
+    expect(html).toContain('CODE_1, CODE_&lt;2&gt; — operator a) → a');
+    expect(html).toContain('a trip no scenario uses — operator b → a');
+  });
+
+  test('unticked when kept; what could not be corrected says why; nothing when there is nothing', () => {
+    const kept = page({ testData: { corrections: { ...corrections, choice: 'keep', left: [{ label: 'Set', reason: 'a journey <needs> it' }] } }, trips: { ...trips, choice: 'keep' } });
+    expect(kept).toContain('data-checklist-action="corrections"> <label');
+    expect(kept).toContain('data-checklist-action="trips"> <label');
+    expect(kept).toContain('Set: a journey &lt;needs&gt; it');
+    const html = P.checklistPreviewHtml(preview);
+    expect(html).not.toContain('checklist-corrections');
+    expect(html).not.toContain('checklist-trips');
+    expect(P.checklistTripsHtml({ choice: 'correct', unavailable: 'cannot be <read>' })).toContain('Trips not looked at: cannot be &lt;read&gt;');
+  });
+});
+
+describe('#1779 the trains of the Test Data', () => {
+  const data = { operatorCode: 'urn:x:<op>', services: [{ vehicleNumber: 'IC <1>', departureTime: '08:02:00+01:00', arrivalTime: '08:55:00+01:00' }, { vehicleNumber: '', departureTime: '' }] };
+  const row = (offerProbe, over) => ({ resource_type: 'TRAIN', label: 'Set <1>', data: { ...data, offerProbe }, ...over });
+
+  test('offered once a checklist is applied, never started by itself', () => {
+    expect(P.checklistBoxHtml([imported])).not.toContain('check-trains');
+    const html = P.checklistBoxHtml([{ ...imported, status: 'applied' }]);
+    expect(html).toContain('data-checklist-action="check-trains"');
+    expect(html).toMatch(/three days, then once more/);
+    expect(SOURCE.match(/checkTrains\(/g)).toHaveLength(2);   // its definition and the click
+  });
+
+  test('each train set with what was read, and what the last check found', () => {
+    const html = P.checklistTrainsHtml([row(undefined), row({ probedAt: '2026-12-28T10:00:00Z', findings: [] }), row({ probedAt: '2026-12-28T10:00:00Z', findings: ["Train <A>: not found; the provider's train at 08:02 is B"] }), { resource_type: 'JOURNEY', label: 'J' }]);
+    expect(html).toContain('Train set: Set &lt;1&gt; — operator urn:x:&lt;op&gt; — IC &lt;1&gt; 08:02–08:55; no train number');
+    expect(html).toContain('Not checked with the provider.');
+    expect(html).toContain('Checked 2026-12-28: no difference found.');
+    expect(html).toContain('Train &lt;A&gt;: not found; the provider&#39;s train at 08:02 is B');
+    expect(html).not.toContain('>J');
+    expect(html.match(/<li style/g)).toHaveLength(3);
+    expect(P.checklistTrainsHtml([row(undefined, { data: JSON.stringify(data) })])).toContain('IC &lt;1&gt;');
+    expect(P.checklistTrainsHtml([row(undefined, { data: 'not json' })])).toContain('no operator code — no train');
+    expect(P.checklistTrainsHtml([])).toContain('No train set in the Test Data.');
   });
 });

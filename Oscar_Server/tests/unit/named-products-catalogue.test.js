@@ -208,6 +208,21 @@ describe('the catalogue\'s group scenarios', () => {
     expect(copy({ ...FW, groupProducts: [{ code: 'G' }] }).of('OTST_SALE_GROUP_TARIFF').passengers).toHaveLength(6);
   });
 
+  test('#1780: the party that is too large is adults only, whatever the maximum; the sale keeps its party', () => {
+    const born = (passengers) => new Set(passengers.map((p) => p.dateOfBirth));
+    for (const maxPassengers of [1, 2, 3, 5, 6, 8, 18]) {
+      const { of } = copy({ ...FW, groupProducts: [{ code: 'G', maxPassengers }] });
+      const { passengers } = of('NHF_SALE_GROUP_TOO_LARGE');
+      expect(passengers).toHaveLength(maxPassengers + 1);
+      expect([...born(passengers)]).toEqual(['1984-04-10']);
+      expect(new Set(passengers.map((p) => p.reference)).size).toBe(maxPassengers + 1);
+      expect(new Set(passengers.map((p) => p.email)).size).toBe(maxPassengers + 1);
+    }
+    // The simulator's own scenario keeps its children: its product also limits the adults.
+    const own = simulator.passengersList.find((l) => l.id === simulator.scenarios.find((s) => s.code === 'SIM_GROUP_WEEKEND_6PAX_ABSENT_38').passengersListId);
+    expect(born(own.passengers).size).toBe(2);
+  });
+
   test('the page draws the group list in Tariff Flexibility', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8');
     expect(src.indexOf('${fwGroupProductsHtml(fw)}')).toBeGreaterThan(src.indexOf('${fwProductsHtml(fw)}'));

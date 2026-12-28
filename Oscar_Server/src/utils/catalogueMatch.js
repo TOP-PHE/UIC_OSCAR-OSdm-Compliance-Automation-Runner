@@ -212,6 +212,13 @@ function resizedPassengers(source, count) {
   });
 }
 
+// #1780: the adults of a group list: the passengers as old as the oldest.
+function adultsOf(source) {
+  const given = arr(source).filter(isObj);
+  const eldest = given.map((p) => String(p.dateOfBirth || '')).filter(Boolean).sort((a, b) => (a < b ? -1 : 1))[0];
+  return eldest ? given.filter((p) => p.dateOfBirth === eldest) : given;
+}
+
 // A copied passenger made the n-th: its own first name, e-mail and phone number.
 function makeDistinct(p, n) {
   const text = (key) => typeof p[key] === 'string';
@@ -476,19 +483,23 @@ function applyProductLimit(scenario, fw, toComplete) {
 // #887 PR 3: a group sale with the first declared group product, for a
 // group its sizes take (the source's size, brought within them); or one
 // passenger more than the first declared maximum, which the provider must
-// refuse or answer without that product.
+// refuse or answer without that product. #1780: that party is adults only: a
+// tariff may count a child as half a passenger, or not at all, and a party with
+// children is then inside the limit it is meant to pass.
 function applyGroupLimit(limit, scenario, source, fw, { ownList, toComplete }) {
   const groups = declaredGroupProducts(fw);
   const product = limit === 'OVER_GROUP_SIZE' ? groups.find((g) => g.maxPassengers) : groups[0];
   if (!product) return;
   scenario.expectedProduct = product.code;
   if (product.flexibility) scenario.desiredFlexibility = product.flexibility;
-  const given = arr(source?.passengers).filter(isObj).length;
-  const count = limit === 'OVER_GROUP_SIZE'
-    ? product.maxPassengers + 1
-    : Math.min(product.maxPassengers ?? Infinity, Math.max(product.minPassengers ?? 1, given));
-  if (count !== given) ownList(resizedPassengers(source?.passengers, count));
-  if (limit === 'OVER_GROUP_SIZE') scenario.expectedProductAbsent = 'on';
+  if (limit === 'OVER_GROUP_SIZE') {
+    ownList(resizedPassengers(adultsOf(source?.passengers), product.maxPassengers + 1));
+    scenario.expectedProductAbsent = 'on';
+  } else {
+    const given = arr(source?.passengers).filter(isObj).length;
+    const count = Math.min(product.maxPassengers ?? Infinity, Math.max(product.minPassengers ?? 1, given));
+    if (count !== given) ownList(resizedPassengers(source?.passengers, count));
+  }
   const i = toComplete.indexOf(PRODUCT_TO_COMPLETE);
   if (i >= 0) toComplete.splice(i, 1);
 }
