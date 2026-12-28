@@ -6,7 +6,7 @@
 //        http://www.apache.org/licenses/LICENSE-2.0
 
 'use strict';
-const { pageSource } = require('../helpers/page-source');
+const { pageSource, pageScript } = require('../helpers/page-source');
 
 /**
  * Values a user stores (a scenario code, an endpoint, a list id, an e-mail)
@@ -133,7 +133,7 @@ describe('other pages', () => {
   });
 
   test('Test Config: the trip requirement id goes through esc()', () => {
-    expect(read('js/scenarios.js')).toContain('requirement #' + sub('esc(sc.tripRequirementId)'));
+    expect(pageScript('scenarios')).toContain('requirement #' + sub('esc(sc.tripRequirementId)'));
   });
 
   test('dashboard: the e-mail in the title goes through esc()', () => {
