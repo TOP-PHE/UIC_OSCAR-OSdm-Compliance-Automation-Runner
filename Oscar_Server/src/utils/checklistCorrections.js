@@ -78,7 +78,7 @@ const stationName = urn => String(urn || '').slice(String(urn || '').lastIndexOf
 // "IC 1 08:02–08:55"; what is missing is said, a trip specification needs it.
 function serviceText(service) {
   const times = [clock(service?.departureTime), clock(service?.arrivalTime)].filter(Boolean).join('–');
-  return `${service?.vehicleNumber || 'no train number'}${times ? ` ${times}` : ''}`;
+  return [service?.vehicleNumber || 'no train number', times].filter(Boolean).join(' ');
 }
 
 /**
@@ -236,19 +236,22 @@ function movedJourney(data, moved) {
   return legs.includes(null) ? null : { ...data, legs };
 }
 
-// The stored rows corrected: { update, deleteIds, corrected, left }.
-function correctedRows(existing, incoming, { corrections, stale }) {
-  const out = { update: [], deleteIds: [], corrected: [], left: [] };
-  const byKey = new Map(corrections.map(c => [c.key, c]));
-  const journeys = ofType(existing, 'JOURNEY');
-  const trains = trainsById(existing);
-  const goes = new Set(journeys.filter(j => stale.has(journeySignature(j, trains))));
+// key of a set of the new checklist → the id of the stored row that has it.
+function holdersOf(existing, incoming) {
   const given = new Set(ofType(incoming, 'TRAIN').map(r => trainKey(r.data)));
-  const holder = new Map();   // key of a set of the new checklist → the stored row that has it
+  const holder = new Map();
   for (const r of ofType(existing, 'TRAIN')) {
     const key = trainKey(r.data);
     if (given.has(key) && !holder.has(key)) holder.set(key, r.id);
   }
+  return holder;
+}
+
+// The train sets corrected, into `out`. Returns where each one went: its id →
+// { id, services }. `journeys`: those that stay, whose legs must find a train.
+function correctTrains(out, existing, incoming, corrections, journeys) {
+  const byKey = new Map(corrections.map(c => [c.key, c]));
+  const holder = holdersOf(existing, incoming);
   const moved = new Map();
   for (const r of ofType(existing, 'TRAIN')) {
     const c = byKey.get(trainKey(r.data));
@@ -256,7 +259,7 @@ function correctedRows(existing, incoming, { corrections, stale }) {
     const now = trainKey(c.after);
     const to = { id: holder.get(now) ?? r.id, services: c.services };
     const alone = new Map([[String(r.id), to]]);
-    if (journeys.some(j => !goes.has(j) && !movedJourney(j.data || {}, alone))) {
+    if (journeys.some(j => !movedJourney(j.data || {}, alone))) {
       out.left.push({ label: r.label, reason: 'a journey of the Test Data runs on a train this checklist no longer gives' });
       continue;
     }
@@ -268,12 +271,22 @@ function correctedRows(existing, incoming, { corrections, stale }) {
     }
     out.corrected.push({ type: 'TRAIN', label: r.label, what: trainDifferences(c) });
   }
-  for (const j of journeys) {
-    if (goes.has(j)) {
-      out.deleteIds.push(j.id);
-      out.corrected.push({ type: 'JOURNEY', label: j.label, what: ['its legs run on the trains of this checklist'] });
-      continue;
-    }
+  return moved;
+}
+
+// The stored rows corrected: { update, deleteIds, corrected, left }.
+function correctedRows(existing, incoming, { corrections, stale }) {
+  const out = { update: [], deleteIds: [], corrected: [], left: [] };
+  const trains = trainsById(existing);
+  const isStale = j => stale.has(journeySignature(j, trains));
+  const journeys = ofType(existing, 'JOURNEY');
+  const staying = journeys.filter(j => !isStale(j));
+  const moved = correctTrains(out, existing, incoming, corrections, staying);
+  for (const j of journeys.filter(isStale)) {
+    out.deleteIds.push(j.id);
+    out.corrected.push({ type: 'JOURNEY', label: j.label, what: ['its legs run on the trains of this checklist'] });
+  }
+  for (const j of staying) {
     const data = movedJourney(j.data || {}, moved);
     if (canonical(data) !== canonical(j.data || {})) out.update.push({ id: j.id, label: j.label, data });
   }

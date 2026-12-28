@@ -18,7 +18,7 @@
  */
 
 const URN = /urn:[^\s,;]+/g;
-const SENTENCE_MARKS = new Set([...'.:!?…"\'`”’»>']);
+const SENTENCE_MARKS = new Set('.:!?…"\'`”’»>');
 const OPENING = Object.freeze({ ')': '(', ']': '[', '}': '{' });
 
 const countOf = (text, char) => text.split(char).length - 1;

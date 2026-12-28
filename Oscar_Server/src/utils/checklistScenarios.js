@@ -40,7 +40,8 @@ function placeText(mapping, testData) {
   if (mapping.type === 'journey') return arr(testData?.journeys).find(j => String(j.id) === mapping.journey_id)?.label || 'a journey';
   const train = arr(testData?.trains).find(t => String(t.id) === mapping.train_id);
   const service = arr(train?.services).find(s => s.index === mapping.service_index);
-  return `${serviceText(service)}, ${train?.operatorCode ? `operator ${train.operatorCode}` : 'no operator code'}`;
+  const operator = train?.operatorCode ? `operator ${train.operatorCode}` : 'no operator code';
+  return `${serviceText(service)}, ${operator}`;
 }
 
 /** The codes of a data file's scenarios. */

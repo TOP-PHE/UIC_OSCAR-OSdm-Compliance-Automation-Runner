@@ -316,6 +316,35 @@ function checklistTrainsHtml(resources) {
   return '<ul style="margin:4px 0 0 18px;padding:0">' + trains.map(checklistTrainHtml).join('') + '</ul>';
 }
 
+// ── Applying: what is asked, and what is said after ─────────────────────────
+
+/** The confirmation asked before applying `preview` with `choices`. */
+function checklistConfirmText(preview, choices) {
+  const adding = choices.testData === 'add';
+  const replaced = adding && choices.corrections === 'replace' ? checklistCount(preview.testData?.corrections?.sets) : 0;
+  const trips = choices.trips === 'correct' ? checklistCount(preview.trips?.changes) : 0;
+  const copying = choices.scenarios === 'copy' ? checklistCount(preview.scenarios?.copy) : 0;
+  return [
+    'Apply this checklist to the Test Framework and the Test Data, as shown?',
+    adding ? '' : 'The trains and journeys now in the Test Data are removed first.',
+    replaced ? `${replaced} train set(s) or journey(s) of an earlier checklist are replaced.` : '',
+    trips ? `${trips} trip(s) of your scenarios are corrected.` : '',
+    copying ? `${copying} reference scenario(s) are copied into the data file, in no run list.` : 'No scenario is copied.',
+    'The endpoint and the credentials are not changed.',
+  ].filter(Boolean).join('\n\n');
+}
+
+/** What is said once a checklist is applied: { text, kind }, from the server's answer. */
+function checklistAppliedText(answer) {
+  const start = 'The checklist is applied to the Test Framework and the Test Data.';
+  const errors = [answer.trips?.error, answer.scenarios?.error].filter(Boolean);
+  if (errors.length) return { text: [start, ...errors].join(' '), kind: 'error' };
+  const corrected = Number(answer.trips?.corrected) || 0;
+  const copied = checklistCount(answer.scenarios?.copied);
+  const done = [corrected ? `${corrected} trip(s) corrected.` : '', copied ? `${copied} reference scenario(s) copied.` : ''];
+  return { text: [start, ...done].filter(Boolean).join(' '), kind: 'success' };
+}
+
 // An import id from an answer: a UUID (the server makes them with
 // crypto.randomUUID), else null. Only that goes into a request address.
 const CHECKLIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -390,14 +419,7 @@ function checklistIdOf(value) {
   async function apply() {
     if (!current) return;
     const choices = choicesShown();
-    const removing = choices.testData === 'replace' ? '\n\nThe trains and journeys now in the Test Data are removed first.' : '';
-    const replaced = choices.testData === 'add' && choices.corrections === 'replace' ? checklistCount(current.testData?.corrections?.sets) : 0;
-    const trips = choices.trips === 'correct' ? checklistCount(current.trips?.changes) : 0;
-    const correcting = (replaced ? `\n\n${replaced} train set(s) or journey(s) of an earlier checklist are replaced.` : '')
-      + (trips ? `\n\n${trips} trip(s) of your scenarios are corrected.` : '');
-    const copying = choices.scenarios === 'copy' ? checklistCount(current.scenarios?.copy) : 0;
-    const scenariosLine = copying ? `\n\n${copying} reference scenario(s) are copied into the data file, in no run list.` : '\n\nNo scenario is copied.';
-    if (!confirm(`Apply this checklist to the Test Framework and the Test Data, as shown?${removing}${correcting}${scenariosLine}\n\nThe endpoint and the credentials are not changed.`)) return;
+    if (!confirm(checklistConfirmText(current, choices))) return;
     const id = checklistIdOf(current.import.id);
     if (id === null) return;
     const res = await fetch(`/v1/company/checklists/${id}/apply`, {
@@ -410,19 +432,9 @@ function checklistIdOf(value) {
       return;
     }
     if (!res.ok) { oscarToast(await detailOf(res, 'The checklist could not be applied.'), 'error'); return; }
-    const answer = await res.json().catch(() => ({}));
-    const outcome = answer.scenarios || {};
-    const errors = [answer.trips?.error, outcome.error].filter(Boolean).join(' ');
+    const said = checklistAppliedText(await res.json().catch(() => ({})));
     sessionStorage.setItem(TRAINS_SHOWN, '1');
-    if (errors) {
-      oscarToastAfterNav(`The checklist is applied to the Test Framework and the Test Data. ${errors}`, 'error');
-    } else {
-      const copied = checklistCount(outcome.copied);
-      const scenariosText = copied ? ` ${copied} reference scenario(s) copied.` : '';
-      const corrected = Number(answer.trips?.corrected) || 0;
-      const tripsText = corrected ? ` ${corrected} trip(s) corrected.` : '';
-      oscarToastAfterNav(`The checklist is applied to the Test Framework and the Test Data.${tripsText}${scenariosText}`, 'success');
-    }
+    oscarToastAfterNav(said.text, said.kind);
     window.location.reload();
   }
 

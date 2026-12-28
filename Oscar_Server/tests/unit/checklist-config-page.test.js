@@ -241,6 +241,29 @@ describe('#1778 what the checklist corrects', () => {
   });
 });
 
+describe('what applying asks and says', () => {
+  const shown = { testData: { corrections: { sets: [1, 2] } }, trips: { changes: [1, 2, 3] }, scenarios: { copy: [1] } };
+  const all = { testData: 'add', corrections: 'replace', trips: 'correct', scenarios: 'copy' };
+  const lines = (over, preview = shown) => P.checklistConfirmText(preview, { ...all, ...over }).split('\n\n').slice(1, -1);
+
+  test('the confirmation names what the choices do, and only that', () => {
+    expect(P.checklistConfirmText(shown, all)).toBe(['Apply this checklist to the Test Framework and the Test Data, as shown?',
+      '2 train set(s) or journey(s) of an earlier checklist are replaced.', '3 trip(s) of your scenarios are corrected.',
+      '1 reference scenario(s) are copied into the data file, in no run list.', 'The endpoint and the credentials are not changed.'].join('\n\n'));
+    expect(lines({ corrections: 'keep', trips: 'keep', scenarios: 'none' })).toEqual(['No scenario is copied.']);
+    expect(lines({ testData: 'replace', scenarios: 'none' })).toEqual(['The trains and journeys now in the Test Data are removed first.', '3 trip(s) of your scenarios are corrected.', 'No scenario is copied.']);
+    expect(lines({}, {})).toEqual(['No scenario is copied.']);
+  });
+
+  test('after it: what was done, or what was not and why', () => {
+    const start = 'The checklist is applied to the Test Framework and the Test Data.';
+    expect(P.checklistAppliedText({})).toEqual({ text: start, kind: 'success' });
+    expect(P.checklistAppliedText({ trips: { corrected: 3 }, scenarios: { copied: [1, 2] } })).toEqual({ text: `${start} 3 trip(s) corrected. 2 reference scenario(s) copied.`, kind: 'success' });
+    expect(P.checklistAppliedText({ trips: { corrected: 0, error: 'Trips not corrected.' }, scenarios: { copied: [], error: 'Not copied.' } }))
+      .toEqual({ text: `${start} Trips not corrected. Not copied.`, kind: 'error' });
+  });
+});
+
 describe('#1779 the trains of the Test Data', () => {
   const data = { operatorCode: 'urn:x:<op>', services: [{ vehicleNumber: 'IC <1>', departureTime: '08:02:00+01:00', arrivalTime: '08:55:00+01:00' }, { vehicleNumber: '', departureTime: '' }] };
   const row = (offerProbe, over) => ({ resource_type: 'TRAIN', label: 'Set <1>', data: { ...data, offerProbe }, ...over });
