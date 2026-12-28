@@ -1,6 +1,6 @@
 # The Test Framework and the sale features it declares
 
-What a company's Test Framework declares and how that reaches a run: the golden rule and its two mechanisms, then each declaration from the framework editor to the collection's checks, the simulator and the catalogue (return models, partial refund scopes, offer request forms, offers without a trip, a booking without an offer, place selection, offer search and request options, currencies, mandatory reservations, coach layouts), and the OSDM version. Code: `Oscar_Server/src/utils/frameworkGating.js` and the declaration modules beside it, the framework editor in `Oscar_Server/public/js/scenarios.js`, their modules in `Bruno_Collection/library-bruno/`.
+What a company's Test Framework declares and how that reaches a run: the golden rule and its two mechanisms, then each declaration from the framework editor to the collection's checks, the simulator and the catalogue (return models, partial refund scopes, offer request forms, offers without a trip, a booking without an offer, through tickets, place selection, offer search and request options, currencies, mandatory reservations, coach layouts), and the OSDM version. Code: `Oscar_Server/src/utils/frameworkGating.js` and the declaration modules beside it, the framework editor in `Oscar_Server/public/js/scenarios.js`, their modules in `Bruno_Collection/library-bruno/`.
 
 - **"Framework declares → scenario may exercise" golden rule (#218).** A Test
   Framework config declares supported capabilities (sales flows, transport
@@ -284,6 +284,52 @@ What a company's Test Framework declares and how that reaches a run: the golden 
     price wrong on purpose in a pre-booking, booked at the provider's and the
     change said (a refusal is one failed check). `priceChecks()` grades the
     three cases; `directBookingOf()` keeps its server twin.
+  - **Through tickets over several carriers are declared only when listed**
+    (#1643, the Test Framework's part of layer 1): `throughTicketRegimes`
+    (`EU_PRR`, `CIT_AJC`, `RESPLUS`; absent or empty = none) and
+    `throughTicketTagsAtBooking` (true when the provider wants the tags it
+    offered sent back in the booking request; read only with a regime that is
+    a tag: `sendsThroughTicketTags()`). OSDM names a regime in one of two
+    members of an admission: `regulatoryConditions` (a closed list:
+    `THROUGH_TICKET_CONDITIONS`, `CIT_AJC` from OSDM 3.8) or
+    `throughTicketTags` (an extensible list: `THROUGH_TICKET_TAGS`). The
+    lists and the two readers are in `framework-rules.js`;
+    `utils/throughTickets.js` exports them and holds the rest. A scenario
+    says what it expects of the offer it books in `regulatoryConditions` and
+    `throughTicketTags` (the collection reads them), and may say itself
+    whether the tags are sent back (`sendThroughTicketTags`). **Each value
+    expected that is no declared regime is a `throughTicket:<VALUE>`
+    warning** (`undeclaredThroughTickets()`, asked at the end of
+    `datafileScenarioWarnings()`), a value no framework can declare
+    included. **The three framework writers refuse** a value that is no
+    list, a value that is no regime, a regime twice and a switch that is no
+    boolean (`throughTicketProblem(framework)`, before the time zone in
+    their chain; a refusal names five values at most, forty characters of
+    each). **The run's copy** gives `sendThroughTicketTags: true` to a
+    scenario that expects a tag and says nothing itself
+    (`withThroughTicketTags()`, in the sum of `withFrameworkWarnings()`: it
+    can be the copy's only change). Coverage: a row
+    `throughTicket:<REGIME>` (group *Through tickets*) in
+    `declaredFunctions()` and `functionsOf()`, the family `throughTicket` in
+    the matrix (what is not listed reads not declared), and the capability
+    `sale.throughTicket`: its sale rule comes after the direct booking, the
+    Idempotency-Key test and the two sale probes, before the reservations,
+    and it is a trait of a refund or an exchange of such a sale. Catalogue:
+    `requirements.throughTickets`, `missingFor()` "a through ticket …
+    (Through tickets)", and the need key `throughTicket`. Test Config: the
+    section *Through tickets* after *Direct booking*, and one line in each
+    action table (`fw-through-ticket-regime`, `fw-through-ticket-tags`); the
+    switch is stored as `true` or not at all, and unticking the last tag
+    regime removes its key. A new framework declares none. **`CIT_AJC` is
+    accepted whatever the framework's OSDM version**, and a scenario
+    expecting it keeps its own version: the version a scenario's fields
+    need is the simulator's rule (`requestVersionOf()`), left to the
+    scenarios' part. Not in this part: no catalogue entry, no reference
+    configuration, no checklist question, no field of the scenario editor.
+    **A new test of the checklist routes goes in a file of its own**
+    (`company-checklist-framework.test.js`): the routes allow 60 requests a
+    minute from one address, `company-checklist.test.js` makes nearly as
+    many, and six more made its last tests answer 429.
   - **Place selection flows** (#766, PR 1 = 1.11.297): `placeSelectionFlows`
     (OSDM `PlaceSelectionFlow`: `AUTOMATIC_PLACE_SELECTION`, `…_PREFERENCES`,
     `…_NEARBY`, `MANUAL_PLACE_SELECTION_WITHOUT_FEE`, `…_WITH_FEE`). Absent =

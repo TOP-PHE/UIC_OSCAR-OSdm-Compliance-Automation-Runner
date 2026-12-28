@@ -39,6 +39,7 @@ const { tripSearchParametersOf, TRIP_SEARCH_PARAMETER_TEXT } = require('./tripSe
 const { fareRequirementsOf } = require('./fareDeclarations');
 const { canonical } = require('./datafileOwnership');
 const { declaredDirectBookingForms, directBookingFormsOf, DIRECT_BOOKING_TEXT } = require('./directBooking');
+const { declaredThroughTicketRegimes, throughTicketValuesOf, throughTicketWords } = require('./throughTickets');
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -133,6 +134,8 @@ function declaredFunctions(framework) {
     ...listRows('Currencies', 'currency', currenciesOf(fw).sold, (c) => c),
     // #1524: an OSDM proposal, declared only when listed.
     ...listRows('Direct booking', 'directBooking', declaredDirectBookingForms(fw), (f) => `Direct booking ${DIRECT_BOOKING_TEXT[f]}`),
+    // #1643: one ticket over several carriers, declared only when listed.
+    ...listRows('Through tickets', 'throughTicket', declaredThroughTicketRegimes(fw), (r) => `Through ticket ${throughTicketWords(r)}`),
     ...optionRows(fw),
     ...codeRows(fw),
     ...fareRows(fw, modes),
@@ -251,6 +254,8 @@ function functionsOf(scenario, datafile, { framework = null, entry = null } = {}
   if (typeof scenario.expectedProduct === 'string' && scenario.expectedProduct.trim()) ids.push(...productIdsOf(scenario.expectedProduct.trim(), frameworkOf(framework)));
   if (typeof scenario.desiredFareCluster === 'string' && scenario.desiredFareCluster) ids.push(`fareCluster:${scenario.desiredFareCluster}`);
   if (armed(scenario.offerOptionDiscovery)) ids.push('offerOptionDiscovery');
+  // #1643: the regulatory conditions and the through-ticket tags it expects of the offer it books.
+  ids.push(...throughTicketValuesOf(scenario).map((value) => `throughTicket:${value}`));
   return new Set(ids);
 }
 

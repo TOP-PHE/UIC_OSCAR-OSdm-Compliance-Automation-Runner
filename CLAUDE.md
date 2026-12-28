@@ -541,7 +541,7 @@ Fare-based distribution from end to end: the distribution modes and fare declara
 
 ### `framework-and-sale-features.md`: The Test Framework and the sale features it declares
 
-What a company's Test Framework declares and how that reaches a run: the golden rule and its two mechanisms, then each declaration from the framework editor to the collection's checks, the simulator and the catalogue (return models, partial refund scopes, offer request forms, offers without a trip, a booking without an offer, place selection, offer search and request options, currencies, mandatory reservations, coach layouts), and the OSDM version. Code: `Oscar_Server/src/utils/frameworkGating.js` and the declaration modules beside it, the framework editor in `Oscar_Server/public/js/scenarios.js`, their modules in `Bruno_Collection/library-bruno/`.
+What a company's Test Framework declares and how that reaches a run: the golden rule and its two mechanisms, then each declaration from the framework editor to the collection's checks, the simulator and the catalogue (return models, partial refund scopes, offer request forms, offers without a trip, a booking without an offer, through tickets, place selection, offer search and request options, currencies, mandatory reservations, coach layouts), and the OSDM version. Code: `Oscar_Server/src/utils/frameworkGating.js` and the declaration modules beside it, the framework editor in `Oscar_Server/public/js/scenarios.js`, their modules in `Bruno_Collection/library-bruno/`.
 
 - "Framework declares → scenario may exercise" golden rule (#218).
   - Return models
@@ -549,6 +549,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
   - Offer request forms
   - Offers without a trip
   - A booking without an offer asked first
+  - Through tickets over several carriers are declared only when listed
   - Place selection flows
   - Offer search options
   - Currencies

@@ -59,6 +59,7 @@ const { quotedFileName } = require('../../utils/fileNames');
 const { distributionModesProblem } = require('../../utils/distributionModes');
 const { fareDeclarationsProblem } = require('../../utils/fareDeclarations');
 const { directBookingProblem } = require('../../utils/directBooking');
+const { throughTicketProblem } = require('../../utils/throughTickets');
 const { offerOptionDiscoveryProblem } = require('../../utils/offerOptionDiscovery');
 const { traceContextProblem } = require('../../../public/js/trace-context');
 // #1625: the time zone in which the provider counts its days.
@@ -800,6 +801,22 @@ function datafilePartRefusal(datafile, companyId) {
     detail: `The configuration's data file is not a valid data file: ${problems.length}${more ? ' or more' : ''} problem(s), the first being: ${problems[0]} Nothing was changed.` };
 }
 
+// The Test Framework of a configuration, checked as the Test Framework route
+// checks one: null, or the refusal ({ status, detail }).
+function frameworkPartRefusal(framework) {
+  const version = framework.osdmVersion;
+  if (version != null && version !== '' && !isOsdmVersion(version)) {
+    return { status: 400, detail: `The configuration's Test Framework names the OSDM version "${String(version).slice(0, 40)}", which is not a version: digits and dots, such as 3.8 or 3.0.5. Nothing was changed.` };
+  }
+  // #936 / #937: the distribution modes and fare declarations, as the Test Framework route checks them.
+  const modesProblem = distributionModesProblem(framework.distributionModes) || fareDeclarationsProblem(framework.fares)
+    || offerOptionDiscoveryProblem(framework) || traceContextProblem(framework.traceContext)
+    || frameworkTemplateProblem(framework) || frameworkCodesProblem(framework)
+    || directBookingProblem(framework.directBooking) || throughTicketProblem(framework)
+    || timeZoneProblem(framework.timeZone);
+  return modesProblem ? { status: 400, detail: `The configuration's Test Framework: ${modesProblem} Nothing was changed.` } : null;
+}
+
 // The parts the import will write, checked before anything is: null, or the
 // refusal ({ status, detail, problems?, more? }).
 function importPartsRefusal(configuration, choices, companyId) {
@@ -807,19 +824,7 @@ function importPartsRefusal(configuration, choices, companyId) {
     const problem = datafilePartRefusal(configuration.datafile, companyId);
     if (problem) return problem;
   }
-  if (choices.framework === 'replace') {
-    const version = configuration.framework.osdmVersion;
-    if (version != null && version !== '' && !isOsdmVersion(version)) {
-      return { status: 400, detail: `The configuration's Test Framework names the OSDM version "${String(version).slice(0, 40)}", which is not a version: digits and dots, such as 3.8 or 3.0.5. Nothing was changed.` };
-    }
-    // #936 / #937: the distribution modes and fare declarations, as the Test Framework route checks them.
-    const modesProblem = distributionModesProblem(configuration.framework.distributionModes) || fareDeclarationsProblem(configuration.framework.fares)
-    || offerOptionDiscoveryProblem(configuration.framework) || traceContextProblem(configuration.framework.traceContext)
-    || frameworkTemplateProblem(configuration.framework) || frameworkCodesProblem(configuration.framework)
-    || directBookingProblem(configuration.framework.directBooking) || timeZoneProblem(configuration.framework.timeZone);
-    if (modesProblem) return { status: 400, detail: `The configuration's Test Framework: ${modesProblem} Nothing was changed.` };
-  }
-  return null;
+  return choices.framework === 'replace' ? frameworkPartRefusal(configuration.framework) : null;
 }
 
 // POST /v1/company/configuration/import — multipart: the file in the field

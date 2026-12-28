@@ -24,7 +24,7 @@
  * What each list holds and what each function answers is held by the tests
  * of the server modules (framework-gating, distribution-modes, direct-booking,
  * fare-declarations, trip-search-parameters, osdm-version,
- * mandatory-reservation), which run the same objects.
+ * mandatory-reservation, through-tickets), which run the same objects.
  */
 
 const fs = require('node:fs');
@@ -50,6 +50,7 @@ const SERVER = {
   tripSearchParameters: ['TRIP_SEARCH_PARAMETERS', 'tripSearchParameterDeclared'],
   osdmVersion: ['OSDM_VERSION'],
   mandatoryReservation: ['MANDATORY_FORMS'],
+  throughTickets: ['THROUGH_TICKET_REGIMES', 'THROUGH_TICKET_CONDITIONS', 'THROUGH_TICKET_TAGS', 'declaredThroughTicketRegimes', 'sendsThroughTicketTags'],
 };
 
 // The page's tables made of a list of the file and of the page's texts: [table, list, texts per value].
@@ -57,6 +58,7 @@ const TABLES = [
   ['FW_PARTIAL_REFUND_SCOPES', 'PARTIAL_REFUND_SCOPES', 2],
   ['FW_DISTRIBUTION_MODES', 'DISTRIBUTION_MODES', 2],
   ['FW_DIRECT_BOOKING_FORMS', 'DIRECT_BOOKING_FORMS', 2],
+  ['FW_THROUGH_TICKET_REGIMES', 'THROUGH_TICKET_REGIMES', 2],
   ['FW_OFFER_REQUEST_FORMS', 'OFFER_REQUEST_FORMS', 1],
   ['FW_TRIP_SEARCH_PARAMETERS', 'TRIP_SEARCH_PARAMETERS', 1],
   ['FW_PLACE_SELECTION_FLOWS', 'PLACE_SELECTION_FLOWS', 1],
@@ -70,6 +72,8 @@ const FUNCTIONS = [
   ['fwPartialScopeDeclared', 'fw, scope', 'partialRefundScopeDeclared'],
   ['fwDistributionModes', 'fw', 'declaredDistributionModes'],
   ['fwDirectBookingForms', 'fw', 'declaredDirectBookingForms'],
+  ['fwThroughTicketRegimes', 'fw', 'declaredThroughTicketRegimes'],
+  ['fwSendsThroughTicketTags', 'fw', 'sendsThroughTicketTags'],
   ['fwOfferRequestFormDeclared', 'fw, form', 'offerRequestFormDeclared'],
   ['fwOfferSearchOptionDeclared', 'fw, key, value', 'offerSearchOptionDeclared'],
   ['fwTripSearchParameterDeclared', 'fw, name', 'tripSearchParameterDeclared'],
@@ -122,7 +126,8 @@ describe('the file itself', () => {
 
   test('the lists the server froze are still frozen, and the pattern keeps no place between two readers', () => {
     for (const name of ['TRIP_REQUEST_FORMS', 'NON_TRIP_REQUEST_FORMS', 'OFFER_SEARCH_OPTIONS', 'DISTRIBUTION_MODES', 'DIRECT_BOOKING_FORMS', 'FARE_CLUSTERS', 'COMBINATION_MODELS',
-      'FARE_RESERVATIONS', 'FARE_SALES_FLOWS', 'TRIP_SEARCH_PARAMETERS', 'MANDATORY_FORMS']) {
+      'FARE_RESERVATIONS', 'FARE_SALES_FLOWS', 'TRIP_SEARCH_PARAMETERS', 'MANDATORY_FORMS',
+      'THROUGH_TICKET_REGIMES', 'THROUGH_TICKET_CONDITIONS', 'THROUGH_TICKET_TAGS']) {
       expect([name, Object.isFrozen(rules[name])]).toEqual([name, true]);
     }
     expect(rules.OSDM_VERSION.flags).toBe('');
@@ -214,12 +219,13 @@ describe('Test Config reads the file', () => {
     // The file as a page has it: read again from its text, not the module the server holds.
     const asPage = vm.runInNewContext(`${source}\nOscarFrameworkRules;`, {});
     const fn = Object.fromEntries(FUNCTIONS.map(([name]) => [name, liftPageFunction(name, { OscarFrameworkRules: asPage })]));
-    const lists = [undefined, null, [], 'SEARCH', ['OTHER'], ['SEARCH', 'NON_TRIP_ZONES'], ['LEG'], ['FARE', 'PRODUCT'], ['SOLD', 'TRIP'], ['VIAS'], ['AUTOMATIC_PLACE_SELECTION'], ['COLLECTIVE', 'FIRST']];
+    const lists = [undefined, null, [], 'SEARCH', ['OTHER'], ['SEARCH', 'NON_TRIP_ZONES'], ['LEG'], ['FARE', 'PRODUCT'], ['SOLD', 'TRIP'], ['VIAS'], ['AUTOMATIC_PLACE_SELECTION'], ['COLLECTIVE', 'FIRST'],
+      ['RESPLUS', 'EU_PRR'], ['CIT_AJC'], 'RESPLUS'];
     let compared = 0;
     for (const list of lists) {
       const fw = { partialRefundScopes: list, distributionModes: list, directBooking: list, offerRequestForms: list, tripSearchParameters: list, placeSelectionFlows: list,
-        offerSearchOptions: { offerModes: list, travelClasses: list } };
-      for (const framework of [fw, {}, null, undefined]) {
+        offerSearchOptions: { offerModes: list, travelClasses: list }, throughTicketRegimes: list, throughTicketTagsAtBooking: true };
+      for (const framework of [fw, { ...fw, throughTicketTagsAtBooking: 'true' }, {}, null, undefined]) {
         for (const scope of G.PARTIAL_REFUND_SCOPES) expect(fn.fwPartialScopeDeclared(framework, scope)).toBe(G.partialRefundScopeDeclared(framework, scope));
         for (const form of [...G.OFFER_REQUEST_FORMS, 'OTHER', undefined]) expect(fn.fwOfferRequestFormDeclared(framework, form)).toBe(G.offerRequestFormDeclared(framework, form));
         for (const flow of G.PLACE_SELECTION_FLOWS) expect(fn.fwPlaceSelectionFlowDeclared(framework, flow)).toBe(G.placeSelectionFlowDeclared(framework, flow));
@@ -229,10 +235,12 @@ describe('Test Config reads the file', () => {
         for (const name of rules.TRIP_SEARCH_PARAMETERS) expect(fn.fwTripSearchParameterDeclared(framework, name)).toBe(require('../../src/utils/tripSearchParameters').tripSearchParameterDeclared(framework, name));
         expect(fn.fwDistributionModes(framework)).toEqual(require('../../src/utils/distributionModes').declaredDistributionModes(framework));
         expect(fn.fwDirectBookingForms(framework)).toEqual(require('../../src/utils/directBooking').declaredDirectBookingForms(framework));
+        expect(fn.fwThroughTicketRegimes(framework)).toEqual(require('../../src/utils/throughTickets').declaredThroughTicketRegimes(framework));
+        expect(fn.fwSendsThroughTicketTags(framework)).toBe(require('../../src/utils/throughTickets').sendsThroughTicketTags(framework));
         compared += 1;
       }
     }
-    expect(compared).toBe(lists.length * 4);
+    expect(compared).toBe(lists.length * 5);
     for (const sc of [null, undefined, {}, { offerSearchCriteria: 'x' }, { offerSearchCriteria: { returnOffsetDays: 2 } }, { offerSearchCriteria: { returnOffsetDays: '0', returnModel: 'COMBINED' } },
       { offerSearchCriteria: { returnOffsetDays: -1, returnModel: 'COMBINED' } }, { offerSearchCriteria: { returnOffsetDays: 1, returnModel: 'combined' } }, { offerSearchCriteria: { returnOffsetDays: '' } }]) {
       expect([sc, fn.scenarioReturnModel(sc)]).toEqual([sc, G.scenarioReturnModel(sc)]);
@@ -281,6 +289,34 @@ describe('what the file says, spelled out', () => {
     expect(model({ returnOffsetDays: 9, returnModel: 'COMBINED' })).toBe('COMBINED');
     expect(model({ returnOffsetDays: 9, returnModel: 'SEPARATE' })).toBe('SEPARATE');
     for (const other of ['combined', 'OTHER', '', null, ['COMBINED']]) expect([other, model({ returnOffsetDays: 1, returnModel: other })]).toEqual([other, 'SEPARATE']);
+  });
+
+  test('the through-ticket regimes: three, each a regulatory condition or a tag, declared only when listed', () => {
+    expect([...rules.THROUGH_TICKET_REGIMES]).toEqual(['EU_PRR', 'CIT_AJC', 'RESPLUS']);
+    expect([...rules.THROUGH_TICKET_CONDITIONS]).toEqual(['EU_PRR', 'CIT_AJC']);
+    expect([...rules.THROUGH_TICKET_TAGS]).toEqual(['RESPLUS']);
+    // Each regime is one or the other, never both.
+    expect([...rules.THROUGH_TICKET_CONDITIONS, ...rules.THROUGH_TICKET_TAGS].sort()).toEqual([...rules.THROUGH_TICKET_REGIMES].sort());
+    for (const none of [undefined, null, {}, { throughTicketRegimes: null }, { throughTicketRegimes: [] }, { throughTicketRegimes: 'EU_PRR' }, { throughTicketRegimes: { 0: 'EU_PRR' } }]) {
+      expect([none, rules.declaredThroughTicketRegimes(none)]).toEqual([none, []]);
+    }
+    // In the file's order, each once, without what is no regime.
+    expect(rules.declaredThroughTicketRegimes({ throughTicketRegimes: ['RESPLUS', 'CIV', 'EU_PRR', 'RESPLUS', 'eu_prr', 7] })).toEqual(['EU_PRR', 'RESPLUS']);
+    expect(rules.declaredThroughTicketRegimes({ throughTicketRegimes: ['RESPLUS', 'CIT_AJC', 'EU_PRR'] })).toEqual(['EU_PRR', 'CIT_AJC', 'RESPLUS']);
+  });
+
+  test('the tags offered are sent back at booking only when the switch is true and a declared regime is a tag', () => {
+    const sends = (throughTicketRegimes, throughTicketTagsAtBooking) => rules.sendsThroughTicketTags({ throughTicketRegimes, throughTicketTagsAtBooking });
+    expect(sends(['RESPLUS'], true)).toBe(true);
+    expect(sends(['EU_PRR', 'RESPLUS'], true)).toBe(true);
+    // A regulatory condition is never sent back.
+    expect(sends(['EU_PRR', 'CIT_AJC'], true)).toBe(false);
+    expect(sends([], true)).toBe(false);
+    expect(sends(undefined, true)).toBe(false);
+    expect(sends('RESPLUS', true)).toBe(false);
+    // The switch is a boolean: nothing else is "yes".
+    for (const off of [false, undefined, null, 'true', 'on', 1, {}]) expect([off, sends(['RESPLUS'], off)]).toEqual([off, false]);
+    for (const none of [undefined, null, {}]) expect([none, rules.sendsThroughTicketTags(none)]).toEqual([none, false]);
   });
 
   test('an OSDM version is one or two digits, a dot, one or two digits, and at most a dot and one to three digits', () => {

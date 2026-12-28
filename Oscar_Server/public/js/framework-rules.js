@@ -10,10 +10,10 @@
 // that say whether a framework declares one. One file for the two that read
 // them: the server requires it (src/utils/frameworkGating.js,
 // distributionModes.js, directBooking.js, fareDeclarations.js,
-// tripSearchParameters.js, osdmVersion.js and mandatoryReservation.js take
-// these names from here and export them as before), and scenarios.html loads
-// it before scenarios.js (browser global OscarFrameworkRules), as
-// trip-apply.js is.
+// tripSearchParameters.js, osdmVersion.js, mandatoryReservation.js and
+// throughTickets.js take these names from here and export them), and
+// scenarios.html loads it before scenarios.js (browser global
+// OscarFrameworkRules), as trip-apply.js is.
 //
 // A new value goes here, once. Its text for the editor goes beside the
 // others in scenarios.js, and the server's sentence about it in its module:
@@ -188,6 +188,33 @@
   // #793: framework.mandatoryReservationForm.
   const MANDATORY_FORMS = Object.freeze(['PLACE_SELECTION', 'NONE']);
 
+  // ── Through tickets across carriers (src/utils/throughTickets.js) ────────────
+
+  // #1643: framework.throughTicketRegimes, the regimes under which the provider
+  // sells one ticket over several carriers. Declared only when listed: absent
+  // or empty is none. OSDM names a regime in one of two members of an
+  // admission: `regulatoryConditions` (a closed list: the conditions below)
+  // or `throughTicketTags` (an extensible list: the tags below).
+  const THROUGH_TICKET_REGIMES = Object.freeze(['EU_PRR', 'CIT_AJC', 'RESPLUS']);
+  const THROUGH_TICKET_CONDITIONS = Object.freeze(['EU_PRR', 'CIT_AJC']);
+  const THROUGH_TICKET_TAGS = Object.freeze(['RESPLUS']);
+
+  /** The regimes a framework declares, in THROUGH_TICKET_REGIMES order: none when it lists none. */
+  function declaredThroughTicketRegimes(framework) {
+    const raw = framework?.throughTicketRegimes;
+    return Array.isArray(raw) ? THROUGH_TICKET_REGIMES.filter((r) => raw.includes(r)) : [];
+  }
+
+  /**
+   * #1643: true when the provider wants the through-ticket tags it offered
+   * sent back in the booking request (framework.throughTicketTagsAtBooking).
+   * Read only when a declared regime is a tag: conditions are never sent back.
+   */
+  function sendsThroughTicketTags(framework) {
+    return framework?.throughTicketTagsAtBooking === true
+      && declaredThroughTicketRegimes(framework).some((r) => THROUGH_TICKET_TAGS.includes(r));
+  }
+
   const api = Object.freeze({
     RETURN_MODELS,
     PARTIAL_REFUND_SCOPES,
@@ -214,6 +241,11 @@
     tripSearchParameterDeclared,
     OSDM_VERSION,
     MANDATORY_FORMS,
+    THROUGH_TICKET_REGIMES,
+    THROUGH_TICKET_CONDITIONS,
+    THROUGH_TICKET_TAGS,
+    declaredThroughTicketRegimes,
+    sendsThroughTicketTags,
   });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.OscarFrameworkRules = api;

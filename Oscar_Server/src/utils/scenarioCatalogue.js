@@ -46,6 +46,7 @@ const { fareRequirementsOf, fareMissing, freeUnderAgeOf, versionAtLeast, COMBINA
 const arr = (v) => (Array.isArray(v) ? v : []);
 const { declaredCards } = require('./reductionCards');
 const { declaredProducts, declaredGroupProducts } = require('./namedProducts');
+const { throughTicketValuesOf, throughTicketDeclared, throughTicketWords, THROUGH_TICKET_REGIMES } = require('./throughTickets');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => structuredClone(v);
 const ARMED = new Set(['on', 'true', 'yes', true]);
@@ -105,7 +106,7 @@ const OFFER_OPTION_PROBES = [
 ];
 // The keys of `needs` (#681), in the order dataNeedsOf() writes them.
 const NEEDS_KEYS = ['trip', 'legs', 'return', 'reservations', 'legClasses', 'tariff', 'passengers',
-  'reductionCards', 'providerValues', 'requestedInformation', 'expiry', 'exchangeRoute'];
+  'reductionCards', 'providerValues', 'requestedInformation', 'expiry', 'exchangeRoute', 'throughTicket'];
 
 // #959: the trip an exchange is for, when it names one of its own.
 function exchangeTripOf(scenario) {
@@ -266,6 +267,8 @@ function requirementsOf(scenario, datafile) {
     passengerTypes: types,
     offerRequest: direct ? { form: offerRequestFormOf(scenario, datafile), convertible: false, direct: true } : offerRequestOf(scenario, datafile),
     ...(direct ? { directBooking: directForms } : {}),
+    // #1643: the regulatory conditions and through-ticket tags it expects of the offer it books.
+    ...(throughTicketValuesOf(scenario).length ? { throughTickets: throughTicketValuesOf(scenario) } : {}),
     placeSelectionFlow: placeSelectionFlowOf(scenario),
     // #809: a purchaser written after the booking (POST /bookings/{id}/purchaser).
     purchaserAfterBooking: require('./undeclaredSteps').purchaserAfterBooking(scenario),
@@ -318,7 +321,14 @@ function missingFor(requirements, framework) {
     ...offerRequestMissing(requirements.offerRequest, fw), ...limitsMissing(requirements, fw),
     ...stepsMissing(requirements, fw), ...tripParametersMissing(requirements, fw),
     ...productTagsMissing(requirements, fw), ...directBookingMissing(requirements, fw),
+    ...throughTicketsMissing(requirements, fw),
   ];
+}
+
+// #1643: the regulatory conditions and through-ticket tags the framework does not declare as a regime, each as a sentence.
+function throughTicketsMissing(requirements, fw) {
+  return arr(requirements.throughTickets).filter((value) => !throughTicketDeclared(fw, value))
+    .map((value) => `a through ticket ${throughTicketWords(value)}${THROUGH_TICKET_REGIMES.includes(value) ? '' : ', which no Test Framework can declare'} (Through tickets)`);
 }
 
 // #1524: the forms of direct booking the framework does not declare, each as a sentence.
@@ -492,6 +502,8 @@ function dataNeedsOf(scenario, datafile, facts) {
     expiry: EXPIRY_TESTS.filter(([flag]) => ARMED.has(scenario[flag])).map(([, name]) => name),
     // #959: an exchange to another route needs a second train.
     exchangeRoute: exchangeTripOf(scenario) !== null,
+    // #1643: a journey the provider sells as one ticket under these conditions or tags.
+    throughTicket: throughTicketValuesOf(scenario),
   };
   const out = {};
   for (const key of NEEDS_KEYS) {
@@ -528,6 +540,7 @@ const NEED_PHRASES = {
   requestedInformation: () => 'a trip where the provider asks for passenger details',
   expiry: (v) => (v.length ? `waits for the provider's deadline: ${v.join(', ').toLowerCase().replaceAll('_', ' ')}` : null),
   exchangeRoute: () => 'a second train, on another route, to exchange to',
+  throughTicket: (v) => (v.length ? `a journey over several carriers the provider sells as one ticket (${v.join(', ')})` : null),
 };
 
 /** The needs of an entry, as short phrases for the person copying it. */

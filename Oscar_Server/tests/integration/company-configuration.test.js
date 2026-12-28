@@ -240,6 +240,30 @@ describe('refusals change nothing', () => {
     expectProviderUnchanged();
   });
 
+  // #1643: and its through-ticket regimes.
+  test('a through-ticket regime that is none, or a switch that is no boolean, stops everything; good ones are imported', async () => {
+    const withFramework = (extra) => { const copy = structuredClone(bundle); copy.framework = { ...copy.framework, ...extra }; return copy; };
+    for (const [extra, sentence] of [
+      [{ throughTicketRegimes: ['EU_PRR', 'CIV'] }, 'throughTicketRegimes: CIV is not a through-ticket regime (EU_PRR, CIT_AJC, RESPLUS).'],
+      [{ throughTicketRegimes: 'RESPLUS' }, 'throughTicketRegimes must be a list of regimes (EU_PRR, CIT_AJC, RESPLUS).'],
+      [{ throughTicketRegimes: ['RESPLUS'], throughTicketTagsAtBooking: 1 }, 'throughTicketTagsAtBooking must be true or false.'],
+    ]) {
+      const res = await importInto(TM, withFramework(extra), ALL_IN);
+      expect([extra, res.status, res.body.detail]).toEqual([extra, 400, `The configuration's Test Framework: ${sentence} Nothing was changed.`]);
+      expectProviderUnchanged();
+    }
+    // With the provider's framework kept, the file's framework is not this import's to check: its trains are added.
+    const kept = await importInto(TM, withFramework({ throughTicketRegimes: ['CIV'] }), { scenarios: 'keep', framework: 'keep', testData: 'add' });
+    expect(kept.status).toBe(200);
+    expect(frameworkOf(providerId)).toEqual(PROVIDER_FRAMEWORK);
+    expect(resourcesOf(providerId).length).toBeGreaterThan(1);
+    seedProvider();
+
+    const good = await importInto(TM, withFramework({ throughTicketRegimes: ['CIT_AJC', 'RESPLUS'], throughTicketTagsAtBooking: true }), ALL_IN);
+    expect(good.status).toBe(200);
+    expect(frameworkOf(providerId)).toMatchObject({ throughTicketRegimes: ['CIT_AJC', 'RESPLUS'], throughTicketTagsAtBooking: true });
+  });
+
   test('a template added in the data file stops everything', async () => {
     const templated = structuredClone(bundle);
     templated.datafile.scenarios[0].description = 'see {{access_token}}';
