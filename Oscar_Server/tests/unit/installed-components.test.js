@@ -164,6 +164,28 @@ describe('what Node carries, the image\'s system and the vendored script', () =>
     expect(C.vendoredPart('| Version | **1.2.3** |', 'folder')).toEqual({ name: 'folder', version: '1.2.3', licence: '' });
   });
 
+  test('a notice\'s table is read row by row: the first row of a label, whatever its case; a link is its words', () => {
+    const notice = ['# A notice', '', '| | |', '|---|---|', '  | PACKAGE | [`the-name`](https://example.org/a(b)) |', 'x | Version | 7.7.7 |', '| version | **3.12.0** |', '| Version | 9.9.9 |',
+      '| License | *ISC* (see [the file](./LICENSE)) |', '| Version only two bars', 'Version | 1 | 2 |'].join('\n');
+    expect(C.vendoredPart(notice, 'folder')).toEqual({ name: 'the-name)', version: '3.12.0', licence: 'ISC (see the file)' });
+    // Brackets that are no link stay; a link's opening is the bracket nearest before its address.
+    expect(C.vendoredPart('| Version | [a] b [c](u) |', 'f').version).toBe('[a] b c');
+    expect(C.vendoredPart('| Version | 1](u) and [2](v) |', 'f').version).toBe('1](u) and 2');
+    expect(C.vendoredPart('| Version | [1.0](never closed |', 'f').version).toBe('[1.0](never closed');
+    expect(C.vendoredPart('| Version |  |', 'f')).toBeNull();
+    expect(C.vendoredPart(undefined, 'f')).toBeNull();
+  });
+
+  test('a notice of any size or shape is read in a time that follows its size', () => {
+    const t0 = process.hrtime.bigint();
+    for (const filler of ['[', '](', '[](', '|', '| Version |', '[a]('.repeat(3)]) {
+      const big = filler.repeat(Math.ceil(600000 / filler.length));
+      C.vendoredPart(`| Version | ${big} |\n${big}\n| ${big} | 1 |`, 'f');
+      C.vendoredPart(big, 'f');
+    }
+    expect(Number(process.hrtime.bigint() - t0) / 1e6).toBeLessThan(2000);
+  });
+
   test('licences counted, the most common first, then by name', () => {
     expect(C.licenceCounts([{ licence: 'MIT' }, { licence: '' }, { licence: 'ISC' }, { licence: 'MIT' }, { licence: 'Apache-2.0' }]))
       .toEqual([{ licence: 'MIT', count: 2 }, { licence: '', count: 1 }, { licence: 'Apache-2.0', count: 1 }, { licence: 'ISC', count: 1 }]);
