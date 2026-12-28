@@ -32,6 +32,7 @@ const { selfSigned, trust } = require('../helpers/self-signed');
 const { MAIL_KEYS } = require('../../src/utils/mailSettings');
 const { smtpSends } = require('../../src/utils/metrics');
 const mailer = require('../../src/utils/mailer');
+const { refusedSender } = require('../../src/utils/mailSender');
 const { tellOwner } = require('../../src/api/helpers/loginLock');
 
 const USER = 'relay-login@example.org';
@@ -298,6 +299,8 @@ describe('the sender setting, SMTP_FROM', () => {
 
     expect(server.sessions[0].from).toBe(address);
     expect(header(server.sessions[0].message, 'From')).toBe(shown);
+    // Server Config and the start line say nothing of it (utils/mailSender.js).
+    expect(refusedSender(setting)).toBeNull();
   });
 
   // nodemailer 11 sends nothing under a sender it cannot read as one
@@ -315,6 +318,9 @@ describe('the sender setting, SMTP_FROM', () => {
 
     expect(err).toMatchObject({ code: 'EENVELOPE', command: 'API' });
     expect(err.message).toMatch(/^Invalid sender /);
+    // What Server Config and the start line say beforehand is this refusal,
+    // and names the same text (utils/mailSender.js).
+    expect(err.message).toBe(`Invalid sender ${JSON.stringify(refusedSender(setting))}`);
     expect(server.sessions).toHaveLength(0);
     expect(counted).toHaveBeenCalledWith({ result: 'failure', kind: 'account_security' });
   });

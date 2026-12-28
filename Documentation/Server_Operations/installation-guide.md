@@ -456,6 +456,14 @@ installed site is yours, and no release changes it. In this order:
 Running certbot again for the site (`certbot --nginx`) may write its listener
 again: run the HTTP/2 command after it.
 
+Done this way on production on 2026-12-28, at release 2026.737. The daily
+check read `ok` on its nine lines once installed again, and again after the
+reload; `sudo nginx -t` took the site. Of step 7's two commands, `curl`
+printed `HTTP/2`, and `ss` printed two lines for the one connection nginx
+kept: nginx's own, to `127.0.0.1:3001`, and the one by which Docker passes it
+on to the server's container, to the container's address. On a Docker host,
+two lines can be one kept connection.
+
 ---
 
 ## 7. Smoke-test
