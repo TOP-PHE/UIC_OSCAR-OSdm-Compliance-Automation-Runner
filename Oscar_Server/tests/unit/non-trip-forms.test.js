@@ -22,6 +22,7 @@ const { derivedCapability, CAPABILITIES } = require('../../src/utils/capabilitie
 const { facetsOf } = require('../../src/utils/runFilters');
 const R = require('../../src/utils/referenceConfiguration');
 const { OscarFrameworkRules } = require('../helpers/page-constant');
+const { pageScript } = require('../helpers/page-source');
 
 const datafile = {
   tripRequirements: [
@@ -208,7 +209,7 @@ describe('the products sold without a trip', () => {
 });
 
 describe('the Test Config page', () => {
-  const page = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').replaceAll('\r\n', '\n');
+  const page = pageScript('scenarios').replaceAll('\r\n', '\n');
   const lines = page.split('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));

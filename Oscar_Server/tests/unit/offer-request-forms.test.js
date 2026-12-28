@@ -26,6 +26,7 @@ const {
 const { catalogueFor, catalogueDatafile, requirementsOf, missingFor } = require('../../src/utils/scenarioCatalogue');
 const { adaptCatalogueDatafile } = require('../../src/utils/catalogueMatch');
 const { planCopy, applyCopy } = require('../../src/utils/scenarioCopy');
+const { pageScript } = require('../helpers/page-source');
 
 const DATA = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'data_base');
 const catalogue = JSON.parse(fs.readFileSync(path.join(DATA, 'scenario_catalogue.json'), 'utf8'));
@@ -273,7 +274,7 @@ describe('#748 — the copy of a catalogue search as a specification', () => {
 });
 
 describe('#748 — the Test Framework page', () => {
-  const page = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').replaceAll('\r\n', '\n');
+  const page = pageScript('scenarios').replaceAll('\r\n', '\n');
   const lines = page.split('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));

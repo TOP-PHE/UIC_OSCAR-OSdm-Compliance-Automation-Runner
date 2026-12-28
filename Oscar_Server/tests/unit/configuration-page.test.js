@@ -15,9 +15,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { pageScript } = require('../helpers/page-source');
 
 const PUBLIC = path.join(__dirname, '..', '..', 'public');
-const source = fs.readFileSync(path.join(PUBLIC, 'js', 'scenarios.js'), 'utf8');
+const source = pageScript('scenarios');
 const html = fs.readFileSync(path.join(PUBLIC, 'scenarios.html'), 'utf8');
 
 function loadFunction(name, context = {}) {

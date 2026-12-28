@@ -13,12 +13,11 @@
  * run's copy, and chosen on the Test Framework page.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const { MANDATORY_FORMS, frameworkMandatoryForm, withMandatoryReservationForm } = require('../../src/utils/mandatoryReservation');
 const sr = require('../../../Bruno_Collection/library-bruno/seatReservations.js');
 const { pageConstant, pageTableTexts } = require('../helpers/page-constant');
+const { pageScript } = require('../helpers/page-source');
 
 describe('#793 the server\'s rule', () => {
   test('the forms are the collection\'s', () => {
@@ -43,7 +42,7 @@ describe('#793 the server\'s rule', () => {
 });
 
 describe('#793 the Test Framework page', () => {
-  const lines = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').split('\n');
+  const lines = pageScript('scenarios').split('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));
     const end = lines.findIndex((l, i) => i > start && l === '}');

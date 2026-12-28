@@ -43,4 +43,30 @@ function pageSource(file) {
   });
 }
 
-module.exports = { pageSource, PUBLIC_DIR };
+/**
+ * The files of a page's script, as `public/` names them and in the order the
+ * page loads them: `js/<page>.js`, then each `js/<page>-<part>.js` (#1728).
+ */
+function pageScriptFiles(page) {
+  const html = fs.readFileSync(path.join(PUBLIC_DIR, `${page}.html`), 'utf8');
+  const files = [];
+  for (const [, name] of html.matchAll(OWN_SCRIPT)) {
+    if (name === page || name.startsWith(`${page}-`)) files.push(`js/${name}.js`);
+  }
+  if (files[0] !== `js/${page}.js`) throw new Error(`${page}.html does not load /js/${page}.js before the other files of its script`);
+  return files;
+}
+
+/**
+ * A page's script as one text (#1728): its files one after another, in the
+ * order the page loads them, each as it is on the disk. A test that looks
+ * for a function, a table or a line of the page's script reads it here,
+ * whichever file a cut has put it in. Every top-level function of these
+ * files starts and ends at column 0, so a function lifted from this text by
+ * its first and last line is the function of one file.
+ */
+function pageScript(page) {
+  return pageScriptFiles(page).map((rel) => fs.readFileSync(path.join(PUBLIC_DIR, rel), 'utf8')).join('');
+}
+
+module.exports = { pageSource, pageScript, pageScriptFiles, PUBLIC_DIR };

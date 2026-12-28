@@ -14,6 +14,7 @@
  */
 
 const path = require('node:path');
+const { pageScript } = require('../helpers/page-source');
 
 const LIB = path.resolve(__dirname, '../../../Bruno_Collection/library-bruno');
 const L = require(path.join(LIB, 'lostItems.js'));
@@ -198,9 +199,8 @@ describe('requestedInformation: a card\'s number (#1266)', () => {
 });
 
 describe('the Test Config fields', () => {
-  const fs = require('node:fs');
   const vm = require('node:vm');
-  const source = fs.readFileSync(path.resolve(__dirname, '../../public/js/scenarios.js'), 'utf8');
+  const source = pageScript('scenarios');
   function loadFunction(name, context) {
     const lines = source.split('\n');
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));

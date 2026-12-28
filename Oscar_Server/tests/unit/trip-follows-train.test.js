@@ -14,10 +14,9 @@
  * the set as saved.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const TripApply = require('../../public/js/trip-apply');
+const { pageScript } = require('../helpers/page-source');
 
 const BEFORE = {
   originURN: 'urn:uic:stn:8500010', destinationURN: 'urn:uic:stn:8503000', operatorCode: 'X',
@@ -71,7 +70,7 @@ describe('#787 trips built from a train set', () => {
 });
 
 describe('#787 the Test Config page', () => {
-  const lines = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').split('\n');
+  const lines = pageScript('scenarios').split('\n');
   const source = lines.join('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));

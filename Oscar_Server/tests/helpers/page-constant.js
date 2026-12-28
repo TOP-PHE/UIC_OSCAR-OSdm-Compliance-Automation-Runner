@@ -25,14 +25,13 @@
  * the wrong place does not parse, and the test fails on it.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 
-const PAGE = path.resolve(__dirname, '../../public/js/scenarios.js');
+const { pageScript } = require('./page-source');
 const OscarFrameworkRules = require('../../public/js/framework-rules.js');
 
-const pageLines = () => fs.readFileSync(PAGE, 'utf8').replaceAll('\r\n', '\n').split('\n');
+// The page's script whole: its files one after another, in the order the page loads them (#1728).
+const pageLines = () => pageScript('scenarios').replaceAll('\r\n', '\n').split('\n');
 
 function statementOf(lines, name) {
   const start = lines.findIndex((l) => l.startsWith(`const ${name} = `));

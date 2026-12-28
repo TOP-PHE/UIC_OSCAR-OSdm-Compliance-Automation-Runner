@@ -251,8 +251,13 @@ describe('the nginx example keeps its connections to the server (#1727)', () => 
     expect(busy).toBeLessThanOrEqual((Number(count) - 1) * size);
     // What the comment says is what the lines give.
     expect(example).toContain('With these sizes an answer of up to 1 MB stays in memory');
-    // The Test Config script, the longest page script, is within it.
-    expect(fs.statSync(path.join(REPO, 'Oscar_Server/public/js/scenarios.js')).size).toBeLessThan(first + Number(count) * size);
+    // The longest page script is within it: the first file of Test Config's
+    // script, which was one file until #1728.
+    const scripts = path.join(REPO, 'Oscar_Server/public/js');
+    const sizes = fs.readdirSync(scripts).filter((f) => f.endsWith('.js')).map((f) => [fs.statSync(path.join(scripts, f)).size, f]);
+    const [longest, name] = sizes.reduce((a, b) => (b[0] > a[0] ? b : a));
+    expect(name).toBe('scenarios.js');
+    expect(longest).toBeLessThan(first + Number(count) * size);
   });
 
   test('every rule the file had is still there', () => {

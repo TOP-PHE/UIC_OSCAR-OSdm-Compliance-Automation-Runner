@@ -25,11 +25,10 @@
  * and the next line that is just `}`.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
+const { pageScript } = require('../helpers/page-source');
 
-const SOURCE = fs.readFileSync(path.resolve(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8')
+const SOURCE = pageScript('scenarios')
   .replaceAll('\r\n', '\n').split('\n');
 
 function sourceOf(name) {

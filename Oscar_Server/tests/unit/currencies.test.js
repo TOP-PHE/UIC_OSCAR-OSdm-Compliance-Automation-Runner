@@ -21,6 +21,7 @@ const { currenciesOf, currencyDeclared, currencyNotSold, NOT_SOLD_CANDIDATES } =
 const { annotateDatafile } = require('../../src/utils/frameworkGating');
 const { catalogueFor } = require('../../src/utils/scenarioCatalogue');
 const { withCurrencies } = require('../../src/utils/catalogueMatch');
+const { pageScript } = require('../helpers/page-source');
 
 const LIB = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'library-bruno');
 const DATA = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'data_base');
@@ -118,7 +119,7 @@ describe('#781 the catalogue\'s currency entries', () => {
 });
 
 describe('#781 the Test Framework page', () => {
-  const lines = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').split('\n');
+  const lines = pageScript('scenarios').split('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));
     const end = lines.findIndex((l, i) => i > start && l === '}');

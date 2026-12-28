@@ -25,6 +25,7 @@ const { adaptCatalogueDatafile } = require('../../src/utils/catalogueMatch');
 
 global.bru = { getEnvVar: () => undefined, setEnvVar: () => {}, getVar: () => undefined, setVar: () => {} };
 const sp = require('../../../Bruno_Collection/library-bruno/scenarioParser.js');
+const { pageScript } = require('../helpers/page-source');
 
 const DATA = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'data_base');
 const MAIN = { passengerUpdateScope: 'MAIN' };
@@ -125,7 +126,7 @@ describe('a checklist\'s A3.5 goes into the framework', () => {
 });
 
 describe('the Test Framework page', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8');
+  const src = pageScript('scenarios');
 
   test('a labelled box under the passenger update, checked when the framework says MAIN', () => {
     expect(src).toContain('<label class="fw-subsection-label" for="fw-passenger-update-main"');

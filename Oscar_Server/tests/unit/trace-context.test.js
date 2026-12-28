@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const TC = require('../../public/js/trace-context.js');
 const BT = require('../../../Bruno_Collection/library-bruno/traceContext.js');
+const { pageScript } = require('../helpers/page-source');
 
 const LIB = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'library-bruno');
 const TRACEPARENT = /^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$/;
@@ -365,7 +366,7 @@ describe('wiring', () => {
 
 describe('the Test Framework page (scenarios.js)', () => {
   const vm = require('node:vm');
-  const lines = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').split('\n');
+  const lines = pageScript('scenarios').split('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));
     const end = lines.findIndex((l, i) => i > start && l === '}');

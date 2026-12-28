@@ -10,11 +10,10 @@
 // #813: the journey probe's result in Test Config. Text from the provider is
 // escaped; the button is the Test Manager's and only on a saved journey.
 
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
+const { pageScript } = require('../helpers/page-source');
 
-const source = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8');
+const source = pageScript('scenarios');
 
 function loadFunction(name, context = {}) {
   const lines = source.split('\n');

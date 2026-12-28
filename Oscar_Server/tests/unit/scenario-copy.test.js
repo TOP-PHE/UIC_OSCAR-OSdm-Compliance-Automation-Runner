@@ -14,6 +14,7 @@
 
 const { planCopy, applyCopy } = require('../../src/utils/scenarioCopy');
 const TripApply = require('../../public/js/trip-apply');
+const { pageScript } = require('../helpers/page-source');
 
 const TRAINS = [
   { id: 't1', resource_type: 'TRAIN', label: 'IC Basel-Paris', data: {
@@ -245,7 +246,7 @@ describe('trip-apply', () => {
   });
 
   test('scenarios.js fills trips through this module', () => {
-    const src = require('fs').readFileSync(require('path').join(__dirname, '../../public/js/scenarios.js'), 'utf8');
+    const src = pageScript('scenarios');
     expect(src).toContain('OscarTripApply.applyTrainService(t, picked.d, picked.svc)');
     expect(src).toContain('return OscarTripApply.normalizeTrainData(d);');
     expect(src).toContain('return OscarTripApply.journeyToTripLegs(j, wizData.resources);');

@@ -19,6 +19,7 @@ const { createBooking, confirmBooking } = require('../../../OSDM_Simulator/src/o
 const { createRefundOffers, confirmRefundOffer } = require('../../../OSDM_Simulator/src/osdm/refunds');
 const { loadProviders } = require('../../../OSDM_Simulator/src/config');
 const { withBrunoExpect } = require('../helpers/bruno-chai.js');
+const { pageScript } = require('../helpers/page-source');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const gamma = loadProviders(path.join(ROOT, 'OSDM_Simulator', 'providers')).get('gamma');
@@ -347,7 +348,7 @@ describe('the wiring', () => {
 
 describe('the Test Config field (#907)', () => {
   const vm = require('node:vm');
-  const source = fs.readFileSync(path.join(ROOT, 'Oscar_Server/public/js/scenarios.js'), 'utf8');
+  const source = pageScript('scenarios');
   function loadFunction(name, context) {
     const lines = source.split('\n');
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));
