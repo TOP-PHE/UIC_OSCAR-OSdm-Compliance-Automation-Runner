@@ -293,6 +293,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
 - `parseScenarioData()` is split by stage
 - `postCreateBookingResponse()` is split by stage
 - The checks of one after-sales condition are `checkAfterSalesCondition()`, for the three kinds of offer part
+- The checks of an offer's parts are `offerParts.js` and an offer's flexibility is `offerFlexibility.js`; `offers.js` still exports both
 - A library module takes what it uses from the module that defines it; one name is still read from the global object
   - A step's script has a global object of its own.
   - So a call behind `typeof name === 'function'` is a call that is not made, without a word, wherever the module is not loaded.
@@ -880,7 +881,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 | `Oscar_Server/public/js/scenario-access.js` | the editor's read-only rule (`OscarScenarioAccess`): ownership pinned to `datafileOwnership.js`, plus the view-only allowlist for read-only cards — browser global and CommonJS, v1.11.203 (#515) |
 | `tests/unit/scenario-access.test.js` | client/server ownership parity + default-deny lock + `scenarios.js` wiring checks (no DOM harness exists for `public/`) |
 | `Oscar_Server/public/js/findings.js` | Test Findings & Open Points page |
-| `Bruno_Collection/library-bruno/*.js` | shared validators run inside Bruno: `scenarioParser`, `requestsBuilder`, `offers`, `bookings`, `refunds`, `exchanges`, `testCapture` (`bruTest()` assertion capture), `displays` (masked logging), `reportGenerator`/`mergeReport`, `loopback`, `osdmEnums` |
+| `Bruno_Collection/library-bruno/*.js` | shared validators run inside Bruno: `scenarioParser`, `requestsBuilder`, `offers` (the checks of the chosen offer's parts are `offerParts` since #1728), `bookings`, `refunds`, `exchanges`, `testCapture` (`bruTest()` assertion capture), `displays` (masked logging), `reportGenerator`/`mergeReport`, `loopback`, `osdmEnums` |
 | `Bruno_Collection/json_validator/datafile.schema.json` | datafile JSON-schema contract |
 | `compatibility.json`, `CHANGELOG.md` | version-pairing ledger + full release history |
 | `sonar-project.properties` | SonarCloud scope/exclusions + the custom "OSCAR Gate" thresholds (ratcheted 35%→83% new-coverage / <4% duplication as the coverage push landed — see `tests-and-code-quality.md`) |

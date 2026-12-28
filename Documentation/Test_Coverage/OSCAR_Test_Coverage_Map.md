@@ -145,7 +145,7 @@ Independent suite that may run before SALE. Two-layer compliance: **Layer 1** (`
 - Auth: `Bearer {{access_token}}`, `Content-Type: application/json;version={{osdmVersion}}`, `Requestor` header (RICS URN)
 - Paxone exception: `requestedFulfillmentOptions` omitted when empty (vs other vendors that pass `[]`)
 
-**Response checks** (`library-bruno/offers.js::postOfferResponse`):
+**Response checks** (`library-bruno/offers.js::postOfferResponse`; the checks of the chosen offer's parts, `validateOfferParts`, `validateAdmissions`, `validateReservations` and `validateAncillaries`, are in `library-bruno/offerParts.js` since OTST_V2.0.300):
 - HTTP 200 assertion; retry up to 3× when `offers[]` is empty before skipping to next scenario
 - `checkWarningsAndProblems` — surfaces `warnings` + `problems[]` (RFC-9457 fields: code/type/title/status/detail/pointers)
 - Per-offer: `offerId` non-empty string; `createdOn` valid ISO datetime; `passengerRefs[]` non-empty AND count matches requested passenger count

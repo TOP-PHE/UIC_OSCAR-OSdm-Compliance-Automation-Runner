@@ -70,12 +70,20 @@
       "count": 1
     }
   },
-  "Bruno_Collection/library-bruno/offers.js": {
+  "Bruno_Collection/library-bruno/offerParts.js": {
     "complexity": {
-      "count": 12
+      "count": 3
     },
     "max-lines-per-function": {
-      "count": 6
+      "count": 5
+    }
+  },
+  "Bruno_Collection/library-bruno/offers.js": {
+    "complexity": {
+      "count": 9
+    },
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "Bruno_Collection/library-bruno/osdmCompliance.js": {
