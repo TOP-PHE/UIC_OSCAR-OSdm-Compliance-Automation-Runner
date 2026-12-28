@@ -385,7 +385,7 @@ describe('the negative fare requests (#905)', () => {
       expect(read(file)).toContain('"bookMode", "expectFares", "fareOfferId"');
     }
     expect(read('Bruno_Collection/library-bruno/requestsBuilder.js')).toContain('const requestedSections = tripType === "NON_TRIP" ? null : sectionsToSend(parseEnvJson("requestedSections", null), parseEnvJson("offerSearchCriteria", null));');
-    const src = read('Oscar_Server/public/js/scenarios.js');
+    const src = pageScript('scenarios');
     expect(src).toContain("buildSelect(idx, 'expectFares', 'Fares expected', ENUMS.expectFares,");
     expect(src).toContain("expectFares:                       [null, 'false'],");
     const schema = JSON.parse(read('Bruno_Collection/json_validator/datafile.schema.json'));
@@ -474,7 +474,7 @@ describe('the requested sections against the trip (#904)', () => {
       expect(read(file)).toContain('"__fareSectionsOutside", "__chosenTripLegs"');
     }
     const vm = require('vm');
-    const src = read('Oscar_Server/public/js/scenarios.js');
+    const src = pageScript('scenarios');
     const lines = src.split('\n');
     const start = lines.findIndex((l) => l.startsWith('function fareInternationalField('));
     const end = lines.findIndex((l, i) => i > start && l === '}');
