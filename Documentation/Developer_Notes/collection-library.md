@@ -259,6 +259,30 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   did, and failed on the split): run every test file that names the module,
   not only its own. `mutate-jest-file.js` tries the trace campaign's faults
   against a Jest file (a copy of module and test per fault, one Jest run).
+- **The checks of one after-sales condition are `checkAfterSalesCondition()`,
+  for the three kinds of offer part** (#1728, OTST_V2.0.299).
+  `validateAdmissions()`, `validateReservations()` and
+  `validateAncillaries()` each held the same 45 lines; each now calls the one
+  function of `offers.js`, inside the part's own check, so an expectation
+  that fails there fails that check as before. It takes the sum of the fees
+  counted so far, which each validator reads from the run's variables, and
+  returns it: the fee of a condition of the scenario's own after-sales kind
+  is added and kept in the run's variables. **A new check of an after-sales
+  condition goes in that function**, once for the three. **How it was
+  proved** (the #1388 method, scratch scripts): `trace.js` loads the
+  `offers.js` of the old and of the new tree with a recording `bru`, a fixed
+  clock and chai's own `expect`, and runs the four part validators in the
+  step's order on **the offers a simulator replay received** (the raw runs
+  of the 224 `_38` scenarios hold 815 distinct ones) and on seeded variants
+  of them. **The simulator's offers hold few after-sales conditions, no
+  place and one form of requested information**: the variants add them
+  (fees, dates, places, the simulator's real requested-information
+  expressions, an admission naming an ancillary), or most of the validators'
+  lines are never run. **An expectation outside `test()` shows by its
+  message, and only when it fails**: a value that fails it must be among the
+  cases (a date given as a number), or a fault in that line is not seen.
+  `bruno-offer-parts.test.js` runs every line of the four validators; the
+  whole suite ran 291 of their 726 before it.
 - **A library module takes what it uses from the module that defines it;
   one name is still read from the global object** (M6 of the #221
   review, OTST_V2.0.287: 3 names, from 32; OTST_V2.0.288: 2;

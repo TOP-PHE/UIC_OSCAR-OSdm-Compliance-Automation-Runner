@@ -1248,6 +1248,67 @@ function validateOfferParts(selectedOffer) {
   if (_riProbeTargets.length) bru.setEnvVar('requestedInfoProbeTargets', JSON.stringify(_riProbeTargets));
 }
 
+/**
+ * The checks of one after-sales condition of an offer part: the same for an
+ * admission, a reservation and an ancillary. One function since #1728; the
+ * three validators below each held these lines. It is called inside the
+ * part's own check, so an expectation that fails here fails that check, and
+ * the conditions after it are not read.
+ *
+ * The third argument is the sum of the fees counted so far for the sale. The
+ * fee of this condition is added to it when the condition is of the
+ * scenario's own after-sales kind; the sum is then kept in the environment.
+ * The sum is returned in either case.
+ */
+function checkAfterSalesCondition(condition, condIndex, admissionReservationAncillaryOfferPartsAftersalesConditions) {
+  // Validate condition type
+  expect(condition.condition, `afterSalesCondition[${condIndex}].condition should exist`).to.exist;
+  expect(condition.condition, `afterSalesCondition[${condIndex}].condition should be REFUND, EXCHANGE or PLACE_CHANGE (OSDM: AfterSaleConditionType)`).to.be.oneOf(['REFUND', 'EXCHANGE', 'PLACE_CHANGE']);
+  validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].condition: ${condition.condition}`);
+
+  // Validate validFrom
+  if (condition.validFrom) {
+    const validFromDate = new Date(condition.validFrom);
+    if (!Number.isNaN(validFromDate.getTime())) {
+      expect(condition.validFrom, `afterSalesCondition[${condIndex}].validFrom should be a valid date`).to.be.a('string');
+      validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].validFrom: ${condition.validFrom}`);
+    } else {
+      validationLogger(`[WARNING] afterSalesCondition[${condIndex}].validFrom has invalid date format: ${condition.validFrom}`);
+    }
+  }
+
+  // Validate validUntil
+  if (condition.validUntil) {
+    const validUntilDate = new Date(condition.validUntil);
+    if (!Number.isNaN(validUntilDate.getTime())) {
+      expect(condition.validUntil, `afterSalesCondition[${condIndex}].validUntil should be a valid date`).to.be.a('string');
+      validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].validUntil: ${condition.validUntil}`);
+    } else {
+      validationLogger(`[WARNING] afterSalesCondition[${condIndex}].validUntil has invalid date format: ${condition.validUntil}`);
+    }
+  }
+
+  // Validate afterSaleFee structure
+  if (condition.afterSaleFee) {
+    expect(condition.afterSaleFee, `afterSalesCondition[${condIndex}].afterSaleFee should exist`).to.be.an('object');
+    expect(condition.afterSaleFee.currency, `afterSalesCondition[${condIndex}].afterSaleFee.currency should exist`).to.exist;
+    expect(condition.afterSaleFee.amount, `afterSalesCondition[${condIndex}].afterSaleFee.amount should be a number`).to.be.a('number');
+    expectScale(condition.afterSaleFee.scale, `afterSalesCondition[${condIndex}].afterSaleFee.scale should be a number, null or absent (nullable per OSDM)`);
+    validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].afterSaleFee: ${condition.afterSaleFee.amount} ${condition.afterSaleFee.currency}`);
+
+    const scenarioType = bru.getEnvVar("scenarioType") || "";
+    // The fee counts when the condition is for the scenario's own after-sales kind.
+    if ((scenarioType.includes("REFUND") && condition.condition === "REFUND") ||
+        (scenarioType.includes("EXCHANGE") && condition.condition === "EXCHANGE")) {
+      admissionReservationAncillaryOfferPartsAftersalesConditions += condition.afterSaleFee.amount;
+      bru.setEnvVar("admissionReservationAncillaryOfferPartsAftersalesConditions", admissionReservationAncillaryOfferPartsAftersalesConditions);
+    }
+  } else {
+    validationLogger(`[WARNING] afterSalesCondition[${condIndex}].afterSaleFee is missing`);
+  }
+  return admissionReservationAncillaryOfferPartsAftersalesConditions;
+}
+
 // Admission validation
 function validateAdmissions(selectedOffer) {
   validationLogger("[DEBUG] ➤ validateAdmissions");
@@ -1388,51 +1449,7 @@ function validateAdmissions(selectedOffer) {
           admission.afterSalesConditions.forEach((condition, condIndex) => {
             validationLogger(`[DEBUG] Validating afterSalesCondition[${condIndex}] for admission ${admission.id}`);
 
-            // Validate condition type
-            expect(condition.condition, `afterSalesCondition[${condIndex}].condition should exist`).to.exist;
-            expect(condition.condition, `afterSalesCondition[${condIndex}].condition should be REFUND, EXCHANGE or PLACE_CHANGE (OSDM: AfterSaleConditionType)`).to.be.oneOf(['REFUND', 'EXCHANGE', 'PLACE_CHANGE']);
-            validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].condition: ${condition.condition}`);
-
-            // Validate validFrom
-            if (condition.validFrom) {
-              const validFromDate = new Date(condition.validFrom);
-              if (!Number.isNaN(validFromDate.getTime())) {
-                expect(condition.validFrom, `afterSalesCondition[${condIndex}].validFrom should be a valid date`).to.be.a('string');
-                validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].validFrom: ${condition.validFrom}`);
-              } else {
-                validationLogger(`[WARNING] afterSalesCondition[${condIndex}].validFrom has invalid date format: ${condition.validFrom}`);
-              }
-            }
-
-            // Validate validUntil
-            if (condition.validUntil) {
-              const validUntilDate = new Date(condition.validUntil);
-              if (!Number.isNaN(validUntilDate.getTime())) {
-                expect(condition.validUntil, `afterSalesCondition[${condIndex}].validUntil should be a valid date`).to.be.a('string');
-                validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].validUntil: ${condition.validUntil}`);
-              } else {
-                validationLogger(`[WARNING] afterSalesCondition[${condIndex}].validUntil has invalid date format: ${condition.validUntil}`);
-              }
-            }
-
-            // Validate afterSaleFee structure
-            if (condition.afterSaleFee) {
-              expect(condition.afterSaleFee, `afterSalesCondition[${condIndex}].afterSaleFee should exist`).to.be.an('object');
-              expect(condition.afterSaleFee.currency, `afterSalesCondition[${condIndex}].afterSaleFee.currency should exist`).to.exist;
-              expect(condition.afterSaleFee.amount, `afterSalesCondition[${condIndex}].afterSaleFee.amount should be a number`).to.be.a('number');
-              expectScale(condition.afterSaleFee.scale, `afterSalesCondition[${condIndex}].afterSaleFee.scale should be a number, null or absent (nullable per OSDM)`);
-              validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].afterSaleFee: ${condition.afterSaleFee.amount} ${condition.afterSaleFee.currency}`);
-
-              const scenarioType = bru.getEnvVar("scenarioType") || "";
-              // The fee counts when the condition is for the scenario's own after-sales kind.
-              if ((scenarioType.includes("REFUND") && condition.condition === "REFUND") ||
-                  (scenarioType.includes("EXCHANGE") && condition.condition === "EXCHANGE")) {
-                admissionReservationAncillaryOfferPartsAftersalesConditions += condition.afterSaleFee.amount;
-                bru.setEnvVar("admissionReservationAncillaryOfferPartsAftersalesConditions", admissionReservationAncillaryOfferPartsAftersalesConditions);
-              }
-            } else {
-              validationLogger(`[WARNING] afterSalesCondition[${condIndex}].afterSaleFee is missing`);
-            }
+            admissionReservationAncillaryOfferPartsAftersalesConditions = checkAfterSalesCondition(condition, condIndex, admissionReservationAncillaryOfferPartsAftersalesConditions);
           });
         });
       } else {
@@ -1623,51 +1640,7 @@ function validateReservations(selectedOffer) {
 
           reservation.afterSalesConditions.forEach((condition, condIndex) => {
             validationLogger(`[DEBUG] Validating afterSalesCondition[${condIndex}] for reservation ${reservation.id}`);
-            // Validate condition type
-            expect(condition.condition, `afterSalesCondition[${condIndex}].condition should exist`).to.exist;
-            expect(condition.condition, `afterSalesCondition[${condIndex}].condition should be REFUND, EXCHANGE or PLACE_CHANGE (OSDM: AfterSaleConditionType)`).to.be.oneOf(['REFUND', 'EXCHANGE', 'PLACE_CHANGE']);
-            validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].condition: ${condition.condition}`);
-
-            // Validate validFrom
-            if (condition.validFrom) {
-              const validFromDate = new Date(condition.validFrom);
-              if (!Number.isNaN(validFromDate.getTime())) {
-                expect(condition.validFrom, `afterSalesCondition[${condIndex}].validFrom should be a valid date`).to.be.a('string');
-                validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].validFrom: ${condition.validFrom}`);
-              } else {
-                validationLogger(`[WARNING] afterSalesCondition[${condIndex}].validFrom has invalid date format: ${condition.validFrom}`);
-              }
-            }
-
-            // Validate validUntil
-            if (condition.validUntil) {
-              const validUntilDate = new Date(condition.validUntil);
-              if (!Number.isNaN(validUntilDate.getTime())) {
-                expect(condition.validUntil, `afterSalesCondition[${condIndex}].validUntil should be a valid date`).to.be.a('string');
-                validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].validUntil: ${condition.validUntil}`);
-              } else {
-                validationLogger(`[WARNING] afterSalesCondition[${condIndex}].validUntil has invalid date format: ${condition.validUntil}`);
-              }
-            }
-
-            // Validate afterSaleFee structure
-            if (condition.afterSaleFee) {
-              expect(condition.afterSaleFee, `afterSalesCondition[${condIndex}].afterSaleFee should exist`).to.be.an('object');
-              expect(condition.afterSaleFee.currency, `afterSalesCondition[${condIndex}].afterSaleFee.currency should exist`).to.exist;
-              expect(condition.afterSaleFee.amount, `afterSalesCondition[${condIndex}].afterSaleFee.amount should be a number`).to.be.a('number');
-              expectScale(condition.afterSaleFee.scale, `afterSalesCondition[${condIndex}].afterSaleFee.scale should be a number, null or absent (nullable per OSDM)`);
-              validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].afterSaleFee: ${condition.afterSaleFee.amount} ${condition.afterSaleFee.currency}`);
-
-              const scenarioType = bru.getEnvVar("scenarioType") || "";
-              // The fee counts when the condition is for the scenario's own after-sales kind.
-              if ((scenarioType.includes("REFUND") && condition.condition === "REFUND") ||
-                  (scenarioType.includes("EXCHANGE") && condition.condition === "EXCHANGE")) {
-                admissionReservationAncillaryOfferPartsAftersalesConditions += condition.afterSaleFee.amount;
-                bru.setEnvVar("admissionReservationAncillaryOfferPartsAftersalesConditions", admissionReservationAncillaryOfferPartsAftersalesConditions);
-              }
-            } else {
-              validationLogger(`[WARNING] afterSalesCondition[${condIndex}].afterSaleFee is missing`);
-            }
+            admissionReservationAncillaryOfferPartsAftersalesConditions = checkAfterSalesCondition(condition, condIndex, admissionReservationAncillaryOfferPartsAftersalesConditions);
           });
         });
       } else {
@@ -1712,51 +1685,7 @@ function validateAncillaries(selectedOffer) {
 
           ancillary.afterSalesConditions.forEach((condition, condIndex) => {
             validationLogger(`[DEBUG] Validating afterSalesCondition[${condIndex}] for ancillary ${ancillary.id}`);
-            // Validate condition type
-            expect(condition.condition, `afterSalesCondition[${condIndex}].condition should exist`).to.exist;
-            expect(condition.condition, `afterSalesCondition[${condIndex}].condition should be REFUND, EXCHANGE or PLACE_CHANGE (OSDM: AfterSaleConditionType)`).to.be.oneOf(['REFUND', 'EXCHANGE', 'PLACE_CHANGE']);
-            validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].condition: ${condition.condition}`);
-
-            // Validate validFrom
-            if (condition.validFrom) {
-              const validFromDate = new Date(condition.validFrom);
-              if (!Number.isNaN(validFromDate.getTime())) {
-                expect(condition.validFrom, `afterSalesCondition[${condIndex}].validFrom should be a valid date`).to.be.a('string');
-                validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].validFrom: ${condition.validFrom}`);
-              } else {
-                validationLogger(`[WARNING] afterSalesCondition[${condIndex}].validFrom has invalid date format: ${condition.validFrom}`);
-              }
-            }
-
-            // Validate validUntil
-            if (condition.validUntil) {
-              const validUntilDate = new Date(condition.validUntil);
-              if (!Number.isNaN(validUntilDate.getTime())) {
-                expect(condition.validUntil, `afterSalesCondition[${condIndex}].validUntil should be a valid date`).to.be.a('string');
-                validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].validUntil: ${condition.validUntil}`);
-              } else {
-                validationLogger(`[WARNING] afterSalesCondition[${condIndex}].validUntil has invalid date format: ${condition.validUntil}`);
-              }
-            }
-
-            // Validate afterSaleFee structure
-            if (condition.afterSaleFee) {
-              expect(condition.afterSaleFee, `afterSalesCondition[${condIndex}].afterSaleFee should exist`).to.be.an('object');
-              expect(condition.afterSaleFee.currency, `afterSalesCondition[${condIndex}].afterSaleFee.currency should exist`).to.exist;
-              expect(condition.afterSaleFee.amount, `afterSalesCondition[${condIndex}].afterSaleFee.amount should be a number`).to.be.a('number');
-              expectScale(condition.afterSaleFee.scale, `afterSalesCondition[${condIndex}].afterSaleFee.scale should be a number, null or absent (nullable per OSDM)`);
-              validationLogger(`[DEBUG] afterSalesCondition[${condIndex}].afterSaleFee: ${condition.afterSaleFee.amount} ${condition.afterSaleFee.currency}`);
-
-              const scenarioType = bru.getEnvVar("scenarioType") || "";
-              // The fee counts when the condition is for the scenario's own after-sales kind.
-              if ((scenarioType.includes("REFUND") && condition.condition === "REFUND") ||
-                  (scenarioType.includes("EXCHANGE") && condition.condition === "EXCHANGE")) {
-                admissionReservationAncillaryOfferPartsAftersalesConditions += condition.afterSaleFee.amount;
-                bru.setEnvVar("admissionReservationAncillaryOfferPartsAftersalesConditions", admissionReservationAncillaryOfferPartsAftersalesConditions);
-              }
-            } else {
-              validationLogger(`[WARNING] afterSalesCondition[${condIndex}].afterSaleFee is missing`);
-            }
+            admissionReservationAncillaryOfferPartsAftersalesConditions = checkAfterSalesCondition(condition, condIndex, admissionReservationAncillaryOfferPartsAftersalesConditions);
           });
         });
       } else {
