@@ -43,6 +43,21 @@
       ]
     },
     {
+      "release": "2026.745",
+      "date": "2026-12-28",
+      "server": "1.11.694",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.694 (#1767, built on #1765): for the same mail settings and the same mail server, Alertmanager now does what the server's own mailer does in every case, and a CI job runs the two side by side. The one case 1.11.692 left: port 465 without SMTP_SECURE=true. The mailer reads SMTP_SECURE and never the port, and asks for STARTTLS there; left to itself Alertmanager starts TLS at the first byte on port 465. The file the server writes for Alertmanager now says smtp_force_implicit_tls: false on that port without SMTP_SECURE=true, so both ask for STARTTLS there. On any other port without SMTP_SECURE=true the file is unchanged, line for line (production's form). What Send Test Email shows is what an alert e-mail does.",
+        "For an installation with SMTP_PORT=465 and no SMTP_SECURE=true, look before the upgrade: click Send Test Email on Server Config. If it fails (the usual case, port 465 being a TLS port), the server's own e-mails do not leave today while alert e-mails do, and from this version the alert e-mails stop as well: set SMTP_SECURE=true and create the container again, and both leave. If it arrives, the mail server offers STARTTLS on that port and the alert e-mails, which did not leave there, start to leave. On a Docker host the server writes the file at its start. On Kubernetes the server does not write Alertmanager's Secret: with SMTP_SECURE=true or with port 465, make it again with the commands Server Config gives (guide OSCAR - k3s on one VPS, 8a, step 1).",
+        "The line needs Alertmanager 0.31.0 or later, as in 1.11.692: the compose file names 0.35.1 and the cluster's chart (92.13.1) installs 0.34.1. An earlier Alertmanager refuses a file that names it, goes on with the file it had and does not start again on the new one. Server Config's Alerting section now says so in words, with the step to take (Server Admin Guide, 14.9, new: the container made again from the release's compose files). Run on 0.27.0 and 0.30.1.",
+        "In CI (ci/alert-mail.js, step 4 of ci/alert-rules.sh, job Kubernetes deployment (kind)): the program of the Alertmanager image the compose file names and the server's own mailer each send to a stand-in mail server on loopback addresses, in a container without network. Sixteen cases: SMTP_SECURE true or not, port 465 or another, a mail server with STARTTLS, with TLS from the first byte, and without TLS. The step fails when the two do not do the same, or when a user, a password or a message is sent on a connection that is not encrypted. Measured on the loopback address only: with the file of before 1.11.692, 5 of 32 sends were not as the rule says; with 1.11.692's, 2; with this version's, none, with Alertmanager 0.35.1 and 0.34.1 alike. The workflow now also starts when the file the server writes, the mailer or the stand-in changes. Not verified: a real mail server, and a cluster with the file as its Secret.",
+        "No migration, no new setting, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.744",
       "date": "2026-12-28",
       "server": "1.11.693",
@@ -53,6 +68,34 @@
         "Server 1.11.693 (#1728, first piece): the list of the database's migrations is a file of its own, src/db/migrations.js, where it was 1,411 of the 2,221 lines of src/db/db.js. No migration changed: the 75 entries are the same bytes as before, and db.js applies them as before; it gives the list its connection, its key and its two helpers through migrationsFor(). A new migration is a new entry at the end of that file.",
         "Behaviour unchanged. The db.js of before and the two files of now were started on the same 2,334 databases (a new one; the 61 states a database went through from migration 12 to migration 76, with seeded rows, with statistics, with tables or an index gone; the newest one told that only the first k migrations ran; rows of the kind the data conversions read; each statement failing in turn): the same statements with the same values and answers, the same lines printed, the same error, the same database after. Every line of the new file was run by these cases.",
         "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
+      "release": "2026.743",
+      "date": "2026-12-28",
+      "server": "1.11.692",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.692 (#1765, the follow-up #1761 named): Alertmanager's alert e-mails follow the server's own rule, an encrypted connection or nothing is sent. The file the server writes for Alertmanager from the mail settings (utils/alertmanagerConfig.js, renderConfig()) now says smtp_require_tls: true in every case, and with SMTP_SECURE=true smtp_force_implicit_tls: true as well, which is TLS from the first byte on the port named. Before, with SMTP_SECURE=true it said smtp_require_tls: false and left that choice to Alertmanager, which makes it on port 465 only: to a mail server's TLS port with another number no alert e-mail left. With SMTP_SECURE not true (STARTTLS, production's form) the file is the one of before, line for line.",
+        "For an installation with SMTP_SECURE=true: on a Docker host nothing to do, the server writes the file at its start. On Kubernetes, make Alertmanager's Secret again (guide OSCAR - k3s on one VPS, 8a, step 1). The line needs Alertmanager 0.31.0 or later: the compose file names 0.35.1 and the cluster's chart installs 0.34.1; an older one refuses the whole file and goes on with the one it had, and Server Config's Alerting section shows why. Left to Alertmanager's own rule, for the maintainer to confirm: port 465 with SMTP_SECURE not true, where Alertmanager starts TLS at the first byte and the server asks for STARTTLS; both are encrypted or send nothing.",
+        "Run on the loopback address only: Alertmanager 0.35.1 and 0.34.1 with the file as written, against the tests' mail server, eight cases each, before and after; the operator's own reading of the Secret (0.94.1) on both forms of the file. ci/alert-rules.sh gives both forms to the pinned Alertmanager's tool. Tests: alertmanagerConfig.test.js (12 cases in place of 2), mailer.test.js (the transport and the file make the same choice), alert-chain.test.js (the CI script's lines). Not verified: a real mail server, and a cluster with the file as its Secret.",
+        "No migration, no new setting, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
+      "release": "2026.742",
+      "date": "2026-12-28",
+      "server": "1.11.691",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.691 (#1761): OSCAR sends to the mail server on an encrypted connection, or sends nothing. With SMTP_SECURE not true (the default, port 587) the server now asks for STARTTLS as a condition of the send: a mail server that offers none on that port, or refuses it, receives no user, no password and no message, the send fails with the code ETLS at the command STARTTLS, and Send Test Email shows it with what to set. Before, the server went on without encryption with a mail server whose answer offered no STARTTLS, and signed in there. With SMTP_SECURE=true nothing changes: TLS from the first byte. A mail server that offers STARTTLS, as every usual relay does on port 587, sees the same dialogue as before, line for line. OSCAR sends e-mail only when SMTP_USER and SMTP_PASS are both set, as before: it has no send without a sign-in. No setting allows a sign-in without encryption.",
+        "For an installation: one whose mail server offers no STARTTLS on SMTP_PORT sends no e-mail after this version (invitations, password resets, notices), where it sent them without encryption. Set SMTP_PORT to the port where the mail server offers STARTTLS, or to its TLS port with SMTP_SECURE=true (Server Admin Guide, 7). Alertmanager, given the same settings, has always refused such a mail server: its pinned version (0.35.1) was run with the file OSCAR writes against the tests' mail server, and does what OSCAR now does for port 587 with STARTTLS and for port 465 with SMTP_SECURE=true.",
+        "Tests: the installed mail library through mailer.js and through the route of Send Test Email, against the tests' mail server on the loopback address, with STARTTLS and without; the same cases pass with nodemailer 10.6.10 in its place. Not verified: a real mail server. After the release that carries this version, on the production server: Admin, Server Config, Send Test Email.",
+        "No migration, no new setting, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
       ]
     },
     {

@@ -1260,6 +1260,42 @@ describe('pages — helpers taken out of nested conditionals (#527)', () => {
     });
   });
 
+  describe('admin.html — what Send Test Email says of a send that failed', () => {
+    const testEmailFailureText = loadFunction('admin.html', 'testEmailFailureText');
+    const page = read('admin.html');
+    // What the route answers for a mail server that offers no STARTTLS
+    // (tests/integration/test-email-smtp.test.js).
+    const refused = { ok: false, to: 'admin@oscar.example.org', error: 'Error upgrading connection with STARTTLS: 502 5.5.1 Command not implemented', code: 'ETLS', command: 'STARTTLS', responseCode: 502, response: '502 5.5.1 Command not implemented' };
+
+    test("the mail library's answer, field by field", () => {
+      const lines = testEmailFailureText(refused).split('\n');
+      expect(lines).toContain('   to:           admin@oscar.example.org');
+      expect(lines).toContain('   error:        Error upgrading connection with STARTTLS: 502 5.5.1 Command not implemented');
+      expect(lines).toContain('   code:         ETLS');
+      expect(lines).toContain('   command:      STARTTLS');
+      expect(lines).toContain('   responseCode: 502');
+      expect(lines).toContain('   response:     502 5.5.1 Command not implemented');
+      // A failure before any answer of the mail server has none of the three.
+      const bare = testEmailFailureText({ to: 'a@b.example', error: 'connect ECONNREFUSED' }).split('\n');
+      expect(bare).toEqual(expect.arrayContaining(['   code:         (none)', '   command:      (none)', '   responseCode: (none)', '   response:     (none)']));
+    });
+
+    test('a refused STARTTLS is among the usual causes: what it means and the two settings that mend it', () => {
+      const causes = testEmailFailureText(refused).split('Common causes:\n')[1].split('\n');
+      expect(causes).toHaveLength(4);
+      const [line] = causes.filter(l => l.includes('ETLS'));
+      expect(line).toMatch(/^ {2}• ETLS at STARTTLS → the mail server offers no STARTTLS on this port, or refused it\./);
+      expect(line).toContain('on an encrypted connection only');
+      expect(line).toContain('SMTP_PORT');
+      expect(line).toContain('SMTP_SECURE=true');
+    });
+
+    test('put on the page as text', () => {
+      expect(page).toContain('out.textContent = testEmailFailureText(data);');
+      expect(page).not.toMatch(/innerHTML\s*=\s*testEmailFailureText/);
+    });
+  });
+
   describe('admin.html — a bootstrap token left in the environment (#1365)', () => {
     const bootstrapTokenNote = loadFunction('admin.html', 'bootstrapTokenNote');
     const page = read('admin.html');
