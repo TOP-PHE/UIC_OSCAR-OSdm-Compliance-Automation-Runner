@@ -560,6 +560,47 @@ describe('on the tools themselves, in CI (ci/alert-rules.sh)', () => {
     expect(am.KUBERNETES_COMMANDS).toContain(RENDER);
   });
 
+  // The connection to the mail server: both forms of the file are given to
+  // the pinned Alertmanager's own tool, the second on a port Alertmanager
+  // would not start TLS on by itself.
+  test('amtool takes both forms of the file: STARTTLS required, and TLS from the first byte with SMTP_SECURE=true', () => {
+    const STARTTLS = '^  smtp_require_tls: *true$';
+    const TLS_FIRST = '^  smtp_force_implicit_tls: true$';
+    const PORT = "^  smtp_smarthost: *'smtp.example.invalid:2465'$";
+    expectInOrder(script, [
+      'render() {',
+      'docker run --rm --entrypoint node "$@" \\\n',
+      'render "$work/alertmanager.yml"\n',
+      `grep -q '${STARTTLS}' "$work/alertmanager.yml" || fail`,
+      'if grep -q \'implicit_tls\' "$work/alertmanager.yml"; then fail',
+      'amtool check-config /etc/alertmanager/alertmanager.yml || fail',
+      'render "$work/alertmanager-tls.yml" -e SMTP_SECURE=true -e SMTP_PORT=2465\n',
+      `grep -q "${PORT}" "$work/alertmanager-tls.yml" || fail`,
+      `grep -q '${TLS_FIRST}' "$work/alertmanager-tls.yml" || fail`,
+      `grep -q '${STARTTLS}' "$work/alertmanager-tls.yml" || fail`,
+      'amtool_on "$work/alertmanager-tls.yml" check-config /etc/alertmanager/alertmanager.yml || fail',
+      // The routes and the services of the steps after are those of the first file.
+      'amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml',
+      'start alertmanager "$am_image" 9093 "$work/alertmanager.yml:$am_config:ro"',
+    ]);
+    expect(script).toContain('amtool() { amtool_on "$work/alertmanager.yml" "$@"; }');
+
+    // The lines the script looks for are the lines the server writes from
+    // the settings the script gives it.
+    rendered();
+    setConfig('SMTP_HOST', 'smtp.example.invalid');
+    const lines = (text) => (pattern) => text.split('\n').filter((line) => new RegExp(pattern).test(line)).length;
+    const first = lines(am.renderConfig());
+    expect([first(STARTTLS), first('implicit_tls')]).toEqual([1, 0]);
+    setConfig('SMTP_SECURE', 'true');
+    setConfig('SMTP_PORT', '2465');
+    const second = lines(am.renderConfig());
+    expect([second(PORT), second(TLS_FIRST), second(STARTTLS)]).toEqual([1, 1, 1]);
+    // 465 is the one port where Alertmanager starts TLS at the first byte
+    // without being told: the script's is another.
+    expect(script).not.toContain('SMTP_PORT=465');
+  });
+
   test('amtool says where each alert goes: the weekly route for two names, nobody for two kinds, the administrators for the rest', () => {
     expect(script).toContain('amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml --tree --verify.receivers="$want" "$@"');
     expect(script).toContain(`weekly='${am.WEEKLY_TEST.alerts.join('|')}'`);
