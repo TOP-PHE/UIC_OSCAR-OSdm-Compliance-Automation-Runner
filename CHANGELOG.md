@@ -2201,6 +2201,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [simulator-0.93.0] — 2026-12-28
+
+Issue #1643, part A (layer 1: what OSDM already holds). Simulator 0.93.0. Released on its own: server and collection unchanged, nothing listed in `compatibility.json`. From OSDM 3.8 (`gamma` to `zeta`) the simulator answers through tickets: partner carriers, the legs a provider sells of a trip, regulatory conditions, and through-ticket tags sent back at booking.
+
+**What to do with this release.**
+- **The update:** *Simulator · update the installed simulator* (started by the merge) installs 0.93.0; the installed simulator then reports 0.93.0 on `/healthz`. Its restart clears every booking and token, as any update does: approve it when no campaign runs on the simulator.
+- **At the start:** no setting, nothing to change in OSCAR. Only trips with a partner's leg, or from the two new stop places, change; no scenario of today has one, so every run of today is answered as before.
+
+### Simulator 0.93.0
+- **Before:** every leg of a trip was the provider's own, an offer covered the whole trip whatever sections the request named, no admission of a trip offer carried a regulatory condition or a through-ticket tag, and a booking read none.
+- **`throughTickets`** in every profile, read from OSDM 3.8, so `alpha` (3.6) and `beta` (3.7) answer as before:
+  - **Two partner carriers of the simulator's own network**, invented for it and no provider's: `urn:x_osdm_simulator:carrier:meridian` (*Meridian Rail*, with a `CIT_AJC` agreement) and `urn:x_osdm_simulator:carrier:citybus` (*Citybus*, an urban bus, no agreement). A specified leg that names one is run by it, in its own mode; any other leg stays the provider's.
+  - **A through trip** is a trip with a partner's leg, or one from `urn:uic:stn:0000011` or `urn:uic:stn:0000012`. Of it the provider offers its own legs, and, when the request names `requestedSections`, those of them that lie in a section asked: the offer, its admissions and its reservations cover these legs (`tripCoverage.coveredLegIds`), and are priced and valid from the first to the last of them. The trip is answered whole. When no leg is sold there is no offer.
+  - **`regulatoryConditions`** on the admissions: `EU_PRR` on a trip from `urn:uic:stn:0000011` or with a partner's leg, then the agreement of each partner whose leg is next to a leg sold (`CIT_AJC` beside *Meridian Rail*, nothing more beside the bus). The booked admissions keep them.
+  - **`throughTicketTags`** on the admissions of a trip from `urn:uic:stn:0000012`: `RESPLUS`. A booking of such an offer names the tag in its selection (`offers[].throughTicketTags`), the Resplus way, or is refused with `400` `THROUGH_TICKET_TAGS_MISSING` and a pointer to the selection; a tag the offer does not carry is `400` `THROUGH_TICKET_TAG_NOT_OFFERED`. The booked offer says the tag (`appliedThroughTicketTags`).
+- **Any other trip is answered as before**, whatever sections its request names: only a through trip reads `requestedSections` for its product offers.
+- **One wrong variant,** `Simvariant-Wrong-Through-Tags-Lost`: the booked offer does not say the tag it was booked with. It is there for a check of the collection to fail on (part B).
+- **Left out, as the maintainer decided:** after-sales (an exchange or a refund of a through trip is any other's, and an exchanged booked offer says no tag), the registration of an external booking, and the tags per passenger of OSDM#1354, which wait for OSDM's votes. The scenarios that use this are part C.
+- **Tests:** `through-tickets.test.js` (new, 26 tests): the seven profiles hold the same rules; a partner's leg and its mode; the legs sold of a chain with the partner and the bus, of a partner's leg between two of the provider's, of a partner's leg before the provider's, of a trip of partners only; the price and the validity of the part sold, from its first to its last stop place; the sections asked, two sections, a section and a partner's leg, a section on a trip that comes back to a stop place, sections that hold nothing sold; a return, each direction by itself, and one whose inbound has a partner's leg; two trips asked together; a trip that is not a through trip with sections; the tag offered, sent back, sent several times, said by the booking, left out, not offered, unreadable, and the selection a refusal names; the conditions of a booked admission in a list of its own; the variant; `alpha`, `beta` and a provider without the rules; the five providers from 3.8; over HTTP on `gamma` and `zeta`, where each answer is checked against the OSDM response schema of the provider's version; and 20 sets of rules a profile is refused for. The simulator's suite: 666 tests. Every line, branch and function of the new module is run.
+- **One fault at a time in the new code** (81 faults in the new module, the offers, the bookings, the variants, the reading of a profile and two profiles), each run against the simulator's whole suite, with an unchanged copy before and after as a control, both clean: every one of the 81 makes a test fail. A first run caught 69 of 82: six tests were added for the others, and one line no answer depended on was removed (a second look at the sections asked, which every provider already refuses when they cannot be read).
+- **Run with the collection:** the checks of part B and six draft scenarios of part C, neither in this pull request, were run on this simulator's `gamma`: five sales end with every check passed (261 to 265 checks each), and the wrong variant with the one failure it is there for.
+- **Not verified:** the installed simulator, which this pull request does not reach.
+- **Documentation:** the simulator's README (`throughTickets`, the booking route, the variant), developer note *The OSDM simulator*.
+
+---
+
 ## [release-2026.737] — 2026-12-27
 
 Release 2026.737 (`current_release`). The server stays at 1.11.686, the collection at OTST_V2.0.298 and the simulator at 0.92.0: the release carries deployment files only.
