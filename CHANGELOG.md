@@ -1328,6 +1328,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A test of the run dispatcher waits for the dispatcher's own line before it reads the log** (seen on #1767's check; a test and a developer note: no version).
+  - **Before:** the test *the watch is tried again later, and used the day it is allowed* (`run-dispatcher-watch.test.js`) waited until the stand-in API server counted the watch, then read the log for `the pods are watched again`. The stand-in counts a watch as it answers, and the dispatcher writes the line once it has that answer. On 28/12/2026 the coverage run of a pull request read the log between the two and failed, while the other test run of the same commit passed; one re-run passed.
+  - **Now** the test waits for the line. Nothing the server runs changes.
+  - **Checked:** with the line written 40 ms later in `watchFrom()`, the test of before failed 3 times of 3 with CI's message and the test of now passed 3 of 3. With the line never written, the test of now fails.
+  - **Documentation:** developer note *Runs and their isolation* (the dispatcher's watch: a test waits for the line it reads).
 - **The CI's check of what a run pod reaches answers what holds once the pod is in the node's rules** (the CI's probe script, its tests, a guide, a developer note: no version).
   - **Before:** `ci/probe-run-network.sh` tried for ten seconds and answered `open` at the first try that connected, `closed` when none did. A node takes a new pod's address into its rules a moment after the pod starts, and a try made in that moment says nothing of the network policy. The step *What a run pod may reach* of the k3s job failed at its first attempt five times between 22 and 26 December 2026, and the kind job's once, each time with an answer given before the ten seconds a `closed` takes; each passed when run again.
   - **Now** the pod tries for its whole time, a try every half second, and the answer is what the tries of the second half say: `open` when every one of them connected, `closed` when none did. A third word, `changing`, says that they did not agree; a check compares the word with the one it expects, so it passes none.

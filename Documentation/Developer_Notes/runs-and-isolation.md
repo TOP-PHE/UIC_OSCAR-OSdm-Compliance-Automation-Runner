@@ -893,6 +893,17 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
     between two watches, where no watch sends it. A test world waits for
     its runs' removals before it closes its API server: a removal still
     being tried keeps the test's process from ending.
+  - **A test that reads a line of the dispatcher waits for that line, not
+    for the stand-in's count of watches** (`run-dispatcher-watch.test.js`,
+    seen on #1767's check, 2026-12-28). The stand-in counts a watch as it
+    answers (`s.watchers`); the dispatcher writes `the pods are watched
+    again` once it has that answer, a moment later. A test that waited for
+    the count and read the log at once passed in one test run of a commit
+    and failed in the other. **To try it, write the line later**: a wait of
+    40 ms before the line in `watchFrom()` failed the old test every time,
+    and the test must pass with it. It must still fail when the line is
+    not written. A wait on `s.watchers` followed by an act on the stand-in
+    (a watch ended or cut, a change sent) needs no more than the count.
   - **Counted on the stand-in, at production's pace:** a run made 12, 21 and
     44 calls when its pod took 3, 12 and 35 s to start (6, 15 and 38 lists);
     it makes 6 of its own, and the pods are listed once and watched once a
