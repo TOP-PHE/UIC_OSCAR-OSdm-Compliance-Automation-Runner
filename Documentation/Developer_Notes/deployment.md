@@ -340,7 +340,10 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     compose file does. **`ci-kubernetes.yml` starts on
     `OSCAR_Deploy/prometheus/alerts/**`, not on `prometheus/prometheus.yml`
     nor `prometheus/tests/**`**: a change of those two alone does not start
-    the job.
+    the job. Its step 4 (#1767) has the pinned Alertmanager's own program
+    and the server's mailer send to a stand-in mail server, in a container
+    without network: `access-and-sessions.md`, on the alert e-mail tried in
+    CI.
 - **On a Docker host, the machine itself checks once a day that what runs is
   what the release published; the server only reads the result** (#1670,
   1.11.664). `OSCAR_Deploy/scripts/oscar-host-check.sh`, installed as
@@ -935,7 +938,8 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     on the alert chain above; from 1.11.494 to 1.11.656 the Watchdog went to
     `null` too). A Secret keeps what the server that rendered it wrote:
     with `SMTP_SECURE=true`, one made before 1.11.692 has no
-    `smtp_force_implicit_tls` (#1765) and is made again.
+    `smtp_force_implicit_tls` (#1765) and is made again; so is one made
+    before 1.11.694 for port 465 without it (#1767).
   - **OSCAR on k3s from a backup** (1.11.494, k3s guide section 6a): the
     recovery and the move from the VPS. The k3s overlay in the repository
     names an older release than production: a restore sets `newTag` and
