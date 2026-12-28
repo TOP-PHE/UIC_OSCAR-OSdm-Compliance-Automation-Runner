@@ -7,8 +7,8 @@
    inputScenarioSearch, loadDatafile, markDirty, openScenarioCreator, overruleCodeChoices, refreshAllSections,
    renderWizardStep1InSection, renderWizardStep2InSection, restorePreviousDatafile, runConfigurationImport,
    saveFrameworkDebounced, saveFrameworkFromSection, scenarioTitle, state, toggleSection, user */  // scenarios.js, loaded before this file by the page
-/* global _paxEditOpen, buildLoyaltyCardRow, buildReductionCardRow, cardElementById, cardScenarioIndex,
-   changeExchange, changeNonTrip, defaultSalesFlowActions, inputDirectBooking, inputFareRefundFee, inputLostCard,
+/* global buildLoyaltyCardRow, buildReductionCardRow, cardElementById, cardScenarioIndex, changeExchange,
+   changeNonTrip, defaultSalesFlowActions, inputDirectBooking, inputFareRefundFee, inputLostCard,
    inputRequestedSection, isLockedControl, reRenderScenarioDetail, renderAll, renderScenarioDetail, scenarioTripIds,
    selectAll, syncPurchaserFromPassenger, toggleDetail, toggleScenario */  // scenarios-detail.js, loaded before this file by the page
 /* global changeFwList, changeOfferCombination, changeOfferOptionDiscovery, changeOsdmVersion, changePassengerUpdate,
@@ -51,6 +51,12 @@
 
 // ── Event Delegation ─────────────────────────────────────────────────────────
 // Single delegation block for all data-action handlers (replaces inline handlers)
+
+// Per-passenger "Edit ▾" expand state is kept here (keys "pIdx:pi") so a
+// re-render of the scenario detail (e.g. after changing scenario type or
+// tripType) doesn't snap open editors closed. Set survives the lifetime of
+// the page session; cleared when the user navigates away.
+const _paxEditOpen = new Set();
 
 function findAction(target) {
   let el = target;
