@@ -20,7 +20,9 @@
  * (`library-bruno/seatReservations.js`) applies it.
  */
 
-const MANDATORY_FORMS = Object.freeze(['PLACE_SELECTION', 'NONE']);
+// The two forms are in the file the editor shares with the server
+// (public/js/framework-rules.js, #1728).
+const { MANDATORY_FORMS } = require('../../public/js/framework-rules.js');
 
 const text = (v) => (typeof v === 'string' ? v.trim().toUpperCase() : '');
 

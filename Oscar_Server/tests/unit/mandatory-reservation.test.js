@@ -18,6 +18,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { MANDATORY_FORMS, frameworkMandatoryForm, withMandatoryReservationForm } = require('../../src/utils/mandatoryReservation');
 const sr = require('../../../Bruno_Collection/library-bruno/seatReservations.js');
+const { pageConstant, pageTableTexts } = require('../helpers/page-constant');
 
 describe('#793 the server\'s rule', () => {
   test('the forms are the collection\'s', () => {
@@ -49,12 +50,13 @@ describe('#793 the Test Framework page', () => {
     return vm.runInNewContext(`(${lines.slice(start, end + 1).join('\n')})`, context);
   };
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const formsStart = lines.findIndex((l) => l.startsWith('const FW_MANDATORY_RESERVATION_FORMS = '));
-  const formsEnd = lines.findIndex((l, i) => i > formsStart && l === '];');
-  const forms = vm.runInNewContext(`(${lines.slice(formsStart, formsEnd + 1).join('\n').replace('const FW_MANDATORY_RESERVATION_FORMS = ', '').replace(/;$/, '')})`);
+  // #1728: the page's table is the server's list with the page's texts, read as the page makes it.
+  const forms = pageConstant('FW_MANDATORY_RESERVATION_FORMS');
 
   test('the page offers the collection\'s forms, with a label tied to its field', () => {
     expect(forms.map(([v]) => v)).toEqual([...sr.MANDATORY_FORMS]);
+    expect(pageTableTexts('FW_MANDATORY_RESERVATION_FORMS').sort()).toEqual([...sr.MANDATORY_FORMS].sort());
+    for (const row of forms) expect(row).toEqual([expect.any(String), expect.stringMatching(/\S/)]);
     const html = lift('mandatoryReservationFormHtml', { esc, FW_MANDATORY_RESERVATION_FORMS: forms })({ mandatoryReservationForm: 'NONE' });
     expect(html).toContain('<label for="fw-mandatory-reservation-form">');
     expect(html).toContain('id="fw-mandatory-reservation-form"');

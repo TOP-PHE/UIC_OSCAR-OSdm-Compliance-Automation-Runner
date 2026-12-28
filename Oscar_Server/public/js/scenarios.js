@@ -1,4 +1,4 @@
-/* global OscarScenarioAccess, OscarTripApply, OscarJourneyPlanner, OscarTraceContext, OscarProviderTimeZone, logout, oscarToast, parseServerTs */  // defined in other public/ files (S11b: public/ is now linted)
+/* global OscarScenarioAccess, OscarFrameworkRules, OscarTripApply, OscarJourneyPlanner, OscarTraceContext, OscarProviderTimeZone, logout, oscarToast, parseServerTs */  // defined in other public/ files (S11b: public/ is now linted)
 // Copyright [2026] [International Union of Railways (UIC)]
 //
 //    Licensed under the Apache License, Version 2.0 (the "License");
@@ -261,19 +261,27 @@ function fwDeclaresPartialRefund(scenarioType) {
   return flows.includes(String(scenarioType).toUpperCase() + '_PARTIAL');
 }
 
+// #1728: what a Test Framework may declare is the server's, in
+// js/framework-rules.js (OscarFrameworkRules), loaded before this file: the
+// lists of values, in their order, and the functions that say whether a
+// framework declares one. A list here is the server's with this page's own
+// texts beside each value: [value, ...texts].
+function fwListWithTexts(values, texts) {
+  return values.map((value) => [value, ...[].concat(texts[value])]);
+}
+
 // #713: the partial refund scopes, as the Test Framework names them, with the
-// scenario flag of each. Kept in sync with frameworkGating.js
-// (PARTIAL_REFUND_SCOPES, the rule table and partialRefundScopeDeclared()).
-const FW_PARTIAL_REFUND_SCOPES = [
-  ['FULFILLMENT', 'partialRefundByFulfillment', 'Per fulfillment'],
-  ['LEG', 'partialRefundByLeg', 'Per leg'],
-  ['PASSENGER', 'partialRefundByPax', 'Per passenger'],
-];
+// scenario flag and the label of each. The flag of a scope is in the server's
+// rule table too (gatingRules(), frameworkGating.js), pinned by a test.
+const FW_PARTIAL_REFUND_SCOPES = fwListWithTexts(OscarFrameworkRules.PARTIAL_REFUND_SCOPES, {
+  FULFILLMENT: ['partialRefundByFulfillment', 'Per fulfillment'],
+  LEG: ['partialRefundByLeg', 'Per leg'],
+  PASSENGER: ['partialRefundByPax', 'Per passenger'],
+});
 
 // #713: no list declared means every scope (frameworks from before 1.11.271).
 function fwPartialScopeDeclared(fw, scope) {
-  const declared = fw?.partialRefundScopes;
-  return !Array.isArray(declared) || declared.includes(scope);
+  return OscarFrameworkRules.partialRefundScopeDeclared(fw, scope);
 }
 
 // #713: the labels of the scopes a refund scenario arms that the framework does not list.
@@ -319,20 +327,17 @@ function fwTogglePartialScope(el, scope) {
   el.classList.toggle('selected', !on);
 }
 
-// #936: how a provider sells, product-based, fare-based or both. Kept in sync
-// with utils/distributionModes.js (DISTRIBUTION_MODES), pinned by
-// ui-scripts.test.js. No list means product only, so a first click starts
-// from it; the last mode cannot be unticked.
-const FW_DISTRIBUTION_MODES = [
-  ['PRODUCT', '🎫 Product-based', 'The provider sells products and issues the tickets'],
-  ['FARE', '🧩 Fare-based', 'The provider sells fares for a requested section; the distributor builds the ticket'],
-];
+// #936: how a provider sells, product-based, fare-based or both. No list
+// means product only, so a first click starts from it; the last mode cannot
+// be unticked.
+const FW_DISTRIBUTION_MODES = fwListWithTexts(OscarFrameworkRules.DISTRIBUTION_MODES, {
+  PRODUCT: ['🎫 Product-based', 'The provider sells products and issues the tickets'],
+  FARE: ['🧩 Fare-based', 'The provider sells fares for a requested section; the distributor builds the ticket'],
+});
 
 // #936: the modes a framework declares, product only when it names none.
 function fwDistributionModes(fw) {
-  const raw = Array.isArray(fw?.distributionModes) ? fw.distributionModes : [];
-  const declared = FW_DISTRIBUTION_MODES.map(([m]) => m).filter(m => raw.includes(m));
-  return declared.length > 0 ? declared : ['PRODUCT'];
+  return OscarFrameworkRules.declaredDistributionModes(fw);
 }
 
 // #936: the modes after a click on one, in order; null when none would be left.
@@ -363,19 +368,17 @@ function distributionPanelHtml(fw) {
 }
 
 // #1524: a booking made without an offer asked first (OSDM proposal #1621, in
-// no OSDM version yet), for a trip or without one. Kept in sync with
-// utils/directBooking.js (DIRECT_BOOKING_FORMS), pinned by ui-scripts.test.js.
-// Declared only when ticked: none by default.
-const FW_DIRECT_BOOKING_FORMS = [
-  ['TRIP', '🚆 For a trip', 'A product for a trip specification, such as a regional ticket of fixed price'],
-  ['NON_TRIP', '🚇 Without a trip', 'A product sold without a trip, such as a metro ticket in a zone'],
-  ['FARE', '🎫 Fares for a trip', 'Fares of the provider\'s offline fare delivery, one per passenger, for a trip specification (#1528)'],
-  ['SOLD', '💳 Already paid (Flow 1)', 'A sale made and paid elsewhere, such as at an automat: booked, confirmed and issued in one call (#1528)'],
-];
+// no OSDM version yet), for a trip or without one. Declared only when ticked:
+// none by default.
+const FW_DIRECT_BOOKING_FORMS = fwListWithTexts(OscarFrameworkRules.DIRECT_BOOKING_FORMS, {
+  TRIP: ['🚆 For a trip', 'A product for a trip specification, such as a regional ticket of fixed price'],
+  NON_TRIP: ['🚇 Without a trip', 'A product sold without a trip, such as a metro ticket in a zone'],
+  FARE: ['🎫 Fares for a trip', 'Fares of the provider\'s offline fare delivery, one per passenger, for a trip specification (#1528)'],
+  SOLD: ['💳 Already paid (Flow 1)', 'A sale made and paid elsewhere, such as at an automat: booked, confirmed and issued in one call (#1528)'],
+});
 
 function fwDirectBookingForms(fw) {
-  const raw = Array.isArray(fw?.directBooking) ? fw.directBooking : [];
-  return FW_DIRECT_BOOKING_FORMS.map(([f]) => f).filter(f => raw.includes(f));
+  return OscarFrameworkRules.declaredDirectBookingForms(fw);
 }
 
 // #1524: the forms after a click on one, in order (none is allowed).
@@ -441,21 +444,21 @@ function clickDistributionMode(action, el) {
   return true;
 }
 
-// #937: what a fare provider declares under `fares`. Kept in sync with
-// utils/fareDeclarations.js, pinned by ui-scripts.test.js. A list absent
-// means: every cluster, either model, no reservation, SALE only; the first
-// click on a list starts from that meaning.
+// #937: what a fare provider declares under `fares`. A list absent means:
+// every cluster, either model, no reservation, SALE only; the first click on
+// a list starts from that meaning, which is this page's reading of the
+// server's (utils/fareDeclarations.js), pinned by ui-scripts.test.js.
 const FW_FARE_LISTS = {
-  clusters: { values: ['BUSINESS', 'FULL_FLEX', 'SEMI_FLEX', 'NON_FLEX', 'PROMO'], absent: 'all' },
-  combinationModels: { values: ['CLUSTERING', 'COMBINING'], absent: 'all' },
-  reservations: { values: ['BICYCLE'], absent: [] },
-  salesFlows: { values: ['SALE', 'REFUND_FULL'], absent: ['SALE'] },
+  clusters: { values: [...OscarFrameworkRules.FARE_CLUSTERS], absent: 'all' },
+  combinationModels: { values: [...OscarFrameworkRules.COMBINATION_MODELS], absent: 'all' },
+  reservations: { values: [...OscarFrameworkRules.FARE_RESERVATIONS], absent: [] },
+  salesFlows: { values: [...OscarFrameworkRules.FARE_SALES_FLOWS], absent: ['SALE'] },
 };
 const FW_FARE_LABELS = {
   clusters: 'Fare clusters', combinationModels: 'Combination models',
   reservations: 'Fare reservations (OSDM 3.8)', salesFlows: 'Sales flows on fares',
 };
-const FW_FARE_MAX_FREE_AGE = 30;
+const FW_FARE_MAX_FREE_AGE = OscarFrameworkRules.MAX_FREE_UNDER_AGE;
 
 // #937: a list of `fares` as declared, its absent meaning when not a list.
 function fwFareList(fw, key) {
@@ -545,28 +548,25 @@ function changeFareAge(action, el) {
   return true;
 }
 
-// #748: how a provider takes an offer request. Kept in sync with
-// frameworkGating.js (OFFER_REQUEST_FORMS, offerRequestFormDeclared()).
-const FW_OFFER_REQUEST_FORMS = [
-  ['SEARCH', 'By trip search (tripSearchCriteria)'],
-  ['SPECIFICATION', 'By trip specification (tripSpecifications)'],
-  ['TRIP_IDS', 'By trip id (tripIds, after POST /trips-collection)'],
+// #748: how a provider takes an offer request.
+const FW_OFFER_REQUEST_FORMS = fwListWithTexts(OscarFrameworkRules.OFFER_REQUEST_FORMS, {
+  SEARCH: 'By trip search (tripSearchCriteria)',
+  SPECIFICATION: 'By trip specification (tripSpecifications)',
+  TRIP_IDS: 'By trip id (tripIds, after POST /trips-collection)',
   // #1258: without a trip (nonTripSearchCriteria).
-  ['NON_TRIP_PLACES', 'Without a trip, between stop places (nonTripSearchCriteria.places)'],
-  ['NON_TRIP_ZONES', 'Without a trip, in zones (nonTripSearchCriteria.zones, after GET /zones)'],
+  NON_TRIP_PLACES: 'Without a trip, between stop places (nonTripSearchCriteria.places)',
+  NON_TRIP_ZONES: 'Without a trip, in zones (nonTripSearchCriteria.zones, after GET /zones)',
   // #1266: regions named by NUTS codes.
-  ['NON_TRIP_NUTS', 'Without a trip, in regions named by NUTS codes (nonTripSearchCriteria.nutsCodes)'],
-];
+  NON_TRIP_NUTS: 'Without a trip, in regions named by NUTS codes (nonTripSearchCriteria.nutsCodes)',
+});
 
 // #1258: the forms of an offer request without a trip.
-const NON_TRIP_FORMS = ['NON_TRIP_PLACES', 'NON_TRIP_ZONES', 'NON_TRIP_NUTS'];
+const NON_TRIP_FORMS = [...OscarFrameworkRules.NON_TRIP_REQUEST_FORMS];
 
 // #748: no list declared means every trip form (frameworks from before
-// 1.11.289); #1258: a non-trip form only when listed. The server's
-// offerRequestFormDeclared() (frameworkGating.js), pinned by a test.
+// 1.11.289); #1258: a non-trip form only when listed.
 function fwOfferRequestFormDeclared(fw, form) {
-  const declared = fw?.offerRequestForms;
-  return Array.isArray(declared) ? declared.includes(form) : ['SEARCH', 'SPECIFICATION', 'TRIP_IDS'].includes(form);
+  return OscarFrameworkRules.offerRequestFormDeclared(fw, form);
 }
 
 // #748: the framework editor's Offer requests pills.
@@ -594,20 +594,21 @@ function fwToggleOfferRequestForm(el, form) {
 }
 
 // #780: the offer search options a provider takes, per OfferSearchCriteria
-// member. Kept in sync with frameworkGating.js (OFFER_SEARCH_OPTIONS).
-const FW_OFFER_SEARCH_OPTIONS = [
-  ['offerModes', 'Offer mode (offerMode)', ['INDIVIDUAL', 'COLLECTIVE']],
-  ['requestedOfferParts', 'Offer parts (requestedOfferParts)', ['ADMISSION', 'RESERVATION', 'ANCILLARY', 'FARE_ADMISSION', 'FARE_RESERVATION', 'FARE_ANCILLARY', 'CONTINUOUS_SERVICE', 'ALL']],
-  ['travelClasses', 'Travel classes (travelClasses)', ['FIRST', 'SECOND', 'ANY_CLASS']],
-  ['serviceClassTypes', 'Service classes (serviceClassTypes)', ['BEST', 'HIGH', 'STANDARD', 'BASIC', 'ANY_CLASS']],
-  ['productTags', 'Product tags (productTags)', ['ADMISSION_POINT2POINT', 'ADMISSION_MULTI_RIDE', 'ADMISSION_PASS', 'UPGRADE_POINT2POINT', 'UPGRADE_MULTI_RIDE', 'UPGRADE_PASS', 'RESERVATION', 'SPLIT_RESERVATION', 'ANCILLARY_SERVICE', 'ANCILLARY_ITEM', 'REDUCTION_CARD', 'CARD_LOST', 'TICKET_LOST']],
-  ['productSelections', 'Product selections by (productSelections)', ['PRODUCT_CODE', 'PRODUCT_TAG']],
-];
+// member: [member, label, values].
+const FW_OFFER_SEARCH_OPTION_LABELS = {
+  offerModes: 'Offer mode (offerMode)',
+  requestedOfferParts: 'Offer parts (requestedOfferParts)',
+  travelClasses: 'Travel classes (travelClasses)',
+  serviceClassTypes: 'Service classes (serviceClassTypes)',
+  productTags: 'Product tags (productTags)',
+  productSelections: 'Product selections by (productSelections)',
+};
+const FW_OFFER_SEARCH_OPTIONS = Object.entries(OscarFrameworkRules.OFFER_SEARCH_OPTIONS)
+  .map(([key, option]) => [key, FW_OFFER_SEARCH_OPTION_LABELS[key], [...option.values]]);
 
 // #780: no list declared for an option means every value.
 function fwOfferSearchOptionDeclared(fw, key, value) {
-  const declared = fw?.offerSearchOptions?.[key];
-  return !Array.isArray(declared) || declared.includes(value);
+  return OscarFrameworkRules.offerSearchOptionDeclared(fw, key, value);
 }
 
 // #780: the framework editor's Offer search options pills.
@@ -723,22 +724,20 @@ function fwToggleOfferSearchOption(el, key, value) {
   el.classList.toggle('selected', !on);
 }
 
-// #780 PR B: the trip search parameters the provider takes. Kept in sync
-// with utils/tripSearchParameters.js (TRIP_SEARCH_PARAMETERS); no list
-// declared means every one.
-const FW_TRIP_SEARCH_PARAMETERS = [
-  ['ARRIVAL_TIME', 'Arrival-time search (arrivalTime)'],
-  ['VIAS', 'Vias (vias)'],
-  ['NOT_VIAS', 'Places to avoid (notVias)'],
-  ['TRANSFER_LIMIT', 'Transfer limit (parameters.transferLimit)'],
-  ['NUMBER_OF_RESULTS', 'Number of results (parameters.numberOfResults…)'],
-  ['IGNORE_REALTIME_DATA', 'Ignore real-time data (parameters.ignoreRealtimeData)'],
-  ['TRAIN_FILTER', 'Train and operator filter (parameters.dataFilter)'],
-];
+// #780 PR B: the trip search parameters the provider takes; no list declared
+// means every one.
+const FW_TRIP_SEARCH_PARAMETERS = fwListWithTexts(OscarFrameworkRules.TRIP_SEARCH_PARAMETERS, {
+  ARRIVAL_TIME: 'Arrival-time search (arrivalTime)',
+  VIAS: 'Vias (vias)',
+  NOT_VIAS: 'Places to avoid (notVias)',
+  TRANSFER_LIMIT: 'Transfer limit (parameters.transferLimit)',
+  NUMBER_OF_RESULTS: 'Number of results (parameters.numberOfResults…)',
+  IGNORE_REALTIME_DATA: 'Ignore real-time data (parameters.ignoreRealtimeData)',
+  TRAIN_FILTER: 'Train and operator filter (parameters.dataFilter)',
+});
 
 function fwTripSearchParameterDeclared(fw, name) {
-  const declared = fw?.tripSearchParameters;
-  return !Array.isArray(declared) || declared.includes(name);
+  return OscarFrameworkRules.tripSearchParameterDeclared(fw, name);
 }
 
 function tripSearchParametersHtml(fw) {
@@ -762,20 +761,17 @@ function fwToggleTripSearchParameter(el, name) {
 }
 
 // #766: how the provider lets a place be chosen, OSDM's PlaceSelectionFlow.
-// Kept in sync with frameworkGating.js (PLACE_SELECTION_FLOWS,
-// placeSelectionFlowDeclared()).
-const FW_PLACE_SELECTION_FLOWS = [
-  ['AUTOMATIC_PLACE_SELECTION', 'Automatic, by accommodation and place properties (window, aisle…)'],
-  ['AUTOMATIC_PLACE_SELECTION_PREFERENCES', 'Automatic, after asking the available preferences'],
-  ['AUTOMATIC_PLACE_SELECTION_NEARBY', 'Automatic, next to a given place'],
-  ['MANUAL_PLACE_SELECTION_WITHOUT_FEE', 'A named place from the seat map, without fee'],
-  ['MANUAL_PLACE_SELECTION_WITH_FEE', 'A named place from the seat map, with a seat fee'],
-];
+const FW_PLACE_SELECTION_FLOWS = fwListWithTexts(OscarFrameworkRules.PLACE_SELECTION_FLOWS, {
+  AUTOMATIC_PLACE_SELECTION: 'Automatic, by accommodation and place properties (window, aisle…)',
+  AUTOMATIC_PLACE_SELECTION_PREFERENCES: 'Automatic, after asking the available preferences',
+  AUTOMATIC_PLACE_SELECTION_NEARBY: 'Automatic, next to a given place',
+  MANUAL_PLACE_SELECTION_WITHOUT_FEE: 'A named place from the seat map, without fee',
+  MANUAL_PLACE_SELECTION_WITH_FEE: 'A named place from the seat map, with a seat fee',
+});
 
 // #766: no list declared means every flow (frameworks from before 1.11.297).
 function fwPlaceSelectionFlowDeclared(fw, flow) {
-  const declared = fw?.placeSelectionFlows;
-  return !Array.isArray(declared) || declared.includes(flow);
+  return OscarFrameworkRules.placeSelectionFlowDeclared(fw, flow);
 }
 
 // #766: the framework editor's place selection flow pills.
@@ -794,10 +790,10 @@ function placeSelectionFlowsPanelHtml(fw) {
 // #793: how a mandatory reservation booked without a seat choice is sent.
 // Providers differ (one requires a placeSelection, another refuses one that
 // asks nothing) and OSDM settles neither. No value = a placeSelection.
-const FW_MANDATORY_RESERVATION_FORMS = [
-  ['PLACE_SELECTION', 'In placeSelections (trip and leg only)'],
-  ['NONE', 'Not named: the provider books it with the booking'],
-];
+const FW_MANDATORY_RESERVATION_FORMS = fwListWithTexts(OscarFrameworkRules.MANDATORY_FORMS, {
+  PLACE_SELECTION: 'In placeSelections (trip and leg only)',
+  NONE: 'Not named: the provider books it with the booking',
+});
 function mandatoryReservationFormHtml(fw) {
   const current = fw?.mandatoryReservationForm === 'NONE' ? 'NONE' : 'PLACE_SELECTION';
   const options = FW_MANDATORY_RESERVATION_FORMS.map(([v, label]) => `<option value="${esc(v)}"${v === current ? ' selected' : ''}>${esc(label)}</option>`).join('');
@@ -842,13 +838,8 @@ function isArmed(v) {
 }
 
 // #619: the return model a scenario asks for, or null when it has no return.
-// Kept in sync with Oscar_Server/src/utils/frameworkGating.js scenarioReturnModel().
 function scenarioReturnModel(sc) {
-  const c = sc?.offerSearchCriteria;
-  if (!c || typeof c !== 'object' || c.returnOffsetDays == null || c.returnOffsetDays === '') return null;
-  const offset = Number.parseInt(c.returnOffsetDays, 10);
-  if (!Number.isInteger(offset) || offset < 0) return null;
-  return c.returnModel === 'COMBINED' ? 'COMBINED' : 'SEPARATE';
+  return OscarFrameworkRules.scenarioReturnModel(sc);
 }
 
 // #619: the return models the Test Framework declares, or null for a framework
@@ -3203,15 +3194,15 @@ function buildSalesFlowActionsSection(idx, sc) {
 
 // #594: how a return is asked for, and how many fulfillments it should give.
 // Only read when the scenario has a return (Return trip filled in).
-const RETURN_MODEL_OPTIONS = [
-  ['SEPARATE', 'Separate directions (outwardOfferIds) — default'],
-  ['COMBINED', 'Both directions in one offer (outboundTripIds, OSDM 3.7+)'],
-];
+const RETURN_MODEL_OPTIONS = fwListWithTexts(OscarFrameworkRules.RETURN_MODELS, {
+  SEPARATE: 'Separate directions (outwardOfferIds) — default',
+  COMBINED: 'Both directions in one offer (outboundTripIds, OSDM 3.7+)',
+});
 // #619: the same models as the Test Framework declares them.
-const FW_RETURN_MODELS = [
-  ['SEPARATE', 'Separate directions (one offer each)'],
-  ['COMBINED', 'Both directions in one offer (OSDM 3.7+)'],
-];
+const FW_RETURN_MODELS = fwListWithTexts(OscarFrameworkRules.RETURN_MODELS, {
+  SEPARATE: 'Separate directions (one offer each)',
+  COMBINED: 'Both directions in one offer (OSDM 3.7+)',
+});
 const RETURN_FULFILLMENT_OPTIONS = [
   ['', 'Not checked'],
   ['ONE', 'One for the whole return'],
@@ -4593,9 +4584,8 @@ function buildFulfillmentSection(idx, sc, fulfGroup) {
 
 // ── State mutation helpers ────────────────────────────────────────────────────
 
-// #785: an OSDM version is digits and dots: "3.8" or "3.0.5". Pinned to the
-// server's (utils/osdmVersion.js) by osdm-version.test.js.
-const OSDM_VERSION_PATTERN = /^\d{1,2}\.\d{1,2}(?:\.\d{1,3})?$/;
+// #785: an OSDM version is digits and dots: "3.8" or "3.0.5".
+const OSDM_VERSION_PATTERN = OscarFrameworkRules.OSDM_VERSION;
 function isOsdmVersionText(v) {
   return OSDM_VERSION_PATTERN.test(String(v ?? '').trim());
 }

@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { OSDM_VERSION, isOsdmVersion, scenarioVersion, withFrameworkVersion, versionRefusal } = require('../../src/utils/osdmVersion');
+const { pageConstant } = require('../helpers/page-constant');
 
 describe('#785 the server\'s rule', () => {
   test('a version is digits and dots', () => {
@@ -60,11 +61,18 @@ describe('#785 the Test Config page', () => {
     const end = lines.findIndex((l, i) => i > start && l === '}');
     return vm.runInNewContext(`(${lines.slice(start, end + 1).join('\n')})`, context);
   };
-  const pattern = vm.runInNewContext(lines.find((l) => l.startsWith('const OSDM_VERSION_PATTERN = ')).replace('const OSDM_VERSION_PATTERN = ', '').replace(/;$/, ''));
+  // #1728: the page reads the server's pattern from js/framework-rules.js.
+  const pattern = pageConstant('OSDM_VERSION_PATTERN');
   const isOsdmVersionText = (v) => pattern.test(String(v ?? '').trim());
 
   test('the page\'s rule is the server\'s', () => {
+    expect(pattern).toBe(OSDM_VERSION);
     expect(pattern.source).toBe(OSDM_VERSION.source);
+    // A pattern shared by two readers keeps no place between two tests: it has no flag that would.
+    expect(pattern.flags).toBe('');
+    expect(source).toContain('\nconst OSDM_VERSION_PATTERN = OscarFrameworkRules.OSDM_VERSION;\n');
+    expect(lift('isOsdmVersionText', { OSDM_VERSION_PATTERN: pattern })(' 3.8 ')).toBe(true);
+    expect(lift('isOsdmVersionText', { OSDM_VERSION_PATTERN: pattern })('3.')).toBe(false);
   });
 
   test('the scenarios on the old version, own ones only, are offered the new one after a confirmation', () => {

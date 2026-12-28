@@ -18,6 +18,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { pageConstant, pageTableTexts, OscarFrameworkRules } = require('../helpers/page-constant');
 
 const T = require('../../src/utils/tripSearchParameters');
 const { annotateDatafile } = require('../../src/utils/frameworkGating');
@@ -232,11 +233,15 @@ describe('the Test Framework page', () => {
     const end = lines.findIndex((l, i) => i > start && l === '}');
     return vm.runInNewContext(`(${lines.slice(start, end + 1).join('\n')})`, context);
   };
-  const start = lines.indexOf('const FW_TRIP_SEARCH_PARAMETERS = [');
-  const FW_TRIP_SEARCH_PARAMETERS = vm.runInNewContext(lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_TRIP_SEARCH_PARAMETERS = ', ''));
+  // #1728: the page's table is the server's list with the page's texts, read as the page makes it.
+  const FW_TRIP_SEARCH_PARAMETERS = pageConstant('FW_TRIP_SEARCH_PARAMETERS');
 
-  test('the page\'s parameters are the server\'s', () => {
+  test('the page\'s parameters are the server\'s, each with its text and no text for another', () => {
     expect(FW_TRIP_SEARCH_PARAMETERS.map(([n]) => n)).toEqual([...T.TRIP_SEARCH_PARAMETERS]);
+    expect(pageTableTexts('FW_TRIP_SEARCH_PARAMETERS').sort()).toEqual([...T.TRIP_SEARCH_PARAMETERS].sort());
+    for (const row of FW_TRIP_SEARCH_PARAMETERS) expect(row).toEqual([expect.any(String), expect.stringMatching(/\S/)]);
+    expect(page).toContain('const FW_TRIP_SEARCH_PARAMETERS = fwListWithTexts(OscarFrameworkRules.TRIP_SEARCH_PARAMETERS, {\n');
+    expect(page).toContain('function fwTripSearchParameterDeclared(fw, name) {\n  return OscarFrameworkRules.tripSearchParameterDeclared(fw, name);\n}\n');
   });
 
   test('the first click starts from every parameter; the pills follow; the panel is drawn and wired', () => {
@@ -251,7 +256,7 @@ describe('the Test Framework page', () => {
     expect(el.on).toBe(true);
     toggle(el, 'NOPE');
     expect(wizData.framework.tripSearchParameters).toHaveLength(7);
-    const declared = lift('fwTripSearchParameterDeclared', {});
+    const declared = lift('fwTripSearchParameterDeclared', { OscarFrameworkRules });
     const html = lift('tripSearchParametersHtml', { FW_TRIP_SEARCH_PARAMETERS, fwTripSearchParameterDeclared: declared, esc: String })({ tripSearchParameters: ['VIAS'] });
     expect((html.match(/class="pill selected"/g) || []).length).toBe(1);
     expect(html).toContain('data-action="fw-trip-parameter" data-val="VIAS"');
