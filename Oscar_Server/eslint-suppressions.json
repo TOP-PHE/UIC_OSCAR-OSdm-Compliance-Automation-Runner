@@ -29,9 +29,14 @@
       "count": 1
     }
   },
+  "public/js/report-builder-coverage.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
   "public/js/report-builder.js": {
     "complexity": {
-      "count": 5
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 1

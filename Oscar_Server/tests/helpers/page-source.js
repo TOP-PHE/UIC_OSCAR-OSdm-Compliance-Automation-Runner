@@ -15,6 +15,11 @@
  * through `pageSource()`: each `<script src="/js/<page>.js">` of the page's
  * own file comes back as an inline block, at the same place. Called like
  * `fs.readFileSync(file, 'utf8')`; any other file is read as it is.
+ *
+ * A page's script may be in several files since #1728: `/js/<page>.js` and
+ * `/js/<page>-<part>.js` (report-builder-coverage.js is the first). Each
+ * comes back at the place of its own tag, so the page reads as its one
+ * inline block did: the parts in the order the page loads them.
  */
 
 const fs = require('node:fs');
@@ -22,20 +27,20 @@ const path = require('node:path');
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
 const MOVED = 'moved out of the page (#1423)';
+const OWN_SCRIPT = /<script src="\/js\/([a-z0-9-]+)\.js"><\/script>/g;
 
 function pageSource(file) {
   const full = path.resolve(file);
   const text = fs.readFileSync(full, 'utf8');
   if (!full.endsWith('.html') || path.dirname(full) !== PUBLIC_DIR) return text;
   const page = path.basename(full, '.html');
-  const tag = `<script src="/js/${page}.js"></script>`;
-  const own = path.join(PUBLIC_DIR, 'js', `${page}.js`);
-  if (!text.includes(tag)) return text;
-  const code = fs.readFileSync(own, 'utf8');
-  // Only a script that was the page's own inline code: account.js and the
-  // like were files of their own before.
-  if (!code.includes(MOVED)) return text;
-  return text.replace(tag, () => `<script>\n${code}</script>`);
+  return text.replace(OWN_SCRIPT, (tag, name) => {
+    if (name !== page && !name.startsWith(`${page}-`)) return tag;
+    const code = fs.readFileSync(path.join(PUBLIC_DIR, 'js', `${name}.js`), 'utf8');
+    // Only a script that was the page's own inline code: account.js and the
+    // like were files of their own before.
+    return code.includes(MOVED) ? `<script>\n${code}</script>` : tag;
+  });
 }
 
 module.exports = { pageSource, PUBLIC_DIR };
