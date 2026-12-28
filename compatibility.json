@@ -4,27 +4,27 @@
   "current_release": "2026.737",
   "releases": [
     {
-      "release": "2026.743",
+      "release": "2026.745",
       "date": "2026-12-28",
-      "server": "1.11.692",
+      "server": "1.11.694",
       "collection": "OTST_V2.0.298",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.692 (#1728, second piece): what reads a line of a run's output is a file of its own, src/worker/logParser.js: inferLevel(), which gives a line its level, and the LogParser class, which says of each line its suite, request, scenario, category and HTTP status. The 202 lines were moved as they were from src/worker/runner.js, which takes the two by name and still exports them.",
+        "Server 1.11.694 (#1728, second piece): what reads a line of a run's output is a file of its own, src/worker/logParser.js: inferLevel(), which gives a line its level, and the LogParser class, which says of each line its suite, request, scenario, category and HTTP status. The 202 lines were moved as they were from src/worker/runner.js, which takes the two by name and still exports them.",
         "Behaviour unchanged. The runner.js of before and the files of now read the same 331,893 lines in 532 streams (what the Bruno CLI printed for 66 scenarios on a local simulator, as printed and in seeded variants): the same answer, level and parser state for every line. Every line of the new file was run by these streams.",
         "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
       ]
     },
     {
-      "release": "2026.742",
+      "release": "2026.744",
       "date": "2026-12-28",
-      "server": "1.11.691",
+      "server": "1.11.693",
       "collection": "OTST_V2.0.298",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.691 (#1728, first piece): the list of the database's migrations is a file of its own, src/db/migrations.js, where it was 1,411 of the 2,221 lines of src/db/db.js. No migration changed: the 75 entries are the same bytes as before, and db.js applies them as before; it gives the list its connection, its key and its two helpers through migrationsFor(). A new migration is a new entry at the end of that file.",
+        "Server 1.11.693 (#1728, first piece): the list of the database's migrations is a file of its own, src/db/migrations.js, where it was 1,411 of the 2,221 lines of src/db/db.js. No migration changed: the 75 entries are the same bytes as before, and db.js applies them as before; it gives the list its connection, its key and its two helpers through migrationsFor(). A new migration is a new entry at the end of that file.",
         "Behaviour unchanged. The db.js of before and the two files of now were started on the same 2,334 databases (a new one; the 61 states a database went through from migration 12 to migration 76, with seeded rows, with statistics, with tables or an index gone; the newest one told that only the first k migrations ran; rows of the kind the data conversions read; each statement failing in turn): the same statements with the same values and answers, the same lines printed, the same error, the same database after. Every line of the new file was run by these cases.",
         "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
       ]

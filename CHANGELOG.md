@@ -314,7 +314,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **What reads a line of a run's output is a file of its own** (#1728, second piece; server 1.11.692, listed as 2026.743 without moving `current_release`; collection unchanged).
+- **What reads a line of a run's output is a file of its own** (#1728, second piece; server 1.11.694, listed as 2026.745 without moving `current_release`; collection unchanged).
   - **Before:** `src/worker/runner.js` (2,058 lines) carried a run from its start to its stored results, and also held what reads each line the Bruno CLI prints: `inferLevel()`, which gives a line its level, and the `LogParser` class, which says of each line the suite, request and scenario it belongs to, its category and the HTTP status it names.
   - **Now** those 202 lines are `src/worker/logParser.js`, moved as they were, and `runner.js` is 1,859 lines. `runner.js` takes the two by name and still exports them. The new file reads lines and keeps the place a run is at; it takes one name from one module, the mark of an intrusion line.
   - **Not changed:** what a run's log holds, line by line: levels, suites, requests, scenarios, retries, categories, statuses.
@@ -324,7 +324,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Tests:** two added in `runner-log-parser.test.js` (`runner.js` follows a run with the new file's parser and levels; the new file takes the intrusion mark and nothing else). The whole suite passes: 497 files, 11,959 tests. They run 92.9 % of the new file (lines and branches). `npm run lint` passes.
   - **Documentation:** developer note *Runs and their isolation*; `CLAUDE.md`, key files; *Logging Rules*, R1.
 
-- **The list of the database's migrations is a file of its own** (#1728, first piece; server 1.11.691, listed as 2026.742 without moving `current_release`; collection unchanged).
+- **The list of the database's migrations is a file of its own** (#1728, first piece; server 1.11.693, listed as 2026.744 without moving `current_release`; collection unchanged).
   - **Before:** `src/db/db.js` held the connection, the encryption of the columns, the statement helpers, the checkpoints, and the list of every migration since the second: 1,411 of its 2,221 lines.
   - **Now** the list is `src/db/migrations.js`, and `db.js` is 814 lines. The 75 entries were moved as they were, byte for byte. They call four names of `db.js` (the connection, the key of the encrypted columns, `_safeAlter()` and `countedIfStatistics()`): `db.js` gives them through `migrationsFor()` and applies the entries as before. A new migration is a new entry at the end of the new file.
   - **Not changed:** what a server does when it starts, on a new database or on one of any earlier version. No migration, no setting, nothing to do on a server.
