@@ -4,6 +4,17 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.756",
+      "date": "2026-12-28",
+      "server": "1.11.703",
+      "collection": "OTST_V2.0.301",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.703 (#1728, ninth piece, second cut): Test Config's creation wizard is scenarios-wizard.js. The part of public/js/scenarios.js that holds the creation wizard is public/js/scenarios-wizard.js, moved as it was; scenarios.html loads it after scenarios.js and before scenarios-events.js. Nothing changes for a user. Collection unchanged."
+      ]
+    },
+    {
       "release": "2026.755",
       "date": "2026-12-28",
       "server": "1.11.702",
