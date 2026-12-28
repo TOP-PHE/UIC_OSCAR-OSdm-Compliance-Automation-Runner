@@ -700,6 +700,46 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     first; the subpath `nodemailer/lib/mail-composer` is required when the
     server loads, so a version without it fails every test that loads the
     server.
+- **OSCAR sends to the mail server on an encrypted connection, or sends
+  nothing** (#1761, 1.11.691). `createTransport()` of `utils/mailer.js`, the
+  one place that makes a transport, gives the mail library `requireTLS:
+  true`. With `SMTP_SECURE` not `true` the library then asks for STARTTLS
+  whatever the mail server's EHLO answer offers; a mail server that has none
+  is sent no user, no password and no message, and the send is a rejection
+  with `code: 'ETLS'`, `command: 'STARTTLS'` and the mail server's refusal.
+  Without the option nodemailer (10.6.10 and 11.1.0 alike) goes on in plain
+  text with a mail server whose answer offers no STARTTLS, and signs in
+  there: that is how OSCAR's settings were passed until 1.11.691. With
+  `SMTP_SECURE=true` the connection is TLS from its first byte and the option
+  asks nothing more. **Never give the transport an option that loosens the
+  connection** (`ignoreTLS`, `opportunisticTLS`, `tls.rejectUnauthorized:
+  false`): `mailer.test.js` holds the whole object given to the library, and
+  `mailer-smtp.test.js` what the installed library then sends to a mail
+  server without TLS (a stand-in given neither `starttls` nor `tlsFirst`: it
+  offers AUTH at once and answers 502 to STARTTLS).
+  - **There is no send without a sign-in.** `isSmtpConfigured()` asks for
+    `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS`: without a user or without a
+    password every send is refused before any connection (a developer's
+    server answers `devMode`), and the library itself refuses empty
+    credentials (`EAUTH`). So the rule has no case "without a user". A mail
+    server that asks for no sign-in would be a new thing to decide:
+    `isSmtpConfigured()`, `auth` left out, and whether such a send may go
+    without encryption.
+  - **No setting allows a sign-in without encryption.** If one is ever
+    wanted it is the maintainer's decision, a name of `MAIL_KEYS` read from
+    the server's environment and written by no page, and
+    `alertmanagerConfig.js` is given the same.
+  - **Alertmanager, given the same settings, was run against the same
+    stand-in** (0.35.1, the pinned version, with the file `renderConfig()`
+    writes). With `SMTP_SECURE` not `true` it is given `smtp_require_tls:
+    true`: it refuses a mail server that offers no STARTTLS, and signs in
+    after STARTTLS to one that does. With `SMTP_SECURE=true` on port 465 it
+    starts TLS at the first byte. For those two forms, the ones the guides
+    give, the two do the same.
+  - **A failed send is told by its code.** *Send test email* shows the
+    library's answer through `testEmailFailureText()` (`admin.js`), which
+    says what `ETLS` means; `test-email-smtp.test.js` runs the route and the
+    installed library against the stand-in, with STARTTLS and without.
 - **A new company holds nothing, and an invitation never taken up does
   not hold its address** (#221, 1.11.636).
   - **`isNewCompany()` reads three lists** (`utils/accessRequests.js`):

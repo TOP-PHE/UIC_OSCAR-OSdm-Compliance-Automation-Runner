@@ -13,6 +13,9 @@
  * Requires env vars: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM
  * Optional:          SMTP_SECURE (default false — uses STARTTLS on port 587)
  *
+ * The connection to the mail server is encrypted before anything is sent on
+ * it, or the send fails: see createTransport().
+ *
  * If SMTP is not configured, only a developer's server (utils/serverMode.js:
  * NODE_ENV says `development` or `test`) goes on without sending: the link
  * is written to its log instead. Any other server refuses, as production
@@ -29,11 +32,20 @@ function isSmtpConfigured() {
   return !!(getConfig('SMTP_HOST', '') && getConfig('SMTP_USER', '') && getConfig('SMTP_PASS', ''));
 }
 
+// OSCAR sends only with a user and a password (isSmtpConfigured()), and
+// only on an encrypted connection: TLS from the first byte with
+// SMTP_SECURE=true, else STARTTLS, which `requireTLS` makes a condition of
+// the send. Without it the library goes on in plain text with a mail server
+// whose answer offers no STARTTLS. With it that mail server is sent no
+// user, no password and no message, and the send comes back as a rejection
+// whose code is ETLS. The option asks nothing more of a connection that
+// SMTP_SECURE=true already encrypts.
 function createTransport() {
   return nodemailer.createTransport({
     host:   getConfig('SMTP_HOST', ''),
     port:   Number.parseInt(getConfig('SMTP_PORT', '587'), 10),
     secure: getConfig('SMTP_SECURE', 'false') === 'true',
+    requireTLS: true,
     auth: {
       user: getConfig('SMTP_USER', ''),
       pass: getConfig('SMTP_PASS', '')
