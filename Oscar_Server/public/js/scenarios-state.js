@@ -1,8 +1,8 @@
 /* global OscarFrameworkRules, OscarTraceContext, logout, oscarToast, parseServerTs */  // defined in other public/ files
-/* global NON_TRIP_VALID_FROM, datafileLoadedVersion, datafileSaveHeaders, dirty, esc, fwSetOfferCombination,
-   incrementVersion, isReadOnlyForMe, isTestManager, isTester, markDirty, refreshAllSections,
-   renderWizardStep1InSection, saveFrameworkDebounced, setSaveBtnState, staleSaveMessage, state,
-   syncPurchaserFromPassenger, user */  // scenarios.js, loaded before this file by the page
+/* global datafileLoadedVersion, datafileSaveHeaders, dirty, esc, fwSetOfferCombination, incrementVersion,
+   isReadOnlyForMe, isTestManager, isTester, markDirty, refreshAllSections, renderWizardStep1InSection,
+   saveFrameworkDebounced, setSaveBtnState, staleSaveMessage, state, user */  // scenarios.js, loaded before this file by the page
+/* global NON_TRIP_VALID_FROM, syncPurchaserFromPassenger */  // scenarios-detail.js, loaded before this file by the page
 /* global wizData, wizProfile */  // scenarios-wizard.js, a later part of this page's script
 // Copyright [2026] [International Union of Railways (UIC)]
 //
