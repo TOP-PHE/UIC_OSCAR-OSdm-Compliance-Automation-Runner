@@ -115,7 +115,7 @@ describe('the card says what answers', () => {
     const tiles = P.serverInfoTiles({ version: hostile, uptime_seconds: 1 });
     expect(tiles[0].n).toBe(hostile);
     // The tiles are drawn through esc() where they are laid out.
-    expect(SCRIPT).toContain('${esc(k.n)}</div><div class="l">${esc(k.l)}</div>');
+    expect(SCRIPT).toMatch(/\$\{esc\(k\.n\)\}<\/div><div class="l">\$\{esc\(k\.l\)\}<\/div>/);
   });
 
   test('a pair no release names is said on the card; a tested one says nothing', () => {

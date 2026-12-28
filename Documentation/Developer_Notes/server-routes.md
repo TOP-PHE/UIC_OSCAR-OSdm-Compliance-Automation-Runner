@@ -103,6 +103,10 @@ The size of a body, the reading of another system's answer, the rate limit a rea
   - **The workbook is a plain link, not a fetch**: an administrator's route
     names no company, and the session cookie goes with a navigation of the
     same site. A route a provider's choice changes is fetched instead.
+  - **A list's file is opened once** (`textOf()`): its size is checked and
+    its text read on that opening. Checked by name, then read by name, is
+    two looks at what may be two files: CodeQL said so on the pull request.
+    A test hands an `io` whose `open` gives the handle.
   - **dpkg's state is the third word of `Status:`.** A pattern on
     `installed$` took `half-installed` for installed; the first run of the
     tests showed it.

@@ -254,7 +254,7 @@ describe('read from an installation', () => {
     // The list's own word wins: this file is never opened.
     write('legacy/node_modules/stated/package.json', JSON.stringify({ license: 'MIT' }));
     const opened = [];
-    const io = { ...fs.promises, stat: async (file) => { opened.push(path.relative(path.join(dir, 'legacy'), file).replaceAll('\\', '/')); return fs.promises.stat(file); } };
+    const io = { ...fs.promises, open: async (file, flags) => { opened.push(path.relative(path.join(dir, 'legacy'), file).replaceAll('\\', '/')); return fs.promises.open(file, flags); } };
     const list = await C.readInstalled(places({ appDir: path.join(dir, 'legacy') }), io);
     expect(list.groups[0].components.map((c) => `${c.name} ${c.licence}`)).toEqual([
       '@scope/own-word Apache-2.0', 'broken-file ', 'nested BSD-3-Clause', 'no-file ', 'old-form MIT', 'says-nothing ', 'stated ISC',
@@ -274,7 +274,7 @@ describe('read from an installation', () => {
       [path.join(dir, 'outside').replaceAll('\\', '/')]: { version: '1.5.0' },
     }));
     const opened = [];
-    const io = { ...fs.promises, stat: async (file) => { opened.push(file); return fs.promises.stat(file); } };
+    const io = { ...fs.promises, open: async (file, flags) => { opened.push(file); return fs.promises.open(file, flags); } };
     const list = await C.readInstalled(places({ appDir: path.join(dir, 'climb') }), io);
     expect(list.groups[0].components.every((c) => c.licence === '')).toBe(true);
     expect(list.groups[0].count).toBeGreaterThan(0);
@@ -296,11 +296,55 @@ describe('read from an installation', () => {
     const broken = await C.readInstalled(places({ appDir: path.join(dir, 'broken') }));
     expect([broken.groups[0].count, broken.groups[0].unread]).toEqual([0, 'not_readable']);
 
-    const large = { ...fs.promises, stat: async (file) => ({ isFile: () => true, size: C.MAX_FILE_BYTES + 1, file }) };
-    const tooLarge = await C.readInstalled(places(), large);
+    // Too large by its size: refused before a byte of it is read.
+    let read = 0;
+    const handle = (size, text) => ({ stat: async () => ({ isFile: () => true, size }), readFile: async () => { read += 1; return text; }, close: async () => {} });
+    const tooLarge = await C.readInstalled(places(), { ...fs.promises, open: async () => handle(C.MAX_FILE_BYTES + 1, '{}') });
     expect(tooLarge.groups.filter((g) => g.unread === 'too_large').map((g) => g.key)).toEqual(['server', 'bruno', 'system']);
+    expect(read).toBe(0);
+    // One that grew past the size while it was read is refused too.
+    const grew = await C.readInstalled(places(), { ...fs.promises, open: async () => handle(10, 'x'.repeat(C.MAX_FILE_BYTES + 1)) });
+    expect(grew.groups.filter((g) => g.unread === 'too_large').map((g) => g.key)).toEqual(['server', 'bruno', 'system']);
+    // A folder where a file is expected is not a list.
     const folder = await C.readInstalled(places({ dpkgStatus: path.join(dir, 'dpkg') }));
-    expect(folder.groups[4].unread).toBe('too_large');
+    expect([folder.groups[4].count, folder.groups[4].unread]).toEqual([0, 'not_readable']);
+  });
+
+  test('a file is opened once: checked and read on that opening, then closed, whatever happens', async () => {
+    const log = [];
+    const never = (what) => async () => { throw new Error(`${what} by the file's name`); };
+    const io = {
+      ...fs.promises,
+      stat: never('stat'),
+      readFile: never('readFile'),
+      open: async (file, flags) => {
+        const real = await fs.promises.open(file, flags);
+        log.push(`open ${flags}`);
+        return { stat: () => real.stat(), readFile: (...args) => real.readFile(...args), close: async () => { log.push('close'); return real.close(); } };
+      },
+    };
+    const list = await C.readInstalled(places(), io);
+    expect(list.groups.map((g) => [g.key, g.count, g.unread])).toEqual([
+      ['server', 2, undefined], ['bruno', 2, undefined], ['runtime', 2, undefined], ['pages', 1, undefined], ['system', 2, undefined],
+    ]);
+    expect(log.filter((line) => line.startsWith('open'))).toEqual(Array(log.length / 2).fill('open r'));
+    expect(log.filter((line) => line === 'close')).toHaveLength(log.length / 2);
+    expect(log.length).toBeGreaterThanOrEqual(8);
+    // A read that fails, a check that fails, a close that fails: each file is still closed, and the list says why.
+    let closed = 0;
+    const failing = (part) => ({
+      stat: async () => { if (part === 'stat') throw new Error('stat'); return { isFile: () => true, size: 2 }; },
+      readFile: async () => { if (part === 'read') throw new Error('read'); return '{}'; },
+      close: async () => { closed += 1; if (part === 'close') throw new Error('close'); },
+    });
+    for (const part of ['stat', 'read']) {
+      closed = 0;
+      const broken = await C.readInstalled(places(), { ...fs.promises, open: async () => failing(part) });
+      expect([part, broken.groups[0].unread, closed > 0]).toEqual([part, 'not_readable', true]);
+    }
+    closed = 0;
+    const closes = await C.readInstalled(places(), { ...fs.promises, open: async () => failing('close') });
+    expect([closes.groups[0].unread, closes.groups[0].count, closed > 0]).toEqual([undefined, 0, true]);
   });
 
   test('the same list as a workbook: every component with its group, then the licences counted', async () => {

@@ -639,6 +639,7 @@ The size of a body, the reading of another system's answer, the rate limit a rea
   - In a container the system is the image's.
   - The workbook is an export
   - The workbook is a plain link, not a fetch
+  - A list's file is opened once
   - dpkg's state is the third word of `Status:`.
   - Administrators only, and a read
 

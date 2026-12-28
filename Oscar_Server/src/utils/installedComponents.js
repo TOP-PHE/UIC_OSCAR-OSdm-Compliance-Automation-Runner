@@ -44,7 +44,7 @@ const OS_RELEASE = '/etc/os-release';
 const DPKG_STATUS = '/var/lib/dpkg/status';
 
 /** Why a list could not be read: words of a fixed list, never an error's own text. */
-const UNREAD = { ENOENT: 'not_found', ENOTDIR: 'not_found', TOO_LARGE: 'too_large', NOT_JSON: 'not_readable' };
+const UNREAD = { ENOENT: 'not_found', ENOTDIR: 'not_found', TOO_LARGE: 'too_large', NOT_JSON: 'not_readable', NOT_A_FILE: 'not_readable' };
 
 /** One line of plain text, cut at `max`: no control character, no line break. */
 function plain(value, max) {
@@ -171,14 +171,25 @@ function group(key, title, components, unread) {
 
 // ── Reading ─────────────────────────────────────────────────────────────────
 
-/** A file's text, or the word that says why it was not read. */
+/**
+ * A file's text, or the word that says why it was not read. The file is
+ * opened once: its size is checked and its text read on that opening, so
+ * what is read is what was checked, whatever its name leads to afterwards.
+ */
 async function textOf(file, io) {
+  let opened;
   try {
-    const stat = await io.stat(file);
-    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return { unread: UNREAD.TOO_LARGE };
-    return { text: await io.readFile(file, 'utf8') };
+    opened = await io.open(file, 'r');
+    const stat = await opened.stat();
+    if (!stat.isFile()) return { unread: UNREAD.NOT_A_FILE };
+    if (stat.size > MAX_FILE_BYTES) return { unread: UNREAD.TOO_LARGE };
+    const text = await opened.readFile('utf8');
+    // A file that grew while it was read is refused as one too large.
+    return text.length > MAX_FILE_BYTES ? { unread: UNREAD.TOO_LARGE } : { text };
   } catch (err) {
     return { unread: UNREAD[err?.code] || 'not_readable' };
+  } finally {
+    await opened?.close().catch(() => { /* closed already: nothing is left open */ });
   }
 }
 
