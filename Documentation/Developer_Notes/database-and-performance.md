@@ -260,13 +260,24 @@ Migrations; what one caller may take of the thread and of the memory; how a run'
   (it is in the row's header): a bench of such a read needs real values.
   Seen, not changed: the list `GET /:id/requests` asks `parent_request_id`,
   which it shows, and so walks the bodies.
-- **Versioned SQLite migrations** (`db/db.js`): each migration is
+- **Versioned SQLite migrations** (`db/migrations.js`, applied by
+  `db/db.js`): each migration is
   `{version, name, up()}`, applied once, tracked in `schema_version`. **Never
   edit an already-applied migration** — a column added inside one that already
   ran silently never executes on deployed DBs (the #208 outage class; guarded
   by `tests/unit/db-migrations.test.js`, which boots the real migration path
   against throwaway DBs, including an "already-versioned DB missing a column"
-  regression scenario). Always add a *new* migration instead.
+  regression scenario). Always add a *new* migration instead: a new entry at
+  the end of the list in `db/migrations.js`. The list was 1,411 lines of
+  `db.js` until #1728 (1.11.687) and moved as it was, byte for byte. Its
+  entries call four names of `db.js` (`db`, `_key`, `_safeAlter`,
+  `countedIfStatistics`), which `db.js` gives through `migrationsFor()` before
+  it applies anything; `crypto` and `checkIndexes` are required by the file
+  itself. **The list stays at the top level of its file**: inside a function
+  it would be one function of 1,400 lines for the lint, and every entry would
+  move a level. A test that read `db.js` for the text of a migration reads
+  `migrations.js`; one that holds `db.js` to a rule (no PRAGMA built from a
+  value but three, one kind of COMMIT) holds both files.
 - **An index a migration makes is counted in the same step when the
   database holds statistics** (#221 review; migration 69, 1.11.632).
   `ANALYZE` is off by default since #1269, but a database analysed once

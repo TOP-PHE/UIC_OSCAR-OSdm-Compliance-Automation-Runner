@@ -133,8 +133,11 @@ describe('the settings', () => {
     // startCheckpointThread() makes from a checked setting.
     expect(src).toContain('db.exec(`PRAGMA journal_size_limit = ${Number(state.limitBytes)}`);');
     expect(src).toContain('const limit = Math.max(Math.floor(Number(limitBytes)) || 0, 0);');
-    // Those three are the only PRAGMAs of db.js built from a value.
+    // Those three are the only PRAGMAs of db.js built from a value, and the
+    // list of migrations, which was part of that file until #1728, has none.
     expect(src.match(/PRAGMA [a-z_]+ = -?\$\{/g)).toHaveLength(3);
+    const migrations = fs.readFileSync(path.join(__dirname, '../../src/db/migrations.js'), 'utf8');
+    expect(migrations.match(/PRAGMA [a-z_]+ = -?\$\{/g)).toBeNull();
   });
 });
 
