@@ -701,7 +701,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     server loads, so a version without it fails every test that loads the
     server.
 - **OSCAR sends to the mail server on an encrypted connection, or sends
-  nothing** (#1761, 1.11.689). `createTransport()` of `utils/mailer.js`, the
+  nothing** (#1761, 1.11.691). `createTransport()` of `utils/mailer.js`, the
   one place that makes a transport, gives the mail library `requireTLS:
   true`. With `SMTP_SECURE` not `true` the library then asks for STARTTLS
   whatever the mail server's EHLO answer offers; a mail server that has none
@@ -709,7 +709,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   with `code: 'ETLS'`, `command: 'STARTTLS'` and the mail server's refusal.
   Without the option nodemailer (10.6.10 and 11.1.0 alike) goes on in plain
   text with a mail server whose answer offers no STARTTLS, and signs in
-  there: that is how OSCAR's settings were passed until 1.11.689. With
+  there: that is how OSCAR's settings were passed until 1.11.691. With
   `SMTP_SECURE=true` the connection is TLS from its first byte and the option
   asks nothing more. **Never give the transport an option that loosens the
   connection** (`ignoreTLS`, `opportunisticTLS`, `tls.rejectUnauthorized:
@@ -730,11 +730,11 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     the server's environment and written by no page, and
     `alertmanagerConfig.js` is given the same.
   - **Alertmanager's file says the same of the connection** (#1765,
-    1.11.690; `renderConfig()` of `utils/alertmanagerConfig.js`):
+    1.11.692; `renderConfig()` of `utils/alertmanagerConfig.js`):
     `smtp_require_tls: true` in every file, and with `SMTP_SECURE=true`
     `smtp_force_implicit_tls: true` as well, which is TLS from the first
     byte on the port named. By itself Alertmanager starts TLS at the first
-    byte on port 465 only, and until 1.11.690 the file left the choice to
+    byte on port 465 only, and until 1.11.692 the file left the choice to
     it, with `smtp_require_tls: false`. **Never write `smtp_require_tls:
     false`, and give the receiver no TLS setting of its own** (a receiver's
     wins over the block's). **The second line is written only where
@@ -760,10 +760,10 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     forms to the pinned Alertmanager's `amtool`, so a new pin that does not
     read them fails there; **a new chart version is not run by any job**:
     look that its Alertmanager and its operator read
-    `smtp_force_implicit_tls`. 1.11.690 left one difference, port 465 with
+    `smtp_force_implicit_tls`. 1.11.692 left one difference, port 465 with
     `SMTP_SECURE` not `true`: the next sub-entry.
   - **The port decides nothing: on port 465 without `SMTP_SECURE=true` the
-    file says `smtp_force_implicit_tls: false`** (#1767, 1.11.691). The
+    file says `smtp_force_implicit_tls: false`** (#1767, 1.11.693). The
     mailer reads `SMTP_SECURE` and never the port (nodemailer chooses by
     port 465 only when `secure` is not given, and `createTransport()` always
     gives it). By itself Alertmanager starts TLS at the first byte on 465:
@@ -793,8 +793,8 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     connection is encrypted a client says its name, asks for TLS and
     leaves, nothing else (`BEFORE_ENCRYPTION`). A case that could not be
     tried is a failure, never a pass. Measured with the file of before
-    1.11.690: 5 of the 32 sends were not as the rule says; with 1.11.690's:
-    2 (port 465 without `SMTP_SECURE=true`); with 1.11.691's: none, for
+    1.11.692: 5 of the 32 sends were not as the rule says; with 1.11.692's:
+    2 (port 465 without `SMTP_SECURE=true`); with 1.11.693's: none, for
     0.35.1 and for 0.34.1 alike.
     - The program is the one the pinned image starts, taken out of it
       (`docker create`, `docker cp` of its entrypoint: no path and no
@@ -815,7 +815,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
       the mailer or of the rendered file names a certificate.
     - Jest holds what needs no Alertmanager (`alert-mail.test.js`): the
       table, how a conversation is read (among them those of the file of
-      before 1.11.690), and the mailer's half for real on the eight cases
+      before 1.11.692), and the mailer's half for real on the eight cases
       off port 465. The script requires `node:` modules only, and the
       server's by the path it is given: it runs where the server's
       packages are, and adds none.

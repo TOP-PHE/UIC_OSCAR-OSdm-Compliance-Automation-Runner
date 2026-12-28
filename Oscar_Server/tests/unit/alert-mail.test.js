@@ -18,7 +18,7 @@
  *  - the script's table: every case, and what the rule asks of it;
  *  - how the script reads what a mail server received, on conversations
  *    written here, among them those Alertmanager had on the file of before
- *    server 1.11.690;
+ *    server 1.11.692;
  *  - the mailer's half, for real: the installed mail library, through
  *    src/utils/mailer.js, to the stand-in mail server, for each case that
  *    does not need port 465 (a port below 1024 is not every user's to
@@ -113,7 +113,7 @@ describe('what a mail server received, as the script reads it', () => {
     expect(check.outcomeOf([session(['EHLO [127.0.0.1]', 'STARTTLS'])], false)).toMatchObject({ sent: false, clear: ['EHLO', 'STARTTLS'], exposed: [] });
   });
 
-  // What Alertmanager did on the file of before 1.11.690, SMTP_SECURE=true
+  // What Alertmanager did on the file of before 1.11.692, SMTP_SECURE=true
   // and a port other than 465, with a mail server that has no TLS.
   test('a sign-in and a message without encryption are both named, and nothing of the user or the password is', () => {
     const wire = ['EHLO localhost', 'AUTH LOGIN', 'cmVsYXk=', 'cGFzcw==', 'MAIL FROM:<a@x>', 'RCPT TO:<b@x>', 'DATA', 'QUIT'];

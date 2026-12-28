@@ -268,7 +268,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   sender that is not an address, and nothing else. What no test of the
   repository shows is the real relay: after the release, *Server Config →
   Send Test Email*. What OSCAR asks of the library for the connection
-  (`requireTLS`, 1.11.689) is in `access-and-sessions.md`, on the encrypted
+  (`requireTLS`, 1.11.691) is in `access-and-sessions.md`, on the encrypted
   connection to the mail server. The stand-in listens on a loopback address
   only: its `address` option takes one of 127.0.0.0/8 and nothing else
   (#1767, for `ci/alert-mail.js`, which gives each of its cases an address
