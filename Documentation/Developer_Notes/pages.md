@@ -174,6 +174,14 @@
   and read in the file, that no name is declared twice, the order of the
   page's tags, and what each file wires and asks as it loads: end to end,
   what the one file did, and only the last file asks the server anything.
+  **A collection declared empty at the top level is declared in the file
+  that fills it.** SonarCloud reads each file by itself: a file that declares
+  a set and reads it, while another file fills it, is reported as a new bug
+  (S4158, "can only be empty here"), and one new bug fails its gate. So
+  `_paxEditOpen`, which the click handlers fill, is declared at the head of
+  `scenarios-events.js`: the one declaration that is not under its banner.
+  Sonar's rules can be run on the files before a push
+  (`eslint-plugin-sonarjs`, each file as a module, as Sonar reads it).
   **A test reads the page's script through `pageScript('scenarios')`**
   (`tests/helpers/page-source.js`): the files one after another in the
   page's order, each as it is, so a function lifted by its text is found
