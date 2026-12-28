@@ -330,17 +330,23 @@ function blockKey(block) {
   return JSON.stringify({ ...block, startDatetime: at(block.startDatetime, block.origin), endDatetime: at(block.endDatetime, block.destination) });
 }
 
+// The block on the corrected train. Applying a train leaves what it does not
+// name; here what the earlier one gave and this one does not is taken away.
+function movedBlock(block, { before, after }, from, to) {
+  const next = TripApply.applyTrainService({ ...block }, after, to);
+  for (const key of ['operatorCode', 'productCategoryRef', 'productCategoryName']) if (before[key] && !after[key]) next[key] = '';
+  if (from.vehicleNumber && !to.vehicleNumber) next.vehicleNumber = '';
+  return next;
+}
+
 // The block as the new checklist gives it, or null when it does not hold the
-// values of a train an earlier one gave, all of them.
+// values of a train an earlier one gave, all of them, its route included.
 function correctedBlock(block, corrections) {
   const key = blockKey(block);
-  for (const { before, after, services } of corrections) {
-    if (block.origin !== before.originURN || block.destination !== before.destinationURN) continue;
-    const i = arr(before.services).findIndex(s => (s.vehicleNumber || s.departureTime)
-      && blockKey(TripApply.applyTrainService({ ...block }, before, s)) === key);
-    if (i < 0 || services[i] < 0) continue;
-    const next = TripApply.applyTrainService({ ...block }, after, after.services[services[i]]);
-    if (blockKey(next) !== key) return next;
+  for (const c of corrections) {
+    const i = arr(c.before.services).findIndex(s => (s.vehicleNumber || s.departureTime)
+      && blockKey(TripApply.applyTrainService({ ...block }, c.before, s)) === key);
+    if (i >= 0 && c.services[i] >= 0) return movedBlock(block, c, c.before.services[i], c.after.services[c.services[i]]);
   }
   return null;
 }
@@ -366,6 +372,7 @@ function tripCorrections(datafile, corrections) {
     if (!isObj(entry)) return;
     const trip = { ...entry };
     const what = [];
+    // A train corrected in another of its services changes nothing here.
     const correct = (block) => {
       const next = isObj(block) ? correctedBlock(block, corrections) : null;
       if (next) what.push(...blockDifferences(block, next));

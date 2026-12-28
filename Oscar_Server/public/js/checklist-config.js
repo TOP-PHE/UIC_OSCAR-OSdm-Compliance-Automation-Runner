@@ -164,6 +164,14 @@ function checklistCorrectionsHtml(corrections) {
   return html;
 }
 
+// "2 scenarios: A, B"; one trip may be that of eighty: the first ones are named.
+function checklistUsersText(scenarios) {
+  const codes = Array.isArray(scenarios) ? scenarios : [];
+  if (!codes.length) return 'a trip no scenario uses';
+  const more = codes.length > 6 ? `, … and ${codes.length - 6} more` : '';
+  return `${codes.length} scenario${codes.length > 1 ? 's' : ''}: ${codes.slice(0, 6).join(', ')}${more}`;
+}
+
 // #1778: the trips of the data file that still hold an earlier checklist's values.
 function checklistTripsHtml(trips) {
   if (trips?.unavailable) return '<div style="font-size:12px;margin-top:4px;color:#7a4f01">Trips not looked at: ' + esc(trips.unavailable) + '</div>';
@@ -171,7 +179,7 @@ function checklistTripsHtml(trips) {
   if (!changes.length) return '';
   const tick = checklistTick('checklist-trips', 'trips', trips.choice !== 'keep',
     `correct the trips of your scenarios that still hold those values (${checklistCount(changes)})`);
-  const lines = changes.map(c => ((c.scenarios || []).join(', ') || 'a trip no scenario uses') + ' — ' + (c.what || []).join('; '));
+  const lines = changes.map(c => (c.what || []).join('; ') + ' — ' + checklistUsersText(c.scenarios));
   return `<div style="font-size:12px;margin-top:4px">${tick}${checklistList(lines)}</div>`;
 }
 

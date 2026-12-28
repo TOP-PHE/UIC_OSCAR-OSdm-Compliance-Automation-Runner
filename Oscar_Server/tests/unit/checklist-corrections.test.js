@@ -41,7 +41,7 @@ function stored(answers, options, prefix = 'old') {
   let n = 0;
   return K.rowsAfter([], K.planChecklistTestData([], C.testDataOfChecklist(answers, { atMs: WINTER, ...options }).resources, { mode: 'add', newId: () => `${prefix}-${++n}` }));
 }
-const earlierOf = (...answers) => C.earlierTestData(answers.map(a => ({ answers: a, atMs: WINTER })));
+const earlierOf = (...answers) => C.earlierTestData(answers);
 function apply(existing, answers, { earlier = [], correct, mode = 'add', atMs = WINTER } = {}) {
   let n = 0;
   const plan = K.planChecklistTestData(existing, C.testDataOfChecklist(answers, { atMs }).resources, { mode, earlier, correct, newId: () => `new-${++n}` });
@@ -119,6 +119,11 @@ describe('the train sets', () => {
     expect(seen(apply(stored(both), sheet(1, WRONG, day), { earlier: earlierOf(both) }).rows)).toEqual(['old-1 9999 X 1', 'old-2 9999 N 1']);
     // Sheet 2 dropped, sheet 1 corrected: sheet 2 stays.
     expect(seen(apply(stored(both), sheet(1, RIGHT, day), { earlier: earlierOf(both) }).rows)).toEqual(['old-1 1185 X 1', 'old-2 9999 N 1']);
+    // A sheet added before it, on the same route: the corrected one is still its own.
+    const added = { ...sheet(1, RIGHT, day), ...sheet(2, RIGHT, night) };
+    expect(seen(apply(stored(sheet(2, WRONG, night)), added, { earlier: earlierOf(sheet(2, WRONG, night)) }).rows)).toEqual(['old-1 1185 N 1', 'new-1 1185 X 1']);
+    // A sheet added beside one that did not change: nothing is corrected.
+    expect(seen(apply(stored(sheet(1, RIGHT, day)), added, { earlier: earlierOf(sheet(1, RIGHT, day)) }).rows)).toEqual(['old-1 1185 X 1', 'new-1 1185 N 1']);
     // The one sheet of the route, under another number.
     expect(seen(apply(stored(sheet(1, WRONG, day)), sheet(3, RIGHT, day), { earlier: earlierOf(sheet(1, WRONG, day)) }).rows)).toEqual(['old-1 1185 X 1']);
   });
@@ -163,6 +168,19 @@ describe('the journeys', () => {
     // Only the operator corrected: the journey runs on the same trains and stays.
     const operator = { ...sheet(1, RIGHT, [A, B, '08:00', '09:00', 'X 1'], [A, B, '10:00', '11:00', 'X 2']), ...journey('X 1', 'T 5') };
     expect(seen(apply(existing, operator, { earlier: earlierOf(before) }).rows)).toEqual(['old-1 1185 X 1,X 2', 'old-2  T 5', 'old-3 journey old-1#0 old-2#0']);
+  });
+
+  test('a journey the new checklist gives on another train holds no set back', () => {
+    const before = { ...wrong, ...journey('X 2', 'T 5') };
+    before['jrn.NRT_NRT.leg.1.departs'] = '10:00';
+    before['jrn.NRT_NRT.leg.1.arrives'] = '11:00';
+    const existing = stored(before);
+    expect(seen(existing)).toEqual(['old-1 9999 X 1,X 2', 'old-2  T 5', 'old-3 journey old-1#1 old-2#0']);
+    // The 10:00 train is no longer given: the journey now leaves at 08:00.
+    const { plan, rows } = apply(existing, { ...sheet(1, RIGHT, [A, B, '08:00', '09:00', 'Y 1']), ...journey('Y 1', 'T 5') }, { earlier: earlierOf(before) });
+    expect(seen(rows)).toEqual(['old-1 1185 Y 1', 'old-2  T 5', 'new-1 journey old-1#0 old-2#0']);
+    expect(plan.left).toEqual([]);
+    expect(plan.corrected[0].what).toContain('train X 2 10:00–11:00: no longer given');
   });
 
   test('a multimodal entry and one without legs are not touched', () => {
@@ -231,6 +249,30 @@ describe('the trips of the data file', () => {
     // The season alone is not a correction.
     const same = K.trainCorrections(earlierOf(wrong), C.testDataOfChecklist(wrong, { atMs: SUMMER }).resources);
     expect(K.tripCorrections(datafile, same)).toEqual([]);
+  });
+
+  test('number and time both corrected: the same line of the table; with a line fewer, none is guessed', () => {
+    const services = (...rows) => K.trainCorrections(earlierOf(wrong), C.testDataOfChecklist(sheet(1, RIGHT, ...rows), { atMs: WINTER }).resources)[0].services;
+    expect(services([A, B, '08:05', '09:05', 'Y 1'], [A, B, '10:05', '11:05', 'Y 2'])).toEqual([0, 1]);
+    expect(services([A, B, '12:00', '13:00', 'Y 3'])).toEqual([-1, -1]);
+    expect(services([A, B, '10:00', '11:00', 'X 2'], [A, B, '08:00', '09:00', 'Y 1'], [A, B, '12:00', '13:00', 'Y 3'])).toEqual([1, 0]);
+  });
+
+  test('what the earlier checklist gave and this one does not is taken away', () => {
+    // A server before #1777 read the operator of a provider's own scheme as the category.
+    const answers = sheet(1, 'Fast train, operator Example Rail (urn:x_own:co:7)', [A, B, '08:00', '09:00', 'X 1']);
+    const [old] = stored(answers, { former: true });
+    expect(old.data).toMatchObject({ operatorCode: '', productCategoryRef: 'urn:x_own:co:7)' });
+    const trip = TripApply.applyTrainService({ operatorCode: '' }, old.data, old.data.services[0]);
+    const [change] = K.tripCorrections({ scenarios: [], tripRequirements: [{ id: 1, trip }] }, K.trainCorrections(earlierOf(answers), C.testDataOfChecklist(answers).resources));
+    expect(change.trip.trip).toMatchObject({ operatorCode: 'urn:x_own:co:7', productCategoryRef: '', productCategoryName: 'Fast train', vehicleNumber: 'X 1' });
+    const unnamed = K.trainCorrections(earlierOf(wrong), C.testDataOfChecklist(sheet(1, 'Fast train', [A, B, '08:00', '09:00', ''], [A, B, '10:00', '11:00', 'X 2']), { atMs: WINTER }).resources);
+    expect(K.tripCorrections(datafile, unnamed)[0].trip.trip).toMatchObject({ operatorCode: '', vehicleNumber: '' });
+  });
+
+  test('a train corrected in another of its services leaves the trip as it is', () => {
+    const second = K.trainCorrections(earlierOf(wrong), C.testDataOfChecklist(sheet(1, WRONG, [A, B, '08:00', '09:00', 'X 1'], [A, B, '10:00', '11:00', 'Y 2']), { atMs: SUMMER }).resources);
+    expect(K.tripCorrections(datafile, second).map(c => c.index)).toEqual([1, 4]);
   });
 
   test('a train the new checklist no longer gives leaves its trips', () => {

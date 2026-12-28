@@ -163,9 +163,9 @@ const tripResources = companyId => testResourcesOf(companyId).filter(r => TRIPS.
 
 // #1778: the Test Data the checklists applied here made, the latest first.
 function earlierOf(companyId) {
-  const applied = all(`SELECT answers_enc, decided_at FROM checklist_import WHERE company_id = ? AND status = 'applied'
+  const applied = all(`SELECT answers_enc FROM checklist_import WHERE company_id = ? AND status = 'applied'
                         ORDER BY decided_at DESC, imported_at DESC LIMIT ?`, [companyId, EARLIER]);
-  return CC.earlierTestData(applied.map(a => ({ answers: answersOf(a), atMs: Date.parse(`${String(a.decided_at).replace(' ', 'T')}Z`) || undefined })));
+  return CC.earlierTestData(applied.map(answersOf));
 }
 
 // What `make` answers, or { unavailable } when the catalogue or the data file

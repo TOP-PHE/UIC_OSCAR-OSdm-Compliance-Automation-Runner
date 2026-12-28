@@ -322,11 +322,12 @@ function frameworkChanges(current, proposed) {
 
 /**
  * The Test Data each checklist applied before made: a list of resources for
- * each reading of each (`applied`: [{ answers, atMs }], the latest first,
- * `atMs` when it was applied, which gave its times their offsets).
+ * each reading of each (`applied`: their answers, the latest first). The day
+ * it was applied, which gave its times their offsets, is not needed: sets are
+ * compared by local time.
  */
 function earlierTestData(applied) {
-  return (applied || []).flatMap(({ answers, atMs }) => [false, true].map(former => testDataOfChecklist(answers, { atMs, former }).resources));
+  return (applied || []).flatMap(answers => [false, true].map(former => testDataOfChecklist(answers, { former }).resources));
 }
 
 // The plan of a preview: the ids of the rows it would create are new-1, new-2…

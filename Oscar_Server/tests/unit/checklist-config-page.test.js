@@ -221,8 +221,12 @@ describe('#1778 what the checklist corrects', () => {
     expect(html).toContain('id="checklist-corrections" data-checklist-action="corrections" checked> <label for="checklist-corrections">replace what an earlier checklist set up and this one gives otherwise (1)</label>');
     expect(html).toContain('Sheet 1: &lt;IC&gt; — operator a) → a; train X 1 08:02 → Y 1 08:02');
     expect(html).toContain('id="checklist-trips" data-checklist-action="trips" checked> <label for="checklist-trips">correct the trips of your scenarios that still hold those values (2)</label>');
-    expect(html).toContain('CODE_1, CODE_&lt;2&gt; — operator a) → a');
-    expect(html).toContain('a trip no scenario uses — operator b → a');
+    expect(html).toContain('operator a) → a — 2 scenarios: CODE_1, CODE_&lt;2&gt;');
+    expect(html).toContain('operator b → a — a trip no scenario uses');
+    // One trip may be that of eighty scenarios.
+    const many = P.checklistTripsHtml({ choice: 'correct', changes: [{ scenarios: Array.from({ length: 80 }, (_, i) => `S${i}`), what: ['x'] }, { scenarios: ['S0'], what: ['y'] }] });
+    expect(many).toContain('x — 80 scenarios: S0, S1, S2, S3, S4, S5, … and 74 more');
+    expect(many).toContain('y — 1 scenario: S0');
   });
 
   test('unticked when kept; what could not be corrected says why; nothing when there is nothing', () => {

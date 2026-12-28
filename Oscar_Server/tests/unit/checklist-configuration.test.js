@@ -62,6 +62,7 @@ describe('#862 reading the answers', () => {
     ['Fast train, operator: "urn:uic:rics:1185"', 'urn:uic:rics:1185'],
     ['Fast train, operator [urn:uic:rics:1185]: every day', 'urn:uic:rics:1185'],
     ['Fast train, operator Example Rail (urn:x_own:co:7)', 'urn:x_own:co:7'],
+    ['Fast train, operator Example Rail ((urn:uic:rics:1185)).', 'urn:uic:rics:1185'],
     ['Fast train, operator urn:x_own:co(7)', 'urn:x_own:co(7)'],
     ['Fast train, operator Example Rail (urn:x_own:co(7))', 'urn:x_own:co(7)'],
   ])('the operator of "%s"', (text, operatorCode) => {
@@ -72,10 +73,16 @@ describe('#862 reading the answers', () => {
     expect(C.productOf('EuroCity (urn:uic:sbc:EC), operator Example Rail (urn:x_own:co:7)')).toEqual({
       productCategoryName: 'EuroCity', productCategoryRef: 'urn:uic:sbc:EC', operatorCode: 'urn:x_own:co:7',
     });
+    // The one right after the word, before another company's.
+    expect(C.productOf('Fast train of the group urn:uic:rics:2222, operator: urn:x_own:co:7').operatorCode).toBe('urn:x_own:co:7');
     // No company named: the category is not taken for the operator.
     expect(C.productOf('IC, operator to be told (urn:uic:sbc:IC)')).toMatchObject({ productCategoryRef: 'urn:uic:sbc:IC', operatorCode: '' });
     expect(C.stationOf('Example Central (urn:x_own:stop:12).')).toBe('urn:x_own:stop:12');
     expect(C.stationOf('Example Central (urn:uic:stn:8503000)')).toBe('urn:uic:stn:8503000');
+    const [set] = C.testDataOfChecklist({
+      'svc1.product': 'IC', 'svc1.service.1.origin': 'Example Central (urn:x_own:stop:12)', 'svc1.service.1.destination': 'Example West [urn:x_own:stop:13].', 'svc1.service.1.departure': '08:00',
+    }).resources;
+    expect(set.data).toMatchObject({ originURN: 'urn:x_own:stop:12', destinationURN: 'urn:x_own:stop:13' });
   });
 
   test('#1777: a RICS code that is not four letters or digits is said, never refused', () => {
