@@ -130,6 +130,9 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - No setting allows a sign-in without encryption.
   - Alertmanager's file says the same of the connection
   - What Alertmanager does with the file was run, on the two versions installed
+  - The port decides nothing: on port 465 without `SMTP_SECURE=true` the file says `smtp_force_implicit_tls: false`
+  - The alert e-mail is tried in CI by Alertmanager's own program, beside the mailer
+  - An Alertmanager too old for the file is told in words
   - A failed send is told by its code.
 - A new company holds nothing, and an invitation never taken up does not hold its address
   - `isNewCompany()` reads three lists

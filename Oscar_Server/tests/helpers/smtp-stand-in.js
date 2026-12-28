@@ -25,8 +25,12 @@
  *   closeAt    the connection is closed without an answer at that moment:
  *              'connect', or a command's first word ('EHLO', 'MAIL', 'DATA'),
  *              or 'message' (once the message has arrived)
+ *   port       the port it listens on (default: one the system chooses)
+ *   address    the loopback address it listens on (default 127.0.0.1): one
+ *              of 127.0.0.0/8, any other is refused
  *
- * stand.port       the port it listens on, chosen by the system
+ * stand.port       the port it listens on
+ * stand.address    the address it listens on
  * stand.sessions   one entry per connection: { wire, user, pass, from, to,
  *                  message, tls }. wire is every line the client sent, in
  *                  order, with '(TLS starts)' where the connection became
@@ -39,6 +43,9 @@ const net = require('node:net');
 const tls = require('node:tls');
 
 const NAME = 'mail.stand-in.test';
+const LOOPBACK = '127.0.0.1';
+// An address of this machine alone: 127.0.0.0/8, written as four numbers.
+const isLoopback = address => /^127(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(address);
 const b64 = text => Buffer.from(text, 'base64').toString('utf8');
 // What AUTH LOGIN asks, as SMTP writes it: the word in base64.
 const asks = word => `334 ${Buffer.from(word).toString('base64')}`;
@@ -162,9 +169,12 @@ function smtpStandIn(options = {}) {
     for (const socket of sockets) socket.destroy();
     server.close(() => resolve());
   });
+  const address = options.address || LOOPBACK;
   return new Promise((resolve, reject) => {
+    // The stand-in is reached from this machine only, whatever it is asked.
+    if (!isLoopback(address)) { reject(new Error(`the stand-in mail server listens on a loopback address only, not on ${address}`)); return; }
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => resolve({ port: server.address().port, sessions, close }));
+    server.listen(options.port || 0, address, () => resolve({ port: server.address().port, address, sessions, close }));
   });
 }
 

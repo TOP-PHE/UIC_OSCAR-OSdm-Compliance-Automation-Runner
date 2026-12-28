@@ -695,13 +695,15 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     byte on port 465 only, and until 1.11.690 the file left the choice to
     it, with `smtp_require_tls: false`. **Never write `smtp_require_tls:
     false`, and give the receiver no TLS setting of its own** (a receiver's
-    wins over the block's). **The second line is written with
-    `SMTP_SECURE=true` only**: with STARTTLS the block is the one of before,
-    line for line (`alertmanagerConfig.test.js` holds it), and Alertmanager
-    reads the line since 0.31.0 only (0.30.0 refuses the whole file: `field
-    smtp_force_implicit_tls not found`). `mailer.test.js` holds the
-    transport and the file to the same choice from the same settings, for
-    each value of `SMTP_SECURE`.
+    wins over the block's). **The second line is written only where
+    Alertmanager's own choice would not be the mailer's**: `true` with
+    `SMTP_SECURE=true`, and `false` on port 465 without it (the sub-entry
+    on the port, below). With STARTTLS off port 465 the block is the one of
+    before, line for line (`alertmanagerConfig.test.js` holds it), and
+    Alertmanager reads the line since 0.31.0 only (0.30.0 refuses the whole
+    file: `field smtp_force_implicit_tls not found`). `mailer.test.js` holds
+    the transport and the file to the same choice from the same settings,
+    for each value of `SMTP_SECURE` and port 465 among the ports.
   - **What Alertmanager does with the file was run, on the two versions
     installed**: 0.35.1 (the compose file's) and 0.34.1 (the cluster's
     chart, 92.13.1), each with the file as `renderConfig()` writes it,
@@ -716,12 +718,80 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     forms to the pinned Alertmanager's `amtool`, so a new pin that does not
     read them fails there; **a new chart version is not run by any job**:
     look that its Alertmanager and its operator read
-    `smtp_force_implicit_tls`. One difference is left on purpose: port 465
-    with `SMTP_SECURE` not `true`, where Alertmanager keeps its own rule
-    (TLS from the first byte) and OSCAR asks for STARTTLS. Both are
-    encrypted or send nothing, and the guides give 465 with
-    `SMTP_SECURE=true`; writing the line as `false` there would put it in
-    every installation's file.
+    `smtp_force_implicit_tls`. 1.11.690 left one difference, port 465 with
+    `SMTP_SECURE` not `true`: the next sub-entry.
+  - **The port decides nothing: on port 465 without `SMTP_SECURE=true` the
+    file says `smtp_force_implicit_tls: false`** (#1767, 1.11.691). The
+    mailer reads `SMTP_SECURE` and never the port (nodemailer chooses by
+    port 465 only when `secure` is not given, and `createTransport()` always
+    gives it). By itself Alertmanager starts TLS at the first byte on 465:
+    there, with `SMTP_SECURE` not `true`, it sent by TLS to a mail server
+    the mailer could not reach, and sent nothing to one that offers
+    STARTTLS on that port, where the mailer's e-mails leave. With the line,
+    both ask for STARTTLS there, so **what *Send test email* shows is what
+    an alert e-mail does**, in every case. The line is written on port 465
+    only (`ALERTMANAGER_TLS_PORT`, the port read as the mailer reads it):
+    on any other port Alertmanager asks for STARTTLS by itself, so the file
+    of an installation on STARTTLS off port 465 stays the one of before and
+    needs no Alertmanager 0.31.0. For an installation with port 465, no
+    `SMTP_SECURE=true` and a mail server that starts with TLS there (its
+    own e-mails never left): the alert e-mails stop too, until
+    `SMTP_SECURE=true` is set. The guide says to look before the upgrade
+    (Server Admin Guide, 7). **A new form of the mail settings is a new
+    line of `SETTINGS` in `ci/alert-mail.js`**, below.
+  - **The alert e-mail is tried in CI by Alertmanager's own program, beside
+    the mailer** (#1767; `kubernetes/ci/alert-mail.js`, step 4 of
+    `ci/alert-rules.sh`). Sixteen cases: `SMTP_SECURE` `true` or not, port
+    465 or another, and a mail server with STARTTLS, with TLS from the
+    first byte, and without TLS (offering AUTH PLAIN and LOGIN, or LOGIN
+    alone). In each, one send by `utils/mailer.js` and one by Alertmanager
+    started on the file `renderConfig()` writes, each to a stand-in of its
+    own. The rule is `mustSend()`: a message leaves when, and only when,
+    the mail server encrypts the way `SMTP_SECURE` asks; and before the
+    connection is encrypted a client says its name, asks for TLS and
+    leaves, nothing else (`BEFORE_ENCRYPTION`). A case that could not be
+    tried is a failure, never a pass. Measured with the file of before
+    1.11.690: 5 of the 32 sends were not as the rule says; with 1.11.690's:
+    2 (port 465 without `SMTP_SECURE=true`); with 1.11.691's: none, for
+    0.35.1 and for 0.34.1 alike.
+    - The program is the one the pinned image starts, taken out of it
+      (`docker create`, `docker cp` of its entrypoint: no path and no
+      version is written in the script) and run in a container of the
+      server image **with no network** (`--network none`). Port 465 is one
+      of the cases: `net.ipv4.ip_unprivileged_port_start=0` lets the
+      image's user listen on it, in that container only.
+    - **Each case has a loopback address of its own** (127.0.0.10 and up),
+      so that several stand-ins hold port 465 at once: Alertmanager waits
+      `group_wait` (30 s) before its first e-mail, and sixteen in turn
+      would take eight minutes. Started together, the step takes under a
+      minute. `smtpStandIn({ address, port })` refuses an address that is
+      not of 127.0.0.0/8.
+    - **Each certificate has a name of its own**: with one name for
+      several trusted at once, a client checks a mail server against
+      another's certificate and refuses it. The process trusts them for
+      the run (`trust()`), Alertmanager by `SSL_CERT_FILE`: no setting of
+      the mailer or of the rendered file names a certificate.
+    - Jest holds what needs no Alertmanager (`alert-mail.test.js`): the
+      table, how a conversation is read (among them those of the file of
+      before 1.11.690), and the mailer's half for real on the eight cases
+      off port 465. The script requires `node:` modules only, and the
+      server's by the path it is given: it runs where the server's
+      packages are, and adds none.
+    - `ci-kubernetes.yml` starts on `alertmanagerConfig.js`, `mailer.js`,
+      `mailSettings.js` and the two helpers too, and on the compose files
+      (a new pin of Alertmanager) as before. **A new chart version is
+      still run by no job**: by hand, `node alert-mail.js --alertmanager
+      <the program of that version>` (its archive compared with the
+      release's `sha256sums.txt` first).
+  - **An Alertmanager too old for the file is told in words** (#1767;
+    `reloadFailure()`, `MIN_ALERTMANAGER`). Its answer to the reload names
+    the setting and no version (`UNKNOWN_SETTING`); the reason kept for
+    Server Config then opens with what it means and names the guide's
+    14.9, inside the first `KEPT_ERROR_CHARS`. Run on 0.27.0 and 0.30.1
+    with a file that names the line: the reload answers 500, Alertmanager
+    goes on with the file it had, and **it does not start again on the new
+    one**. `alertmanagerConfig.test.js` holds the compose file's pin to
+    `MIN_ALERTMANAGER` and the reason to the guide's section.
   - **A failed send is told by its code.** *Send test email* shows the
     library's answer through `testEmailFailureText()` (`admin.js`), which
     says what `ETLS` means; `test-email-smtp.test.js` runs the route and the
