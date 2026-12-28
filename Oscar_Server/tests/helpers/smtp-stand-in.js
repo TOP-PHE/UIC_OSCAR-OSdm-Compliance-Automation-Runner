@@ -95,7 +95,8 @@ const MODES = {
     const word = line.split(' ')[0].toUpperCase();
     if (options.closeAt === word) return { lines: [], then: 'drop' };
     const answer = COMMANDS.get(word);
-    return answer ? answer(options, session, line) : { lines: ['502 5.5.2 Command not recognised'] };
+    if (typeof answer === 'function') return answer(options, session, line);
+    return { lines: ['502 5.5.2 Command not recognised'] };
   },
 };
 
