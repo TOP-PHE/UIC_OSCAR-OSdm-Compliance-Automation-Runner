@@ -33,8 +33,23 @@ const { pageScript, pageScriptFiles, PUBLIC_DIR } = require('../helpers/page-sou
 const read = (rel) => fs.readFileSync(path.join(PUBLIC_DIR, rel), 'utf8').replaceAll('\r\n', '\n');
 const PAGE = read('scenarios.html');
 
-// The files of the script, in the order the page loads them.
-const FILES = ['js/scenarios.js', 'js/scenarios-events.js'];
+// The files of the script, in the order the page loads them, with what each
+// does as it loads: the listeners it wires and what it asks the server. Put
+// end to end, the lists are what the one file did, in the same order.
+const PARTS = [
+  { file: 'js/scenarios.js', wires: ['window:beforeunload', 'body:focusin'], asks: [] },
+  {
+    file: 'js/scenarios-events.js',
+    wires: ['body:click', 'body:change', 'body:input'],
+    // loadDatafile() starts with these three.
+    asks: ['GET /v1/company/test-framework', 'GET /v1/company/test-resources', 'GET /v1/company'],
+  },
+];
+const FILES = PARTS.map((p) => p.file);
+const ONE_FILE = {
+  wires: ['window:beforeunload', 'body:focusin', 'body:click', 'body:change', 'body:input'],
+  asks: ['GET /v1/company/test-framework', 'GET /v1/company/test-resources', 'GET /v1/company'],
+};
 const CODE = Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
 const nameOf = (rel) => path.basename(rel);
 
@@ -198,31 +213,41 @@ describe("Test Config's script is several files, loaded one straight after anoth
     expect(read_.filter((n) => !told.has(n) && new RegExp(String.raw`(?<![.\w$'"-])${n.replaceAll('$', String.raw`\$`)}(?![\w$'":-])`).test(body.replaceAll(/\/\/[^\n]*/g, '')))).toEqual([]);
   });
 
-  test('scenarios.js takes one name from the file after it, and reads it inside a function only', () => {
-    const { lists } = headOf(CODE['js/scenarios.js']);
-    expect(lists[1].names).toEqual(['fwTimeZoneHtml']);
-    expect(lists[1].where).toMatch(/^scenarios-events\.js, a later part of this page's script/);
-    const lines = CODE['js/scenarios.js'].split('\n');
-    const uses = lines.map((l, i) => [l, i]).filter(([l]) => /\bfwTimeZoneHtml\(/.test(l));
-    expect(uses.length).toBeGreaterThan(0);
-    // A line of a function's body is indented; a statement run at load starts at column 0.
-    for (const [l] of uses) expect(l).toMatch(/^\s+\S/);
+  test('a head says of each other file whether the page loads it before or after', () => {
+    for (const rel of FILES) {
+      const { lists } = headOf(CODE[rel]);
+      for (const list of lists.slice(1)) {
+        const other = FILES.findIndex((f) => list.where.startsWith(`${nameOf(f)}, `));
+        expect([nameOf(rel), list.where, other]).not.toEqual([nameOf(rel), list.where, -1]);
+        const said = /, loaded before this file by the page$/.test(list.where) ? 'before' : (/, a later part of this page's script/.test(list.where) ? 'after' : 'neither');
+        expect([nameOf(rel), list.where, said]).toEqual([nameOf(rel), list.where, other < FILES.indexOf(rel) ? 'before' : 'after']);
+      }
+    }
+    // scenarios.js reads one name of the last file, inside a function.
+    const last = headOf(CODE['js/scenarios.js']).lists.find((l) => l.where.startsWith('scenarios-events.js, '));
+    expect(last.names).toEqual(['fwTimeZoneHtml']);
   });
 });
 
 describe('what each file does when it loads', () => {
-  test('scenarios.js alone loads: it wires two listeners and asks the server nothing', () => {
-    const [first] = load(['js/scenarios.js']);
-    expect(first.wired).toEqual(['window:beforeunload', 'body:focusin']);
-    expect(first.asked).toEqual([]);
+  test('each file loads once the files before it are loaded: a name of a later file is read inside a function only', () => {
+    for (let n = 1; n <= FILES.length; n += 1) expect(() => load(FILES.slice(0, n))).not.toThrow();
   });
 
-  test('scenarios-events.js then wires the three delegates and asks for the data file: the page starts with the last file', () => {
-    const [first, events] = load(FILES);
-    expect(first).toEqual({ file: 'scenarios.js', wired: ['window:beforeunload', 'body:focusin'], asked: [] });
-    expect(events.wired).toEqual(['body:click', 'body:change', 'body:input']);
-    // What the one file asked before its first wait: loadDatafile() starts with these three.
-    expect(events.asked).toEqual(['GET /v1/company/test-framework', 'GET /v1/company/test-resources', 'GET /v1/company']);
+  test('each wires and asks what the one file did at that place', () => {
+    expect(load(FILES)).toEqual(PARTS.map((p) => ({ file: nameOf(p.file), wired: p.wires, asked: p.asks })));
+  });
+
+  test('end to end, the files wire and ask what the one file did, in its order', () => {
+    const steps = load(FILES);
+    expect(steps.flatMap((st) => st.wired)).toEqual(ONE_FILE.wires);
+    expect(steps.flatMap((st) => st.asked)).toEqual(ONE_FILE.asks);
+  });
+
+  test('only the last file asks the server anything: the page starts once every file is there', () => {
+    const steps = load(FILES);
+    expect(steps.slice(0, -1).flatMap((st) => st.asked)).toEqual([]);
+    expect(steps.at(-1).asked).toEqual(ONE_FILE.asks);
   });
 
   test('the first load is the last line of the last file, and no other file asks for it at its top level', () => {
@@ -234,8 +259,9 @@ describe('what each file does when it loads', () => {
     expect(declared(CODE['js/scenarios.js'])).toContain('loadDatafile');
   });
 
-  test('a later file does not load before scenarios.js: it reads its names as it loads', () => {
-    expect(() => load(['js/scenarios-events.js'])).toThrow(/is not defined/);
+  test('the last file does not load before the others: it reads their names as it loads', () => {
+    expect(() => load([FILES.at(-1)])).toThrow(/is not defined/);
+    expect(() => load([FILES.at(-1), ...FILES.slice(0, -1)])).toThrow(/is not defined/);
   });
 
   test('every top-level function of the files starts and ends at column 0, as the tests that lift one by its text need', () => {
