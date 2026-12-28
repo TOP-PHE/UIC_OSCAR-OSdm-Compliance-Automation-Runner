@@ -836,7 +836,7 @@ Once you log in as **administrator**, the top navigation exposes a set of admin-
   - **Max Waiting Runs per Company** (`MAX_WAITING_RUNS_PER_COMPANY`, server 1.11.601, #1489): the runs a company and its providers may have queued or running at once, whoever launched them; 10,000 by default, 100 to 1,000,000. A launch that would go over is refused the same way (`429`, nothing queued; the answer's `of` says `account` or `company`). The limit per account does not bound a company, which may have many people and several API accounts.
   - **Run Detail Kept (days)** (`RUN_DETAIL_RETENTION_DAYS`, server 1.11.684, #1243): how long a finished run keeps its detail; 90 by default, 30 to 3,650, and `0` keeps everything. The page says under the field how many finished runs have their detail today, how many wait for the next pass and what the last pass did. Section 13.21 says what the detail is, what stays, and what a first pass does.
   - **An empty number field means the default** (#1338). Saving it empty removes the stored value, and the setting reads its `.env` value, else its default, again; the empty field shows that default (*Empty = default (…)*). Type `0` to turn a limit off. Before 1.11.555 an empty field was stored as `0`. A save of the page turned the *Silent Run Limit* and the *Run Pod First Line Limit* off wherever they had never been set: check both after an upgrade.
-- **Server Info** — read-only: version, Node version, platform, uptime, collection path, Bruno binary path, DB path. Useful when filing a bug or talking to support.
+- **Server Information** — read-only: what answers the page. Since server 1.11.687 (#1757) it shows the server's own version, its release and its collection, Node.js, the Bruno CLI that runs the tests, SQLite and the uptime; then the system the server runs on, where it is deployed, the database's migration and size, OpenSSL, the image the deployment names, and the two paths. A button opens the list of the open-source components the server carries. Section 13.24 says what each is. Useful when filing a bug or talking to support.
 
 There is also a **Send test email** button — exercises the current SMTP config end-to-end and shows the verbatim SMTP error if delivery fails. Closes the diagnostic gap that issue #14 surfaced.
 
@@ -1443,6 +1443,7 @@ An export is a file OSCAR serves to be kept, or the results of a test request re
 | `coverage_report_downloaded:<report>` | A published coverage report is downloaded as a workbook. |
 | `ai_analysis_downloaded:<analysis>` | An AI analysis is downloaded with its failing requests (noted since #867). |
 | `test_request_results_read:<request>:json` or `:junit` | A Company API account reads the results of a test request. |
+| `components_downloaded` | An administrator downloads the list of the open-source components the server carries (13.24, server 1.11.687). The line is under no company. |
 
 - **The company of the line is the one whose data it is**, whoever took it: a certifier's download of a provider's report is a line of that provider, under the certifier's account.
 - **The same export, by the same account, from the same address, is one line for ten minutes.** Results read page after page, or a report opened twice, are one export. From another address it is another line.
@@ -1749,6 +1750,49 @@ sudo kubectl -n monitoring rollout restart statefulset/loki
 ```
 
 The cluster's Alloy reads the pods of the namespace `oscar` only: Loki's two lines stay in its own pod's log.
+
+### 13.24 What the server runs on, and the open-source components it carries (server 1.11.687, #1757)
+
+*Admin → Server Config*, card *Server Information*. Until server 1.11.687 the card showed *Version 1.0.0*, a value written when the page was made and never changed, and *Platform linux*.
+
+**The figures.**
+
+| Figure | What it is |
+|---|---|
+| OSCAR server | The server's own version, the one a release lists. |
+| Release | The release of `compatibility.json` that lists this server with this collection. *not listed* when none does. |
+| Collection | The version of the collection the next run uses. |
+| Node.js, SQLite | What runs the server and what holds its data. SQLite is the one Node carries. |
+| Bruno CLI | The version of the engine that runs every test, read from where its command leads. *unknown* when the command is a bare name, as on a development machine. |
+| Uptime | Since the server's last start. |
+
+**The lines under them.**
+
+- **System**: the name, the kernel and the architecture of the system the server runs on. **In a container this is the image's system, not the machine's.** A Docker host's own system, its Docker and its proxy are not visible from the server: read them on the host (`lsb_release -a`, `docker version`, `nginx -v`). The kernel is the machine's, since a container has none of its own.
+- **Deployment**: Docker host or Kubernetes, and where a run's processes start (`RUN_ISOLATION`).
+- **Database**: the migration it is at and the size of its file, without its write-ahead log.
+- **OpenSSL**: the one Node carries.
+- **Image**: the digest the deployment names (`OSCAR_IMAGE_DIGEST` on a Docker host), which is the image the release built. *not named by this deployment* elsewhere.
+- A warning when the server and the collection are not a pair `compatibility.json` lists.
+
+**The open-source components.** The button *Open-source components* opens a panel. The list is asked of the server only then. Five groups, each folded, with its number of components and its licences counted:
+
+| Group | Read from |
+|---|---|
+| OSCAR server: npm packages | What npm installed for the server, without what only development needs |
+| Bruno CLI: npm packages | The same list in Bruno's own folder |
+| Node.js and what it carries | Node's own account of its parts (V8, OpenSSL, SQLite, zlib and the others) |
+| Pages: vendored script | The notice of the script kept under `public/vendor/` |
+| System packages of the image | The system's own list (`dpkg`) |
+
+- Each line is the name, the version and the licence the component states for itself. Node's parts and the system's packages state no licence there: the line says *not stated*.
+- The search keeps the lines whose name, version or licence holds the text typed.
+- *Download (.xlsx)* gives the same list as a workbook: a sheet of the components, a sheet of the licences counted. It is what to hand to an auditor, and what to search when a security advisory names a component. The download writes a line in the audit log, as every export does (13.17: `components_downloaded`); opening the panel writes none.
+- The list is what is installed in the running image, not what a file of the repository asks for: after an upgrade it is the new image's.
+- **Administrators only**, as the rest of the page: a list of exact versions is not for everyone. Reading it changes nothing and names no path of the server.
+- A group that says *its list was not found here* has no line: on a development machine Bruno's command may be a bare name or lead to an installation that keeps no list, and there is no system list outside a Debian image.
+
+On Kubernetes the card and the list are the server pod's. A run pod has an image of its own (`oscar-run`), with the same Bruno.
 
 ## 14. Operational Monitoring & Alerting (v1.8)
 

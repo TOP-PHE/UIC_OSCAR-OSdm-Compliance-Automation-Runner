@@ -54,6 +54,7 @@ const mailSettings = require('../../utils/mailSettings');
 const bootstrapToken = require('../../utils/bootstrapToken');
 const { allowPrivate } = require('../../utils/urlPolicy');
 const { deploymentKind } = require('../../utils/deployment');
+const { serverFacts } = require('../../utils/serverFacts');
 const runDetailRetention = require('../../worker/runDetailRetention');
 const { isPlainAddress, NOT_PLAIN } = require('../../utils/emailAddress');
 const log = require('../../utils/logger').child({ module: 'admin' });
@@ -1252,7 +1253,10 @@ router.get('/config', (req, res) => {
   const mail = mailInfo();
 
   const serverInfo = {
-    version:         '1.0.0',
+    // #1757: the server's own version (a constant, "1.0.0", until then), its
+    // release, the collection, what runs the tests, what holds the data and
+    // the system it runs on (utils/serverFacts.js).
+    ...serverFacts(get),
     node_version:    process.version,
     platform:        process.platform,
     collection_path: process.env.COLLECTION_PATH || '',
