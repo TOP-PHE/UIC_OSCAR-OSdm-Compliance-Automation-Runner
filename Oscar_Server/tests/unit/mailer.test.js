@@ -33,7 +33,10 @@ jest.mock('nodemailer', () => ({
   createTransport: (...args) => mockCreateTransport(...args),
 }));
 
+const yaml = require('js-yaml');
+
 const { run, get } = require('../../src/db/db');
+const { renderConfig } = require('../../src/utils/alertmanagerConfig');
 const { smtpSends } = require('../../src/utils/metrics');
 const {
   sendVerificationEmail,
@@ -384,6 +387,41 @@ describe('mailer.js', () => {
         secure,
         requireTLS: true,
         auth: { user: 'smtp-user@example.com', pass: 'smtp-secret-pass' },
+      });
+    });
+
+    // Alertmanager's file is written from the same settings
+    // (alertmanagerConfig.js): TLS from the first byte for the values of
+    // SMTP_SECURE that give it to the transport, on the same host and port,
+    // and an encrypted connection required for every one of them.
+    describe('Alertmanager is given the same choice', () => {
+      let recipients;
+      beforeEach(() => {
+        recipients = get(`SELECT value FROM server_config WHERE key = 'ALERT_RECIPIENTS'`);
+        run(`INSERT INTO server_config (key, value, updated_at, updated_by) VALUES ('ALERT_RECIPIENTS', 'admin@example.com', datetime('now'), 'test-setup')
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+      });
+      afterEach(() => {
+        if (recipients) run(`UPDATE server_config SET value = ? WHERE key = 'ALERT_RECIPIENTS'`, [recipients.value]);
+        else run(`DELETE FROM server_config WHERE key = 'ALERT_RECIPIENTS'`);
+      });
+
+      test.each([['true', '465'], ['true', '2465'], ['false', '587'], ['false', '465'], ['TRUE', '587'], ['yes', '587'], [null, '587']])('SMTP_SECURE %s, port %s', async (value, port) => {
+        setSmtpConfigured();
+        run(`UPDATE server_config SET value = ? WHERE key = 'SMTP_PORT'`, [port]);
+        if (value === null) run(`DELETE FROM server_config WHERE key = 'SMTP_SECURE'`);
+        else run(`UPDATE server_config SET value = ? WHERE key = 'SMTP_SECURE'`, [value]);
+        mockSendMail.mockResolvedValueOnce({ messageId: 'x', response: 'ok', accepted: [], rejected: [] });
+
+        await sendTestEmail({ to: 'admin@example.com', requestedBy: 'admin@example.com' });
+        const transport = mockCreateTransport.mock.calls[0][0];
+        const written = yaml.load(renderConfig()).global;
+
+        expect(transport.secure).toBe(value === 'true');
+        expect(written.smtp_force_implicit_tls === true).toBe(transport.secure);
+        expect([transport.requireTLS, written.smtp_require_tls]).toEqual([true, true]);
+        expect(written.smtp_smarthost).toBe(`${transport.host}:${transport.port}`);
+        expect([written.smtp_auth_username, written.smtp_auth_password]).toEqual([transport.auth.user, transport.auth.pass]);
       });
     });
   });

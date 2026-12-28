@@ -953,7 +953,10 @@ sudo kubectl -n monitoring get secret oscar-alertmanager -o jsonpath='{.data.ale
 
 `smtp_smarthost` is the mail server and its port, and `to:` the recipients:
 Server Config's values (Admin → *Server Config*), or what was typed in the
-example for a Secret made *By hand*.
+example for a Secret made *By hand*. With `SMTP_SECURE=true` the file also
+holds `smtp_force_implicit_tls: true` (server 1.11.692): TLS from the first
+byte on the port named. A Secret an earlier server made for such a mail
+server does not hold it: make it again *With Server Config's values*.
 
 **With Server Config's values**, when its *SMTP* and *Alerting* sections are
 filled in (always after section 6a: they are the VPS's). Two command blocks,

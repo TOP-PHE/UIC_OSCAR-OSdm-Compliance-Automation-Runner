@@ -333,11 +333,37 @@ allows a sign-in on a connection that is not encrypted. A mail server that
 asks for no sign-in is not a case OSCAR has: without `SMTP_USER` or without
 `SMTP_PASS` it sends nothing, as before.
 
-Alertmanager is given the same settings (14.3). For the two forms above,
-port 587 with STARTTLS and port 465 with `SMTP_SECURE=true`, it does what
-OSCAR does: with `SMTP_SECURE` not `true` it has always refused a mail
-server that offers no STARTTLS (`'require_tls' is true … does not advertise
-the STARTTLS extension` in its log).
+**Alertmanager's alert e-mails follow the same rule (server 1.11.692,
+#1765).** The file OSCAR writes for Alertmanager from these settings (14.3)
+says so:
+
+| `SMTP_SECURE` | In Alertmanager's file | What Alertmanager does |
+|---|---|---|
+| `true` | `smtp_require_tls: true` and `smtp_force_implicit_tls: true` | TLS from the first byte on the port named, whichever it is, then the sign-in. To a mail server that does not start with TLS on that port it sends nothing (`establish TLS connection to server` in its log) |
+| anything else | `smtp_require_tls: true` | STARTTLS, then the sign-in. To a mail server that offers no STARTTLS it sends nothing (`'require_tls' is true … does not advertise the STARTTLS extension` in its log) |
+
+Before 1.11.692 the file left the choice of TLS from the first byte to
+Alertmanager, which makes it on port 465 only: with `SMTP_SECURE=true` and
+another port, an alert e-mail did not take the connection OSCAR's own
+e-mails take. With `SMTP_SECURE` not `true` the file is the one of before,
+line for line.
+
+- **On a Docker host there is nothing to do.** The server writes the file
+  at its start and Alertmanager reads it again.
+- **On Kubernetes, with `SMTP_SECURE=true`,** make Alertmanager's Secret
+  again (guide *OSCAR - k3s on one VPS*, section 8a, step 1): the server
+  does not write it.
+- Alertmanager reads `smtp_force_implicit_tls` since its version 0.31.0;
+  the compose file names 0.35.1 and the cluster's chart installs 0.34.1.
+  With `SMTP_SECURE=true`, an older Alertmanager refuses the whole file and
+  goes on with the one it had: the **Alerting** section of Server Config
+  shows its reason (`field smtp_force_implicit_tls not found`) and
+  `OscarAlertmanagerConfigNotLoaded` fires (14.8). Create the
+  `alertmanager` container again from the release's compose files (14.3).
+- One case is left to Alertmanager's own rule: port 465 with `SMTP_SECURE`
+  not `true`. Alertmanager starts TLS at the first byte there, and OSCAR
+  asks for STARTTLS, which a TLS port does not answer. With port 465 set
+  `SMTP_SECURE=true`, as above.
 
 **Where the mail settings come from (server 1.11.565, #1363).** The mail
 server is part of the installation, as the encryption key is. *Server
