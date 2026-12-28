@@ -27,6 +27,8 @@ const fs   = require('fs');
 const os   = require('os');
 const path = require('path');
 
+const yaml = require('js-yaml');
+
 const { run } = require('../../src/db/db');
 const am = require('../../src/utils/alertmanagerConfig');
 
@@ -108,14 +110,141 @@ describe('renderConfig — happy path', () => {
     expect(yaml).toContain("repeat_interval: '1h'");   // nested (critical)
   });
 
-  test('SMTP_SECURE=true → smtp_require_tls: false (port 465 implicit-TLS path)', () => {
-    setConfig('SMTP_SECURE', 'true');
-    expect(am.renderConfig()).toMatch(/smtp_require_tls:\s+false/);
-  });
+  // The alert e-mails follow the rule of the server's own (mailer.js): an
+  // encrypted connection, or nothing is sent. What each Alertmanager then
+  // does with these lines was run against the tests' mail server: the
+  // developer note access-and-sessions.md has it.
+  describe('the connection to the mail server', () => {
+    const tlsLines = () => am.renderConfig().split('\n').filter((line) => /tls/i.test(line));
+    const global = () => yaml.load(am.renderConfig()).global;
+    const STARTTLS = ['  smtp_require_tls:   true'];
+    const TLS_FIRST = ['  smtp_require_tls:   true', '  smtp_force_implicit_tls: true'];
 
-  test('SMTP_SECURE=false → smtp_require_tls: true (STARTTLS on 587)', () => {
-    setConfig('SMTP_SECURE', 'false');
-    expect(am.renderConfig()).toMatch(/smtp_require_tls:\s+true/);
+    test.each([['false'], ['no'], ['TRUE'], ['1']])('SMTP_SECURE "%s": STARTTLS is required, and the file says nothing of TLS from the first byte', (value) => {
+      setConfig('SMTP_SECURE', value);
+      expect(tlsLines()).toEqual(STARTTLS);
+      expect(global().smtp_require_tls).toBe(true);
+      expect(global()).not.toHaveProperty('smtp_force_implicit_tls');
+    });
+
+    test('SMTP_SECURE not set: the same', () => {
+      clearConfig('SMTP_SECURE');
+      expect(tlsLines()).toEqual(STARTTLS);
+      expect(global()).not.toHaveProperty('smtp_force_implicit_tls');
+    });
+
+    // Left to itself Alertmanager starts TLS at the first byte on port 465
+    // only: the line makes it so on the port named.
+    test.each([['465'], ['2465'], ['587']])('SMTP_SECURE=true, port %s: TLS from the first byte on that port', (port) => {
+      setConfig('SMTP_SECURE', 'true');
+      setConfig('SMTP_PORT', port);
+      expect(tlsLines()).toEqual(TLS_FIRST);
+      expect(global()).toMatchObject({
+        smtp_smarthost: `smtp-relay.brevo.com:${port}`,
+        smtp_require_tls: true,
+        smtp_force_implicit_tls: true,
+      });
+    });
+
+    test.each([['true'], ['false']])('SMTP_SECURE=%s: no file allows a connection that is not encrypted, on port 465 as on another', (value) => {
+      setConfig('SMTP_SECURE', value);
+      for (const port of ['587', '465', '2465', '25']) {
+        setConfig('SMTP_PORT', port);
+        expect(am.renderConfig()).not.toMatch(/smtp_require_tls:\s*false/);
+        expect([port, global().smtp_require_tls]).toEqual([port, true]);
+      }
+    });
+
+    // Port 465 is the one port on which Alertmanager starts TLS at the first
+    // byte without being told to. The mailer asks for STARTTLS there as on
+    // any other port when SMTP_SECURE is not `true`: the file says the same,
+    // so that the port decides for neither (#1767).
+    describe('port 465 without SMTP_SECURE=true', () => {
+      const STARTTLS_ON_465 = ['  smtp_require_tls:   true', '  smtp_force_implicit_tls: false'];
+
+      test.each([['false'], ['no'], ['TRUE'], ['1'], ['']])('SMTP_SECURE "%s": STARTTLS there too, and the file says so', (value) => {
+        setConfig('SMTP_SECURE', value);
+        setConfig('SMTP_PORT', '465');
+        expect(tlsLines()).toEqual(STARTTLS_ON_465);
+        expect(global()).toMatchObject({ smtp_smarthost: 'smtp-relay.brevo.com:465', smtp_require_tls: true, smtp_force_implicit_tls: false });
+      });
+
+      test('SMTP_SECURE not set: the same', () => {
+        clearConfig('SMTP_SECURE');
+        setConfig('SMTP_PORT', '465');
+        expect(tlsLines()).toEqual(STARTTLS_ON_465);
+      });
+
+      // The port is read as the mailer reads it (a whole number, base ten).
+      test('the port is read as the mailer reads it', () => {
+        setConfig('SMTP_SECURE', 'false');
+        setConfig('SMTP_PORT', '0465');
+        expect(tlsLines()).toEqual(STARTTLS_ON_465);
+      });
+
+      // Off port 465 Alertmanager asks for STARTTLS by itself: nothing is
+      // written, and the file is the one of before.
+      test.each([['587'], ['25'], ['2465'], ['2525'], ['4650'], ['1465'], ['46'], ['4465']])('port %s: the line is left out', (port) => {
+        setConfig('SMTP_SECURE', 'false');
+        setConfig('SMTP_PORT', port);
+        expect(tlsLines()).toEqual(STARTTLS);
+        expect(global()).not.toHaveProperty('smtp_force_implicit_tls');
+      });
+    });
+
+    // The rule in one table. What Alertmanager does is what the file says,
+    // or, where the file says nothing, its own choice: TLS from the first
+    // byte on port 465 and there only. It must be what SMTP_SECURE says,
+    // which is all the mailer reads.
+    test('for every value of SMTP_SECURE and every port, Alertmanager starts with TLS when, and only when, the mailer does', () => {
+      for (const value of ['true', 'false', '', 'TRUE', '1', 'yes']) {
+        for (const port of ['465', '587', '25', '2465', '2525']) {
+          setConfig('SMTP_SECURE', value);
+          setConfig('SMTP_PORT', port);
+          const written = global();
+          const byItself = port === '465';
+          const tlsFirst = 'smtp_force_implicit_tls' in written ? written.smtp_force_implicit_tls : byItself;
+          expect([value, port, tlsFirst]).toEqual([value, port, value === 'true']);
+          expect([value, port, written.smtp_require_tls]).toEqual([value, port, true]);
+        }
+      }
+    });
+
+    // Alertmanager reads smtp_force_implicit_tls since 0.31.0; an earlier
+    // one refuses a file that names it. The compose file's is later.
+    test('the Alertmanager the compose file pins is one that reads these lines', () => {
+      const compose = fs.readFileSync(path.join(__dirname, '../../../OSCAR_Deploy/docker-compose.metrics.yml'), 'utf8');
+      const pinned = /^\s+image: prom\/alertmanager:v(\d+)\.(\d+)\.(\d+)@sha256:[0-9a-f]{64}$/m.exec(compose);
+      expect(pinned).not.toBeNull();
+      const number = (parts) => parts.map(Number).reduce((sum, part) => sum * 1000 + part, 0);
+      expect(am.MIN_ALERTMANAGER).toBe('0.31.0');
+      expect(number(pinned.slice(1, 4))).toBeGreaterThanOrEqual(number(am.MIN_ALERTMANAGER.split('.')));
+    });
+
+    // An installation on STARTTLS, production's among them, gets the file
+    // of before this change: every line of the block, as it was written.
+    test('with STARTTLS the block is the one of before, line for line', () => {
+      const text = am.renderConfig();
+      const block = text.slice(text.indexOf('global:\n'), text.indexOf('\nroute:\n'));
+      expect(block).toBe([
+        'global:',
+        '  resolve_timeout: 5m',
+        "  smtp_smarthost:     'smtp-relay.brevo.com:587'",
+        "  smtp_from:          'OSCAR Alerts <noreply@example.org>'",
+        "  smtp_auth_username: 'user@smtp-brevo.com'",
+        "  smtp_auth_password: 'xsmtpsib-secret'",
+        '  smtp_require_tls:   true',
+        '',
+      ].join('\n'));
+    });
+
+    // The receiver takes the block's settings: none of its own, which would
+    // win over them.
+    test('the receiver names no TLS setting of its own', () => {
+      setConfig('SMTP_SECURE', 'true');
+      const admins = yaml.load(am.renderConfig()).receivers.find((r) => r.name === 'oscar-admins');
+      expect(Object.keys(admins.email_configs[0]).sort()).toEqual(['headers', 'send_resolved', 'to']);
+    });
   });
 
   test('embeds the auto-generated header banner', () => {
@@ -330,6 +459,46 @@ describe('applyConfig — orchestration', () => {
     expect(r.reloaded).toBe(false);
     expect(r.reloadStatus).toBe(503);
     expect(r.error).toMatch(/Wrote .* but Alertmanager reload .* returned 503/);
+  });
+
+  // An Alertmanager earlier than 0.31.0 refuses a file that names
+  // smtp_force_implicit_tls. Its answer names the setting and no version:
+  // the reason kept for Server Config says which it is, and what to do.
+  describe('a reload refused by an Alertmanager too old for the file', () => {
+    // Its answer, as 0.27.0 and 0.30.1 gave it to the file of this version.
+    const REFUSAL = 'failed to reload config: yaml: unmarshal errors:\n  line 12: field smtp_force_implicit_tls not found in type config.plain\n';
+    const refuses = (body) => {
+      jest.spyOn(fs, 'existsSync').mockReturnValue(true);
+      jest.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500, text: async () => body });
+    };
+
+    test('the reason says so in words, first, and does not say the file takes effect at a restart', async () => {
+      refuses(REFUSAL);
+      const r = await am.applyConfig({});
+      expect(r).toMatchObject({ ok: false, written: true, reloaded: false, reloadStatus: 500, reloadBody: REFUSAL });
+      expect(r.error).toMatch(new RegExp(`^Alertmanager at \\S+ is earlier than ${am.MIN_ALERTMANAGER.replaceAll('.', '\\.')} and refused `));
+      expect(r.error).toContain('will not start again on this one');
+      expect(r.error).toContain('Server Admin Guide, section 14.9');
+      expect(r.error).toContain(`Its answer (500): ${REFUSAL}`);
+      expect(r.error).not.toContain('will take effect');
+      // What is kept for Server Config is the reason's first 600 characters:
+      // the words are in them, with the default path and address.
+      expect(r.error.indexOf('section 14.9')).toBeLessThan(600 - 'section 14.9'.length);
+      // The section it names is there, and says the same refusal.
+      const guide = fs.readFileSync(path.join(__dirname, '../../../Documentation/Server_Operations/OSCAR - Server Admin Guide.md'), 'utf8');
+      expect(guide).toMatch(/^### 14\.9 /m);
+      const section = guide.slice(guide.search(/^### 14\.9 /m));
+      expect(section.slice(0, section.indexOf('\n## '))).toContain('field smtp_force_implicit_tls not found');
+    });
+
+    test('any other refusal is told as before', async () => {
+      refuses('failed to reload config: yaml: unmarshal errors:\n  line 30: field repeat_intervall not found in type config.plain\n');
+      const r = await am.applyConfig({});
+      expect(r.error).toMatch(/^Wrote .* but Alertmanager reload .* returned 500: /);
+      expect(r.error).toContain('will take effect on the next Alertmanager restart');
+      expect(r.error).not.toContain('earlier than');
+    });
   });
 
   test('render fails (missing config) → ok=false, written=false, error surfaces the reason', async () => {
