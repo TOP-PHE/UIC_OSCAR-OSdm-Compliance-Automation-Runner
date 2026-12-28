@@ -68,6 +68,11 @@
       "count": 6
     }
   },
+  "public/js/scenarios-sections.js": {
+    "complexity": {
+      "count": 4
+    }
+  },
   "public/js/scenarios-state.js": {
     "complexity": {
       "count": 2
@@ -83,7 +88,7 @@
   },
   "public/js/scenarios.js": {
     "complexity": {
-      "count": 7
+      "count": 3
     }
   },
   "public/js/trace-context.js": {

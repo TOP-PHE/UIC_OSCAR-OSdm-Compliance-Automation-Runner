@@ -1,9 +1,9 @@
 /* global OscarScenarioAccess, OscarFrameworkRules */  // defined in other public/ files
-/* global ACTION_HINT, ENUMS, applyScenarioSearch, esc, fwDeclaresPartialRefund, fwFilter, fwListWithTexts,
-   fwReturnModels, fwSupportsIrops, getFulfillment, getPassengers, getPurchaser, getTrip, isArmed, isMine,
-   isReadOnlyForMe, isTestManager, isTester, lbl, markDirty, overruleCodeChoices, partialScopeWarningHtml,
-   returnFieldsLocked, returnModelChoices, returnModelUndeclared, runListAfterSelectShown, scenarioTitle,
-   scenarioTypeBadge, shownScenarioCodes, state, tripTypeOptionText, user */  // scenarios.js, loaded before this file by the page
+/* global ACTION_HINT, ENUMS, esc, fwDeclaresPartialRefund, fwFilter, fwListWithTexts, fwReturnModels,
+   fwSupportsIrops, getFulfillment, getPassengers, getPurchaser, getTrip, isArmed, isMine, isReadOnlyForMe,
+   isTestManager, isTester, lbl, markDirty, overruleCodeChoices, partialScopeWarningHtml, returnFieldsLocked,
+   returnModelChoices, returnModelUndeclared, scenarioTitle, scenarioTypeBadge, state, tripTypeOptionText, user */  // scenarios.js, loaded before this file by the page
+/* global applyScenarioSearch, runListAfterSelectShown, shownScenarioCodes */  // scenarios-sections.js, loaded before this file by the page
 /* global PAX_EXPECTED_TYPES, setScenarioField */  // scenarios-state.js, a later part of this page's script
 /* global WIZ_FIRST_NAMES_ANY, WIZ_HUMAN_PAX_TYPES, WIZ_PAX_DEFAULT_AGES, WIZ_RANDOM_LAST_NAMES, genPhone,
    journeySummary, normalizeTrainData, randomPick, wizData, wizProfile */  // scenarios-wizard.js, a later part of this page's script

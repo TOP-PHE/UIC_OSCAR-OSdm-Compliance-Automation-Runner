@@ -4,6 +4,17 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.759",
+      "date": "2026-12-28",
+      "server": "1.11.706",
+      "collection": "OTST_V2.0.301",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.706 (#1728, ninth piece, fifth and last cut): Test Config's three sections, its upload, its import and its search are scenarios-sections.js. The part of public/js/scenarios.js that holds the three sections, the upload, the import and the search is public/js/scenarios-sections.js, moved as it was; scenarios.html loads it after scenarios.js and before scenarios-detail.js. Nothing changes for a user. Collection unchanged."
+      ]
+    },
+    {
       "release": "2026.758",
       "date": "2026-12-28",
       "server": "1.11.705",

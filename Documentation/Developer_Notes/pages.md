@@ -123,7 +123,7 @@
   run at load that uses it (TDZ; only a browser shows it).
 - **A page's script may be several files, loaded in the order their code
   needs; the Report Builder's is two, Test Config's is cut along its
-  banners** (#1728, 1.11.699 and 1.11.702 to 1.11.705).
+  banners** (#1728, 1.11.699 and 1.11.702 to 1.11.706).
   `public/js/report-builder.js` is the report of a run;
   `public/js/report-builder-coverage.js` is the coverage report, which was
   its end and moved as it was. The page loads them in that order, the
@@ -158,12 +158,16 @@
   `public/js/framework-rules.js`, a file the server requires too: see
   `framework-and-sale-features.md`.
   **Test Config's script is `scenarios.js`, then the files cut from it along
-  its own banners, each moved as it was** (1.11.702 to 1.11.705), in the order
-  the page loads them: `scenarios-detail.js` (the list of scenarios and the
-  detail of one), `scenarios-state.js` (the changes of the working copy, Save
-  & Apply and the downloads), `scenarios-wizard.js` (the creation wizard in
-  its three steps) and `scenarios-events.js` (the three delegates with the
-  tables they read and the page's first load).
+  its own banners, each moved as it was** (1.11.702 to 1.11.706), in the order
+  the page loads them: `scenarios-sections.js` (the three sections, the
+  upload, the import and the search of the scenario list),
+  `scenarios-detail.js` (the list of scenarios and the detail of one),
+  `scenarios-state.js` (the changes of the working copy, Save & Apply and the
+  downloads), `scenarios-wizard.js` (the creation wizard in its three steps)
+  and `scenarios-events.js` (the three delegates with the tables they read and
+  the page's first load). `scenarios.js` keeps the page's state, the lists and
+  the panels of what a Test Framework declares, and the loads
+  (`loadDatafile()`, `loadForEdit()`).
   They are classic scripts of one page and share their top-level names. So
   **a `const` declared in two of them stops the second from loading at all,
   and a name read while a file loads must be in a file loaded before it**; a
