@@ -4,6 +4,19 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.750",
+      "date": "2026-12-28",
+      "server": "1.11.699",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.699 (#1728, sixth piece): the coverage report of the Report Builder is a file of its own, public/js/report-builder-coverage.js: how far what the Test Framework declares is tested, by function and by capability, the positions taken on its points, and the published coverage reports. The 1,239 lines were moved as they were from the end of public/js/report-builder.js, which keeps the report of a run. The page loads the two in that order; its last line, the first reading of the runs, moved with the coverage report and stays the last line of the page's last script.",
+        "Behaviour unchanged. The page of before and the page of now, each in a browser with the same recorded answers and no server, showed, asked and sent the same after the load and after each action: 7 recorded sessions of every kind of account (346 captures), 21 cases with hand-shaped answers (1,187 captures) and 280 cases with seeded variants of the answers (6,399 captures).",
+        "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.749",
       "date": "2026-12-28",
       "server": "1.11.698",

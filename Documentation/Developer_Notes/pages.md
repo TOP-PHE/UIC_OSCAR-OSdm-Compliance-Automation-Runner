@@ -119,6 +119,31 @@
   and taint rules** (it skipped them inside HTML): 109 findings in #1424, all
   fixed there. A page's `const esc = window.esc` must come before any code
   run at load that uses it (TDZ; only a browser shows it).
+- **A page's script may be several files, loaded in the order their code
+  needs; the Report Builder's is two** (#1728, 1.11.699).
+  `public/js/report-builder.js` is the report of a run;
+  `public/js/report-builder-coverage.js` is the coverage report, which was
+  its end and moved as it was. The page loads them in that order, the
+  coverage file last: it reads `company`, `userRole`, `isPlatformUser`,
+  `isCertifier`, `escHtml` and `loadRuns` as it loads, and the first file
+  reads none of its names. **The page's last line stays the last line of its
+  last script**: `loadRuns().catch(oscarReportError)` moved with the coverage
+  report, so the runs are asked once every card is wired, after the coverage
+  report's own requests, as before. A part of a page's script is named
+  `<page>-<part>.js`, keeps "moved out of the page" in its header, and names
+  what it takes from the first file in a `/* global */` line of its own;
+  `pageSource()` puts back `/js/<page>.js` and every `/js/<page>-<part>.js`
+  where their tags are, so a test that lifts a function by text reads all of
+  them. `report-builder-files.test.js` holds the order of the two files, the
+  names of each, and what the page asks and wires as it loads for each kind
+  of account. **To compare a page before and after such a cut**, record what
+  a real server answers to the page for each kind of account, then give the
+  old and the new page the same recorded answers, with no server, and
+  compare what each draws, asks and saves at each click; a seed changes the
+  recorded answers for the variants. Two things are not the page script's
+  and are left out of the order compared: the menu's own two requests
+  (`/health`, the list of providers), sent when the document is ready, and
+  the page's own text, which names one script more.
 - **A value a page did not write itself is drawn through the page's escaper,
   also when OSCAR made it** (#1722, 1.11.679). A file's name, an id, a
   request's method or status: `esc()` (`escHtml` in the Report Builder) where
