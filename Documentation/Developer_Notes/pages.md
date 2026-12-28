@@ -143,7 +143,17 @@
   recorded answers for the variants. Two things are not the page script's
   and are left out of the order compared: the menu's own two requests
   (`/health`, the list of providers), sent when the document is ready, and
-  the page's own text, which names one script more.
+  the page's own text, which names one script more. **Where the page has
+  timers of its own** (Test Config hides its message 5 seconds after a
+  save), the page is given a clock that moves by the script's steps only:
+  Playwright's `page.clock.install()` then `pauseAt()`, since an installed
+  clock still follows the machine's time until it is paused; and an answer
+  is let in only while that clock stands still. Before a comparison is
+  believed, two passes of the same page must give the same record: without
+  the pause, 67 of 325 captures of one page differed between two passes
+  (#1728, the rules file). Test Config also loads
+  `public/js/framework-rules.js`, a file the server requires too: see
+  `framework-and-sale-features.md`.
 - **A value a page did not write itself is drawn through the page's escaper,
   also when OSCAR made it** (#1722, 1.11.679). A file's name, an id, a
   request's method or status: `esc()` (`escHtml` in the Report Builder) where

@@ -18,8 +18,8 @@ What a company's Test Framework declares and how that reaches a run: the golden 
     **unrestricted** since #436 (a stale filter was locking every new company
     to ETICKET/PDF_A4) — extending gating there is an open follow-up, see `CLAUDE.md` § 6.
   - **Return models** (#619, 1.11.236) use both: `returnModels` in the
-    framework, `scenarioReturnModel()` in `frameworkGating.js` and its twin in
-    `scenarios.js` (keep them alike), and a picker that keeps a scenario's own
+    framework, `scenarioReturnModel()` (one function for the server and the
+    page since #1728, in `framework-rules.js`), and a picker that keeps a scenario's own
     undeclared model, marked, rather than changing it on display. A framework
     without the key is migrated from its scenarios on first read
     (`needsFrameworkMigration`); absent = no warning, `[]` = none declared.
@@ -27,7 +27,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
     (`FULFILLMENT` / `LEG` / `PASSENGER`) under REFUND_PARTIAL. Absent = every
     scope. A rule's `scope` in `frameworkGating.js` is checked by
     `partialRefundScopeDeclared()`, and the catalogue's `missingFor()` says
-    "partial refund by …". The page's `FW_PARTIAL_REFUND_SCOPES` is pinned to
+    "partial refund by …". The scenario flag of each scope in the page's `FW_PARTIAL_REFUND_SCOPES` is pinned to
     the rule table by `ui-scripts.test.js`.
   - **Offer request forms** (#748, 1.11.289): `offerRequestForms`
     (`SEARCH` / `SPECIFICATION` / `TRIP_IDS`). Absent = every trip form (the
@@ -68,7 +68,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
     trip check fired on the simulator. Forms `NON_TRIP_PLACES` /
     `NON_TRIP_ZONES` (`offerRequestFormOf()` reads the trip first:
     `NON_TRIP_REQUEST_FORMS`), **declared only when listed**: no list = the
-    trip forms (`offerRequestFormDeclared()`, the page's twin pinned to it;
+    trip forms (`offerRequestFormDeclared()`, which the page calls too;
     the first click on a pill starts from the trip forms); **the catalogue converts a search into trip
     forms only** (`TRIP_REQUEST_FORMS` in `catalogueFor()`). Capabilities
     `offers.nonTripPlaces` / `offers.nonTripZones`. A non-trip trip gets no
@@ -385,7 +385,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
     lists the parameters no offer or trip kept to that the answer does not
     name as not taken (`unsaidCheck()`, each check's `parameter` / `said`,
     #1035; a warning in a probe too). The page's
-    `FW_OFFER_SEARCH_OPTIONS` is pinned to `OFFER_SEARCH_OPTIONS`.
+    `FW_OFFER_SEARCH_OPTIONS` is made from `OFFER_SEARCH_OPTIONS`.
     **PR 2 (1.11.307): probes.** `offerSearchProbe` on: those checks are tests
     (failed when no offer keeps to the option or it is ignored) and the
     scenario ends after 01. Catalogue entry `OTST_OFFER_OPTION_PROBE`
@@ -599,4 +599,67 @@ What a company's Test Framework declares and how that reaches a run: the golden 
   schema requires it), so changing the framework's version offers the
   scenarios on the old one the new one (`offerScenarioVersionUpdate()` in
   `scenarios.js`, own scenarios only). The page's `OSDM_VERSION_PATTERN` is
-  pinned to the server's by `osdm-version.test.js`.
+  the server's `OSDM_VERSION` (`framework-rules.js`, #1728).
+- **What a Test Framework may declare is one file,
+  `public/js/framework-rules.js`, for the server and for Test Config: a new
+  value is written there, once, and its texts beside the others** (#1728,
+  1.11.700). The lists of values a framework can hold (return models, partial
+  refund scopes, offer request forms, place selection flows, offer search
+  options, distribution modes, forms of direct booking, the four fare lists
+  and the highest free age, trip search parameters, the forms of a mandatory
+  reservation, what an OSDM version is) and the functions that say whether a
+  framework declares one (`partialRefundScopeDeclared()`,
+  `offerRequestFormDeclared()`, `offerSearchOptionDeclared()`,
+  `placeSelectionFlowDeclared()`, `tripSearchParameterDeclared()`,
+  `declaredDistributionModes()`, `declaredDirectBookingForms()`,
+  `scenarioReturnModel()`) were defined in seven server modules, and
+  `scenarios.js` held a copy of each, 14 lists and 8 functions, kept like the
+  server's by hand and by a test each. Now the seven modules
+  (`frameworkGating.js`, `distributionModes.js`, `directBooking.js`,
+  `fareDeclarations.js`, `tripSearchParameters.js`, `osdmVersion.js`,
+  `mandatoryReservation.js`) require the file and export the same names, which
+  are the file's own objects, and `scenarios.html` loads it before
+  `scenarios.js` (`OscarFrameworkRules`), as `trip-apply.js` is loaded. The
+  file is written as `journey-planner.js` is, in one wrapper called where it
+  is written, and reads nothing but what it is given.
+  **What stays where it was.** The page keeps its texts: a table of the page
+  is `fwListWithTexts(OscarFrameworkRules.LIST, { VALUE: text, … })`, the
+  file's values in the file's order, each with the page's label and
+  description, and `framework-rules.test.js` holds "a text for each value, and
+  for no other". It keeps what a fare list absent means (`FW_FARE_LISTS`), and
+  its own copies of the lists it could change (`[...list]`). The server keeps
+  its sentences about a value (`OFFER_REQUEST_TEXT`, `PLACE_SELECTION_TEXT`,
+  `DISTRIBUTION_MODE_TEXT`): they are no rule. Three readings of the page are
+  not the server's and were left alone: `isArmed()` (#1775),
+  `fwUndeclaredArmedCount()`, which is a count of its own beside the server's
+  `scenarioWarnings()`, and `isOsdmVersionText()`, which trims before it reads
+  the shared pattern.
+  **A test that needs a table of the page** reads it with
+  `tests/helpers/page-constant.js`: `pageConstant(name)` runs the page's own
+  statement with the real file, `pageTableTexts(name)` gives the values the
+  page wrote a text for. The file is under `public/`, which Sonar's coverage
+  does not read; its lines are run by the tests of the seven modules (every
+  line but the one that sets the page's global, which
+  `framework-rules.test.js` runs from the file's text).
+  **How the move was checked**, as the other moves of #1728: the server's
+  definitions were assembled from the old files' lines and their tokens
+  compared (the 7,030 tokens of the seven modules, comments included, are all
+  where they are now: 927 in the file, 6,103 left in the modules; 259 are new,
+  the file's head and list of names and the line by which each module requires
+  it); what the seven modules export was compared name by name, with values,
+  frozen state and each function's text (77 names, the same); every function
+  of the page that reads a changed name, directly or through one other
+  function, was run in the old and the new page on the same cases (the 7
+  reference frameworks with the simulator's scenarios and 84 seeded variants;
+  45 functions, 57,960 calls of which 288 end in an error, and 14 tables: no
+  difference); the old and the new page were driven in a browser on the same
+  recorded answers (a Test Manager in the company and on a provider, and a
+  tester: 975 captures of what the page shows, asks, sends and writes on the
+  recorded answers, then 1,440 on 18 seeded variants of them: no difference,
+  after two passes of the old page had given the same record); and one fault
+  at a time was put in the new code (296, of which 82 written for the lines of
+  the change and 214 drawn in the file and in the page's changed lines; the
+  comparison sees 288 and the tests the 8 others; by the tests alone 252 are
+  seen, 22 of them with four tests added that spell out what the functions
+  answer, and of the 44 others 42 are a letter of a label of the page and 2
+  change no answer).
