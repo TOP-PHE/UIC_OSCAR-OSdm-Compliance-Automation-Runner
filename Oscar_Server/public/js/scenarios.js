@@ -1,5 +1,5 @@
 /* global OscarScenarioAccess, OscarFrameworkRules, OscarTripApply, OscarJourneyPlanner, OscarTraceContext, logout, oscarToast, parseServerTs */  // defined in other public/ files (S11b: public/ is now linted)
-/* global fwTimeZoneHtml */  // scenarios-events.js, a later part of this page's script (#1728)
+/* global _paxEditOpen, fwTimeZoneHtml */  // scenarios-events.js, a later part of this page's script (#1728)
 // Copyright [2026] [International Union of Railways (UIC)]
 //
 //    Licensed under the Apache License, Version 2.0 (the "License");
@@ -3894,12 +3894,6 @@ function reRenderScenarioDetail(scIdx) {
 }
 
 // ── Passengers section ────────────────────────────────────────────────────────
-// Per-passenger "Edit ▾" expand state is kept here (keys "pIdx:pi") so a
-// re-render of the scenario detail (e.g. after changing scenario type or
-// tripType) doesn't snap open editors closed. Set survives the lifetime of
-// the page session; cleared when the user navigates away.
-const _paxEditOpen = new Set();
-
 // Renders one free-text row in the Reduction Cards list. Vendor-specific
 // codes — no enum lookup; users type whatever their platform accepts.
 function buildReductionCardRow(pIdx, pi, ci, code, readOnly) {
