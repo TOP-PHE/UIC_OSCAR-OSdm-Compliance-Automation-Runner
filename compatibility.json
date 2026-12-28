@@ -4,6 +4,19 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.746",
+      "date": "2026-12-28",
+      "server": "1.11.695",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.695 (#1728, second piece): what reads a line of a run's output is a file of its own, src/worker/logParser.js: inferLevel(), which gives a line its level, and the LogParser class, which says of each line its suite, request, scenario, category and HTTP status. The 202 lines were moved as they were from src/worker/runner.js, which takes the two by name and still exports them.",
+        "Behaviour unchanged. The runner.js of before and the files of now read the same 331,893 lines in 532 streams (what the Bruno CLI printed for 66 scenarios on a local simulator, as printed and in seeded variants): the same answer, level and parser state for every line. Every line of the new file was run by these streams.",
+        "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.745",
       "date": "2026-12-28",
       "server": "1.11.694",

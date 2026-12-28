@@ -19,7 +19,7 @@ Bruno collection (`validationLogger` / `console.*` in `library-bruno/` and the
 - **R1 — Every line carries a level.** Our code always emits an explicit
   `[DEBUG]` / `[INFO]` / `[WARNING]` (or `[WARN]`) / `[ERROR]` prefix. Third-party
   output (Bruno CLI rows, OpenSSL, stack frames) is classified by the runner's
-  `inferLevel()`. Exception: lines whose exact text is machine-parsed by the
+  `inferLevel()` (`worker/logParser.js`). Exception: lines whose exact text is machine-parsed by the
   runner's `LogParser` milestones (`⏭️ Skipping to next scenario…`,
   `🔄 Loop-back…`, `⚠️ No offers (attempt N/M)…`) keep their historical shape —
   classify them runner-side, never re-word them.
