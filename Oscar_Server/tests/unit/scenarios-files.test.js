@@ -39,6 +39,7 @@ const PAGE = read('scenarios.html');
 // end to end, the lists are what the one file did, in the same order.
 const PARTS = [
   { file: 'js/scenarios.js', wires: [], asks: [] },
+  { file: 'js/scenarios-sections.js', wires: [], asks: [] },
   { file: 'js/scenarios-detail.js', wires: [], asks: [] },
   { file: 'js/scenarios-state.js', wires: ['window:beforeunload'], asks: [] },
   { file: 'js/scenarios-wizard.js', wires: ['body:focusin'], asks: [] },

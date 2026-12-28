@@ -1,12 +1,12 @@
 /* global OscarTripApply, OscarProviderTimeZone, oscarToast */  // defined in other public/ files
-/* global changeCurrencies, changeFareAge, changeMandatoryReservationForm, changeScenarioSearch,
-   clickDirectBookingForm, clickDistributionMode, clickFarePanel, clickScenarioSearch, closeConfigPanels,
-   deleteAllScenarios, deleteAllTestData, deleteDatafile, deleteFramework, deleteScenario, esc,
-   fwNewOfferCombinationSeed, fwSupportsIrops, fwToggleOfferRequestForm, fwToggleOfferSearchOption,
-   fwTogglePartialScope, fwTogglePlaceSelectionFlow, fwToggleTripSearchParameter, handleFileUpload,
-   inputScenarioSearch, loadDatafile, markDirty, openScenarioCreator, overruleCodeChoices, refreshAllSections,
+/* global changeCurrencies, changeFareAge, changeMandatoryReservationForm, clickDirectBookingForm,
+   clickDistributionMode, clickFarePanel, esc, fwNewOfferCombinationSeed, fwSupportsIrops, fwToggleOfferRequestForm,
+   fwToggleOfferSearchOption, fwTogglePartialScope, fwTogglePlaceSelectionFlow, fwToggleTripSearchParameter,
+   loadDatafile, markDirty, overruleCodeChoices, refreshAllSections, scenarioTitle, state, toggleSection, user */  // scenarios.js, loaded before this file by the page
+/* global changeScenarioSearch, clickScenarioSearch, closeConfigPanels, deleteAllScenarios, deleteAllTestData,
+   deleteDatafile, deleteFramework, deleteScenario, handleFileUpload, inputScenarioSearch, openScenarioCreator,
    renderWizardStep1InSection, renderWizardStep2InSection, restorePreviousDatafile, runConfigurationImport,
-   saveFrameworkDebounced, saveFrameworkFromSection, scenarioTitle, state, toggleSection, user */  // scenarios.js, loaded before this file by the page
+   saveFrameworkDebounced, saveFrameworkFromSection */  // scenarios-sections.js, loaded before this file by the page
 /* global _paxEditOpen, buildLoyaltyCardRow, buildReductionCardRow, cardElementById, cardScenarioIndex,
    changeExchange, changeNonTrip, defaultSalesFlowActions, inputDirectBooking, inputFareRefundFee, inputLostCard,
    inputRequestedSection, isLockedControl, reRenderScenarioDetail, renderAll, renderScenarioDetail, scenarioTripIds,

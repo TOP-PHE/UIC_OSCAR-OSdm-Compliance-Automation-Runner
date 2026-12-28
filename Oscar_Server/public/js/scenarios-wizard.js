@@ -1,9 +1,10 @@
 /* global OscarTripApply, OscarJourneyPlanner, logout, oscarToast */  // defined in other public/ files
-/* global ENUMS, datafileSaveHeaders, deleteTrainResource, directBookingPanelHtml, distributionPanelHtml, esc,
-   fwFilter, fwIropsCodesFor, isReadOnlyForMe, isTestManager, isTester, loadForEdit, loadedVersion, markDirty,
-   offerRequestPanelHtml, offerSearchOptionsPanelHtml, partialScopePanelHtml, placeSelectionFlowsPanelHtml,
-   refreshAllSections, renderTestDataSection, renderWizardStep1InSection, renderWizardStep2InSection,
-   renderWizardStep3InSection, returnModelVersionNote, saveFrameworkDebounced, state, tripSearchParametersHtml, user */  // scenarios.js, loaded before this file by the page
+/* global ENUMS, datafileSaveHeaders, directBookingPanelHtml, distributionPanelHtml, esc, fwFilter, fwIropsCodesFor,
+   isReadOnlyForMe, isTestManager, isTester, loadForEdit, loadedVersion, markDirty, offerRequestPanelHtml,
+   offerSearchOptionsPanelHtml, partialScopePanelHtml, placeSelectionFlowsPanelHtml, refreshAllSections,
+   returnModelVersionNote, state, tripSearchParametersHtml, user */  // scenarios.js, loaded before this file by the page
+/* global deleteTrainResource, renderTestDataSection, renderWizardStep1InSection, renderWizardStep2InSection,
+   renderWizardStep3InSection, saveFrameworkDebounced */  // scenarios-sections.js, loaded before this file by the page
 /* global FW_RETURN_MODELS, PLACE_SELECTION_MODES, defaultSalesFlowActions, reRenderScenarioDetail, scenarioTripIds */  // scenarios-detail.js, loaded before this file by the page
 /* global fwGroupProductsHtml, fwOfferOptionsHtml, fwProductsHtml, fwReductionCardsHtml, showMsg,
    traceContextPanelHtml */  // scenarios-state.js, loaded before this file by the page
