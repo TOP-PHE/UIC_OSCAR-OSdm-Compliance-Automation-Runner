@@ -125,6 +125,11 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
+- A sender the mail library refuses is said before a send is tried, and the library is the one asked
+  - No rule of OSCAR's says what an address is.
+  - "No e-mail is sent" is said only where a send fails.
+  - A hint never stops the page or the start.
+  - `mail-sender.test.js` holds the helper to real sends
 - A new company holds nothing, and an invitation never taken up does not hold its address
   - `isNewCompany()` reads three lists
   - A column linked to `companies(id)` is named in `HELD_IN`, `HELD_BY` or `NOT_HELD`
