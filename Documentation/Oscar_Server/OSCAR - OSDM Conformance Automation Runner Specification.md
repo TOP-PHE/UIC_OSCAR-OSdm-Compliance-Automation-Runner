@@ -486,7 +486,8 @@ Two routes exist for the Bruno subprocess to call back while a run is in flight:
 `GET /data/:filename` returns the company's decrypted datafile, and
 `POST /v1/runs/:runId/refresh-access-token` returns a live vendor access token for a
 long-running scenario. A spawned child has no web session, so these cannot be gated
-on a cookie or bearer token.
+on a cookie or bearer token. Their code is `src/runCalls.js`, with the calls of the
+internal port; `src/server.js` registers them on the public port.
 
 Until v1.11.210 they were gated on the source address alone: the request had to come
 from `127.0.0.1`/`::1` with no `X-Forwarded-For`. That is a single condition with no

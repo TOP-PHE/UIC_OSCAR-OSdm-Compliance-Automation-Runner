@@ -1226,7 +1226,7 @@ router.get('/datafile', datafileReadLimiter, async (req, res) => {
   // shared ones — not other people's private scenarios — and their personal run
   // list in place of the company's scenariosToRun. See utils/datafileOwnership.
   // Test Managers get the whole file, as before. Bruno never comes through here:
-  // it reads the unfiltered file from /data/:filename (server.js).
+  // it reads the unfiltered file from /data/:filename (runCalls.js).
   //
   // #1726: the stored file is parsed once, for the tester's view, the version
   // and the annotation.

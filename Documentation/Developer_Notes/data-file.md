@@ -180,7 +180,7 @@ A company's data file: who may save or upload it, what a tester sees and may cha
     run, so any other name could replace one of the run's own (its endpoint,
     its token, the loopback address). Three places: the save (an added key
     or value is a 400), the run's copy (`withListedSystemInfo()` in
-    `server.js`, first of the chain, with or without a framework; the
+    `runCalls.js`, first of the chain, with or without a framework; the
     stored file is not changed) and the collection
     (`setSystemInfoParameters()`, a WARNING for what it leaves out). The
     collection's list is pinned to the server's, and both to the variables
@@ -276,7 +276,7 @@ A company's data file: who may save or upload it, what a tester sees and may cha
     template. `buildProjection()` breaks up `{{` and `}}` in `step` and
     `note` (`plain()`: a space after every brace followed by its like), and
     the run's copy passes the stored list through `plainDeviations()`
-    (`withPlainKnownDeviations()` in `server.js`), since an upload stores the
+    (`withPlainKnownDeviations()` in `runCalls.js`), since an upload stores the
     file's own list as it is. The stored file is not changed, and a file
     holding no `{{` at all is not parsed there.
   - **A test app made by `buildAppWithRoute()` reads a JSON body of 100 KB

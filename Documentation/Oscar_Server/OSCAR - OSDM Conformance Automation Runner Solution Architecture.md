@@ -1102,7 +1102,9 @@ What was measured on it: *OSCAR - Kubernetes run campaigns*.
   - Its internal port (`INTERNAL_PORT`, Service `oscar-internal`, never
     published outside the cluster) serves only a run's calls: the data file,
     the data file schema, a fresh access token, the run's output and its
-    result files, and a kept pod's request for its next run.
+    result files, and a kept pod's request for its next run. Those calls
+    are one file of the server, `src/runCalls.js`; `src/server.js` listens
+    on the port and adds nothing to it.
 - **The dispatcher** (`oscar-dispatcher`). It alone holds the Role in
   `oscar-runs`. The server asks it, over a TCP protocol with a token of its
   own, to start a run or a kept pod.

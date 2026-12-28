@@ -75,8 +75,13 @@ describe('keeping a run\'s result files', () => {
   });
 
   test('the call that takes a result file keeps the body it was given, not a copy of it (#221)', () => {
-    const server = fs.readFileSync(path.resolve(__dirname, '../../src/server.js'), 'utf8');
-    const handler = server.slice(server.indexOf('const storeRunResultHandler ='), server.indexOf('function internalRunCaller('));
+    // The handler is in src/runCalls.js since #1728.
+    const calls = fs.readFileSync(path.resolve(__dirname, '../../src/runCalls.js'), 'utf8');
+    const from = calls.indexOf('const storeRunResultHandler =');
+    const to = calls.indexOf('function internalRunCaller(');
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const handler = calls.slice(from, to);
     expect(handler).toContain('const content = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);');
     expect(handler).not.toMatch(/Buffer\.from\(req\.body\)|Buffer\.concat/);
   });

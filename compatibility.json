@@ -4,6 +4,19 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.746",
+      "date": "2026-12-28",
+      "server": "1.11.695",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.695 (#1728, fifth piece): what a run asks of the server is a file of its own, src/runCalls.js: its copy of the data file with what is added to it, the data file's schema, a renewed token, its result files, its output and a kept pod's next run, with the rule of where a run's secret is taken from and the internal port, which serves those calls only. The 593 lines were moved as they were from src/server.js, which registers the three calls of the public port where they stood, under the same limit, and listens on the internal port.",
+        "Behaviour unchanged. The server of before and the server of now, each in a process of its own, gave the same answers, log lines, audit lines, counters and stored files for 2,186 recorded cases and 3,128 calls in each of the three ways a run is started (child processes, the runner's container, a pod per run).",
+        "The Kubernetes workflow starts on a change of the new file as it does on server.js. No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.745",
       "date": "2026-12-28",
       "server": "1.11.694",

@@ -614,6 +614,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - Escaping is not the end of it: Bruno expands `{{...}}` in a value when a script reads it
 - `runSteps()` is split by stage
 - What reads a line of a run's output is `worker/logParser.js`; `worker/runner.js` keeps the run's stages
+- What a run asks of the server is `src/runCalls.js`; `server.js` registers the three calls of the public port and listens on the internal one
 - A batch is read through `runs(company_id, batch_id)`, and shared in one transaction
 - A line of a run's output is logged once it is whole, and a known deviation's line is one the run's company declares
   - A line holds `MAX_LINE_CHARS`
@@ -846,6 +847,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 | `Oscar_Server/src/worker/auth-profiles.js` | pluggable OAuth adapters + masked request-log helper |
 | `Oscar_Server/src/worker/access-token.js` | resolves/caches a usable access token per tester |
 | `Oscar_Server/src/worker/runner.js` | Bruno CLI run orchestrator; what a line of a run's output is (level, suite, request, scenario) is `worker/logParser.js` since #1728, the writer of a run's environment file (`buildEnvYml()`, `envVar()`, `yamlQuoted()`, `serverUrls()`) `worker/envFile.js`, and why a run is not started (`refusalBeforeStart()` and the rules it asks in turn) `worker/runRefusals.js` |
+| `Oscar_Server/src/runCalls.js` | what a run asks of the server (its copy of the data file, the schema, a renewed token, result files, output, a kept pod's next run), `fromThisMachine()` and the internal port; part of `server.js` until #1728, which registers the three calls of the public port |
 | `Oscar_Server/src/utils/frameworkGating.js` | golden-rule rule engine + datafile annotator |
 | `Oscar_Server/src/utils/knownDeviationProjection.js` | projects baselined findings into `knownDeviations[]` |
 | `Oscar_Server/src/utils/osdm-client.js` | shared vendor-call helper (`osdmGet` + `buildTesterHeaders`), #450 |

@@ -76,14 +76,16 @@ describe('the metrics of run work (#1205)', () => {
 
   test('the server times each kind where it runs, and every log line', () => {
     const server = read('Oscar_Server/src/server.js');
+    // The run's copy of the data file is made in src/runCalls.js since #1728.
+    const runCalls = read('Oscar_Server/src/runCalls.js');
     const runner = read('Oscar_Server/src/worker/runner.js');
     // #1243: the pass that removes the detail of old runs times the slices of each run.
     const retention = read('Oscar_Server/src/worker/runDetailRetention.js');
     expect(retention).toMatch(/const clock = metrics\.runWorkClock\('detail_removal'\);[\s\S]{0,200}const spent = clock\.time\(\(\) => slice\(work\)\);[\s\S]{0,400}\} finally \{\s+clock\.done\(\);\s+\}/);
-    const timed = [...`${server}\n${runner}\n${retention}`.matchAll(/(?:timeRunWork|runWorkClock)\('([a-z_]+)'/g)].map((m) => m[1]).sort();
+    const timed = [...`${server}\n${runCalls}\n${runner}\n${retention}`.matchAll(/(?:timeRunWork|runWorkClock)\('([a-z_]+)'/g)].map((m) => m[1]).sort();
     expect(timed).toEqual([...metrics.RUN_WORK_KINDS].sort());
     // Made once per version of its inputs since #1235, timed whether made or kept.
-    expect(server).toMatch(/timeRunWork\('datafile_copy', \(\) => runDatafile\.runCopy\(company\.id, runCopyVersion\(company\.id, filePath\), \(\) => \{\s+const body = withTripCalendars\(withFrameworkWarnings\(/);
+    expect(runCalls).toMatch(/timeRunWork\('datafile_copy', \(\) => runDatafile\.runCopy\(company\.id, runCopyVersion\(company\.id, filePath\), \(\) => \{\s+const body = withTripCalendars\(withFrameworkWarnings\(/);
     // In slices since #1214: each slice timed, the sum observed once, failed or not.
     // The file's read is a kind of its own since #1218 (in pieces since #221),
     // observed when there was a file, with the file's size.
@@ -119,13 +121,17 @@ describe('the listener of a request (#1205)', () => {
     expect(text).not.toContain('acme-datafile');
   });
 
-  test('server.js measures the internal port before its first route', () => {
-    const server = read('Oscar_Server/src/server.js');
-    const measured = server.indexOf("internalApp.use(metrics.httpDurationMiddlewareFor('internal'));");
-    const firstRoute = server.search(/internalApp\.(get|post|put)\(/);
+  test('the internal port is measured before its first route, and the public one in server.js', () => {
+    // The internal port is made in src/runCalls.js since #1728.
+    const runCalls = read('Oscar_Server/src/runCalls.js');
+    const measured = runCalls.indexOf("internalApp.use(metrics.httpDurationMiddlewareFor('internal'));");
+    const firstRoute = runCalls.search(/internalApp\.(get|post|put)\(/);
     expect(measured).toBeGreaterThan(-1);
     expect(measured).toBeLessThan(firstRoute);
+    const server = read('Oscar_Server/src/server.js');
     expect(server).toContain('app.use(metrics.httpDurationMiddleware);');
+    // Nothing is added to the internal port where it is listened on.
+    expect(server).not.toMatch(/internalApp\.(use|get|post|put|patch|delete|all)\(/);
   });
 
   test('a request waiting 30 or 60 s is told from one waiting 10', () => {
