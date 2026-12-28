@@ -283,6 +283,30 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
   cases (a date given as a number), or a fault in that line is not seen.
   `bruno-offer-parts.test.js` runs every line of the four validators; the
   whole suite ran 291 of their 726 before it.
+- **The checks of an offer's parts are `offerParts.js` and an offer's
+  flexibility is `offerFlexibility.js`; `offers.js` still exports both**
+  (#1728, OTST_V2.0.300). `validateOfferParts()`, `validateAdmissions()`,
+  `validateReservations()` and `validateAncillaries()`, with
+  `checkAfterSalesCondition()` and their helpers, moved as they were.
+  `deriveOfferFlexibilityFromProducts()` and `offerFlexibility()` have a
+  module of their own because the choice of an offer (`offers.js`) and the
+  check of the summary against the products (`offerParts.js`) both read
+  them, and neither of those two modules requires the other for it.
+  `offers.js` requires the two modules and keeps the six names in its
+  exports: a step's script, the names `offers.js` puts on the global object
+  and the tests find them where they were. **A new check of a part goes in
+  `offerParts.js`; what chooses an offer stays in `offers.js`.**
+  `offerParts.js` takes what it uses from the modules that define it and
+  requires `displays.js` for the logger. **A name the moved code no longer
+  required was still found in the comparison of traces**, on the global
+  object, where `offers.js` and the modules it loads leave their names: only
+  a load without `offers.js` shows such a miss, and
+  `bruno-offer-parts-alone.test.js` loads each of the two modules that way.
+  **The lint's record follows the functions over a limit to the new file by
+  hand** (9 and 1 left for `offers.js`, 3 and 5 for `offerParts.js`): the
+  baseline script prunes a count, it does not move one, and the totals of
+  `lint-config.test.js` do not change. Proved as the step before it, on the
+  same offers and the same replay.
 - **A library module takes what it uses from the module that defines it;
   one name is still read from the global object** (M6 of the #221
   review, OTST_V2.0.287: 3 names, from 32; OTST_V2.0.288: 2;
