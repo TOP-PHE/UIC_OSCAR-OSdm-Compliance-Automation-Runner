@@ -251,6 +251,51 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   (they skip the steps that need secrets), and Dependabot closes its PRs by
   itself once the combined one is on `main`. A dependency-only merge does not deploy: it needs
   a release entry of its own if it should ship (1.11.205 / 2026.230).
+- **A new version of the mail library is tried as the real library, against
+  a mail server on the loopback address** (#1756, 1.11.687: nodemailer 11,
+  from 10.6.10). `mailer.test.js` replaces `nodemailer` by a stand-in: it
+  holds what OSCAR asks of the library, and sees nothing of what the library
+  does with it. `mailer-smtp.test.js` runs the installed library through
+  `utils/mailer.js` against `tests/helpers/smtp-stand-in.js` (`node:net` and
+  `node:tls`, on a port the system gives on 127.0.0.1): the dialogue,
+  STARTTLS, the sign-in, the sender, the recipients, and each failure as its
+  callers read it. Nothing leaves the machine, and the file takes half a
+  second. **For a new major, run it with the old version too**: unpack
+  `npm pack nodemailer@<old>` in a folder outside the repository, then
+  `npx jest --testMatch="**/tests/unit/mailer-smtp.test.js"
+  --moduleNameMapper='{"^nodemailer$":"<that folder>/package"}'`. What fails
+  there is what the major changes for OSCAR: for 11.1.0, the five tests of a
+  sender that is not an address, and nothing else. What no test of the
+  repository shows is the real relay: after the release, *Server Config →
+  Send Test Email*.
+  - **`SMTP_FROM` is `Name <address>` or the address alone.** Since
+    nodemailer 11 a sender that is not one address (quotation marks kept
+    around the whole value, a name without an address, text after the
+    address) fails every send with `EENVELOPE`, command `API`, message
+    `Invalid sender`, before any connection; 10.x sent under a sender it made
+    up, or with none. `getConfig()` gives the value as the environment holds
+    it, trimmed, quotation marks included.
+  - **The certificate is made by the test and trusted by the process, never
+    by an option given to `mailer.js`.** `tests/helpers/self-signed.js`
+    writes a certificate for 127.0.0.1 under a key of the moment; `trust()`
+    adds it to the authorities Node trusts by default
+    (`tls.setDefaultCACertificates()`, Node 24.5 and later) and answers the
+    function that takes it out again. `mailer.js` then checks the stand-in's
+    certificate as it checks a relay's, a certificate that is not trusted is
+    a case of the test, and the repository holds no key (the secret scan
+    reads `tests/helpers/`).
+  - **A TLS server of a test closes the connection of a handshake that
+    failed.** Node emits `tlsClientError` and leaves the socket open: a
+    client that speaks plain text to that port waits for the test's time
+    limit, 20 s for one fault where 5 s tell it.
+  - **A connection the mail server closes comes back as `ECONNECTION` or as
+    `ESOCKET`**, as the close meets the library; the test takes both. What a
+    caller needs is a rejection that carries a code, and it gets one at each
+    step of the dialogue.
+  - **A stricter reading of addresses is measured on the addresses OSCAR can
+    hold**, those express-validator's `isEmail` accepts, not on the
+    library's list of what it refuses. Of 30,000 drawn ones, none without a
+    quoted local part (`"…"@domain`) is read differently by 11.1.0.
 - **SonarQube Cloud GitHub App is installed** (2026-07-02) — the repo was
   previously wired via the CI-token upload path only (`SONAR_TOKEN` +
   `sonarcloud-github-action`), which posts a plain pass/fail check but no PR

@@ -654,7 +654,10 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   settings it replaces (start line, page), names only. A new setting that
   decides where OSCAR sends something belongs to the environment the same
   way; `mail-settings.test.js` lists the files of `src/` that write
-  `server_config`, and a new writer fails it.
+  `server_config`, and a new writer fails it. `SMTP_FROM` is `Name <address>`
+  or the address alone: with any other value no e-mail leaves since
+  nodemailer 11 (1.11.687; `ci-and-dependencies.md`, on a new version of the
+  mail library, and `mailer-smtp.test.js`).
 - **A new company holds nothing, and an invitation never taken up does
   not hold its address** (#221, 1.11.636).
   - **`isNewCompany()` reads three lists** (`utils/accessRequests.js`):
