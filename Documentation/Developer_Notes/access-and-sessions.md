@@ -729,13 +729,41 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     wanted it is the maintainer's decision, a name of `MAIL_KEYS` read from
     the server's environment and written by no page, and
     `alertmanagerConfig.js` is given the same.
-  - **Alertmanager, given the same settings, was run against the same
-    stand-in** (0.35.1, the pinned version, with the file `renderConfig()`
-    writes). With `SMTP_SECURE` not `true` it is given `smtp_require_tls:
-    true`: it refuses a mail server that offers no STARTTLS, and signs in
-    after STARTTLS to one that does. With `SMTP_SECURE=true` on port 465 it
-    starts TLS at the first byte. For those two forms, the ones the guides
-    give, the two do the same.
+  - **Alertmanager's file says the same of the connection** (#1765,
+    1.11.692; `renderConfig()` of `utils/alertmanagerConfig.js`):
+    `smtp_require_tls: true` in every file, and with `SMTP_SECURE=true`
+    `smtp_force_implicit_tls: true` as well, which is TLS from the first
+    byte on the port named. By itself Alertmanager starts TLS at the first
+    byte on port 465 only, and until 1.11.692 the file left the choice to
+    it, with `smtp_require_tls: false`. **Never write `smtp_require_tls:
+    false`, and give the receiver no TLS setting of its own** (a receiver's
+    wins over the block's). **The second line is written with
+    `SMTP_SECURE=true` only**: with STARTTLS the block is the one of before,
+    line for line (`alertmanagerConfig.test.js` holds it), and Alertmanager
+    reads the line since 0.31.0 only (0.30.0 refuses the whole file: `field
+    smtp_force_implicit_tls not found`). `mailer.test.js` holds the
+    transport and the file to the same choice from the same settings, for
+    each value of `SMTP_SECURE`.
+  - **What Alertmanager does with the file was run, on the two versions
+    installed**: 0.35.1 (the compose file's) and 0.34.1 (the cluster's
+    chart, 92.13.1), each with the file as `renderConfig()` writes it,
+    against the tests' stand-in. STARTTLS then the sign-in with a mail
+    server that offers it, and nothing sent to one that does not; with
+    `SMTP_SECURE=true`, TLS from the first byte then the sign-in, on port
+    465 and on another port, and nothing sent to a mail server that does
+    not start with TLS. The two versions did the same in each case. On a
+    cluster the operator reads the Secret through types of its own before
+    Alertmanager does (0.94.1 with that chart): its reading was run on
+    both forms and passes both lines on. `ci/alert-rules.sh` gives both
+    forms to the pinned Alertmanager's `amtool`, so a new pin that does not
+    read them fails there; **a new chart version is not run by any job**:
+    look that its Alertmanager and its operator read
+    `smtp_force_implicit_tls`. One difference is left on purpose: port 465
+    with `SMTP_SECURE` not `true`, where Alertmanager keeps its own rule
+    (TLS from the first byte) and OSCAR asks for STARTTLS. Both are
+    encrypted or send nothing, and the guides give 465 with
+    `SMTP_SECURE=true`; writing the line as `false` there would put it in
+    every installation's file.
   - **A failed send is told by its code.** *Send test email* shows the
     library's answer through `testEmailFailureText()` (`admin.js`), which
     says what `ETLS` means; `test-email-smtp.test.js` runs the route and the

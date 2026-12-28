@@ -160,11 +160,20 @@ function renderConfig() {
   // its own send_resolved + headers block to behave the same).
   const recipientsList = recipients.join(', ');
 
-  // smtp_require_tls applies to STARTTLS upgrade (most common, port 587).
+  // The alert e-mails follow the rule of the server's own (mailer.js,
+  // createTransport()): an encrypted connection, or nothing is sent.
+  // - smtp_require_tls is true in every file: on a connection that is not
+  //   TLS from the first byte, Alertmanager asks for STARTTLS and stops when
+  //   the mail server offers none.
+  // - With SMTP_SECURE=true, smtp_force_implicit_tls makes the connection
+  //   TLS from the first byte on the port named, whichever it is. Left to
+  //   itself Alertmanager does so on port 465 only. The line is written with
+  //   SMTP_SECURE=true only (Alertmanager reads it since 0.31.0): the file
+  //   of an installation on STARTTLS is the one of before, line for line.
   // smtp_hello defaults to 'localhost' which Brevo etc. accept.
-  // We do NOT set smtp_secure (Alertmanager doesn't have an analogous flag —
-  // implicit TLS is selected by port 465 in the smarthost; STARTTLS is the
-  // default everywhere else).
+  const tlsLines = ['  smtp_require_tls:   true'];
+  if (smtpSecure) tlsLines.push('  smtp_force_implicit_tls: true');
+
   const yaml = `${OSCAR_MARK} (do not edit by hand — changes will be overwritten).
 # Source of truth: Server Config tab → SMTP + Alerting sections.
 # Regenerated whenever an admin saves alerting settings or hits "Apply alerting config".
@@ -175,7 +184,7 @@ global:
   smtp_from:          ${yq(smtpFrom)}
   smtp_auth_username: ${yq(smtpUser)}
   smtp_auth_password: ${yq(smtpPass)}
-  smtp_require_tls:   ${smtpSecure ? 'false' : 'true'}
+${tlsLines.join('\n')}
 
 route:
   receiver: oscar-admins

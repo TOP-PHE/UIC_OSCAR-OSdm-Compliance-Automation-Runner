@@ -23,6 +23,11 @@ global:
   smtp_auth_username: 'YOUR_SMTP_USERNAME_HERE'
   smtp_auth_password: 'YOUR_SMTP_PASSWORD_HERE'
   smtp_require_tls: true
+  # For a mail server's TLS port (TLS from the first byte, what
+  # SMTP_SECURE=true is for OSCAR), whichever the port, add the line below:
+  # by itself Alertmanager does so on port 465 only. It reads the line since
+  # 0.31.0. OSCAR writes it from SMTP_SECURE=true.
+  # smtp_force_implicit_tls: true
 
 route:
   receiver: oscar-admins

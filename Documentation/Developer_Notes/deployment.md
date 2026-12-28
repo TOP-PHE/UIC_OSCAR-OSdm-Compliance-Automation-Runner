@@ -258,7 +258,9 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     (`wx`): **only where no file is; a file that is there is never replaced
     by the one that sends nothing**. The button (`applyConfig()`) writes
     nothing when nothing is set. The file is written before the function
-    first waits, so before the server answers a request.
+    first waits, so before the server answers a request. What the file says
+    of the connection to the mail server is in `access-and-sessions.md`, on
+    OSCAR sending on an encrypted connection (#1765).
   - `alertingFile()` is what Server Config says: the state read from the
     file's first two lines (`OSCAR_MARK`, `SILENT_MARK`: change a mark and
     files written before read as not OSCAR's), whether the server's user can
@@ -931,7 +933,9 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     `info` alerts to a `null` receiver, as the example file does (since
     1.11.494), and mails its Watchdog once a week (since 1.11.657, the entry
     on the alert chain above; from 1.11.494 to 1.11.656 the Watchdog went to
-    `null` too). A Secret keeps what the server that rendered it wrote.
+    `null` too). A Secret keeps what the server that rendered it wrote:
+    with `SMTP_SECURE=true`, one made before 1.11.692 has no
+    `smtp_force_implicit_tls` (#1765) and is made again.
   - **OSCAR on k3s from a backup** (1.11.494, k3s guide section 6a): the
     recovery and the move from the VPS. The k3s overlay in the repository
     names an older release than production: a restore sets `newTag` and
