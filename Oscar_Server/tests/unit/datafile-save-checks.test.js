@@ -26,6 +26,8 @@ const P = require('../../src/utils/systemInfoParameters');
 const { saveChecksRefusal } = require('../../src/utils/datafileSaveChecks');
 
 const REPO = path.join(__dirname, '..', '..', '..');
+const { pageScript } = require('../helpers/page-source');
+
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const copy = (v) => JSON.parse(JSON.stringify(v));
 
@@ -253,7 +255,7 @@ describe('every writer of a data file', () => {
 });
 
 describe('Test Config draws what it reads through esc()', () => {
-  const page = read('Oscar_Server/public/js/scenarios.js');
+  const page = pageScript('scenarios');
 
   test('no code is shown in words without it', () => {
     expect(page.match(/\$\{\w+\.replaceAll\('_',\s?' '\)\}/g)).toBeNull();
