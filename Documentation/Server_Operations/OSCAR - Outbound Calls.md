@@ -224,7 +224,7 @@ with, masked in errors; `https` public address, no redirect, 15 s, 256 KB.
 
 | Destination | Sent by | What |
 |---|---|---|
-| Mail server (`SMTP_HOST`) | server | registration, approval, password reset, alert test e-mails |
+| Mail server (`SMTP_HOST`) | server | registration, approval, password reset, alert test e-mails, on an encrypted connection only (TLS from the first byte, or STARTTLS; server 1.11.689) |
 | Alertmanager (`ALERTMANAGER_RELOAD_URL`, internal Docker network) | server | POST `/-/reload` after an administrator changes the alert settings |
 | OSCAR itself, `127.0.0.1:3001` (loopback) | the run | GET `/data/{filename}` (the run's data file), POST `/v1/runs/{runId}/refresh-access-token`, GET `/json_validator/datafile.schema.json`; each with the run's one-time secret, valid only while the run lasts |
 

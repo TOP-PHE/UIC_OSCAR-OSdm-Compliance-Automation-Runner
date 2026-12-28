@@ -267,7 +267,9 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   there is what the major changes for OSCAR: for 11.1.0, the five tests of a
   sender that is not an address, and nothing else. What no test of the
   repository shows is the real relay: after the release, *Server Config →
-  Send Test Email*.
+  Send Test Email*. What OSCAR asks of the library for the connection
+  (`requireTLS`, 1.11.689) is in `access-and-sessions.md`, on the encrypted
+  connection to the mail server.
   - **`SMTP_FROM` is `Name <address>` or the address alone.** Since
     nodemailer 11 a sender that is not one address (quotation marks kept
     around the whole value, a name without an address, text after the

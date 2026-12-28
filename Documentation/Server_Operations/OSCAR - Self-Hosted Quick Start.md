@@ -581,6 +581,7 @@ sudo docker compose up -d
 | `docker pull` errors with `denied` / `unauthorized` | GHCR package is private | `docker logout ghcr.io && docker pull ghcr.io/top-phe/oscar-server:stable`. If still denied, the package owner needs to flip it to public. |
 | `https://oscar.example.org` returns 502 Bad Gateway | OSCAR container down or wrong port | `docker logs oscar --tail 50` — usually a missing required env var (ENCRYPTION_KEY, JWT_SECRET) caught at startup |
 | Bootstrap call returns 401 / 403 | Wrong / missing `PLATFORM_BOOTSTRAP_TOKEN` in `.env`, or the container was not created again after `.env` was edited (a `restart` keeps the old values) | `cd /opt/OSCAR/OSCAR_Deploy && sudo docker compose up -d oscar`, then re-curl |
+| Test email answers `code: ETLS` at `command: STARTTLS` | The mail server offers no STARTTLS on `SMTP_PORT`. OSCAR sends its user, its password and its messages on an encrypted connection only (server 1.11.689) | Set `SMTP_PORT` to the port where the mail server offers STARTTLS (usually 587), or to its TLS port (usually 465) with `SMTP_SECURE=true`; create the container again |
 | Test email "succeeds" but never arrives | `SMTP_FROM` on an unverified domain — relay accepts but recipient spam-filters | Use a sender on a domain your relay has verified. Add SPF + DKIM DNS records. Check spam folder. |
 | Server runs but admin UI banner shows "untested combination" in red | `compatibility.json` doesn't list your image+collection combination | Either upgrade to a known-good combo, or accept the warning — runtime is unaffected |
 

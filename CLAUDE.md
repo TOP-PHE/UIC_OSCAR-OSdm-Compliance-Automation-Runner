@@ -125,6 +125,11 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
+- OSCAR sends to the mail server on an encrypted connection, or sends nothing
+  - There is no send without a sign-in.
+  - No setting allows a sign-in without encryption.
+  - Alertmanager, given the same settings, was run against the same stand-in
+  - A failed send is told by its code.
 - A new company holds nothing, and an invitation never taken up does not hold its address
   - `isNewCompany()` reads three lists
   - A column linked to `companies(id)` is named in `HELD_IN`, `HELD_BY` or `NOT_HELD`

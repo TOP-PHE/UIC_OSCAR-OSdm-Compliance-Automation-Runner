@@ -27,6 +27,7 @@
  * Email).
  */
 
+const net = require('node:net');
 const { smtpStandIn } = require('../helpers/smtp-stand-in');
 const { selfSigned, trust } = require('../helpers/self-signed');
 const { MAIL_KEYS } = require('../../src/utils/mailSettings');
@@ -217,6 +218,134 @@ describe('a mail server whose certificate is not trusted', () => {
       expect(session.user).toBeNull();
     }
     expect(counted).toHaveBeenCalledWith({ result: 'failure', kind: 'account_security' });
+  });
+});
+
+// A stand-in given no certificate is a mail server without TLS: its EHLO
+// answer offers AUTH at once and no STARTTLS, and it refuses the command.
+describe('a mail server that offers no STARTTLS', () => {
+  // What is sent to the stand-in line by line, and each of its answers.
+  function spoken(port, lines) {
+    return new Promise((resolve, reject) => {
+      const answers = [];
+      const socket = net.connect(port, '127.0.0.1');
+      let pending = '';
+      socket.on('error', reject);
+      socket.on('data', (chunk) => {
+        pending += chunk.toString('utf8');
+        // An answer ends with the line whose code is followed by a space.
+        const end = /^\d{3} .*\r\n$/m.exec(pending);
+        if (!end || !pending.endsWith('\r\n')) return;
+        answers.push(pending.trimEnd().split('\r\n'));
+        pending = '';
+        if (lines.length === 0) { socket.destroy(); resolve(answers); return; }
+        socket.write(`${lines.shift()}\r\n`);
+      });
+    });
+  }
+
+  // The cases below mean what they say only if the stand-in would have taken
+  // the sign-in on the plain connection.
+  test('the stand-in itself: its EHLO answer offers AUTH and no STARTTLS, and it refuses the command', async () => {
+    const server = await mailServer({ accounts: { [USER]: PASS } });
+    const [greeting, ehlo, starttls] = await spoken(server.port, ['EHLO client.test', 'STARTTLS']);
+
+    expect(greeting[0]).toMatch(/^220 /);
+    expect(ehlo).toContain('250 AUTH PLAIN LOGIN');
+    expect(ehlo.some(line => /STARTTLS/.test(line))).toBe(false);
+    expect(starttls).toEqual(['502 5.5.1 Command not implemented']);
+    expect(server.sessions[0].tls).toBe(false);
+  });
+
+  const MAILS = [
+    ['the verification e-mail', 'verification', to => mailer.sendVerificationEmail({ to, verificationUrl: LINK })],
+    ['the password reset e-mail', 'password_reset', to => mailer.sendPasswordResetEmail({ to, resetUrl: LINK })],
+    ['the test e-mail of Server Config', 'test', to => mailer.sendTestEmail({ to, requestedBy: to })],
+    ['a notice', 'account_security', to => mailer.sendAccountNotice(notice(to))],
+  ];
+
+  test.each(MAILS)('%s: the send fails, and no user, password or message is sent', async (_name, kind, send) => {
+    const server = await mailServer({ accounts: { [USER]: PASS } });
+    const err = await failureOf(send('tester@provider.example'));
+
+    // What Send Test Email shows, and what a caller's log line holds.
+    expect(err).toMatchObject({ code: 'ETLS', command: 'STARTTLS', responseCode: 502, response: '502 5.5.1 Command not implemented' });
+    expect(err.message).not.toBe('');
+
+    expect(server.sessions).toHaveLength(1);
+    const [session] = server.sessions;
+    expect(session.wire.map(shape)).toEqual(['EHLO', 'STARTTLS']);
+    expect(session).toMatchObject({ tls: false, user: null, pass: null, from: null, to: [], message: null });
+    expect(counted).toHaveBeenCalledWith({ result: 'failure', kind });
+    expect(counted).not.toHaveBeenCalledWith({ result: 'success', kind });
+  });
+
+  // Only the word `true` asks for TLS from the first byte: any other value
+  // of SMTP_SECURE is a connection that STARTTLS must encrypt.
+  test.each([['not set', {}], ['false', { SMTP_SECURE: 'false' }], ['another word', { SMTP_SECURE: 'no' }]])('SMTP_SECURE %s: nothing follows the refused STARTTLS', async (_name, settings) => {
+    const server = await mailServer({}, settings);
+    const err = await failureOf(mailer.sendAccountNotice(notice('tester@provider.example')));
+
+    expect(err.code).toBe('ETLS');
+    expect(server.sessions[0].wire.map(shape)).toEqual(['EHLO', 'STARTTLS']);
+  });
+
+  // Not changed by `requireTLS`: the library speaks TLS first, to a mail
+  // server that answers in plain text.
+  test('SMTP_SECURE=true: the send fails as it did, and the mail server is sent no line at all', async () => {
+    const server = await mailServer({}, { SMTP_SECURE: 'true' });
+    const err = await failureOf(mailer.sendAccountNotice(notice('tester@provider.example')));
+
+    expect(err.code).toBe('ESOCKET');
+    expect(server.sessions.flatMap(session => session.wire.filter(line => /^[A-Z]{4}\b/.test(line)))).toEqual([]);
+    expect(server.sessions.every(session => session.user === null && session.message === null)).toBe(true);
+    expect(counted).toHaveBeenCalledWith({ result: 'failure', kind: 'account_security' });
+  });
+
+  test('a notice to several administrators: one connection, and none of them is named on it', async () => {
+    const server = await mailServer();
+    const err = await failureOf(mailer.sendSecurityAlert(notice(['admin1@oscar.example.org', 'admin2@oscar.example.org'])));
+
+    expect(err.code).toBe('ETLS');
+    expect(server.sessions).toHaveLength(1);
+    expect(server.sessions[0].wire.some(line => /^(AUTH|MAIL|RCPT|DATA)\b/.test(line))).toBe(false);
+  });
+});
+
+// OSCAR sends an e-mail only when a user and a password are set
+// (isSmtpConfigured()): it has no send without a sign-in.
+describe('no user or no password in the settings', () => {
+  const nodeEnv = process.env.NODE_ENV;
+  afterEach(() => { process.env.NODE_ENV = nodeEnv; });
+
+  const WITHOUT = [['no user', { SMTP_USER: '' }], ['no password', { SMTP_PASS: '' }]];
+  // With STARTTLS and without: the refusal comes before any connection.
+  const SERVERS = [['a mail server with STARTTLS', () => ({ starttls: pair })], ['a mail server without TLS', () => ({})]];
+  const CASES = WITHOUT.flatMap(([what, settings]) => SERVERS.map(([which, options]) => [what, which, settings, options]));
+
+  test.each(CASES)('%s, %s: the send is refused and no connection is made', async (_what, _which, settings, options) => {
+    const server = await mailServer(options(), settings);
+    process.env.NODE_ENV = 'production';
+    const err = await failureOf(mailer.sendAccountNotice(notice('tester@provider.example')));
+
+    expect(err.message).toMatch(/^SMTP is not configured\./);
+    expect(server.sessions).toHaveLength(0);
+    expect(counted).not.toHaveBeenCalled();
+  });
+
+  test.each(CASES)('%s, %s, on a developer\'s server: nothing is sent either', async (_what, _which, settings, options) => {
+    const server = await mailServer(options(), settings);
+
+    expect(await mailer.sendAccountNotice(notice('tester@provider.example'))).toEqual({ devMode: true });
+    expect(server.sessions).toHaveLength(0);
+  });
+
+  test.each(WITHOUT)('%s: Send Test Email is refused the same way', async (_what, settings) => {
+    const server = await mailServer({}, settings);
+    const err = await failureOf(mailer.sendTestEmail({ to: 'admin@oscar.example.org', requestedBy: 'admin@oscar.example.org' }));
+
+    expect(err.code).toBe('NOT_CONFIGURED');
+    expect(server.sessions).toHaveLength(0);
   });
 });
 

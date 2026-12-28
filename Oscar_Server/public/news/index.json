@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-28-mail-server-encrypted-connection",
+    "date": "December 28, 2026",
+    "tag": "Security",
+    "title": "OSCAR sends its e-mails on an encrypted connection only",
+    "summary": "For administrators of a self-hosted OSCAR: OSCAR now sends nothing to a mail server unless the connection is encrypted. Nothing changes with a mail server that offers STARTTLS or TLS, as the usual relays do. Send a test e-mail after the update.",
+    "content": "This concerns administrators of an OSCAR installation. Testers and Test Managers have nothing to do.\n\nOSCAR signs in to its mail server with a user and a password, then sends invitations, password resets and notices. From this update it sends none of that unless the connection is encrypted: TLS from the first byte when SMTP_SECURE is true (port 465), STARTTLS otherwise (port 587). Until now, with a mail server that offered no STARTTLS on the port named, OSCAR went on without encryption.\n\nWith a mail server that offers STARTTLS or TLS, nothing changes. With one that offers neither on the port named, no e-mail leaves any more: Send test email on Admin, Server Config answers ETLS at STARTTLS, and the text under it says what to set. Name the port where your mail server offers STARTTLS (usually 587), or its TLS port (usually 465) with SMTP_SECURE=true, in the server's environment, then create the server again.\n\nAfter the update, send a test e-mail from Admin, Server Config to make sure e-mails still leave.\n\nThe Server Admin Guide (section 7, SMTP) says the rule and what each answer means."
+  },
+  {
     "id": "2026-12-27-report-files-stored-compressed",
     "date": "December 27, 2026",
     "tag": "Improvement",

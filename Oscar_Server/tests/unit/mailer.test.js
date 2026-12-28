@@ -363,4 +363,28 @@ describe('mailer.js', () => {
       expect(call.html).not.toContain('weird+<tag>&name@example.com');
     });
   });
+
+  // ── What the mail library is asked ───────────────────────────────────────
+  // mailer-smtp.test.js says what the installed library then does with it.
+
+  describe('the transport', () => {
+    test.each([['false', false], ['true', true]])('SMTP_SECURE=%s: the settings as they are, an encrypted connection required, and nothing else', async (value, secure) => {
+      setSmtpConfigured();
+      run(`UPDATE server_config SET value = ? WHERE key = 'SMTP_SECURE'`, [value]);
+      mockSendMail.mockResolvedValueOnce({ messageId: 'x', response: 'ok', accepted: [], rejected: [] });
+
+      await sendTestEmail({ to: 'admin@example.com', requestedBy: 'admin@example.com' });
+
+      expect(mockCreateTransport).toHaveBeenCalledTimes(1);
+      // The whole object: an option that loosens the connection (no check of
+      // the certificate, STARTTLS left out) would show here.
+      expect(mockCreateTransport).toHaveBeenCalledWith({
+        host: 'smtp.example.com',
+        port: 587,
+        secure,
+        requireTLS: true,
+        auth: { user: 'smtp-user@example.com', pass: 'smtp-secret-pass' },
+      });
+    });
+  });
 });
