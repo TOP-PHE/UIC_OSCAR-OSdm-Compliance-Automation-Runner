@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const TC = require('../../public/js/trace-context.js');
 const BT = require('../../../Bruno_Collection/library-bruno/traceContext.js');
-const { pageScript } = require('../helpers/page-source');
+const { pageScript, pageScriptFiles, PUBLIC_DIR } = require('../helpers/page-source');
 
 const LIB = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'library-bruno');
 const TRACEPARENT = /^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$/;
@@ -441,6 +441,11 @@ describe('the Test Framework page (scenarios.js)', () => {
     expect(source).toContain('${traceContextPanelHtml(fw)}');
     expect(source).toMatch(/const CHANGE_GROUPS = \[[^\]]*\n {2}changeTraceContext,\n/);
     expect(source).toMatch(/const INPUT_GROUPS = \[[^\]]*\n {2}inputTraceState,\n/);
-    expect(source.split('\n')[0]).toContain('OscarTraceContext');
+    // Each file of the page's script that reads the module names it in its
+    // first line, the list of what it takes from the other public files.
+    const readers = pageScriptFiles('scenarios').map((rel) => fs.readFileSync(path.join(PUBLIC_DIR, rel), 'utf8'))
+      .filter((text) => text.includes('OscarTraceContext.'));
+    expect(readers.length).toBeGreaterThanOrEqual(1);
+    for (const text of readers) expect(text.split('\n')[0]).toMatch(/^\/\* global [^*]*\bOscarTraceContext\b[^*]*\*\//);
   });
 });
