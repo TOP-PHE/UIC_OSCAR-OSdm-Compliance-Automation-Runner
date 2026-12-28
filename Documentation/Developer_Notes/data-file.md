@@ -116,9 +116,10 @@ A company's data file: who may save or upload it, what a tester sees and may cha
     the file is compared, so the editor's backfilled fields, `__` keys and
     reordering never make old text look new.
   - **No run starts while the datafile holds it** (`templatesInDatafile`,
-    called from `refusedDatafileText()` in the runner, before the token is
-    resolved): every scenario, every entry of every root list, every other
-    root key, except `systemInfoParameters` and `knownDeviations`.
+    called from `refusedDatafileText()` in `worker/runRefusals.js`, before
+    the token is resolved): every scenario, every entry of every root list,
+    every other root key, except `systemInfoParameters` and
+    `knownDeviations`.
   - **Whole file, not "the scenario being run".** The first version looked at
     the running scenario and the entries it points to. An independent review
     showed three holes in that (ids that are missing on both sides match in

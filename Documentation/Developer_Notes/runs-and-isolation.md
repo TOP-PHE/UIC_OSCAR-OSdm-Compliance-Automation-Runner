@@ -635,6 +635,35 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   control): the comparison left two unseen, both in how the runner's own
   stage writes its variables, which only a run shows; `runner.test.js`
   gained the test that sees them.
+  **Why a run is not started went the same way** (1.11.697):
+  `worker/runRefusals.js` holds `refusalBeforeStart()` and the eight
+  functions it asks in turn (the run's company and member, a suspended
+  endpoint, the scenario's code, the OSDM endpoint, the text of the data file
+  and of the Test Framework, the OSDM version) with `datafileForChecks()`,
+  158 lines moved as they were. `runner.js` takes five of them by name and
+  still exports the three it exported; `refusedTesterValues()` stays with the
+  stages, because it ends the run itself. The new file writes nothing: no
+  status, no log line, no row. **A move that takes its `require` lines with
+  it changes the order in which modules are first loaded**: here the same
+  modules are loaded from `runner.js` (80) and from `server.js` (264), and
+  23 of them after others than before. Read what each of those does when it
+  is loaded before calling the move neutral (here: constants and caches of
+  their own). **A helper of a few lines that both files need is written in
+  both by the assembling script**, from the same lines (`fsExists()`), not
+  exported from one for the other. Compared, old against new, on one seeded
+  database, 18 data files and a name resolver that answers the same on both
+  sides: 37,207 cases (each function alone on real and seeded values, then
+  13,450 whole chains under six settings of the launcher), 23,567 of them
+  refusals in 40 different sentences, with the count of the data file's
+  reads and the names looked up, in order. **A name that does not resolve
+  is asked three times over two seconds**: a comparison keeps such names to
+  a few (the first run took six minutes for want of that, then 14 seconds).
+  **The simulator's scenarios are shared with everyone**: a case about what
+  a tester is told needs scenarios that are each one's own, and the two
+  faults in who is told as a Test Manager stayed unseen until the cases had
+  some. One fault at a time (135, two unchanged copies as control): one
+  stays unseen, the removal of a line that answers "no refusal" for a
+  company without a framework, which the rule after it answers too.
 - **A batch is read through `runs(company_id, batch_id)`, and shared in one
   transaction** (#221 review, P7, 1.11.622). No index names a batch alone: a
   read by `batch_id` only reads every run of every company. The four routes

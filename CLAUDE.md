@@ -854,7 +854,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 | `Oscar_Server/src/api/routes/me-credentials.js` | per-tester OAuth/bearer credential storage (trims on store) |
 | `Oscar_Server/src/worker/auth-profiles.js` | pluggable OAuth adapters + masked request-log helper |
 | `Oscar_Server/src/worker/access-token.js` | resolves/caches a usable access token per tester |
-| `Oscar_Server/src/worker/runner.js` | Bruno CLI run orchestrator; what a line of a run's output is (level, suite, request, scenario) is `worker/logParser.js` since #1728, and the writer of a run's environment file (`buildEnvYml()`, `envVar()`, `yamlQuoted()`, `serverUrls()`) `worker/envFile.js` |
+| `Oscar_Server/src/worker/runner.js` | Bruno CLI run orchestrator; what a line of a run's output is (level, suite, request, scenario) is `worker/logParser.js` since #1728, the writer of a run's environment file (`buildEnvYml()`, `envVar()`, `yamlQuoted()`, `serverUrls()`) `worker/envFile.js`, and why a run is not started (`refusalBeforeStart()` and the rules it asks in turn) `worker/runRefusals.js` |
 | `Oscar_Server/src/utils/frameworkGating.js` | golden-rule rule engine + datafile annotator |
 | `Oscar_Server/src/utils/knownDeviationProjection.js` | projects baselined findings into `knownDeviations[]` |
 | `Oscar_Server/src/utils/osdm-client.js` | shared vendor-call helper (`osdmGet` + `buildTesterHeaders`), #450 |

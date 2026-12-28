@@ -535,8 +535,8 @@ Docker service name, `localhost`) are refused. It is applied twice: a synchronou
 structural check at save time (`PATCH /v1/company`, `PATCH /v1/me/credentials` → 400,
 nothing stored, no DNS in the request path), and a structural-plus-DNS check at use time
 — before the token fetch (`access-token.js`), before the server's own OSDM calls
-(`osdm-client.js`), and before a run starts (`worker/runner.js` refuses it, ahead of
-token resolution and any spawn). The use-time DNS lookup catches a host name that
+(`osdm-client.js`), and before a run starts (`refusedApiBase()` in `worker/runRefusals.js`
+refuses it for `worker/runner.js`, ahead of token resolution and any spawn). The use-time DNS lookup catches a host name that
 resolves to an internal address, and a value stored before the policy existed.
 
 `ALLOW_PRIVATE_TARGETS=1` disables the policy for a self-hosted or development

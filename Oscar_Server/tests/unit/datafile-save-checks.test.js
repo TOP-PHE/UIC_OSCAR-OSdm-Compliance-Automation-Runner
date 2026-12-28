@@ -288,9 +288,11 @@ describe('the OSDM endpoint is an address', () => {
   });
 
   test('a run is not started on a stored endpoint that holds one', () => {
-    const runner = read('Oscar_Server/src/worker/runner.js');
-    const start = runner.indexOf('async function refusedApiBase(apiBase) {');
-    const body = runner.slice(start, runner.indexOf('\n}\n', start));
+    // The refusals before a run are worker/runRefusals.js since #1728.
+    const refusals = read('Oscar_Server/src/worker/runRefusals.js');
+    const start = refusals.indexOf('async function refusedApiBase(apiBase) {');
+    expect(start).toBeGreaterThan(0);
+    const body = refusals.slice(start, refusals.indexOf('\n}\n', start));
     expect(body.indexOf("includes('{{')")).toBeGreaterThan(0);
     expect(body.indexOf("includes('{{')")).toBeLessThan(body.indexOf('usableUrlRefusal('));
   });
