@@ -934,7 +934,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     1.11.494), and mails its Watchdog once a week (since 1.11.657, the entry
     on the alert chain above; from 1.11.494 to 1.11.656 the Watchdog went to
     `null` too). A Secret keeps what the server that rendered it wrote:
-    with `SMTP_SECURE=true`, one made before 1.11.690 has no
+    with `SMTP_SECURE=true`, one made before 1.11.692 has no
     `smtp_force_implicit_tls` (#1765) and is made again.
   - **OSCAR on k3s from a backup** (1.11.494, k3s guide section 6a): the
     recovery and the move from the VPS. The k3s overlay in the repository

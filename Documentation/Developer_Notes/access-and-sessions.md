@@ -657,9 +657,51 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   `server_config`, and a new writer fails it. `SMTP_FROM` is `Name <address>`
   or the address alone: with any other value no e-mail leaves since
   nodemailer 11 (1.11.688; `ci-and-dependencies.md`, on a new version of the
-  mail library, and `mailer-smtp.test.js`).
+  mail library, and `mailer-smtp.test.js`). The next entry is what says so
+  to an administrator.
+- **A sender the mail library refuses is said before a send is tried, and
+  the library is the one asked** (#1762, after #1759; 1.11.690). Since nodemailer 11
+  a send whose sender is not an address fails before any connection, so a
+  wrong `SMTP_FROM` stops every e-mail, and only *Send Test Email* said so.
+  `utils/mailSender.js`: `refusedSender(value)` gives the setting to the
+  installed library for its reading of a From header, the one a send
+  consults before it connects (`new MailComposer({ from }).compile()
+  .getRefusedAddresses().from`), and answers the text the `Invalid sender`
+  error names, or null. `senderHint()` makes of it the first of
+  `server_info.mail_warnings` (`smtpFromWarnings()`, `routes/admin.js`);
+  `startLine()` makes a warning of the start (`server.js`), which names the
+  setting and never its value. The page is not changed: it draws the hint
+  as the other ones, through `esc()`, and the hint needs it (`Name
+  <address>` holds the name of an HTML element).
+  - **No rule of OSCAR's says what an address is.** The library's reading
+    is not one a short rule follows: it sends under a value without its
+    closing bracket, under the first of two addresses, under `reply@…` for
+    `OSCAR <no reply@…>`, and refuses `(a@b.org`. On 4,000 values drawn from
+    the pieces a sender is written with, the address parser the library
+    exports, taken alone, gives another answer than a send for 407, and a
+    pattern written for the two forms for 617. A new hint on an address
+    asks the composed message the same way.
+  - **"No e-mail is sent" is said only where a send fails.** A value that is
+    neither of the two forms and still leaves gets no hint. Do not widen
+    the hint to "not one of the two forms" under the same words: it would
+    say what is not true.
+  - **A hint never stops the page or the start.** A message the library
+    cannot build is one it does not send: `askLibrary()` answers the whole
+    value as refused and throws nothing. One answer is kept, the last
+    value's: Server Config is read at each load of the page, and the
+    library reads a long value in a time that grows with it (up to 0.8 s
+    measured for a value of a million characters).
+  - **`mail-sender.test.js` holds the helper to real sends**, through the
+    library's JSON transport, which builds the message and connects to
+    nothing: the named values, the 4,000 drawn ones (the same at each run),
+    and the examples of the *Server Admin Guide*'s table, read from the
+    guide. `mailer-smtp.test.js` holds it for its own cases through
+    `mailer.js`. With a new major of the library, a difference shows there
+    first; the subpath `nodemailer/lib/mail-composer` is required when the
+    server loads, so a version without it fails every test that loads the
+    server.
 - **OSCAR sends to the mail server on an encrypted connection, or sends
-  nothing** (#1761, 1.11.689). `createTransport()` of `utils/mailer.js`, the
+  nothing** (#1761, 1.11.691). `createTransport()` of `utils/mailer.js`, the
   one place that makes a transport, gives the mail library `requireTLS:
   true`. With `SMTP_SECURE` not `true` the library then asks for STARTTLS
   whatever the mail server's EHLO answer offers; a mail server that has none
@@ -667,7 +709,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   with `code: 'ETLS'`, `command: 'STARTTLS'` and the mail server's refusal.
   Without the option nodemailer (10.6.10 and 11.1.0 alike) goes on in plain
   text with a mail server whose answer offers no STARTTLS, and signs in
-  there: that is how OSCAR's settings were passed until 1.11.689. With
+  there: that is how OSCAR's settings were passed until 1.11.691. With
   `SMTP_SECURE=true` the connection is TLS from its first byte and the option
   asks nothing more. **Never give the transport an option that loosens the
   connection** (`ignoreTLS`, `opportunisticTLS`, `tls.rejectUnauthorized:
@@ -688,11 +730,11 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     the server's environment and written by no page, and
     `alertmanagerConfig.js` is given the same.
   - **Alertmanager's file says the same of the connection** (#1765,
-    1.11.690; `renderConfig()` of `utils/alertmanagerConfig.js`):
+    1.11.692; `renderConfig()` of `utils/alertmanagerConfig.js`):
     `smtp_require_tls: true` in every file, and with `SMTP_SECURE=true`
     `smtp_force_implicit_tls: true` as well, which is TLS from the first
     byte on the port named. By itself Alertmanager starts TLS at the first
-    byte on port 465 only, and until 1.11.690 the file left the choice to
+    byte on port 465 only, and until 1.11.692 the file left the choice to
     it, with `smtp_require_tls: false`. **Never write `smtp_require_tls:
     false`, and give the receiver no TLS setting of its own** (a receiver's
     wins over the block's). **The second line is written with

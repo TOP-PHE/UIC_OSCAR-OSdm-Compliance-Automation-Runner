@@ -268,7 +268,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   sender that is not an address, and nothing else. What no test of the
   repository shows is the real relay: after the release, *Server Config →
   Send Test Email*. What OSCAR asks of the library for the connection
-  (`requireTLS`, 1.11.689) is in `access-and-sessions.md`, on the encrypted
+  (`requireTLS`, 1.11.691) is in `access-and-sessions.md`, on the encrypted
   connection to the mail server.
   - **`SMTP_FROM` is `Name <address>` or the address alone.** Since
     nodemailer 11 a sender that is not one address (quotation marks kept
@@ -276,7 +276,10 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     address) fails every send with `EENVELOPE`, command `API`, message
     `Invalid sender`, before any connection; 10.x sent under a sender it made
     up, or with none. `getConfig()` gives the value as the environment holds
-    it, trimmed, quotation marks included.
+    it, trimmed, quotation marks included. Since 1.11.690 Server Config and
+    the start log say so before a send is tried, by the library's own
+    reading (`access-and-sessions.md`, on a sender the mail library
+    refuses).
   - **The certificate is made by the test and trusted by the process, never
     by an option given to `mailer.js`.** `tests/helpers/self-signed.js`
     writes a certificate for 127.0.0.1 under a key of the moment; `trust()`
