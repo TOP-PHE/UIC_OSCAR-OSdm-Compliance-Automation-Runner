@@ -295,6 +295,11 @@
       "count": 1
     }
   },
+  "src/worker/logParser.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "src/worker/remoteProcess.js": {
     "complexity": {
       "count": 1
@@ -307,7 +312,7 @@
   },
   "src/worker/runner.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   }
 }

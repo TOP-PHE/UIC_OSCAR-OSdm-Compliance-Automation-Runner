@@ -592,6 +592,29 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   record that holds the machine's `PATH` differs between `npx jest` and
   `node jest.js` (record the machine's variables by name only).
   `runner.test.js` gained 34 tests for what the faults showed no test held.
+- **What reads a line of a run's output is `worker/logParser.js`;
+  `worker/runner.js` keeps the run's stages** (#1728, 1.11.688).
+  `inferLevel()` and the `LogParser` class, with their three patterns, moved
+  as they were (202 lines); `runner.js` takes them by name and still exports
+  them, so what took them from `runner.js` finds them there. The file reads
+  lines and keeps the place a run is at: it takes one name from one module
+  (`INTRUSION_MARK`), no database, no file, no process. **The lint's record
+  of a function over a limit follows the function by hand**: the old file's
+  count goes down by one, the new file gets its own entry, and the totals of
+  `lint-config.test.js` do not move (`parse()`, complexity 30, went from
+  `runner.js` to `logParser.js` so). **How a move of pure code was proved**
+  (scratch files): the old `runner.js` and the new files each read the same
+  532 streams of lines, 331,893 lines: what the Bruno CLI printed for 66
+  scenarios on a local simulator (41,469 lines), each as printed, with the
+  run naming its scenario, and in six seeded variants (level tags, marks,
+  scenario and retry lines with one- and two-digit counters, request rows
+  with statuses from 099 to 1000, stack frames, cut and doubled lines, what
+  is not text). Compared line by line: what `parse()` answers, the level,
+  and the parser's own state after. Every line of code of the new file was
+  run. One fault at a time (131, two unchanged copies as control): the
+  first streams left five unseen, four for want of a two-digit counter or of
+  a 6xx status, added since; the last changes a letter of `oauth` in a
+  pattern where `auth` already matches it.
 - **A batch is read through `runs(company_id, batch_id)`, and shared in one
   transaction** (#221 review, P7, 1.11.622). No index names a batch alone: a
   read by `batch_id` only reads every run of every company. The four routes
