@@ -4,6 +4,17 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.751",
+      "date": "2026-12-28",
+      "server": "1.11.699",
+      "collection": "OTST_V2.0.299",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Collection OTST_V2.0.299 (#1728, seventh piece, first step): the checks of one after-sales condition of an offer part (its kind, its two dates, its fee, and the fee added to the sum kept for the scenario's own after-sale) are one function of library-bruno/offers.js, checkAfterSalesCondition(), where validateAdmissions(), validateReservations() and validateAncillaries() each held the same 45 lines. The lines were moved as they were. Behaviour unchanged: the four part validators of before and of now do the same on 10,595 offers (the 815 that a replay of the 224 scenarios of OSDM 3.8 received from the simulator, and seeded variants), check for check, line for line and variable for variable, and the replay of those 224 scenarios records the same 65,450 checks, 73 failed as the scenarios of wrong answers expect, and 244 warning lines before and after. 94 of 95 faults put one at a time are seen by that comparison and by the tests; the other changes nothing the code does. A new test file, bruno-offer-parts.test.js, runs every line of the four validators. Server unchanged (1.11.699). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.750",
       "date": "2026-12-28",
       "server": "1.11.699",

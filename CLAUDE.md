@@ -292,6 +292,7 @@ What holds for every module of `Bruno_Collection/library-bruno/` and every reque
 - A credential header is masked alike in three places, and a test holds them together
 - `parseScenarioData()` is split by stage
 - `postCreateBookingResponse()` is split by stage
+- The checks of one after-sales condition are `checkAfterSalesCondition()`, for the three kinds of offer part
 - A library module takes what it uses from the module that defines it; one name is still read from the global object
   - A step's script has a global object of its own.
   - So a call behind `typeof name === 'function'` is a call that is not made, without a word, wherever the module is not loaded.
