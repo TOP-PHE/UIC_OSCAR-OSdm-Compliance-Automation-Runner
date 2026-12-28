@@ -29,16 +29,14 @@
  */
 
 const path        = require('node:path');
-const net         = require('node:net');
 const { tokenErrorText } = require('../utils/tokenErrors');
 const fs          = require('node:fs');
-const { launch, launchRun, launcherProblem, isolationMode, keptPodsOn } = require('./launcher');
+const { launch, launchRun, isolationMode, keptPodsOn } = require('./launcher');
 const keptRunPool = require('./keptRunPool');
 const { randomUUID: uuidv4 } = require('node:crypto');
 const { get, run: dbRun, decrypt, colEncrypt, colDecrypt, getConfig } = require('../db/db');
 const { storeReportFile } = require('../utils/reportFile');
-const runDatafile = require('../utils/runDatafile');
-const { storedFramework, storedFrameworkObject } = require('../utils/storedFramework');
+const { storedFrameworkObject } = require('../utils/storedFramework');
 const {
   readRunFile, writeRunFile, removeRunFile, listRunFolder, makeRunFolder,
   copyIntoRunFolder, copyFileIntoRunFolder,
@@ -55,17 +53,14 @@ const { lineFeeder } = require('./outputLines');
 const log = require('../utils/logger').child({ module: 'runner' });
 const { resolveAccessToken, dropCachedToken } = require('./access-token');
 const { credentialsFor } = require('../utils/testerCredentials');
-const { canUseCompany } = require('../api/helpers/provider-access');
-const { normalizeRole } = require('../api/middleware/auth');
+// Why a run is not started, and the data file as those checks read it
+// (worker/runRefusals.js, part of this file until #1728).
+const { refusalBeforeStart, refusedRunScope, refusedApiBase, refusedScenarioCode, datafileForChecks } = require('./runRefusals');
 const { safeJoinUuid } = require('../utils/paths');
-const { runRefusalFor, frameworkRunRefusal } = require('../utils/datafileTemplates');
 const runSecrets = require('../utils/runSecrets');
 const { holdRunSecrets, heldRunSecrets, forgetRunSecrets, maskRunSecrets } = require('./runLineSecrets');
 const runTimeline = require('./runTimeline');
 const { redactResults } = require('../reports/redactResults');
-const { usableUrlRefusal } = require('../utils/urlPolicy');
-const { administrationRefusal } = require('../services/simulatorAdmin');
-const { versionRefusal } = require('../utils/osdmVersion');
 const { runSettingsOf: traceRunSettingsOf } = require('../../public/js/trace-context');
 const { runZoneOf } = require('../../public/js/provider-time-zone');
 const RunExit = require('../../public/js/run-exit');
@@ -77,62 +72,9 @@ const RUN_ID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-
 
 // ── Config ────────────────────────────────────────────────────────────────────
 const COLLECTION_PATH = process.env.COLLECTION_PATH || '';
-// v1.11.115: default to the schema OSCAR serves itself (loopback — Bruno
-// runs inside the same container as the server). Previously an unset
-// JSON_SCHEMA_URL produced an empty json_schema env var and every run
-// failed datafile validation with "Missing env var json_schema". The
-// loopback route exists since v1.11.112 and always matches the running
-// collection, so it is the correct out-of-the-box value.
-// Where Bruno reaches this server (data file, schema, token refresh): the
-// loopback, as Bruno runs on this machine; with RUN_ISOLATION=isolated and
-// RUN_SERVER_URL set, the server's address on the runner agent's network.
-function withoutTrailingSlashes(url) {
-  let end = url.length;
-  while (end > 0 && url[end - 1] === '/') end--;
-  return url.slice(0, end);
-}
-// Whether an address names this machine (localhost, 127.0.0.0/8, ::1).
-function onLoopback(url) {
-  let host;
-  try {
-    host = new URL(url).hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]'
-    || (host.startsWith('127.') && net.isIPv4(host));
-}
-// JSON_SCHEMA_URL on the loopback (the value the deployment files gave
-// until 1.11.523) names the machine Bruno runs on. Once Bruno runs on the
-// runner agent or in a run pod (RUN_SERVER_URL set), nothing answers there:
-// every run logged "Error loading the schema: connect ECONNREFUSED
-// 127.0.0.1:3001" and the data file went unchecked. Such an address is
-// replaced by this server's on RUN_SERVER_URL; any other (a schema hosted
-// elsewhere) is kept. Said once in the server's log.
-let loopbackSchemaWarned = false;
-function schemaUrlFor(isolatedBase, loopback) {
-  const configured = process.env.JSON_SCHEMA_URL;
-  const own = `${loopback}/json_validator/datafile.schema.json`;
-  if (!configured) return own;
-  if (!isolatedBase || !onLoopback(configured)) return configured;
-  if (!loopbackSchemaWarned) {
-    loopbackSchemaWarned = true;
-    log.warn({ configured, used: own },
-      'JSON_SCHEMA_URL names the loopback, which is not where runs reach this server: using RUN_SERVER_URL instead (remove JSON_SCHEMA_URL from the settings)');
-  }
-  return own;
-}
-function serverUrls() {
-  const port = process.env.PORT || 3001;
-  const isolatedBase = ['isolated', 'pod'].includes(isolationMode()) && process.env.RUN_SERVER_URL
-    ? withoutTrailingSlashes(process.env.RUN_SERVER_URL) : '';
-  const loopback = isolatedBase || `http://127.0.0.1:${port}`;
-  return {
-    data: isolatedBase || `http://localhost:${port}`,
-    loopback,
-    schema: schemaUrlFor(isolatedBase, loopback),
-  };
-}
+// Where Bruno reaches this server, and the writer of a run's environment
+// file (worker/envFile.js, part of this file until #1728).
+const { serverUrls, yamlQuoted, envVar, buildEnvYml } = require('./envFile');
 const ARTIFACTS_DIR   = path.resolve(__dirname, '../../data/artifacts');
 const ENVS_DIR        = path.join(COLLECTION_PATH, 'environments');
 // A run's working folder (collection copy, env file, reports). RUN_WORKSPACES_DIR
@@ -254,211 +196,12 @@ function writeRunStatus(sql, params) {
   return dbRun(sql, params);
 }
 
-// "at fn (file:line:col)" stack frame. The two alternatives are the two ways the
-// function token can end, at a "(" inside it or at whitespace before the "(",
-// so the pattern has one way to match a line instead of many.
-const STACK_FRAME_WITH_PARENS = /^\s*at\s+(?:\S[^\s(]*\(|\S+\s+\().*:\d+:\d+\)\s*$/;
-
-// Bruno CLI request row: "<folder>/<request name> (<status text>)", with either
-// slash. The request name is everything up to the whitespace before the first
-// "(", written so the pattern cannot backtrack over that whitespace.
-const OFFER_OPTIONS_MARK = '🧭';
-const { onIntrusionLine, newIntrusionTag, INTRUSION_MARK, endpointSuspension } = require('../utils/intrusion');
+const { onIntrusionLine, newIntrusionTag } = require('../utils/intrusion');
 const { knownDeviationLines } = require('../utils/knownDeviationLines');
 const { buildProjection } = require('../utils/knownDeviationProjection');
-
-const FOLDER_REQUEST_ROW = /^([^()\\/]+)[\\/]([^()]*[^()\s]|\s)\s+\(([^)]+)\)/;
-
-// #336 (v1.11.113): infer the actual log level from the line content
-// instead of storing the literal stream name as the level. The
-// dashboard's level filter (Info / Warn / Error) and the per-level
-// CSS colouring rely on event.level — previously every Bruno line had
-// level='stdout' so the filter was a no-op on Bruno output.
-//
-// Inference order:
-//   1) explicit [LEVEL] tag from library-bruno emitters → that level
-//   2) Bruno CLI native test markers (✓ pass / ✕ fail) → info / error
-//   3) JS stack-trace shapes (AssertionError, "Error: ", "at /…:N:N") → error
-//   4) Known harmless platform noise (OpenSSL warn-once) → warn
-//   5) stderr stream with no other signal → error (Bruno emits real
-//      failures there; "stderr" alone is not a useful level)
-//   6) stdout stream with no other signal → info (sensible default —
-//      keeps the level-filter working without spamming "debug")
-function inferLevel(line, streamFallback) {
-  // 1) explicit tag
-  if (/\[ERROR]/i.test(line))                                 return 'error';
-  if (/\[WARN(?:ING)?]/i.test(line))                          return 'warn';
-  if (/\[INFO]/i.test(line))                                  return 'info';
-  if (/\[DEBUG]/i.test(line))                                 return 'debug';
-  // 2) Bruno CLI markers (assertion pass/fail rows in stdout)
-  if (/^\s*✕\s/.test(line))                                   return 'error';
-  if (/^\s*✓\s/.test(line))                                   return 'info';
-  // 3) JS stack-trace shapes. The "Error:" MESSAGE line stays error —
-  //    that's the content. The "at …" STACK FRAMES are demoted to debug
-  //    (log-audit round 2): Bruno prints ~10 frames after every failed
-  //    assertion (testCapture.js → @usebruno internals → node:vm), pure
-  //    developer detail that tripled the visual size of each failure in
-  //    the dashboard. They remain one debug-filter click away.
-  if (/^\s*(?:Error|AssertionError|TypeError|ReferenceError):/i.test(line)) return 'error';
-  if (STACK_FRAME_WITH_PARENS.test(line))                     return 'debug';
-  if (/^\s*at\s+\/.*:\d+:\d+\s*$/.test(line))                 return 'debug';
-  if (/^\s*at\s+Array\.forEach\b/.test(line))                 return 'debug';
-  // 4) Known platform noise
-  if (/Cannot open directory \/etc\/ssl\/certs/.test(line))   return 'warn';
-  // 4b) Bruno CLI's own skip echo (one per request the smart run filter
-  //     skips — e.g. the 6 vendor token requests at the top of every
-  //     OSCAR run). Routine plumbing the tester doesn't act on → debug,
-  //     matching the [DEBUG] tag on the library's own skip line.
-  if (/\(request skipped via pre-request script\)\s*$/.test(line)) return 'debug';
-  // 5/6) stream-based fallback
-  return streamFallback;
-}
-
-// ── Log parser — classifies Bruno stdout lines into structured metadata ───────
-//
-// Also detects scenario boundary milestones and retry attempts so the report
-// UI can render explicit section dividers rather than inferring them from the
-// message text. Bruno library scripts emit lines like:
-//   "⏭  Skipping to next scenario [2/8]: OTST_EXCH_SRCH_CRIT_1ADT_1LEG"
-//   "▶  Starting scenario [1/8]: OTST_SALE_PATCH_SRCH_CRIT_1ADT_1LEG"
-//   "⚠  No offers (attempt 2/3) — retrying..."
-// We parse these and surface them as event_kind='scenario_*' / 'log' with
-// attempt_index/attempt_total/scenario_name populated.
-class LogParser {
-  currentSuite = null;
-  currentRequest = null;
-  currentScenario = null;
-  attemptIndex = null;
-  attemptTotal = null;
-  phase = 'setup';
-
-  parse(line) {
-    const trimmed = (line || '').trim();
-    if (!trimmed) return {};
-
-    let category = 'bruno';
-    let httpStatus = null;
-    let eventKind = 'log';
-
-    // Scenario boundary detection — check before other patterns since these
-    // lines can otherwise be misclassified as generic bruno output.
-    // Match shape: "Skipping to next scenario [2/8]: OTST_FOO"
-    const skipMatch = trimmed.match(/Skipping to next scenario\s*\[(\d+)\s*\/\s*(\d+)\]\s*:\s*([\w-]+)/i);
-    const startMatch = !skipMatch && trimmed.match(/(?:Starting|Running)\s+scenario\s*\[(\d+)\s*\/\s*(\d+)\]\s*:\s*([\w-]+)/i);
-    const endMatch = !skipMatch && !startMatch && trimmed.match(/scenario\s*\[(\d+)\s*\/\s*(\d+)\]\s*(?:completed|finished|done)\s*:\s*([\w-]+)/i);
-    const attemptMatch = trimmed.match(/\(attempt\s+(\d+)\s*\/\s*(\d+)\)/i);
-
-    if (skipMatch) {
-      this.attemptIndex = Number.parseInt(skipMatch[1], 10);
-      this.attemptTotal = Number.parseInt(skipMatch[2], 10);
-      this.currentScenario = skipMatch[3];
-      this.currentSuite = null;
-      this.currentRequest = null;
-      eventKind = 'scenario_skipped';
-      category = 'system';
-    } else if (startMatch) {
-      this.attemptIndex = Number.parseInt(startMatch[1], 10);
-      this.attemptTotal = Number.parseInt(startMatch[2], 10);
-      this.currentScenario = startMatch[3];
-      this.currentSuite = null;
-      this.currentRequest = null;
-      this.phase = 'execution';
-      eventKind = 'scenario_start';
-      category = 'system';
-    } else if (endMatch) {
-      this.currentScenario = endMatch[3] || this.currentScenario;
-      eventKind = 'scenario_end';
-      category = 'system';
-    } else if (attemptMatch) {
-      // Retry marker on a scenario that was started earlier. We stamp the
-      // attempt number onto this line AND every subsequent line until the
-      // next attempt/scenario change, so the UI can group retries.
-      this.attemptIndex = Number.parseInt(attemptMatch[1], 10);
-      this.attemptTotal = Number.parseInt(attemptMatch[2], 10);
-      eventKind = 'scenario_retry';
-      category = 'system';
-    }
-
-    // Standard line classification (only if not already classified as milestone)
-    if (eventKind === 'log') {
-      // #353: two guards keep the folder/request matcher from eating library
-      // output, which created garbage per-area sections in the dashboard:
-      //  - a line carrying an explicit [LEVEL] tag is library narration
-      //    ("[DEBUG] 📊 Report updated → /app/…/report.html (39 assertions)"
-      //    matches the text/text-(parens) shape), never a Bruno CLI row;
-      //  - assertion rows are checked FIRST and include ✕ (U+2715 — what the
-      //    Bruno CLI actually prints, distinct from ✗): "✕ GET
-      //    /passenger-categories → … (HTTP 501 …)" also matches that shape.
-      const hasLevelTag = /^\[(DEBUG|INFO|WARN(?:ING)?|ERROR)\]/i.test(trimmed);
-      const isAssertionRow = /^\s*[✓✔✗✕×]/.test(trimmed) || /^\s*(pass|fail)\b/i.test(trimmed);
-      // #355: the library's token-skip line fires in the PRE-request script —
-      // BEFORE the Bruno CLI row that normally opens the 00-Access Token
-      // suite — so the FIRST one (benerail) landed in the Runner section.
-      // The line's home is known by construction (the token folder name is
-      // fixed in the collection).
-      if (/Skipping \[[^\]]*access token\]/i.test(trimmed)) {
-        this.currentSuite = '00-Access Token';
-        this.currentRequest = null;
-      }
-      // Bruno CLI prints request execution lines like:
-      //   "01-System Infos Requests\00. GET System Version Check (404 Not Found) - 302 ms"
-      const folderReqMatch = !hasLevelTag && !isAssertionRow
-        && trimmed.match(FOLDER_REQUEST_ROW);
-      if (isAssertionRow) {
-        category = 'assertion';
-      } else if (folderReqMatch) {
-        this.currentSuite   = folderReqMatch[1].trim();
-        this.currentRequest = folderReqMatch[2].trim();
-        this.phase = 'execution';
-        category = 'system';
-        const httpInParen = folderReqMatch[3].match(/\b([1-5]\d{2})\b/);
-        if (httpInParen) httpStatus = Number.parseInt(httpInParen[1], 10);
-      } else if (/^Running Folder\s+/i.test(trimmed)) {
-        this.currentSuite = trimmed.replace(/^Running Folder\s+/i, '').trim();
-        this.currentRequest = null;
-        this.phase = 'execution';
-        category = 'system';
-      } else if (/^Running Request\s+/i.test(trimmed)) {
-        this.currentRequest = trimmed.replace(/^Running Request\s+/i, '').trim();
-        category = 'system';
-      } else if (/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+https?:\/\//i.test(trimmed)) {
-        category = 'http';
-        const m = trimmed.match(/\b([1-5]\d{2})\b/);
-        if (m) httpStatus = Number.parseInt(m[1], 10);
-      } else if (/^\[runner\]/i.test(trimmed)) {
-        category = 'system';
-      } else if (trimmed.includes(INTRUSION_MARK)) {
-        // The collection met an answer meant to attack OSCAR (utils/intrusion.js).
-        category = 'intrusion';
-      } else if (hasLevelTag && trimmed.includes(OFFER_OPTIONS_MARK)) {
-        // #227 part 3: the offer request options report, read back by the
-        // Report Builder (utils/offerOptionReport.js) through this category.
-        category = 'offer_options';
-      } else if (/401|token|auth|oauth|login/i.test(trimmed)) {
-        category = 'auth';
-        const m = trimmed.match(/\b(401)\b/);
-        if (m) httpStatus = 401;
-      }
-    }
-
-    // Phase detection
-    if (/mergeReport|reportGenerator|Report written/i.test(trimmed)) {
-      this.phase = 'reporting';
-    }
-
-    return {
-      category,
-      phase: this.phase,
-      suite_name: this.currentSuite,
-      request_name: this.currentRequest,
-      http_status: httpStatus,
-      event_kind: eventKind,
-      attempt_index: this.attemptIndex,
-      attempt_total: this.attemptTotal,
-      scenario_name: this.currentScenario,
-    };
-  }
-}
+// What one line of a run's output is: its level, and its suite, request and
+// scenario (worker/logParser.js, part of this file until #1728).
+const { LogParser, inferLevel } = require('./logParser');
 
 // ── Token fetch — pluggable per-vendor profiles (see auth-profiles.js) ──────
 // Builds the small `log` adapter that auth-profiles uses to write structured
@@ -472,12 +215,6 @@ function _authLogger(runId) {
   };
 }
 
-// ── Generate Bruno environment .yml ──────────────────────────────────────────
-// IMPORTANT: Do NOT use "secret: true" for any variable here.
-// Bruno CLI does not read "value" from secret-flagged entries in .yml files —
-// it expects secret values to be stored in a separate encrypted secrets store.
-// Since this env file is ephemeral (deleted immediately after the run), there
-// is no security risk in writing credentials as plain variables.
 /**
  * Compute the effective run timeout (ms) for a run, taking into account
  * per-scenario expired-flow tester-timer opt-ins:
@@ -651,122 +388,6 @@ async function computeEffectiveRunTimeoutMs(datafilePath, scenarioOverride) {
   return { effectiveMs: effective, baseMs, hardMaxMs, requestedMs, armedTimers, clamped, source, helperError, scenariosConsidered, scenariosInScope };
 }
 
-// ── One way to write a value into the Bruno environment file (tracker NEW-02) ─
-// The file is YAML, and a value used to be pasted between two double quotes as
-// it came. A scenario code is free text a tester stores: one holding a quote
-// and a line break closed its scalar and added variables of its own, a second
-// api_base among them. Bruno uses the last one, so the run's requests, token
-// included, went to an address the tester chose — and the run may be a
-// colleague's, or the Test Manager's "run all".
-//
-// Every value now goes through yamlQuoted(). It writes a YAML double-quoted
-// scalar on one line that holds printable ASCII only: JSON.stringify escapes
-// the quote, the backslash and the control characters, and everything from DEL
-// upwards is written as \uXXXX (some YAML parsers treat U+0085, U+2028 and
-// U+2029 as line breaks). Each escape it uses is valid in YAML and reads back
-// as the same character, so the value Bruno sees is exactly the one given. A
-// value with nothing to escape is written byte for byte as before.
-function yamlQuoted(value) {
-  return JSON.stringify(String(value))
-    .replaceAll(/[\u007f-\uffff]/g, (c) => String.raw`\u` + c.codePointAt(0).toString(16).padStart(4, '0'));
-}
-
-// The two lines of one variable. `name` is always a literal of this file.
-function envVar(name, value) {
-  return [`  - name: ${name}`, `    value: ${yamlQuoted(value)}`];
-}
-
-// ── Scenario codes that are not run ──────────────────────────────────────────
-// Returns the reason, as a sentence for the person who started the run, or
-// null when the code may run. No code at all (null, '') is not refused: that
-// is a run of the datafile's own list.
-//
-// A code holding "{{". Escaping keeps a code from adding to the environment
-// file, but Bruno then fills in {{...}} in a value when a script reads it
-// (bru.getEnvVar), and {{process.env.OSCAR_ACCESS_TOKEN}} is the token of
-// whoever started the run. The collection would print that "code" as not
-// found, in a run log every member of the company can read; {{requestor}}
-// could even make it name a colleague's private scenario. Bruno has no way to
-// write "{{" literally.
-//
-// A code that is not text. It is whatever JSON was stored; an object without a
-// usable toString() made String() throw here, and a run that throws stays
-// RUNNING in the database.
-function refusedScenarioCode(code) {
-  if (code === null || code === undefined || code === '') return null;
-  if (typeof code !== 'string') {
-    return 'The scenario code is not text. Correct the scenario in Test Config, then run it again.';
-  }
-  if (code.includes('{{')) {
-    return 'The scenario code contains "{{", which the test engine would replace with the value of a variable. Rename the scenario in Test Config, then run it again.';
-  }
-  return null;
-}
-
-// The same question for the text of the datafile (tracker NEW-10). The rule and
-// its reasons are in utils/datafileTemplates.js; in short, the collection hands
-// the WHOLE datafile to Bruno before every run, so a template anywhere in it is
-// filled in with the variables of whoever runs anything. Returns the reason,
-// or null when the run may go on. `runner` says whose run it is: a Test Manager
-// is told every place, a tester only the places they can see in Test Config.
-//
-// A datafile that is missing is left to the step that already reports it. One
-// that is there but cannot be read refuses the run: starting it would mean
-// starting it unchecked.
-// The data file as the run's checks read it (#1235): parsed and frozen, read
-// once per version of the file and shared by the runs that start meanwhile.
-// Each check only reads it.
-async function datafileForChecks(datafilePath) {
-  const { value, from } = await runDatafile.forChecks(datafilePath);
-  try { metrics.runDatafileReads.inc({ use: 'checks', from }); } catch { /* a metric never stops a run */ }
-  return value;
-}
-
-async function refusedDatafileText(datafilePath, runner) {
-  if (!datafilePath || !(await fsExists(datafilePath))) return null;
-  // The check is inside the `try` on purpose: a run whose executeRun throws is
-  // never marked FAILED, so whatever goes wrong here has to end as a refusal.
-  try {
-    const datafile = await datafileForChecks(datafilePath);
-    // #1726: the file is walked once for a person while it is the same file.
-    return runRefusalFor(datafile, runner);
-  } catch {
-    return 'The data file could not be read, so it could not be checked and the run was not started. Try again; if it happens again, ask your Test Manager to check the data file.';
-  }
-}
-
-// The run's copy of the data file takes values from the Test Framework, so a
-// framework holding "{{" refuses the run like a data file does.
-function refusedFrameworkText(companyId) {
-  try {
-    // #1726: the framework kept for its stored text; the run's checks only read it.
-    const framework = storedFramework(companyId);
-    if (!framework.found) return null;
-    return frameworkRunRefusal(framework.value);
-  } catch {
-    return 'The Test Framework could not be read, so it could not be checked and the run was not started. Try again; if it happens again, ask your Test Manager to check the Test Framework.';
-  }
-}
-
-// #785: the OSDM version the scenario runs with (its own, else the Test
-// Framework's) goes in every request's Content-Type; a run with one that is
-// not a version is refused before anything is sent. A data file that cannot
-// be read was already refused above; a missing one is left as it is.
-async function refusedOsdmVersion(datafilePath, scenarioCode, companyId) {
-  if (!datafilePath || !scenarioCode || !(await fsExists(datafilePath))) return null;
-  try {
-    const datafile = await datafileForChecks(datafilePath);
-    let framework = {};
-    try {
-      const stored = storedFramework(companyId);
-      framework = stored.found ? stored.value : {};
-    } catch { framework = {}; }
-    return versionRefusal(datafile, scenarioCode, framework.osdmVersion);
-  } catch {
-    return 'The data file could not be read, so its OSDM version could not be checked and the run was not started. Try again; if it happens again, ask your Test Manager to check the data file.';
-  }
-}
-
 // #956: what this run is made with (server and collection versions, the
 // scenario's content hash), for the coverage report's "to run again". Never
 // throws: a run is not stopped for its bookkeeping.
@@ -803,62 +424,6 @@ async function noteCollectionCheck(runId) {
   } catch (err) {
     log.warn({ err, runId }, 'collection not compared');
   }
-}
-
-// S5: a run sends every OSDM request to the company api_base. Refuse to start
-// one aimed at a non-public target (loopback, the private network, a Docker
-// service name) before a token is resolved — with DNS, so a name that resolves
-// inward is caught too. A company with no api_base yet is left to the step that
-// already reports it. ALLOW_PRIVATE_TARGETS turns this off for a dev/self-host.
-async function refusedApiBase(apiBase) {
-  if (!apiBase) return null;
-  if (String(apiBase).includes('{{')) {
-    return 'This run was not started: the OSDM endpoint (API Config) contains "{{", which the test engine would replace with the value of a variable in every request. Ask your Test Manager to enter the address itself.';
-  }
-  // The administration path of the registered simulator is no OSDM endpoint:
-  // one stored before that rule starts no run either.
-  const reserved = administrationRefusal(apiBase, 'OSDM endpoint (API Config)');
-  if (reserved) return `This run was not started. ${reserved}`;
-  const refusal = await usableUrlRefusal(apiBase, 'OSDM endpoint (API Config)');
-  if (!refusal) return null;
-  if (refusal.includes('could not be resolved')) return `This run was not started. ${refusal}`;
-  return `This run was not started. ${refusal} Ask your Test Manager to set a public https endpoint in API Config.`;
-}
-
-function buildEnvYml(envName, apiBase, requestor, datafileUrl, scenarioOverride, extraHeaders, traceSettings) {
-  // #306: this file deliberately carries NO credentials. The access token,
-  // Ocp-Apim-Subscription-Key and oauth_extra travel via the Bruno child
-  // process's environment (OSCAR_* vars set at spawn time in executeRun) and
-  // are seeded into Bruno's runtime vars by the collection's before-request
-  // hook (opencollection.yml, bru.getProcessEnv) — so no secret ever touches
-  // disk, even if the worker dies between the env-file write and cleanup.
-  const lines = [
-    `name: ${yamlQuoted(envName)}`,
-    `variables:`,
-    ...envVar('api_base', apiBase),
-    ...envVar('library_base', './library-bruno/'),
-    ...envVar('data_base', datafileUrl),
-    ...envVar('json_schema', serverUrls().schema),
-    ...envVar('scenariosToRunIndex', '0'),
-  ];
-  if (requestor) {
-    lines.push(...envVar('requestor', requestor));
-  }
-  if (scenarioOverride) {
-    lines.push(...envVar('scenario_override', scenarioOverride));
-  }
-  if (Array.isArray(extraHeaders) && extraHeaders.length > 0) {
-    // Issue #426 — company-wide dedicated headers. Passed through as a JSON
-    // string for the collection's before-request hook to parse + inject (the
-    // hook resolves any {{var}} templates in the values).
-    lines.push(...envVar('__extraHeaders', JSON.stringify(extraHeaders)));
-  }
-  if (traceSettings) {
-    // #1070: the Test Framework's W3C trace context, its tracestate template
-    // already parsed (runSettingsOf): Bruno would fill in a "{{" itself.
-    lines.push(...envVar('__traceContext', JSON.stringify(traceSettings)));
-  }
-  return lines.join('\n') + '\n';
 }
 
 // ── Run-scoped workspace (Linux only) ────────────────────────────────────────
@@ -1203,38 +768,6 @@ async function cleanupWorkspace(runId) {
   }
 }
 
-// ── Run, endpoint and credentials of one company (#540) ──────────────────────
-// The endpoint is the run's company's (companyRow.api_base) and the credentials
-// are the user's for that company (credentialsFor), so both follow the company
-// the job names. This checks that the job's company is the run's own, and that
-// a member who started it may still act in it: a tester whose access to a
-// provider was withdrawn while the run was queued is not sent there. Platform
-// users are not tenant members and keep the path they had. Returns a refusal
-// sentence, or null. Never throws: a thrown executeRun leaves the run unmarked.
-// An endpoint suspended after an intrusion attempt takes no run until a Test
-// Manager resumes it (utils/intrusion.js); runs queued before are refused here.
-function refusedSuspendedEndpoint(companyId) {
-  return endpointSuspension(companyId)
-    ? 'The OSDM endpoint of this company or provider is suspended: an answer meant to attack OSCAR was detected during a run. A Test Manager resumes it on the API Config page once the provider is checked.'
-    : null;
-}
-
-function refusedRunScope(runRow, companyId, userId) {
-  try {
-    if (runRow.company_id !== companyId) return 'Run refused: the run does not belong to the company it was queued for.';
-    const user = get('SELECT id, company_id, role, status FROM users WHERE id = ?', [userId]);
-    if (!user) return 'Run refused: the user who started the run no longer exists.';
-    const member = { id: user.id, companyId: user.company_id, role: normalizeRole(user.role) };
-    if (member.role === 'administrator') return 'Run refused: an administrator does not run tests on a company.';
-    // A Company API account suspended after it queued runs (#1342) starts none of them.
-    if (member.role === 'api_client' && user.status !== 'active') return 'Run refused: the Company API account that asked for the run is suspended.';
-    if (!canUseCompany(member, companyId)) return 'Run refused: the user who started the run may no longer use this company.';
-    return null;
-  } catch {
-    return 'Run refused: the run\'s company could not be checked.';
-  }
-}
-
 // The run's process: in a pod kept for its batch (#1322), in a pod of its own
 // (podRun, pod mode), or here. Each behaves as a child process.
 function startRunProcess(runId, { keptBatch, podRun, args, cwd, env }) {
@@ -1352,21 +885,6 @@ async function artifactFolderOf(runId) {
   if (!runArtifactDir) throw new Error('executeRun: invalid runId format');
   await fs.promises.mkdir(runArtifactDir, { recursive: true });
   return runArtifactDir;
-}
-
-// 2b. Some runs are not started: because of the scenario's code (tracker
-//     NEW-02, second half) or of text in the datafile (NEW-10). The run
-//     stops here: before a token is asked for, before the environment file
-//     is written, before anything is started.
-async function refusalBeforeStart({ runRow, companyId, effectiveUserId, scenarioOverride, companyRow, userRow }) {
-  return refusedRunScope(runRow, companyId, effectiveUserId)
-    || refusedSuspendedEndpoint(companyId)
-    || launcherProblem()
-    || refusedScenarioCode(scenarioOverride)
-    || await refusedApiBase(companyRow.api_base)
-    || await refusedDatafileText(companyRow.datafile_path, { testManager: userRow.role === 'test_manager', email: userRow.email })
-    || refusedFrameworkText(companyId)
-    || await refusedOsdmVersion(companyRow.datafile_path, scenarioOverride, companyId);
 }
 
 // What a run needs before its process starts: its token, the tester's

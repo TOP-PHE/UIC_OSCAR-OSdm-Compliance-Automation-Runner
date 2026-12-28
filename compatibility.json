@@ -4,6 +4,45 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.748",
+      "date": "2026-12-28",
+      "server": "1.11.697",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.697 (#1728, fourth piece): why a run is not started is a file of its own, src/worker/runRefusals.js: refusalBeforeStart() and the eight functions it asks in turn (the run's company and member, a suspended endpoint, the scenario's code, the OSDM endpoint, the text of the data file and of the Test Framework, the OSDM version), with the reader of the data file those checks share. The 158 lines were moved as they were from src/worker/runner.js, which takes five of them by name and still exports the three it exported.",
+        "Behaviour unchanged. The runner.js of before and the files of now gave the same answer on 37,207 cases over one seeded database, 18 data files and a name resolver that answers the same on both sides: each function alone, then 13,450 whole chains; 23,567 of the cases are refusals, in 40 different sentences. The data file was read from its file and from memory the same number of times, and the same names were looked up in the same order.",
+        "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
+      "release": "2026.747",
+      "date": "2026-12-28",
+      "server": "1.11.696",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.696 (#1728, third piece): the writer of a run's Bruno environment file is a file of its own, src/worker/envFile.js: serverUrls(), which says where Bruno reaches this server, yamlQuoted() and envVar(), through which every value and every variable of the file is written, and buildEnvYml(), which writes the file's text. The 123 lines were moved as they were from src/worker/runner.js, which takes the four by name and still exports the three it exported.",
+        "Behaviour unchanged. The runner.js of before and the files of now wrote the same 10,060 files (1,566 real scenario codes, then seeded variants of each argument), quoted the same 87,102 values, and gave the same addresses and the same log line under 15,093 settings of the four variables serverUrls() reads. The log line of a schema address on the loopback keeps the module name it had.",
+        "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
+      "release": "2026.746",
+      "date": "2026-12-28",
+      "server": "1.11.695",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.695 (#1728, second piece): what reads a line of a run's output is a file of its own, src/worker/logParser.js: inferLevel(), which gives a line its level, and the LogParser class, which says of each line its suite, request, scenario, category and HTTP status. The 202 lines were moved as they were from src/worker/runner.js, which takes the two by name and still exports them.",
+        "Behaviour unchanged. The runner.js of before and the files of now read the same 331,893 lines in 532 streams (what the Bruno CLI printed for 66 scenarios on a local simulator, as printed and in seeded variants): the same answer, level and parser state for every line. Every line of the new file was run by these streams.",
+        "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.745",
       "date": "2026-12-28",
       "server": "1.11.694",

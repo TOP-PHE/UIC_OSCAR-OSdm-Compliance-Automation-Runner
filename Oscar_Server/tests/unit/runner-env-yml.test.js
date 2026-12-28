@@ -9,7 +9,8 @@
 
 /**
  * runner-env-yml.test.js — the Bruno environment file worker/runner.js writes
- * for each run (buildEnvYml).
+ * for each run (buildEnvYml; worker/envFile.js since #1728, which runner.js
+ * takes by name and still exports).
  *
  * The file had no test. #524 restyled three of its statements (one push() per
  * pair of lines, replaceAll for the header escaping), so the output is pinned
@@ -17,6 +18,8 @@
  * JSON is escaped to survive inside a YAML double-quoted scalar.
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { buildEnvYml } = require('../../src/worker/runner');
 
 const BASE = ['OTST_Test_Env', 'https://api.example.test/osdm', '', 'http://127.0.0.1:3001/data/x.json', '', null];
@@ -245,6 +248,61 @@ describe('the list of what a child process may inherit (PR-03, NEW-01)', () => {
     expect(CHILD_ENV_ALLOWLIST).toContain('PATH');
     for (const key of CHILD_ENV_ALLOWLIST) {
       expect(key).not.toMatch(/KEY|SECRET|TOKEN|PASS|SMTP|JWT|CREDENTIAL|OSCAR_|DATABASE|DB_/i);
+    }
+  });
+});
+
+describe("the environment file's writer is a file of its own (#1728)", () => {
+  const own = require('../../src/worker/envFile');
+  const runner = require('../../src/worker/runner');
+
+  test('runner.js writes the file with the functions of worker/envFile.js and holds none itself', () => {
+    expect(Object.keys(own)).toEqual(['serverUrls', 'yamlQuoted', 'envVar', 'buildEnvYml']);
+    expect(runner.buildEnvYml).toBe(own.buildEnvYml);
+    expect(runner.yamlQuoted).toBe(own.yamlQuoted);
+    expect(runner.serverUrls).toBe(own.serverUrls);
+    const source = fs.readFileSync(path.join(__dirname, '../../src/worker/runner.js'), 'utf8');
+    expect(source).toContain("const { serverUrls, yamlQuoted, envVar, buildEnvYml } = require('./envFile');");
+    expect(source).not.toMatch(/function (serverUrls|yamlQuoted|envVar|buildEnvYml)\b/);
+    // No line of runner.js writes a variable of the file by hand: each is envVar()'s two lines.
+    expect(source).not.toMatch(/- name:|^\s*value: /m);
+  });
+
+  test('a variable is two lines, its value quoted as every value of the file is', () => {
+    expect(own.envVar('requestor', 'a"b')).toEqual(['  - name: requestor', String.raw`    value: "a\"b"`]);
+    expect(own.envVar('n', 7)).toEqual(['  - name: n', '    value: "7"']);
+    expect(own.envVar('n', 'é\u2028')[1]).toBe(String.raw`    value: "\u00e9\u2028"`);
+  });
+
+  test("a schema address on the loopback is said once, under the runner's name in the log", () => {
+    const keys = ['RUN_ISOLATION', 'RUN_SERVER_URL', 'JSON_SCHEMA_URL', 'PORT'];
+    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    const said = [];
+    let fresh;
+    jest.isolateModules(() => {
+      jest.doMock('../../src/utils/logger', () => {
+        const child = (bindings) => ({
+          child, trace() {}, debug() {}, info() {}, error() {}, fatal() {},
+          warn: (...args) => { said.push([bindings, ...args]); },
+        });
+        return child({});
+      });
+      fresh = require('../../src/worker/envFile');
+    });
+    jest.dontMock('../../src/utils/logger');
+    try {
+      const configured = 'http://127.0.0.1:3001/json_validator/datafile.schema.json';
+      const used = 'http://oscar:3001/json_validator/datafile.schema.json';
+      Object.assign(process.env, { RUN_ISOLATION: 'isolated', RUN_SERVER_URL: 'http://oscar:3001', PORT: '3001', JSON_SCHEMA_URL: configured });
+      expect(fresh.serverUrls().schema).toBe(used);
+      expect(fresh.serverUrls().schema).toBe(used);
+      expect(fresh.buildEnvYml('e', 'a', '', 'd', '', null)).toContain(`    value: "${used}"`);
+      expect(said).toHaveLength(1);
+      expect(said[0][0]).toEqual({ module: 'runner' });
+      expect(said[0][1]).toEqual({ configured, used });
+      expect(said[0][2]).toMatch(/^JSON_SCHEMA_URL names the loopback/);
+    } finally {
+      for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
     }
   });
 });

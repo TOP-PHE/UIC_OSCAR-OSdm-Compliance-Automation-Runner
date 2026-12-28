@@ -538,6 +538,11 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
     server-side value. `yamlQuoted` gives a one-line double-quoted scalar of
     printable ASCII: JSON escapes, plus `\uXXXX` from DEL upwards because some
     YAML parsers break lines on U+0085, U+2028 and U+2029.
+    The two, `buildEnvYml()` and `serverUrls()` are `worker/envFile.js`
+    since #1728 (1.11.696); the stage of `runner.js` that writes the file
+    adds the run's own variables with the same `envVar()`.
+    `runner-env-yml.test.js` fails when `runner.js` holds a `- name:` or a
+    `value:` line of its own.
   - **`tests/helpers/env-yml.js` is a strict reader** that accepts the four
     line shapes and nothing else. `runner.test.js` reads the file `executeRun`
     writes through it; a line pasted by hand fails there.
@@ -592,6 +597,73 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   record that holds the machine's `PATH` differs between `npx jest` and
   `node jest.js` (record the machine's variables by name only).
   `runner.test.js` gained 34 tests for what the faults showed no test held.
+- **What reads a line of a run's output is `worker/logParser.js`;
+  `worker/runner.js` keeps the run's stages** (#1728, 1.11.695).
+  `inferLevel()` and the `LogParser` class, with their three patterns, moved
+  as they were (202 lines); `runner.js` takes them by name and still exports
+  them, so what took them from `runner.js` finds them there. The file reads
+  lines and keeps the place a run is at: it takes one name from one module
+  (`INTRUSION_MARK`), no database, no file, no process. **The lint's record
+  of a function over a limit follows the function by hand**: the old file's
+  count goes down by one, the new file gets its own entry, and the totals of
+  `lint-config.test.js` do not move (`parse()`, complexity 30, went from
+  `runner.js` to `logParser.js` so). **How a move of pure code was proved**
+  (scratch files): the old `runner.js` and the new files each read the same
+  532 streams of lines, 331,893 lines: what the Bruno CLI printed for 66
+  scenarios on a local simulator (41,469 lines), each as printed, with the
+  run naming its scenario, and in six seeded variants (level tags, marks,
+  scenario and retry lines with one- and two-digit counters, request rows
+  with statuses from 099 to 1000, stack frames, cut and doubled lines, what
+  is not text). Compared line by line: what `parse()` answers, the level,
+  and the parser's own state after. Every line of code of the new file was
+  run. One fault at a time (131, two unchanged copies as control): the
+  first streams left five unseen, four for want of a two-digit counter or of
+  a 6xx status, added since; the last changes a letter of `oauth` in a
+  pattern where `auth` already matches it.
+  **The environment file's writer went the same way** (1.11.696):
+  `worker/envFile.js` holds `serverUrls()` with its helpers, `yamlQuoted()`,
+  `envVar()` and `buildEnvYml()`, 123 lines moved as they were; `runner.js`
+  takes the four by name and still exports the three it exported. **A line
+  a moved function logs keeps its module name**: the new file's logger is
+  made with `{ module: 'runner' }`, so the one line it writes (a schema
+  address on the loopback) is found in the log where it was. Compared, old
+  against new: 10,060 files written (1,566 real scenario codes, then seeded
+  variants of each argument), `yamlQuoted()` on 87,102 values (every UTF-16
+  code unit alone among them), and `serverUrls()` under 15,093 settings of
+  the four variables it reads, in sequences on a module loaded afresh, with
+  every line logged. One fault at a time (102, two unchanged copies as
+  control): the comparison left two unseen, both in how the runner's own
+  stage writes its variables, which only a run shows; `runner.test.js`
+  gained the test that sees them.
+  **Why a run is not started went the same way** (1.11.697):
+  `worker/runRefusals.js` holds `refusalBeforeStart()` and the eight
+  functions it asks in turn (the run's company and member, a suspended
+  endpoint, the scenario's code, the OSDM endpoint, the text of the data file
+  and of the Test Framework, the OSDM version) with `datafileForChecks()`,
+  158 lines moved as they were. `runner.js` takes five of them by name and
+  still exports the three it exported; `refusedTesterValues()` stays with the
+  stages, because it ends the run itself. The new file writes nothing: no
+  status, no log line, no row. **A move that takes its `require` lines with
+  it changes the order in which modules are first loaded**: here the same
+  modules are loaded from `runner.js` (80) and from `server.js` (264), and
+  23 of them after others than before. Read what each of those does when it
+  is loaded before calling the move neutral (here: constants and caches of
+  their own). **A helper of a few lines that both files need is written in
+  both by the assembling script**, from the same lines (`fsExists()`), not
+  exported from one for the other. Compared, old against new, on one seeded
+  database, 18 data files and a name resolver that answers the same on both
+  sides: 37,207 cases (each function alone on real and seeded values, then
+  13,450 whole chains under six settings of the launcher), 23,567 of them
+  refusals in 40 different sentences, with the count of the data file's
+  reads and the names looked up, in order. **A name that does not resolve
+  is asked three times over two seconds**: a comparison keeps such names to
+  a few (the first run took six minutes for want of that, then 14 seconds).
+  **The simulator's scenarios are shared with everyone**: a case about what
+  a tester is told needs scenarios that are each one's own, and the two
+  faults in who is told as a Test Manager stayed unseen until the cases had
+  some. One fault at a time (135, two unchanged copies as control): one
+  stays unseen, the removal of a line that answers "no refusal" for a
+  company without a framework, which the rule after it answers too.
 - **A batch is read through `runs(company_id, batch_id)`, and shared in one
   transaction** (#221 review, P7, 1.11.622). No index names a batch alone: a
   read by `batch_id` only reads every run of every company. The four routes

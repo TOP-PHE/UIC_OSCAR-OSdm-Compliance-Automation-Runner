@@ -8,7 +8,9 @@
 'use strict';
 
 /**
- * runner-log-parser.test.js — how worker/runner.js reads Bruno's output lines.
+ * runner-log-parser.test.js — how the runner reads Bruno's output lines
+ * (worker/logParser.js since #1728; worker/runner.js follows a run with it
+ * and still exports it).
  *
  * LogParser turns a line into the suite / request / scenario it belongs to;
  * inferLevel decides its log level. Both feed the run page and the reports.
@@ -17,6 +19,8 @@
  * accept, and that a pathological line is now handled in linear time.
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { LogParser, inferLevel } = require('../../src/worker/runner');
 
 // Generous on purpose: the old patterns needed seconds on these inputs, the
@@ -185,5 +189,27 @@ describe('inferLevel', () => {
     let level;
     expect(elapsedMs(() => { level = inferLevel(line, 'info'); })).toBeLessThan(LINEAR_BUDGET_MS);
     expect(level).toBe('info');
+  });
+});
+
+describe('the parser is a file of its own (#1728)', () => {
+  const own = require('../../src/worker/logParser');
+
+  test('runner.js follows a run with the parser and the levels of worker/logParser.js', () => {
+    expect(Object.keys(own)).toEqual(['LogParser', 'inferLevel']);
+    expect(LogParser).toBe(own.LogParser);
+    expect(inferLevel).toBe(own.inferLevel);
+    const runner = fs.readFileSync(path.join(__dirname, '../../src/worker/runner.js'), 'utf8');
+    expect(runner).toContain("const { LogParser, inferLevel } = require('./logParser');");
+    expect(runner).not.toMatch(/class LogParser|function inferLevel/);
+  });
+
+  test('it takes one name from one module, the mark of an intrusion line', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../../src/worker/logParser.js'), 'utf8');
+    expect(source.match(/require\([^)]*\)/g)).toEqual(["require('../utils/intrusion')"]);
+    expect(source).toContain("const { INTRUSION_MARK } = require('../utils/intrusion');");
+    // The mark with its space: a line is an intrusion line by "[INTRUSION] ", not by the word.
+    expect(new LogParser().parse('[WARN] [INTRUSION] tag=a kind=b step=c').category).toBe('intrusion');
+    expect(new LogParser().parse('the word [INTRUSION]alone').category).not.toBe('intrusion');
   });
 });

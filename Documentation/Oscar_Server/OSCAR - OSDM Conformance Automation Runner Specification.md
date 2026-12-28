@@ -535,8 +535,8 @@ Docker service name, `localhost`) are refused. It is applied twice: a synchronou
 structural check at save time (`PATCH /v1/company`, `PATCH /v1/me/credentials` → 400,
 nothing stored, no DNS in the request path), and a structural-plus-DNS check at use time
 — before the token fetch (`access-token.js`), before the server's own OSDM calls
-(`osdm-client.js`), and before a run starts (`worker/runner.js` refuses it, ahead of
-token resolution and any spawn). The use-time DNS lookup catches a host name that
+(`osdm-client.js`), and before a run starts (`refusedApiBase()` in `worker/runRefusals.js`
+refuses it for `worker/runner.js`, ahead of token resolution and any spawn). The use-time DNS lookup catches a host name that
 resolves to an internal address, and a value stored before the policy existed.
 
 `ALLOW_PRIVATE_TARGETS=1` disables the policy for a self-hosted or development
@@ -621,7 +621,7 @@ Since #306 the token never enters the environment `.yml` at all (it travels via 
 child process environment, §9.9), so a malformed token can no longer break YAML parsing.
 
 Since v1.11.208 (audit tracker NEW-02) every value that does enter the file is written
-by one function, `yamlQuoted()` in `worker/runner.js`: the environment name, the API
+by one function, `yamlQuoted()` in `worker/envFile.js` (in `worker/runner.js` until #1728): the environment name, the API
 base URL, the datafile URL, the requestor, the scenario override, the dedicated
 headers and the three variables the runner adds itself. It writes a YAML double-quoted
 scalar on one line that holds printable ASCII only. The quote, the backslash and the
