@@ -252,7 +252,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   itself once the combined one is on `main`. A dependency-only merge does not deploy: it needs
   a release entry of its own if it should ship (1.11.205 / 2026.230).
 - **A new version of the mail library is tried as the real library, against
-  a mail server on the loopback address** (#1756, 1.11.687: nodemailer 11,
+  a mail server on the loopback address** (#1756, 1.11.688: nodemailer 11,
   from 10.6.10). `mailer.test.js` replaces `nodemailer` by a stand-in: it
   holds what OSCAR asks of the library, and sees nothing of what the library
   does with it. `mailer-smtp.test.js` runs the installed library through

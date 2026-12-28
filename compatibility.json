@@ -4,14 +4,14 @@
   "current_release": "2026.737",
   "releases": [
     {
-      "release": "2026.738",
+      "release": "2026.739",
       "date": "2026-12-28",
-      "server": "1.11.687",
+      "server": "1.11.688",
       "collection": "OTST_V2.0.298",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.687: maintenance (#1756, Dependabot's pull request, brought unchanged). nodemailer 11.1.0 in place of 10.6.10: a new major of the library that sends every e-mail of the server. No code of the server, the collection or the simulator changes. The major changes how an address is read, and nothing of how a message is sent: the files of the library that speak to a mail server are the same byte for byte in the two versions. SMTP_FROM is Name <address> or the address alone: with a value that is not one address (quotation marks kept around the whole value, a name without an address, text after the address) no e-mail is sent any more, where 10.6.10 sent under a sender it made up or with none, and Send Test Email answers Invalid sender. The default and the forms the guides give are read as before, and so is every recipient address without a quoted local part (21,606 drawn addresses that express-validator's isEmail accepts, read the same by both versions).",
+        "Server 1.11.688: maintenance (#1756, Dependabot's pull request, brought unchanged). nodemailer 11.1.0 in place of 10.6.10: a new major of the library that sends every e-mail of the server. No code of the server, the collection or the simulator changes. The major changes how an address is read, and nothing of how a message is sent: the files of the library that speak to a mail server are the same byte for byte in the two versions. SMTP_FROM is Name <address> or the address alone: with a value that is not one address (quotation marks kept around the whole value, a name without an address, text after the address) no e-mail is sent any more, where 10.6.10 sent under a sender it made up or with none, and Send Test Email answers Invalid sender. The default and the forms the guides give are read as before, and so is every recipient address without a quoted local part (21,606 drawn addresses that express-validator's isEmail accepts, read the same by both versions).",
         "Both versions were run through mailer.js against a mail server of the test on the loopback address, with STARTTLS and a certificate of the test: 28 cases, 24 the same line for line, the 4 others being the sender settings above. mailer-smtp.test.js (28 tests) keeps that check in the suite, with the installed library. Not verified: a real mail server. After the release that carries this version, on the production server: Admin, Server Config, Send Test Email.",
         "No migration, no new setting, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
       ]

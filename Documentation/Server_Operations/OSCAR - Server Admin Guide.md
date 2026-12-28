@@ -308,7 +308,7 @@ Node's defaults. The server says what it was given in one line at its start,
 | `SMTP_SECURE` | `false` | Use TLS (`true` for port 465) |
 | `SMTP_USER` | (unset) | SMTP username |
 | `SMTP_PASS` | (unset) | SMTP password |
-| `SMTP_FROM` | `OSCAR Platform <noreply@oscar.uic.org>` | From header for emails: `Name <address>`, or the address alone. Since server 1.11.687 a value that is not one address (quotation marks kept around the whole value, a name without an address, text after the address) sends no e-mail, and *Send Test Email* answers `Invalid sender` |
+| `SMTP_FROM` | `OSCAR Platform <noreply@oscar.uic.org>` | From header for emails: `Name <address>`, or the address alone. Since server 1.11.688 a value that is not one address (quotation marks kept around the whole value, a name without an address, text after the address) sends no e-mail, and *Send Test Email* answers `Invalid sender` |
 
 **Where the mail settings come from (server 1.11.565, #1363).** The mail
 server is part of the installation, as the encryption key is. *Server
