@@ -6,7 +6,7 @@
   },
   "public/js/checklist-config.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "public/js/dashboard.js": {

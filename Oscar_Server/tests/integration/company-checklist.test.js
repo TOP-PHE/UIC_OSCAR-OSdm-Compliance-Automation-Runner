@@ -27,6 +27,7 @@ const { run, get, all, colDecrypt } = require('../../src/db/db');
 const { storeFramework, frameworkConfigOf } = require('../../src/api/helpers/configurationStore');
 const { buildZip } = require('../../src/utils/zip');
 const { readDatafile } = require('../../src/api/helpers/catalogueSource');
+const { answersOfDocx } = require('../../src/utils/checklistAnswers');
 
 // #862 PR 2: the real write, which one test makes fail once.
 jest.mock('../../src/utils/datafileWrite', () => {
@@ -307,5 +308,114 @@ describe('#862 PR 2 the reference scenarios come with the checklist', () => {
     expect(res.body.scenarios.error).not.toMatch(/disk full/);
     expect(frameworkConfigOf(p4)).toBeTruthy();
     expect(get("SELECT status FROM checklist_import WHERE id = ?", [imp.import.id]).status).toBe('applied');
+  });
+});
+
+describe('#1778 a corrected checklist imported again', () => {
+  // The alpha checklist with one service sheet of its own, no journey.
+  const base = Object.fromEntries(Object.entries(answersOfDocx(ALPHA).answers).filter(([tag]) => !/^(svc|jrn)/.test(tag)));
+  const text = v => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  const control = ([tag, value]) => (value === true
+    ? `<w:sdt><w:sdtPr><w:tag w:val="${tag}"/><w14:checkbox><w14:checked w14:val="1"/></w14:checkbox></w:sdtPr><w:sdtContent><w:r><w:t>x</w:t></w:r></w:sdtContent></w:sdt>`
+    : `<w:sdt><w:sdtPr><w:tag w:val="${tag}"/><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>${text(value)}</w:t></w:r></w:sdtContent></w:sdt>`);
+  const filled = (product, number) => buildZip([{ name: 'word/document.xml', data: Buffer.from(`<w:document>${Object.entries({
+    ...base,
+    'svc1.product': product,
+    'svc1.service.1.origin': '8503000', 'svc1.service.1.destination': '8500010',
+    'svc1.service.1.departure': '08:02', 'svc1.service.1.arrival': '08:55', 'svc1.service.1.number': number,
+  }).map(control).join('')}</w:document>`) }]);
+  const WRONG = filled('Fast train, operator Example Rail (urn:uic:rics:9999)', 'X 1');
+  const RIGHT = filled('Fast train, operator urn:uic:rics:1185 (Example Rail).', 'Y 1');
+
+  const providers = {};
+  beforeAll(async () => {
+    for (const name of ['corrected', 'kept', 'failed']) {
+      const id = uuidv4();
+      providers[name] = id;
+      run(`INSERT INTO companies (id, name, slug, parent_id) VALUES (?, ?, ?, ?)`, [id, `cl-${name}`, `cl-${name}`, companyId]);
+      const first = (await upload(WRONG, { provider: id })).body;
+      const applied = await call('post', `${BASE}/${first.import.id}/apply`, { provider: id, body: { hash: first.hash } });
+      expect(applied.body.scenarios.copied.length).toBeGreaterThan(20);
+    }
+  });
+  const trainsOf = id => all("SELECT id, label, data FROM test_resources WHERE company_id = ? AND resource_type = 'TRAIN'", [id])
+    .map(r => ({ ...r, data: JSON.parse(colDecrypt(r.data)) }));
+  // The train numbers the trips of the data file name.
+  const numbersOf = async id => new Set((await readDatafile(id)).tripRequirements.flatMap(t => [t.trip, ...(t.legs || [])]).map(b => b?.vehicleNumber).filter(Boolean));
+  const applyRight = async (provider, choices = {}) => {
+    const imported = (await upload(RIGHT, { provider })).body;
+    const shown = (await call('get', `${BASE}/${imported.import.id}/preview?${new URLSearchParams(choices)}`, { provider })).body;
+    return { imported, shown, res: await call('post', `${BASE}/${imported.import.id}/apply`, { provider, body: { hash: shown.hash, ...choices } }) };
+  };
+
+  test('the preview says what it corrects, and the apply does it: one train, the trips on it', async () => {
+    const provider = providers.corrected;
+    const [before] = trainsOf(provider);
+    const scenariosBefore = (await readDatafile(provider)).scenarios.map(s => s.code);
+    expect(await numbersOf(provider)).toEqual(new Set(['X 1']));
+    const imported = (await upload(RIGHT, { provider })).body;
+    expect(imported.testData).toMatchObject({ add: [], remove: [], corrections: { choice: 'replace', left: [] } });
+    expect(imported.testData.corrections.sets).toEqual([{
+      type: 'TRAIN', label: before.label, what: ['operator urn:uic:rics:9999 → urn:uic:rics:1185', 'train X 1 08:02–08:55 → Y 1 08:02–08:55'],
+    }]);
+    expect(imported.trips.choice).toBe('correct');
+    expect(imported.trips.changes.length).toBeGreaterThan(5);
+    for (const c of imported.trips.changes) {
+      expect(Object.keys(c).sort()).toEqual(['scenarios', 'what']);
+      for (const code of c.scenarios) expect(scenariosBefore).toContain(code);
+    }
+    // Nothing is written by the preview.
+    expect(trainsOf(provider)).toEqual([before]);
+    expect(await numbersOf(provider)).toEqual(new Set(['X 1']));
+
+    const res = await call('post', `${BASE}/${imported.import.id}/apply`, { provider, body: { hash: imported.hash } });
+    expect(res.status).toBe(200);
+    expect(res.body.testData).toMatchObject({ trains_added: 0, corrected: 1 });
+    expect(res.body.trips).toEqual({ choice: 'correct', corrected: imported.trips.changes.length });
+    const after = trainsOf(provider);
+    expect(after).toHaveLength(1);
+    expect(after[0].id).toBe(before.id);
+    expect(after[0].data).toMatchObject({ operatorCode: 'urn:uic:rics:1185', services: [{ vehicleNumber: 'Y 1' }] });
+    expect(await numbersOf(provider)).toEqual(new Set(['Y 1']));
+    expect((await readDatafile(provider)).scenarios.map(s => s.code)).toEqual(scenariosBefore);
+    // Imported once more: nothing is left to correct.
+    const again = (await upload(RIGHT, { provider })).body;
+    expect(again.testData).toMatchObject({ add: [], alreadyThere: 1, corrections: { sets: [], left: [] } });
+    expect(again.trips).toEqual({ choice: 'correct', changes: [] });
+  });
+
+  test('kept when asked: each choice has its own hash, any other value is refused', async () => {
+    const provider = providers.kept;
+    const { imported, shown, res } = await applyRight(provider, { corrections: 'keep', trips: 'keep' });
+    expect(shown.hash).not.toBe(imported.hash);
+    expect(shown.testData.corrections).toMatchObject({ choice: 'keep', sets: [expect.anything()] });
+    expect(shown.testData.add).toEqual([expect.objectContaining({ operator: 'urn:uic:rics:1185', services: ['Y 1 08:02–08:55'] })]);
+    expect(res.status).toBe(200);
+    expect(res.body.trips).toEqual({ choice: 'keep', corrected: 0 });
+    expect(trainsOf(provider).map(t => t.data.services[0].vehicleNumber).sort()).toEqual(['X 1', 'Y 1']);
+    expect(await numbersOf(provider)).toEqual(new Set(['X 1']));
+
+    const next = (await upload(RIGHT, { provider })).body;
+    const apply = body => call('post', `${BASE}/${next.import.id}/apply`, { provider, body: { hash: next.hash, ...body } });
+    for (const query of ['corrections=all', 'trips=all']) {
+      expect((await call('get', `${BASE}/${next.import.id}/preview?${query}`, { provider })).status).toBe(400);
+    }
+    expect((await apply({ trips: 'all' })).status).toBe(400);
+    expect((await apply({ corrections: 'keep' })).status).toBe(409);
+    expect((await apply({ trips: 'keep' })).status).toBe(409);
+    // The wrong set and the right one are both there now: the wrong one goes.
+    expect((await apply({})).body.trips.corrected).toBeGreaterThan(5);
+    expect(trainsOf(provider).map(t => t.data.services[0].vehicleNumber)).toEqual(['Y 1']);
+    expect(await numbersOf(provider)).toEqual(new Set(['Y 1']));
+  });
+
+  test('trips that cannot be written: the Test Data is applied and the answer says so', async () => {
+    datafileWrite.writeDatafile.mockRejectedValueOnce(new Error('disk full'));
+    const { res } = await applyRight(providers.failed);
+    expect(res.status).toBe(200);
+    expect(res.body.trips).toMatchObject({ corrected: 0, error: expect.stringMatching(/not corrected.*correct the trips in Test Config/) });
+    expect(res.body.trips.error).not.toMatch(/disk full/);
+    expect(trainsOf(providers.failed)[0].data.services[0].vehicleNumber).toBe('Y 1');
+    expect(await numbersOf(providers.failed)).toEqual(new Set(['X 1']));
   });
 });

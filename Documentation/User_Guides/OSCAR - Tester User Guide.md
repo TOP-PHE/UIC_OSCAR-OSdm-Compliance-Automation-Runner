@@ -600,8 +600,14 @@ checklist** pick the filled `.docx`.
     question;
   - each Test Framework setting that would change (now / after);
   - the trains and journeys the Test Data would gain, those already there,
-    and, if you choose **replace them**, those removed;
-  - the reference scenarios that would be copied (step 3).
+    and, if you choose **replace them**, those removed. Each train set is
+    shown with the **operator code**, the **train numbers** and the times read
+    from the checklist: look at them here, a wrong one is seen before the
+    first run;
+  - what an earlier checklist set up and this one gives otherwise (see
+    *When the provider's answers change*, below);
+  - the reference scenarios that would be copied, each with the train or the
+    journey it goes on (step 3).
 - **Apply these changes** asks for a confirmation, then writes exactly what
   was shown. If someone changed the Test Framework or the Test Data in the
   meantime, OSCAR shows the new preview instead and changes nothing.
@@ -614,6 +620,11 @@ checklist** pick the filled `.docx`.
   - Each service sheet of Part B gives a train set per route, with its
     services, days, ticket type, classes and accommodations.
   - Each journey sold in Part C gives a journey on those trains.
+  - The operator code is the URN after the word *operator*, in brackets or
+    not: "operator urn:uic:rics:1185 (Example Rail)" and "operator Example
+    Rail (urn:uic:rics:1185)." give the same code. When a code starts with
+    `urn:uic:rics:` and is not followed by four letters or digits, the box
+    says so; it is a remark, and the code is kept as written.
   - Times get the UTC offset of the station's country. A station without a
     7-digit UIC code keeps its local time, and the box says so.
 - **Every import is kept with its date** (list *Imports kept*): who imported
@@ -621,6 +632,16 @@ checklist** pick the filled `.docx`.
   encrypted, never the API and contact answers, and not the file itself.
   The checklist applied is also the one the AI analysis is told about (§2.4).
 - The endpoint and the credentials are not changed.
+
+**Check the trains with the provider.** Once a checklist is applied, the box
+shows **Trains of the Test Data**: every train set with what was read. **Check
+these trains with the provider** asks its API for offers on each route (three
+days, then once more at the time of a train not seen) and writes under each
+train set what differs: a train not found and the one the provider runs at
+that time, a number written another way or in another alphabet, another
+operator, another day. It needs the endpoint and your credentials (📡 API
+Config), and changes no train and no scenario. A difference is corrected in the
+checklist, imported again, or in Test Data.
 
 Read the Test Framework once after applying (§3.1). It is the *menu* that
 every scenario is checked against, and a wrong tick there decides what is
@@ -676,7 +697,10 @@ What decides which scenarios you get:
     framework).
 
   The card and product entries take the first declared reduction card,
-  product or group product.
+  product or group product. The group that is too large
+  (`NHF_SALE_GROUP_TOO_LARGE`) is one adult more than the first group
+  product's maximum: adults only, so it is too large whether or not your
+  tariff counts a child as half a person, or not at all.
 
 On the copy, OSCAR adapts each scenario to the provider:
 - the OSDM version becomes the framework's;
@@ -736,8 +760,27 @@ Run (§5) and read the report (§6). A failure is not always the provider's:
 Ask for the checklist again, filled in where it changed, and import it. The
 preview shows only what moved: the answers, the framework settings and the
 trains. With **copy them**, it also lists the reference scenarios that the new
-declarations allow and that you do not have yet. Your own scenarios and your
-edits to the copies are never changed.
+declarations allow and that you do not have yet.
+
+**A corrected train replaces the wrong one.** When an earlier checklist gave a
+train set and this one gives it otherwise on the same route (another operator
+code, another number, another time), the box lists both corrections, each
+ticked and each with what changes ("operator … → …"):
+- **replace what an earlier checklist set up**: the train set takes the new
+  values. The journeys you made on it stay on it. Untick to keep the old set
+  and add the new one beside it.
+- **correct the trips of your scenarios that still hold those values**, with
+  how many scenarios use each trip and the first of their codes. Untick to
+  leave them.
+
+What OSCAR does not touch: a train set or a trip you changed by hand, and a
+route the new checklist does not give (it may come from another checklist).
+A train set is also left, and the box says why, when a journey you made runs on
+a train the new checklist no longer has. Nothing else of your scenarios
+changes: the copies you edited stay as they are.
+
+**replace them** remains the way to start over: every train and journey of the
+Test Data is removed first, those you added by hand included.
 
 #### Without a checklist
 

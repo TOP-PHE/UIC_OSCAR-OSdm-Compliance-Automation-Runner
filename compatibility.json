@@ -4,6 +4,30 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.755",
+      "date": "2026-12-28",
+      "server": "1.11.702",
+      "collection": "OTST_V2.0.301",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.702 (#1728, ninth piece, first cut): Test Config's script is two files. The end of public/js/scenarios.js, the three delegates of the page with the tables they read and the page's first load, is public/js/scenarios-events.js, moved as it was; scenarios.html loads it straight after scenarios.js. Nothing changes for a user. Collection unchanged."
+      ]
+    },
+    {
+      "release": "2026.754",
+      "date": "2026-12-28",
+      "server": "1.11.701",
+      "collection": "OTST_V2.0.301",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.701 (#1777, #1778, #1779): a provider's set-up checklist, corrected and imported again, corrects the train sets, the journeys and the trips an earlier checklist set up and this one gives otherwise, where a corrected train was added beside the wrong one; both corrections are listed in the preview and can be refused. A URN no longer keeps the bracket or the full stop written after it. The preview shows the operator, the train numbers and the times read, and the box offers to check the trains of the Test Data with the provider, on a click only.",
+        "Collection OTST_V2.0.301 (#1780): the reference scenario NHF_SALE_GROUP_TOO_LARGE is described as a group of adults; the server makes the party so, whatever the way a tariff counts children. A copy made before keeps its passengers. No request, check or data file of the collection changes.",
+        "No migration, no setting, nothing to do on a server. Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.753",
       "date": "2026-12-28",
       "server": "1.11.700",
