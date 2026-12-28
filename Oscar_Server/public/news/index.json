@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-28-server-config-what-runs",
+    "date": "December 28, 2026",
+    "tag": "Improvement",
+    "title": "Server Config says what really runs, and lists the open-source components",
+    "summary": "For administrators: the Server Information card now shows the server's real version, its release and its collection, the Bruno CLI, SQLite and the system the server runs on. A new panel lists every open-source component with its version and its licence, and downloads as a workbook.",
+    "content": "The Server Information card of Admin → Server Config showed \"Version 1.0.0\" and \"Platform linux\". The first was a value written when the page was made and never changed; the second named no system.\n\nThe card now says what answers: the server's own version, the release and the collection it runs, Node.js, the Bruno CLI that runs every test, SQLite, and under them the system the server runs on, where it is deployed, the size of the database and the image the deployment names. In a container the system shown is the image's, not the machine's: the machine's own system is read on the machine.\n\nA button, Open-source components, opens a panel that lists what the server carries: its own packages, Bruno's, what Node.js carries, the script kept for the pages and the system packages of the image. Each line gives the name, the version and the licence the component states for itself. A search finds a name, a version or a licence, and Download gives the list as a workbook, for an auditor or when a security advisory names a component.\n\nThe list is for administrators only. It is read from what is installed on the server, so it is always the running version's.\n\nNo action is required."
+  },
+  {
     "id": "2026-12-27-report-files-stored-compressed",
     "date": "December 27, 2026",
     "tag": "Improvement",

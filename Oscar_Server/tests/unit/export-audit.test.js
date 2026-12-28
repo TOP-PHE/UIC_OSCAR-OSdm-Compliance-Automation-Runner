@@ -263,6 +263,7 @@ describe('the source: a file is named in an answer through asDownload()', () => 
     coverageReport: { 'api/routes/company-coverage-reports.js': 1 },
     aiAnalysis: { 'api/routes/company-ai-analysis-results.js': 1 },
     testRequestResults: { 'api/routes/api-test-requests.js': 2 },
+    components: { 'api/routes/admin-components.js': 1 },
   };
   const CALL = /\b(?:asDownload|noteExport)\(\s*req,\s*(?:res,\s*)?([^,)]+)/g;
 

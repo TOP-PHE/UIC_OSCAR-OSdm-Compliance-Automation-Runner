@@ -68,9 +68,10 @@ const writes = administratorWrites();
 const asking = writes.filter((route) => route.chain.some((name) => GUARDS.has(name)));
 
 describe('the administrator\'s routes that write', () => {
-  test('server.js mounts the four routers this test reads', () => {
+  test('server.js mounts the five routers this test reads', () => {
     const files = [...SERVER.matchAll(MOUNT)].map((m) => m[2]).sort();
-    expect(files).toEqual(['admin', 'admin-account-review', 'admin-audit-trail', 'admin-simulator']);
+    // admin-components (#1757) has no route that writes: it is read with the others so that one added there is met.
+    expect(files).toEqual(['admin', 'admin-account-review', 'admin-audit-trail', 'admin-components', 'admin-simulator']);
     expect(writes.length).toBeGreaterThanOrEqual(26);
   });
 
