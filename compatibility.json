@@ -4,6 +4,19 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.741",
+      "date": "2026-12-28",
+      "server": "1.11.690",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.690 (#1728, second piece): what reads a line of a run's output is a file of its own, src/worker/logParser.js: inferLevel(), which gives a line its level, and the LogParser class, which says of each line its suite, request, scenario, category and HTTP status. The 202 lines were moved as they were from src/worker/runner.js, which takes the two by name and still exports them.",
+        "Behaviour unchanged. The runner.js of before and the files of now read the same 331,893 lines in 532 streams (what the Bruno CLI printed for 66 scenarios on a local simulator, as printed and in seeded variants): the same answer, level and parser state for every line. Every line of the new file was run by these streams.",
+        "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.740",
       "date": "2026-12-28",
       "server": "1.11.689",
@@ -11,8 +24,8 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.689 (#1728, second piece): what reads a line of a run's output is a file of its own, src/worker/logParser.js: inferLevel(), which gives a line its level, and the LogParser class, which says of each line its suite, request, scenario, category and HTTP status. The 202 lines were moved as they were from src/worker/runner.js, which takes the two by name and still exports them.",
-        "Behaviour unchanged. The runner.js of before and the files of now read the same 331,893 lines in 532 streams (what the Bruno CLI printed for 66 scenarios on a local simulator, as printed and in seeded variants): the same answer, level and parser state for every line. Every line of the new file was run by these streams.",
+        "Server 1.11.689 (#1728, first piece): the list of the database's migrations is a file of its own, src/db/migrations.js, where it was 1,411 of the 2,221 lines of src/db/db.js. No migration changed: the 75 entries are the same bytes as before, and db.js applies them as before; it gives the list its connection, its key and its two helpers through migrationsFor(). A new migration is a new entry at the end of that file.",
+        "Behaviour unchanged. The db.js of before and the two files of now were started on the same 2,334 databases (a new one; the 61 states a database went through from migration 12 to migration 76, with seeded rows, with statistics, with tables or an index gone; the newest one told that only the first k migrations ran; rows of the kind the data conversions read; each statement failing in turn): the same statements with the same values and answers, the same lines printed, the same error, the same database after. Every line of the new file was run by these cases.",
         "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
       ]
     },
@@ -24,9 +37,9 @@
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
-        "Server 1.11.688 (#1728, first piece): the list of the database's migrations is a file of its own, src/db/migrations.js, where it was 1,411 of the 2,221 lines of src/db/db.js. No migration changed: the 75 entries are the same bytes as before, and db.js applies them as before; it gives the list its connection, its key and its two helpers through migrationsFor(). A new migration is a new entry at the end of that file.",
-        "Behaviour unchanged. The db.js of before and the two files of now were started on the same 2,334 databases (a new one; the 61 states a database went through from migration 12 to migration 76, with seeded rows, with statistics, with tables or an index gone; the newest one told that only the first k migrations ran; rows of the kind the data conversions read; each statement failing in turn): the same statements with the same values and answers, the same lines printed, the same error, the same database after. Every line of the new file was run by these cases.",
-        "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+        "Server 1.11.688: maintenance (#1756, Dependabot's pull request, brought unchanged). nodemailer 11.1.0 in place of 10.6.10: a new major of the library that sends every e-mail of the server. No code of the server, the collection or the simulator changes. The major changes how an address is read, and nothing of how a message is sent: the files of the library that speak to a mail server are the same byte for byte in the two versions. SMTP_FROM is Name <address> or the address alone: with a value that is not one address (quotation marks kept around the whole value, a name without an address, text after the address) no e-mail is sent any more, where 10.6.10 sent under a sender it made up or with none, and Send Test Email answers Invalid sender. The default and the forms the guides give are read as before, and so is every recipient address without a quoted local part (21,606 drawn addresses that express-validator's isEmail accepts, read the same by both versions).",
+        "Both versions were run through mailer.js against a mail server of the test on the loopback address, with STARTTLS and a certificate of the test: 28 cases, 24 the same line for line, the 4 others being the sender settings above. mailer-smtp.test.js (28 tests) keeps that check in the suite, with the installed library. Not verified: a real mail server. After the release that carries this version, on the production server: Admin, Server Config, Send Test Email.",
+        "No migration, no new setting, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
       ]
     },
     {
