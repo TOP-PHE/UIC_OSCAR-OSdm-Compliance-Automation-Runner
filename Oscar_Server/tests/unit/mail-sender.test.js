@@ -212,7 +212,7 @@ describe('the hint of Server Config', () => {
 
     // A line break or a control character of the value is not in the hint.
     jest.spyOn(MailComposer.prototype, 'compile').mockImplementation(() => { throw new Error('the library failed'); });
-    const broken = senderHint('A name\r\non two lines,\u0000\u0007  \tand no address\u007f');
+    const broken = senderHint('A name\r\non two lines,\u0000\u0007  \tand\u001b\u000e no address\u007f');
     expect(broken.endsWith('What the library refuses: A name on two lines, and no address')).toBe(true);
   });
 });

@@ -68,8 +68,10 @@ function refusedSender(value) {
 }
 
 // One short line of what the library refuses, for a page to show as text.
+// White space and the control characters: \s already holds tab to carriage
+// return (U+0009 to U+000D), so the two ranges name the others.
 function shown(text) {
-  const line = text.replaceAll(/[\s\u0000-\u001f\u007f]+/g, ' ').trim();
+  const line = text.replaceAll(/[\s\u0000-\u0008\u000e-\u001f\u007f]+/g, ' ').trim();
   return line.length > SHOWN_MAX ? `${line.slice(0, SHOWN_MAX)}…` : line;
 }
 
