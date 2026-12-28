@@ -15,7 +15,9 @@
  * sent, and delivers nothing.
  *
  * smtpStandIn(options) answers the stand-in once it listens:
- *   starttls   { key, cert }: STARTTLS is offered, and no AUTH before it
+ *   starttls   { key, cert }: STARTTLS is offered, and no AUTH before it;
+ *              with neither this nor tlsFirst the stand-in has no TLS: AUTH
+ *              is offered at once and a STARTTLS command is refused (502)
  *   tlsFirst   { key, cert }: TLS from the first byte (SMTP_SECURE=true)
  *   mechanisms what AUTH offers (default PLAIN and LOGIN)
  *   accounts   { user: pass }: who may sign in (default: anyone)
@@ -60,7 +62,11 @@ function signedIn(options, session) {
 // one of these.
 const COMMANDS = new Map(Object.entries({
   EHLO: (options, session) => ({ lines: capabilities(options, session) }),
-  STARTTLS: () => ({ lines: ['220 2.0.0 Ready to start TLS'], then: 'tls' }),
+  STARTTLS: (options, session) => {
+    // Asked of a mail server that has none, or a second time: refused.
+    if (!options.starttls || session.tls) return { lines: ['502 5.5.1 Command not implemented'] };
+    return { lines: ['220 2.0.0 Ready to start TLS'], then: 'tls' };
+  },
   AUTH: (options, session, line) => {
     const [, mechanism, first] = line.split(' ');
     if (mechanism === 'PLAIN') {

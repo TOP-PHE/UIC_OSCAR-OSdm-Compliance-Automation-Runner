@@ -27,6 +27,8 @@ const fs   = require('fs');
 const os   = require('os');
 const path = require('path');
 
+const yaml = require('js-yaml');
+
 const { run } = require('../../src/db/db');
 const am = require('../../src/utils/alertmanagerConfig');
 
@@ -108,14 +110,72 @@ describe('renderConfig — happy path', () => {
     expect(yaml).toContain("repeat_interval: '1h'");   // nested (critical)
   });
 
-  test('SMTP_SECURE=true → smtp_require_tls: false (port 465 implicit-TLS path)', () => {
-    setConfig('SMTP_SECURE', 'true');
-    expect(am.renderConfig()).toMatch(/smtp_require_tls:\s+false/);
-  });
+  // The alert e-mails follow the rule of the server's own (mailer.js): an
+  // encrypted connection, or nothing is sent. What each Alertmanager then
+  // does with these lines was run against the tests' mail server: the
+  // developer note access-and-sessions.md has it.
+  describe('the connection to the mail server', () => {
+    const tlsLines = () => am.renderConfig().split('\n').filter((line) => /tls/i.test(line));
+    const global = () => yaml.load(am.renderConfig()).global;
+    const STARTTLS = ['  smtp_require_tls:   true'];
+    const TLS_FIRST = ['  smtp_require_tls:   true', '  smtp_force_implicit_tls: true'];
 
-  test('SMTP_SECURE=false → smtp_require_tls: true (STARTTLS on 587)', () => {
-    setConfig('SMTP_SECURE', 'false');
-    expect(am.renderConfig()).toMatch(/smtp_require_tls:\s+true/);
+    test.each([['false'], ['no'], ['TRUE'], ['1']])('SMTP_SECURE "%s": STARTTLS is required, and the file says nothing of TLS from the first byte', (value) => {
+      setConfig('SMTP_SECURE', value);
+      expect(tlsLines()).toEqual(STARTTLS);
+      expect(global().smtp_require_tls).toBe(true);
+      expect(global()).not.toHaveProperty('smtp_force_implicit_tls');
+    });
+
+    test('SMTP_SECURE not set: the same', () => {
+      clearConfig('SMTP_SECURE');
+      expect(tlsLines()).toEqual(STARTTLS);
+      expect(global()).not.toHaveProperty('smtp_force_implicit_tls');
+    });
+
+    // Left to itself Alertmanager starts TLS at the first byte on port 465
+    // only: the line makes it so on the port named.
+    test.each([['465'], ['2465'], ['587']])('SMTP_SECURE=true, port %s: TLS from the first byte on that port', (port) => {
+      setConfig('SMTP_SECURE', 'true');
+      setConfig('SMTP_PORT', port);
+      expect(tlsLines()).toEqual(TLS_FIRST);
+      expect(global()).toMatchObject({
+        smtp_smarthost: `smtp-relay.brevo.com:${port}`,
+        smtp_require_tls: true,
+        smtp_force_implicit_tls: true,
+      });
+    });
+
+    test.each([['true'], ['false']])('SMTP_SECURE=%s: no file allows a connection that is not encrypted', (value) => {
+      setConfig('SMTP_SECURE', value);
+      expect(am.renderConfig()).not.toMatch(/tls\w*:\s*false/);
+      expect(Object.entries(global()).filter(([key]) => /tls/.test(key)).map(([, v]) => v)).not.toContain(false);
+    });
+
+    // An installation on STARTTLS, production's among them, gets the file
+    // of before this change: every line of the block, as it was written.
+    test('with STARTTLS the block is the one of before, line for line', () => {
+      const text = am.renderConfig();
+      const block = text.slice(text.indexOf('global:\n'), text.indexOf('\nroute:\n'));
+      expect(block).toBe([
+        'global:',
+        '  resolve_timeout: 5m',
+        "  smtp_smarthost:     'smtp-relay.brevo.com:587'",
+        "  smtp_from:          'OSCAR Alerts <noreply@example.org>'",
+        "  smtp_auth_username: 'user@smtp-brevo.com'",
+        "  smtp_auth_password: 'xsmtpsib-secret'",
+        '  smtp_require_tls:   true',
+        '',
+      ].join('\n'));
+    });
+
+    // The receiver takes the block's settings: none of its own, which would
+    // win over them.
+    test('the receiver names no TLS setting of its own', () => {
+      setConfig('SMTP_SECURE', 'true');
+      const admins = yaml.load(am.renderConfig()).receivers.find((r) => r.name === 'oscar-admins');
+      expect(Object.keys(admins.email_configs[0]).sort()).toEqual(['headers', 'send_resolved', 'to']);
+    });
   });
 
   test('embeds the auto-generated header banner', () => {
