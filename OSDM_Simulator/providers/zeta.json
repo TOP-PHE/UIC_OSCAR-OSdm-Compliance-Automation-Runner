@@ -31,6 +31,15 @@
     "perPassengerFrom": "urn:uic:stn:0000096",
     "perLegFrom": "urn:uic:stn:0000095"
   },
+  "throughTickets": {
+    "regulatedFrom": "urn:uic:stn:0000011",
+    "taggedFrom": "urn:uic:stn:0000012",
+    "tag": "RESPLUS",
+    "partners": [
+      { "ref": "urn:x_osdm_simulator:carrier:meridian", "name": "Meridian Rail (simulated partner)", "agreement": "CIT_AJC" },
+      { "ref": "urn:x_osdm_simulator:carrier:citybus", "name": "Citybus (simulated urban bus)", "mode": "BUS" }
+    ]
+  },
   "requestOptions": {
     "from": "urn:uic:stn:0000078",
     "members": {

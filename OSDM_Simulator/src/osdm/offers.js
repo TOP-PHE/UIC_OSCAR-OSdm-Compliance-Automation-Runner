@@ -48,12 +48,13 @@ const persons = require('./persons');
 const ticketing = require('./ticketing');
 const { horizonProblem } = require('./salesHorizon');
 const ageTariffs = require('./ageTariffs');
-const { fareOffersOf, fareClassesOf, asksOnlyFares, noFareOfferProblem, nearbyStopsOf, nearbyTripOffers, asksFares: asksFareAdmissions } = require('./fares');
+const { fareOffersOf, fareClassesOf, asksOnlyFares, noFareOfferProblem, nearbyStopsOf, nearbyTripOffers, asksFares: asksFareAdmissions, sectionsOf } = require('./fares');
 const { nonTripFareOffersOf, nonTripFareProductsOf, withoutFareTags } = require('./nonTripFares');
 const { withOfferConditions } = require('./afterSales');
 const nonTrip = require('./nonTrip');
 const network = require('./network');
 const replacements = require('./replacements');
+const throughTickets = require('./throughTickets');
 
 const MAX_PASSENGERS = 19;
 const MAX_TRIPS = 4;
@@ -217,16 +218,18 @@ function categoryOf(service) {
   return out;
 }
 
-function buildLeg({ from, to, start, end, vehicleNumber, category = PRODUCT_CATEGORY, ptMode = 'TRAIN' }, provider) {
+function buildLeg({ from, to, start, end, vehicleNumber, category = PRODUCT_CATEGORY, ptMode = 'TRAIN', partner = null }, provider) {
+  // #1643: a leg that names a partner of this provider is run by it.
+  const carrier = partner || provider.carrier;
   return {
     timedLeg: {
       start: { stopPlaceRef: from, stopPlaceName: stopName(from.stopPlaceRef), serviceDeparture: { timetabledTime: isoAt(start.ms, start.offset) } },
       end: { stopPlaceRef: to, stopPlaceName: stopName(to.stopPlaceRef), serviceArrival: { timetabledTime: isoAt(end.ms, end.offset) } },
       service: {
-        mode: { ptMode },
+        mode: { ptMode: partner?.mode || ptMode },
         productCategory: category,
         vehicleNumbers: [vehicleNumber],
-        carriers: [{ ref: provider.carrier.ref, name: provider.carrier.name }],
+        carriers: [{ ref: carrier.ref, name: carrier.name }],
       },
       duration: isoDuration(end.ms - start.ms),
     },
@@ -373,6 +376,7 @@ function tripFromSpecification(spec, provider) {
       end: instant(timed.end.serviceArrival?.timetabledTime, `legs[${i}].end.serviceArrival`, provider),
       vehicleNumber: typeof numbers[0] === 'string' && numbers[0].length > 0 && numbers[0].length <= 20 ? numbers[0] : '1000',
       category: categoryOf(timed.service),
+      partner: throughTickets.partnerNamed(timed.service, provider),
     }, provider);
   });
   return finishTrip(legs, spec.externalRef, provider);
@@ -665,6 +669,8 @@ function buildOffer({ trip, inboundTrip, passengers, flexibility, travelClass, f
     products: [{ productId: part.product.id, legIds: part.legIds }],
     availableFulfillmentOptions: fulfillmentOptions,
     isReservationRequired: false,
+    // #1643: the regulatory conditions and the through-ticket tags of a through trip.
+    ...throughTickets.membersOf(t),
   })));
   const products = [...new Map(admissionOfferParts.map((part) => [part.summaryProductId, null])).keys()]
     .map((id) => [product, productOf(flexibility, 'SECOND', provider), upgradeProductOf(flexibility, provider)].find((p) => p.id === id));
@@ -829,14 +835,17 @@ function inCurrency(provider, criteria) {
 // The offers of each trip (or pair of trips), class and tariff, and what the
 // simulator remembers of each.
 function offersOfPairs(pairs, ctx) {
-  const { classes, flexibilities, collective, passengers, refusals, fulfillmentOptions, provider, nowMs, shortLivedMs } = ctx;
+  const { classes, flexibilities, collective, passengers, refusals, fulfillmentOptions, provider, nowMs, shortLivedMs, sections = [] } = ctx;
   const offers = [];
   const remembered = [];
   for (const { trip, inboundTrip } of pairs) {
     const covered = inboundTrip ? [trip, inboundTrip] : [trip];
+    // #1643: of a through trip, the legs this provider sells; no offer when it sells none.
+    const sold = covered.map((t) => throughTickets.soldPartOf(t, provider, sections));
+    if (sold.includes(null)) continue;
     for (const travelClass of classes) {
       for (const flexibility of flexibilities.filter((f) => isOffered(f, { collective, passengers, covered, travelClass, refusals, provider }))) {
-        const offer = buildOffer({ trip, inboundTrip, passengers, flexibility, travelClass, fulfillmentOptions, provider, nowMs, lifetimeMs: shortLivedMs || OFFER_LIFETIME_MS });
+        const offer = buildOffer({ trip: sold[0], inboundTrip: sold[1], passengers, flexibility, travelClass, fulfillmentOptions, provider, nowMs, lifetimeMs: shortLivedMs || OFFER_LIFETIME_MS });
         offers.push(offer);
         remembered.push({ offer, trips: covered, passengers, oneFulfillment: flexibility.group?.oneFulfillment === true, shortLivedMs });
       }
@@ -1061,6 +1070,7 @@ function buildOfferCollection(asked, providerAsIs, realNowMs, known = {}) {
   const productsAsked = !asksOnlyFares(criteria);
   const built = offersOfPairs(beyondHorizon || !productsAsked ? [] : pairs, {
     classes, flexibilities, collective, passengers, refusals, fulfillmentOptions, provider, nowMs, shortLivedMs,
+    sections: sectionsOf(body),
   });
   const { remembered } = built;
   applyStopPlaceVariants(trips, provider, built.offers, remembered);
