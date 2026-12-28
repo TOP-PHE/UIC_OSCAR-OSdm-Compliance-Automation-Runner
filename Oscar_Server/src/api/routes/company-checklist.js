@@ -13,8 +13,8 @@
  *
  *   GET  /v1/company/checklists                    — the imports kept, newest first
  *   POST /v1/company/checklists                    — import a filled checklist (.docx, field "checklist"); changes nothing
- *   GET  /v1/company/checklists/:id/preview        — what applying it would change (?testData=add|replace&scenarios=copy|none)
- *   POST /v1/company/checklists/:id/apply          — apply it: { hash, testData, scenarios }, the hash of the preview shown
+ *   GET  /v1/company/checklists/:id/preview        — what applying it would change (?testData=add|replace&corrections=replace|keep&trips=correct|keep&scenarios=copy|none)
+ *   POST /v1/company/checklists/:id/apply          — apply it: { hash, testData, corrections, trips, scenarios }, the hash of the preview shown
  *   POST /v1/company/checklists/:id/discard        — set it aside
  *
  * Test Managers of the company or provider (X-Provider-Id). Each import is
@@ -32,6 +32,11 @@
  * Test Data, under the data file lock; if that write fails, the framework and
  * the Test Data stay applied and the answer says the scenarios were not
  * copied, so they can be copied with Copy scenarios.
+ *
+ * #1778: what a checklist applied before set up, and this one gives
+ * otherwise, is corrected unless the Test Manager says no: the train sets
+ * (`corrections`) and the trips of the data file that still hold their values
+ * (`trips`). The rules are utils/checklistCorrections.js.
  */
 
 const crypto = require('node:crypto');
@@ -43,7 +48,7 @@ const { get, all, run, colDecrypt, colEncrypt } = db;
 const { requireAuth } = require('../middleware/auth');
 const { enforceTenant } = require('../middleware/tenant');
 const { auditLog, resolveCompanyScope, requireTestManager } = require('../helpers/shared');
-const { frameworkConfigOf, testResourcesOf, storeFramework, storeTestData } = require('../helpers/configurationStore');
+const { frameworkConfigOf, testResourcesOf, storeFramework, storeTestDataPlan } = require('../helpers/configurationStore');
 const CL = require('../../utils/checklistAnswers');
 const CC = require('../../utils/checklistConfiguration');
 const { isOsdmVersion } = require('../../utils/osdmVersion');
@@ -55,6 +60,7 @@ const { traceContextProblem } = require('../../../public/js/trace-context');
 // #1625: the time zone in which the provider counts its days.
 const { timeZoneProblem } = require('../../../public/js/provider-time-zone');
 const CS = require('../../utils/checklistScenarios');
+const K = require('../../utils/checklistCorrections');
 const { applyCopy } = require('../../utils/scenarioCopy');
 const { frameworkTemplateProblem } = require('../../utils/datafileTemplates');
 const { saveChecksRefusal } = require('../../utils/datafileSaveChecks');
@@ -75,8 +81,13 @@ const limiter = rateLimit({
 
 const MAX_UPLOAD = 5 * 1024 * 1024;
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-const MODES = Object.freeze(['add', 'replace']);
 const LISTED = 50;
+// #1778: the checklists applied before whose Test Data is recognised, the latest.
+const EARLIER = 20;
+// The choices of a preview and of the apply: the first of each is the default.
+const CHOICES = Object.freeze({
+  testData: ['add', 'replace'], corrections: ['replace', 'keep'], trips: ['correct', 'keep'], scenarios: CS.CHOICES,
+});
 
 class UploadRefusal extends Error {}
 
@@ -150,42 +161,90 @@ function previousOf(companyId) {
 const TRIPS = new Set(['TRAIN', 'JOURNEY']);
 const tripResources = companyId => testResourcesOf(companyId).filter(r => TRIPS.has(r.resource_type));
 
-// The reference scenarios a framework and Test Data would copy here, or
-// { unavailable } when the catalogue or the data file cannot be read.
-async function scenarioPlanFor(companyId, framework, resources) {
+// #1778: the Test Data the checklists applied here made, the latest first.
+function earlierOf(companyId) {
+  const applied = all(`SELECT answers_enc FROM checklist_import WHERE company_id = ? AND status = 'applied'
+                        ORDER BY decided_at DESC, imported_at DESC LIMIT ?`, [companyId, EARLIER]);
+  return CC.earlierTestData(applied.map(answersOf));
+}
+
+// What `make` answers, or { unavailable } when the catalogue or the data file
+// cannot be read.
+async function orUnavailable(make) {
   try {
-    const { catalogue, simulator } = readCatalogue();
-    const existingCodes = CS.codesOf(await readDatafile(companyId));
-    return CS.scenarioPlan({ catalogue, simulator, framework, testData: testDataChoices(resources), existingCodes });
+    return await make();
   } catch (err) {
     if (!(err instanceof Refusal)) throw err;
     return { unavailable: err.message };
   }
 }
 
-async function previewFor(companyId, row, mode, choice) {
+// The reference scenarios a framework and Test Data would copy here.
+const scenarioPlanFor = (companyId, framework, resources) => orUnavailable(async () => {
+  const { catalogue, simulator } = readCatalogue();
+  const existingCodes = CS.codesOf(await readDatafile(companyId));
+  return CS.scenarioPlan({ catalogue, simulator, framework, testData: testDataChoices(resources), existingCodes });
+});
+
+// #1778: the trips of the data file this checklist corrects.
+const tripPlanFor = (companyId, corrections) => orUnavailable(async () => ({
+  changes: corrections.length ? K.tripCorrections(await readDatafile(companyId), corrections) : [],
+}));
+
+async function previewFor(companyId, row, choices) {
   const previous = previousOf(companyId);
   const existing = testResourcesOf(companyId);
+  const how = { earlier: earlierOf(companyId), correct: choices.corrections === 'replace' };
   const preview = CC.previewOf({
     importId: row.id,
     answers: answersOf(row),
     previous: previous ? previous.answers : null,
     current: frameworkConfigOf(companyId),
     existing,
-    mode,
+    mode: choices.testData,
+    ...how,
   });
-  const plan = await scenarioPlanFor(companyId, preview.proposedFramework, CC.testDataAfter(existing, preview.incomingTestData, mode));
-  preview.scenarios = plan.unavailable ? { choice, unavailable: plan.unavailable } : CS.shownPlan(plan, choice);
+  const incoming = preview.incomingTestData;
+  const trips = await tripPlanFor(companyId, K.trainCorrections(how.earlier, incoming));
+  preview.trips = trips.unavailable ? { choice: choices.trips, unavailable: trips.unavailable }
+    : { choice: choices.trips, changes: trips.changes.map(({ scenarios, what }) => ({ scenarios, what })) };
+  const plan = await scenarioPlanFor(companyId, preview.proposedFramework, CC.testDataAfter(existing, incoming, choices.testData, how));
+  preview.scenarios = plan.unavailable ? { choice: choices.scenarios, unavailable: plan.unavailable } : CS.shownPlan(plan, choices.scenarios);
   preview.hash = CC.previewHash(preview);
-  return { preview, previous: previous ? previous.from : null };
+  return { preview, previous: previous ? previous.from : null, earlier: how.earlier };
+}
+
+// The Test Data of a preview, stored: worked out again, with ids of its own.
+function storeChecklistTestData(companyId, incoming, choices, earlier) {
+  const plan = K.planChecklistTestData(testResourcesOf(companyId), incoming, {
+    mode: choices.testData, earlier, correct: choices.corrections === 'replace', newId: () => crypto.randomUUID(),
+  });
+  return { ...storeTestDataPlan(companyId, plan, choices.testData), corrected: plan.corrected.length };
+}
+
+const companyFileOf = companyId => get('SELECT id, slug FROM companies WHERE id = ?', [companyId]);
+
+// #1778: correct the trips of the data file. Returns what the answer says.
+function correctTrips(req, companyId, corrections) {
+  return withDatafileLock(companyId, async () => {
+    const stored = await readDatafile(companyId);
+    const changes = K.tripCorrections(stored, corrections);
+    if (!changes.length) return { corrected: 0 };
+    const next = K.withCorrectedTrips(stored, changes);
+    const refusal = saveChecksRefusal(stored, next);
+    if (refusal) throw new Refusal(400, refusal);
+    await writeDatafile(companyFileOf(companyId), next);
+    auditLog(req.user.id, companyId, req.user.email, `checklist_trips_corrected:${changes.length}`, req);
+    return { corrected: changes.length };
+  });
 }
 
 // #862 PR 2: copy the reference scenarios the framework and Test Data now
 // stored allow, as Copy scenarios does. Returns what the answer says of them.
-function copyReferenceScenarios(req, companyId) {
+function copyReferenceScenarios(req, companyId, incoming) {
   return withDatafileLock(companyId, async () => {
     const stored = (await readDatafile(companyId)) || {};
-    const resources = tripResources(companyId);
+    const resources = K.checklistFirst(tripResources(companyId), incoming);
     const framework = frameworkConfigOf(companyId) || {};
     const { catalogue, simulator } = readCatalogue();
     const plan = CS.scenarioPlan({ catalogue, simulator, framework, testData: testDataChoices(resources), existingCodes: CS.codesOf(stored) });
@@ -197,8 +256,7 @@ function copyReferenceScenarios(req, companyId) {
     const templateRefusal = saveChecksRefusal(stored, result.datafile);
     if (templateRefusal) throw new Refusal(400, templateRefusal);
     if (!('scenariosToRun' in result.datafile)) result.datafile.scenariosToRun = [];
-    const company = get('SELECT id, slug FROM companies WHERE id = ?', [companyId]);
-    await writeDatafile(company, result.datafile);
+    await writeDatafile(companyFileOf(companyId), result.datafile);
     const toComplete = new Map(plan.copy.map(c => [c.code, c.toComplete]));
     const copied = result.copied.map(c => ({ ...c, toComplete: toComplete.get(c.from) || [] }));
     auditLog(req.user.id, companyId, req.user.email, `checklist_scenarios_copied:${copied.length}`, req);
@@ -238,27 +296,45 @@ router.post('/checklists', limiter, guard, parse, async (req, res) => {
   });
   auditLog(req.user.id, companyId, req.user.email, `checklist_imported:${id}`, req);
   const row = importOf(companyId, id);
-  res.status(201).json(shownPreview(row, await previewFor(companyId, row, 'add', 'copy')));
+  res.status(201).json(shownPreview(row, await previewFor(companyId, row, choicesOf({}).choices)));
 });
 
-const modeOf = value => (value === undefined ? 'add' : value);
-const choiceOf = value => (value === undefined ? 'copy' : value);
+// The choices of a request, its defaults filled in: { choices } or { refusal }.
+function choicesOf(source) {
+  const choices = {};
+  for (const [name, values] of Object.entries(CHOICES)) {
+    const value = source[name] === undefined ? values[0] : source[name];
+    if (!values.includes(value)) return { refusal: `"${name}" must be ${values.join(' or ')}.` };
+    choices[name] = value;
+  }
+  return { choices };
+}
 
 router.get('/checklists/:id/preview', limiter, guard, async (req, res) => {
   const row = importOf(req.checklistCompany, req.params.id);
   if (!row) return problem(res, 404, 'Not Found', 'No such checklist here.');
-  const mode = modeOf(req.query.testData);
-  if (!MODES.includes(mode)) return problem(res, 400, 'Bad Request', '"testData" must be add or replace.');
-  const choice = choiceOf(req.query.scenarios);
-  if (!CS.CHOICES.includes(choice)) return problem(res, 400, 'Bad Request', '"scenarios" must be copy or none.');
-  res.json(shownPreview(row, await previewFor(req.checklistCompany, row, mode, choice)));
+  const { choices, refusal } = choicesOf(req.query);
+  if (refusal) return problem(res, 400, 'Bad Request', refusal);
+  res.json(shownPreview(row, await previewFor(req.checklistCompany, row, choices)));
 });
 
+// #1778: what the apply's answer says of the trips: how many were corrected, or why none.
+async function tripOutcomeOf(req, companyId, choice, planned, corrections) {
+  if (choice !== 'correct' || !planned.changes?.length) return { choice, corrected: 0 };
+  try {
+    return { choice, ...(await correctTrips(req, companyId, corrections)) };
+  } catch (err) {
+    if (!(err instanceof Refusal)) log.error({ err, companyId }, 'checklist apply: trips not corrected');
+    const reason = err instanceof Refusal ? ` ${err.message}` : '';
+    return { choice, corrected: 0, error: `The trips of the data file were not corrected.${reason} The Test Framework and the Test Data are applied: correct the trips in Test Config.` };
+  }
+}
+
 // What the apply's answer says of the reference scenarios: copied, or why not.
-async function scenarioOutcomeOf(req, companyId, choice, planned) {
+async function scenarioOutcomeOf(req, companyId, choice, { scenarios: planned, incomingTestData }) {
   if (choice !== 'copy' || !planned.copy?.length) return { choice, copied: [] };
   try {
-    return { choice, ...(await copyReferenceScenarios(req, companyId)) };
+    return { choice, ...(await copyReferenceScenarios(req, companyId, incomingTestData)) };
   } catch (err) {
     if (!(err instanceof Refusal)) log.error({ err, companyId }, 'checklist apply: reference scenarios not copied');
     const reason = err instanceof Refusal ? ` ${err.message}` : '';
@@ -274,13 +350,11 @@ router.post('/checklists/:id/apply', limiter, guard, async (req, res) => {
   const row = importOf(companyId, req.params.id);
   if (!row) return problem(res, 404, 'Not Found', 'No such checklist here.');
   if (row.status !== 'waiting') return problem(res, 409, 'Conflict', `This checklist is already ${row.status}. Import it again to apply it. Nothing was changed.`);
-  const { hash, testData, scenarios } = req.body || {};
-  const mode = modeOf(testData);
-  if (!MODES.includes(mode)) return problem(res, 400, 'Bad Request', '"testData" must be add or replace.');
-  const choice = choiceOf(scenarios);
-  if (!CS.CHOICES.includes(choice)) return problem(res, 400, 'Bad Request', '"scenarios" must be copy or none.');
+  const { hash } = req.body || {};
+  const { choices, refusal } = choicesOf(req.body || {});
+  if (refusal) return problem(res, 400, 'Bad Request', refusal);
   if (typeof hash !== 'string' || !hash) return problem(res, 400, 'Bad Request', 'Send the "hash" of the preview you read.');
-  const computed = await previewFor(companyId, row, mode, choice);
+  const computed = await previewFor(companyId, row, choices);
   if (computed.preview.hash !== hash) {
     return problem(res, 409, 'Conflict', 'The Test Framework or the Test Data changed since this preview was made. Read the new preview before applying. Nothing was changed.',
       { preview: shownPreview(row, computed) });
@@ -300,7 +374,7 @@ router.post('/checklists/:id/apply', limiter, guard, async (req, res) => {
   try {
     db.transaction(() => {
       storeFramework(companyId, proposedFramework);
-      testDataOutcome = storeTestData(companyId, incomingTestData, mode);
+      testDataOutcome = storeChecklistTestData(companyId, incomingTestData, choices, computed.earlier);
       run(`UPDATE checklist_import SET status = 'applied', decided_by = ?, decided_at = datetime('now') WHERE id = ?`, [req.user.id, row.id]);
       // The AI analysis is told about the checklist applied (#827).
       run(`INSERT INTO provider_checklist (company_id, answers_enc, answer_count, file_name, imported_by, imported_at)
@@ -314,10 +388,11 @@ router.post('/checklists/:id/apply', limiter, guard, async (req, res) => {
     return problem(res, 500, 'Internal Server Error', 'The checklist could not be applied. Nothing was changed.');
   }
   auditLog(req.user.id, companyId, req.user.email, `checklist_applied:${row.id}`, req);
-  const scenarioOutcome = await scenarioOutcomeOf(req, companyId, choice, computed.preview.scenarios);
+  const tripOutcome = await tripOutcomeOf(req, companyId, choices.trips, computed.preview.trips, K.trainCorrections(computed.earlier, incomingTestData));
+  const scenarioOutcome = await scenarioOutcomeOf(req, companyId, choices.scenarios, computed.preview);
   res.json({
     applied: true, import: view(importOf(companyId, row.id)),
-    framework: { changes: computed.preview.framework.changes.length }, testData: testDataOutcome, scenarios: scenarioOutcome,
+    framework: { changes: computed.preview.framework.changes.length }, testData: testDataOutcome, trips: tripOutcome, scenarios: scenarioOutcome,
   });
 });
 

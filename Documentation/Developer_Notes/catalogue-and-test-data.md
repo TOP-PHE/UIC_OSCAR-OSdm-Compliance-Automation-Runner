@@ -74,6 +74,42 @@ Reference scenarios and how a copy is placed on a company's Test Data; a full co
   (Sonar's taint rules S8476/S5696) checks for a UUID (`checklistIdOf()`,
   `resourceIdOf()`), never `Number()`. #864 and #866 shipped a number check
   and their buttons sent nothing (#868); test such a function with a real id.
+  **How an answer is read** is `utils/checklistReading.js` over
+  `utils/urnText.js` (#1777, 1.11.701): `urnsIn()` cuts a URN at a space, a
+  comma or a semicolon, then drops what the sentence puts after it
+  (`trimmedUrn()`: a full stop, a quotation mark, a closing bracket without its
+  opening one in the URN). A new answer holding a URN goes through `urnsIn()`.
+  `isOddRicsCode()` is a note of the preview, never a refusal. **The reading of
+  before is kept as `FORMER_READING`, for recognising only** (next lines):
+  change `READING` again and the one it replaces joins it.
+  **A corrected checklist corrects** (#1778, `utils/checklistCorrections.js`,
+  pure). "Add" compared to the letter, so a corrected train was added beside
+  the wrong one, which stayed first and took the scenarios copied next. Now the
+  Test Data of the last 20 checklists *applied* is made again from their
+  stored answers, in both readings (`earlierTestData()`): a stored set equal
+  to one of them, which the new checklist gives otherwise on the same route
+  (`twinsOf()`: same sheet, else the only one left on the route), is updated **in place** (its id stays, so
+  do the journeys on it), or removed when the corrected one is already there
+  (its journeys' legs move). Never touched: a set changed by hand (equal to
+  none), a route the new checklist does not give (two checklists may be a
+  union), a set whose service a hand-made journey still needs (`left`).
+  Sets are compared by `trainKey()`: without `offerProbe` (OSCAR's own, else
+  a re-import after a probe doubles every set), and with a time's offset left
+  out when it is one of the station's two of the year. `planTestData()` takes
+  that key as `keyOf`; #810 and #838 keep the default. **Trips hold a copy of
+  a train's values** (#787): `tripCorrections()` corrects a block to which
+  applying the earlier train changes nothing, in the exchange's trip too
+  (`refSlots()`), and takes away what the earlier one gave and the new one does
+  not (`movedBlock()`: `applyTrainService()` leaves what a train does not name). Choices `corrections` (replace | keep) and `trips` (correct |
+  keep) are in the preview, the apply and the hash. Order of an apply:
+  framework and Test Data in one transaction, the trips, the scenarios; each of
+  the last two says its own `error`. The scenarios copied go on the checklist's
+  own sets first (`checklistFirst()`).
+  **What was read is shown** (#1779): `described()` gives a set its operator and
+  trains, `scenarios.copy[].on` the train or journey of each scenario; the
+  box's *Trains of the Test Data* reads `GET /test-resources` and calls the
+  existing `POST /test-resources/reprobe-offers` on a click only, never at the
+  import (it needs the endpoint and a token, and asks a real provider).
 - **The scenario catalogue is the simulator's scenarios under generic codes**
   (#612, 1.11.237). `scenario_catalogue.json` holds no scenario data: each
   entry names a `SIM_…` scenario of `simulator_datafile.json` (`source`), says

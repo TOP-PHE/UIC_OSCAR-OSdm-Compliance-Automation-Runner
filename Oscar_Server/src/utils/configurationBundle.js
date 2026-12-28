@@ -183,8 +183,11 @@ const sameKind = type => r => r.resource_type === type;
 // A leg naming a train that is neither in the file nor, under "add", in the
 // target is left as it is and counted (`unresolvedLegs`).
 // `existing`: the target's rows, data parsed. `newId()`: a fresh id.
-function planTestData(existing, incoming, mode, newId) {
-  const plan = { deleteIds: [], create: [], trainsAdded: 0, journeysAdded: 0, alreadyThere: 0, unresolvedLegs: 0 };
+// `keyOf(data, type)`: what makes two entries the same, their data by default
+// (#1778: a checklist's trains are compared without what OSCAR adds to them).
+// `held`: the ids of the target's entries that stand for one of the import's.
+function planTestData(existing, incoming, mode, newId, keyOf = canonical) {
+  const plan = { deleteIds: [], create: [], held: [], trainsAdded: 0, journeysAdded: 0, alreadyThere: 0, unresolvedLegs: 0 };
   if (mode === 'keep') return plan;
   const target = (Array.isArray(existing) ? existing : []).filter(r => RESOURCE_TYPES.includes(r.resource_type));
   const kept = mode === 'replace' ? [] : target;
@@ -193,24 +196,25 @@ function planTestData(existing, incoming, mode, newId) {
   const idMap = new Map();
   const keptTrainIds = new Set(kept.filter(sameKind('TRAIN')).map(r => String(r.id)));
 
-  addMissing(plan, kept, incoming.filter(sameKind('TRAIN')), newId, idMap, r => r.data);
-  addMissing(plan, kept, incoming.filter(sameKind('JOURNEY')), newId, idMap, r => remapJourney(r.data, idMap, keptTrainIds, plan));
+  addMissing(plan, kept, incoming.filter(sameKind('TRAIN')), { newId, keyOf }, idMap, r => r.data);
+  addMissing(plan, kept, incoming.filter(sameKind('JOURNEY')), { newId, keyOf }, idMap, r => remapJourney(r.data, idMap, keptTrainIds, plan));
   return plan;
 }
 
-function addMissing(plan, kept, resources, newId, idMap, dataOf) {
+function addMissing(plan, kept, resources, { newId, keyOf }, idMap, dataOf) {
   const held = new Map();
   for (const r of kept) {
     if (resources.length && r.resource_type === resources[0].resource_type) {
-      const key = canonical(r.data || {});
+      const key = keyOf(r.data || {}, r.resource_type);
       if (!held.has(key)) held.set(key, r.id);
     }
   }
   for (const r of resources) {
     const data = dataOf(r);
-    const key = canonical(data);
+    const key = keyOf(data, r.resource_type);
     if (held.has(key)) {
       idMap.set(String(r.id), held.get(key));
+      plan.held.push(held.get(key));
       plan.alreadyThere++;
       continue;
     }
