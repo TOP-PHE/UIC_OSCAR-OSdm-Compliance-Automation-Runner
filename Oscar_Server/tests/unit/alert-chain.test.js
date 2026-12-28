@@ -560,6 +560,47 @@ describe('on the tools themselves, in CI (ci/alert-rules.sh)', () => {
     expect(am.KUBERNETES_COMMANDS).toContain(RENDER);
   });
 
+  // The connection to the mail server: both forms of the file are given to
+  // the pinned Alertmanager's own tool, the second on a port Alertmanager
+  // would not start TLS on by itself.
+  test('amtool takes both forms of the file: STARTTLS required, and TLS from the first byte with SMTP_SECURE=true', () => {
+    const STARTTLS = '^  smtp_require_tls: *true$';
+    const TLS_FIRST = '^  smtp_force_implicit_tls: true$';
+    const PORT = "^  smtp_smarthost: *'smtp.example.invalid:2465'$";
+    expectInOrder(script, [
+      'render() {',
+      'docker run --rm --entrypoint node "$@" \\\n',
+      'render "$work/alertmanager.yml"\n',
+      `grep -q '${STARTTLS}' "$work/alertmanager.yml" || fail`,
+      'if grep -q \'implicit_tls\' "$work/alertmanager.yml"; then fail',
+      'amtool check-config /etc/alertmanager/alertmanager.yml || fail',
+      'render "$work/alertmanager-tls.yml" -e SMTP_SECURE=true -e SMTP_PORT=2465\n',
+      `grep -q "${PORT}" "$work/alertmanager-tls.yml" || fail`,
+      `grep -q '${TLS_FIRST}' "$work/alertmanager-tls.yml" || fail`,
+      `grep -q '${STARTTLS}' "$work/alertmanager-tls.yml" || fail`,
+      'amtool_on "$work/alertmanager-tls.yml" check-config /etc/alertmanager/alertmanager.yml || fail',
+      // The routes and the services of the steps after are those of the first file.
+      'amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml',
+      'start alertmanager "$am_image" 9093 "$work/alertmanager.yml:$am_config:ro"',
+    ]);
+    expect(script).toContain('amtool() { amtool_on "$work/alertmanager.yml" "$@"; }');
+
+    // The lines the script looks for are the lines the server writes from
+    // the settings the script gives it.
+    rendered();
+    setConfig('SMTP_HOST', 'smtp.example.invalid');
+    const lines = (text) => (pattern) => text.split('\n').filter((line) => new RegExp(pattern).test(line)).length;
+    const first = lines(am.renderConfig());
+    expect([first(STARTTLS), first('implicit_tls')]).toEqual([1, 0]);
+    setConfig('SMTP_SECURE', 'true');
+    setConfig('SMTP_PORT', '2465');
+    const second = lines(am.renderConfig());
+    expect([second(PORT), second(TLS_FIRST), second(STARTTLS)]).toEqual([1, 1, 1]);
+    // 465 is the one port where Alertmanager starts TLS at the first byte
+    // without being told: the script's is another.
+    expect(script).not.toContain('SMTP_PORT=465');
+  });
+
   test('amtool says where each alert goes: the weekly route for two names, nobody for two kinds, the administrators for the rest', () => {
     expect(script).toContain('amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml --tree --verify.receivers="$want" "$@"');
     expect(script).toContain(`weekly='${am.WEEKLY_TEST.alerts.join('|')}'`);
@@ -625,11 +666,46 @@ describe('on the tools themselves, in CI (ci/alert-rules.sh)', () => {
     expect([am.WEEKLY_TEST.weekday, am.WEEKLY_TEST.start, am.WEEKLY_TEST.end]).toEqual(['monday', '08:00', '09:00']);
   });
 
+  // The alert e-mail itself (step 4): the server's mailer and Alertmanager's
+  // own program, the same mail settings, the same stand-in mail server.
+  // What the script it runs holds them to is in alert-mail.test.js.
+  test('Alertmanager\'s own program, of the image the compose file pins, sends beside the server\'s mailer in a container without network', () => {
+    const step4 = script.slice(script.indexOf('step "4. the alert e-mail'));
+    expect(step4.length).toBeGreaterThan(500);
+    expectInOrder(step4, [
+      // The program the image starts, read from the image: no path of it is written here.
+      "am_program=$(docker inspect --format '{{index .Config.Entrypoint 0}}' \"$am_image\")",
+      'fail "the Alertmanager image names no program it starts"',
+      'docker create --name "$prefix-program" "$am_image"',
+      'docker cp "$prefix-program:$am_program" "$work/alertmanager"',
+      'docker rm -f -v "$prefix-program"',
+      'docker run --rm --network none --sysctl net.ipv4.ip_unprivileged_port_start=0 --entrypoint node',
+      '-v "$work/alertmanager:/check/alertmanager:ro"',
+      '-v "$root/OSCAR_Deploy/kubernetes/ci/alert-mail.js:/check/alert-mail.js:ro"',
+      '-v "$root/Oscar_Server/tests/helpers:/check/helpers:ro"',
+      '"$OSCAR_SERVER_IMAGE" --no-warnings /check/alert-mail.js --alertmanager /check/alertmanager --server /app --helpers /check/helpers',
+      '|| fail "with the same mail settings, the server\'s mailer and Alertmanager do not do the same, or one of them sent without encryption"',
+    ]);
+    // The image is the one the services of step 3 were started from.
+    expectInOrder(script, ["am_ref=$(pick '.services.alertmanager.image')", 'am_image=$(image_of "$am_ref")', 'start alertmanager "$am_image" 9093', 'step "4. the alert e-mail']);
+    // Nothing of the container that runs the check is published or joined to a network of the job.
+    const run = step4.slice(step4.indexOf('docker run --rm --network none'), step4.indexOf('|| fail "with the same mail settings'));
+    expect(run).not.toMatch(/ -p |--publish|--network (?!none)|--net[= ]|--add-host|--privileged|--user/);
+    // The three files the container is given exist, and it is given nothing else.
+    expect(run.match(/ -v /g)).toHaveLength(3);
+    for (const given of ['OSCAR_Deploy/kubernetes/ci/alert-mail.js', 'Oscar_Server/tests/helpers/smtp-stand-in.js', 'Oscar_Server/tests/helpers/self-signed.js']) {
+      expect([given, fs.existsSync(path.join(REPO_ROOT, given))]).toEqual([given, true]);
+    }
+    // The script is the last thing the step does but its own line of result.
+    expect(step4.trimEnd().split('\n').at(-1)).toMatch(/^echo "OK: the mailer and Alertmanager send on an encrypted connection or send nothing/);
+  });
+
   test('it removes what it made, and stops at the first thing that fails', () => {
     expect(script).toContain('set -euo pipefail');
     expect(script).toContain(': "${OSCAR_SERVER_IMAGE:?}"');
     expect(script).toContain("trap 'remove_all; rm -rf \"$work\"' EXIT");
     expect(script).toContain('docker rm -f -v "$prefix-$s"');
+    expect(script).toContain('docker rm -f -v "$prefix-program" > /dev/null 2>&1 || true');
     expect(script).toContain('docker network rm "$net"');
   });
 
@@ -649,6 +725,18 @@ describe('on the tools themselves, in CI (ci/alert-rules.sh)', () => {
     for (const watched of ["'OSCAR_Deploy/prometheus/alerts/**'", "'OSCAR_Deploy/docker-compose*.yml'", "'OSCAR_Deploy/kubernetes/**'"]) {
       expect([watched, workflow.includes(`- ${watched}`)]).toEqual([watched, true]);
     }
+    // Step 4 reads the server's own files: a change of one of them starts the
+    // workflow, for a pull request and for main alike.
+    const SENDS = [
+      'Oscar_Server/src/utils/alertmanagerConfig.js', 'Oscar_Server/src/utils/mailer.js', 'Oscar_Server/src/utils/mailSettings.js',
+      'Oscar_Server/tests/helpers/smtp-stand-in.js', 'Oscar_Server/tests/helpers/self-signed.js',
+    ];
+    const started = yaml.load(workflow).on;
+    for (const file of SENDS) {
+      expect([file, fs.existsSync(path.join(REPO_ROOT, file))]).toEqual([file, true]);
+      expect([file, started.pull_request.paths.includes(file), started.push.paths.includes(file)]).toEqual([file, true, true]);
+    }
+    expect(started.push.paths).toEqual(started.pull_request.paths);
   });
 });
 
