@@ -75,3 +75,36 @@ The size of a body, the reading of another system's answer, the rate limit a rea
   routers mounted in `server.js` and the app's own handlers, and fails on a
   route without its entry or an entry without its route: **a new route needs
   its entry in the same PR.** Only the page fallback is left out.
+- **The Server Config card says what runs, from `utils/serverFacts.js`; the
+  open-source components are `utils/installedComponents.js`** (#1757,
+  1.11.687). `server_info.version` was the constant `'1.0.0'` from the
+  page's first day: nobody had set the card beside `/health`, which has
+  answered the real version all along. A new fact of the card is a member of
+  `serverFacts()`.
+  - **The list is read from what is installed, not from the repository**:
+    npm's own list beside the packages (`node_modules/.package-lock.json`,
+    with each licence; the image holds no `package-lock.json` of the server),
+    Bruno's found from the real file of `BRU_CMD`, `process.versions`, the
+    vendored script's `NOTICE.md`, dpkg's status file. Read once for the
+    life of the process: a new image is a new process.
+  - **A name, a version and a licence are other people's text.** `plain()`
+    keeps each to one short line, the page draws each through `esc()`, the
+    workbook writes text cells. No path of the server is answered: a test
+    looks for the installation's folder in the answer.
+  - **In a container the system is the image's.** The machine's own (a
+    Docker host's Ubuntu, its Docker, its proxy) is not visible from the
+    server, and is never brought in by mounting the host's files: a host
+    fact belongs to the daily check of the host.
+  - **The workbook is an export** (#1682): `asDownload(req, res,
+    'components', …)` writes its audit line (`components_downloaded`, under
+    no company) and names the file. The first run of the whole suite
+    refused the header written by hand: `export-audit.test.js` lists every
+    place that writes it. What the panel reads to draw itself is no export.
+  - **The workbook is a plain link, not a fetch**: an administrator's route
+    names no company, and the session cookie goes with a navigation of the
+    same site. A route a provider's choice changes is fetched instead.
+  - **dpkg's state is the third word of `Status:`.** A pattern on
+    `installed$` took `half-installed` for installed; the first run of the
+    tests showed it.
+  - **Administrators only, and a read**: `recent-code-routes.test.js` asks
+    nothing of a route that does not write.

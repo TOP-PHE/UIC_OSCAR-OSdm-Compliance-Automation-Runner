@@ -633,6 +633,14 @@ The size of a body, the reading of another system's answer, the rate limit a rea
 - An answer whose size OSCAR does not choose is read through `utils/boundedBody.js`
 - A read route names its rate limit in its own chain; `/health` keeps its disk checks; the credential fingerprint is keyed
 - The OpenAPI document (`/v1/docs`) describes every route
+- The Server Config card says what runs, from `utils/serverFacts.js`; the open-source components are `utils/installedComponents.js`
+  - The list is read from what is installed, not from the repository
+  - A name, a version and a licence are other people's text.
+  - In a container the system is the image's.
+  - The workbook is an export
+  - The workbook is a plain link, not a fetch
+  - dpkg's state is the third word of `Status:`.
+  - Administrators only, and a read
 
 ### `simulator.md`: The OSDM simulator
 
