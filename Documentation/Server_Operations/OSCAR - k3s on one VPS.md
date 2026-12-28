@@ -956,7 +956,7 @@ Server Config's values (Admin → *Server Config*), or what was typed in the
 example for a Secret made *By hand*. With `SMTP_SECURE=true` the file also
 holds `smtp_force_implicit_tls: true` (server 1.11.692): TLS from the first
 byte on the port named. With port 465 and `SMTP_SECURE` not `true` it holds
-`smtp_force_implicit_tls: false` (server 1.11.693): STARTTLS there too, as
+`smtp_force_implicit_tls: false` (server 1.11.694): STARTTLS there too, as
 OSCAR's own e-mails ask. A Secret an earlier server made for either does
 not hold the line: make it again *With Server Config's values*. The chart's
 Alertmanager (0.34.1) reads it.

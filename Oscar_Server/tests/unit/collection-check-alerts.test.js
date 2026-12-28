@@ -321,10 +321,10 @@ describe('the documents', () => {
   });
 
   test('the guide names the two columns a run keeps, and the migration makes them', () => {
-    const db = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'db', 'db.js'), 'utf8');
+    const migrations = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'db', 'migrations.js'), 'utf8');
     for (const column of ['collection_check', 'collection_fingerprint']) {
       expect(section).toContain(`\`runs.${column}\``);
-      expect(db).toContain(`ALTER TABLE runs ADD COLUMN ${column} TEXT`);
+      expect(migrations).toContain(`ALTER TABLE runs ADD COLUMN ${column} TEXT`);
     }
   });
 

@@ -939,7 +939,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     `null` too). A Secret keeps what the server that rendered it wrote:
     with `SMTP_SECURE=true`, one made before 1.11.692 has no
     `smtp_force_implicit_tls` (#1765) and is made again; so is one made
-    before 1.11.693 for port 465 without it (#1767).
+    before 1.11.694 for port 465 without it (#1767).
   - **OSCAR on k3s from a backup** (1.11.494, k3s guide section 6a): the
     recovery and the move from the VPS. The k3s overlay in the repository
     names an older release than production: a restore sets `newTag` and

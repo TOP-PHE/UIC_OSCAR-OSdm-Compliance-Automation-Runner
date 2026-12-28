@@ -340,7 +340,7 @@ says so:
 | `SMTP_SECURE` | In Alertmanager's file | What Alertmanager does |
 |---|---|---|
 | `true` | `smtp_require_tls: true` and `smtp_force_implicit_tls: true` | TLS from the first byte on the port named, whichever it is, then the sign-in. To a mail server that does not start with TLS on that port it sends nothing (`establish TLS connection to server` in its log) |
-| anything else | `smtp_require_tls: true`, and on port 465 `smtp_force_implicit_tls: false` as well (server 1.11.693) | STARTTLS, then the sign-in, on port 465 as on any other. To a mail server that offers no STARTTLS it sends nothing (`'require_tls' is true … does not advertise the STARTTLS extension` in its log) |
+| anything else | `smtp_require_tls: true`, and on port 465 `smtp_force_implicit_tls: false` as well (server 1.11.694) | STARTTLS, then the sign-in, on port 465 as on any other. To a mail server that offers no STARTTLS it sends nothing (`'require_tls' is true … does not advertise the STARTTLS extension` in its log) |
 
 Before 1.11.692 the file left the choice of TLS from the first byte to
 Alertmanager, which makes it on port 465 only: with `SMTP_SECURE=true` and
@@ -349,9 +349,9 @@ e-mails take. With `SMTP_SECURE` not `true`, off port 465, the file is the
 one of before, line for line.
 
 **The port decides nothing: what *Send test email* shows is what an alert
-e-mail does (server 1.11.693, #1767).** OSCAR reads `SMTP_SECURE` and never
+e-mail does (server 1.11.694, #1767).** OSCAR reads `SMTP_SECURE` and never
 the port. Left to itself, Alertmanager starts TLS at the first byte on port
-465 whatever `SMTP_SECURE` says. From 1.11.693 the file says which on that
+465 whatever `SMTP_SECURE` says. From 1.11.694 the file says which on that
 port too, so that for the same settings and the same mail server the two do
 the same in every case: both send on a connection encrypted the same way,
 or neither sends. The release's Alertmanager is run on these files beside
@@ -361,9 +361,9 @@ OSCAR's own mailer at each change of either (14.9).
   line. The server writes the file at its start and Alertmanager reads it
   again.
 - **`SMTP_PORT=465` without `SMTP_SECURE=true`: look before the upgrade to
-  1.11.693.** Click **Send test email** on Server Config. If it fails (the
+  1.11.694.** Click **Send test email** on Server Config. If it fails (the
   usual case: port 465 is a TLS port), OSCAR's own e-mails do not leave
-  today while the alert e-mails do, and from 1.11.693 the alert e-mails stop
+  today while the alert e-mails do, and from 1.11.694 the alert e-mails stop
   as well: set `SMTP_SECURE=true` and create the container again as below,
   and both leave. If the test e-mail arrives, the mail server offers
   STARTTLS on that port: the alert e-mails, which did not leave there until
@@ -2256,7 +2256,7 @@ Alertmanager changes, and every week. No real mail server is part of it:
 
 **An Alertmanager earlier than 0.31.0 does not read
 `smtp_force_implicit_tls`,** and refuses a file that names it: with
-`SMTP_SECURE=true` (from server 1.11.692) or with port 465 (from 1.11.693).
+`SMTP_SECURE=true` (from server 1.11.692) or with port 465 (from 1.11.694).
 The compose files name a later version since November 2026 (0.35.1 today),
 and the production VPS has run the versions they name since 2026-11-30
 (13.8). A promotion to a new release makes `oscar` and `oscar-runner` again

@@ -94,8 +94,9 @@ describe('the queries those indexes serve (#1239)', () => {
     const src = path.resolve(__dirname, '../../src');
     const naming = sources(src).filter((file) => fs.readFileSync(file, 'utf8').includes('idx_run_assertions_key'))
       .map((file) => path.relative(src, file).replaceAll(path.sep, '/'));
-    // The module that removes it, and the comments of the migrations.
-    expect(naming.sort((a, b) => a.localeCompare(b))).toEqual(['db/checkIndexes.js', 'db/db.js']);
+    // The module that removes it, and the comments of the migrations
+    // (db/migrations.js since #1728: db.js no longer names it).
+    expect(naming.sort((a, b) => a.localeCompare(b))).toEqual(['db/checkIndexes.js', 'db/migrations.js']);
     const schema = fs.readFileSync(path.join(src, 'db/schema.sql'), 'utf8');
     expect(schema).not.toMatch(/CREATE INDEX[^;]*ON run_assertions\(company_id/);
   });
@@ -196,7 +197,7 @@ describe('the runs of a user by queue date (migration 69)', () => {
     expect(schema).toContain(`${made};`);
     expect(schema).not.toMatch(/CREATE INDEX[^;]*idx_runs_user_id/);
     // The migration names the same index: whichever runs first, the other finds it made.
-    const migrations = fs.readFileSync(path.resolve(__dirname, '../../src/db/db.js'), 'utf8');
+    const migrations = fs.readFileSync(path.resolve(__dirname, '../../src/db/migrations.js'), 'utf8');
     expect(migrations).toContain(`db.exec('${made}');`);
     expect(migrations.match(/CREATE INDEX[^;']*idx_runs_user_queued[^;']*/g)).toEqual([made]);
   });

@@ -763,7 +763,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     `smtp_force_implicit_tls`. 1.11.692 left one difference, port 465 with
     `SMTP_SECURE` not `true`: the next sub-entry.
   - **The port decides nothing: on port 465 without `SMTP_SECURE=true` the
-    file says `smtp_force_implicit_tls: false`** (#1767, 1.11.693). The
+    file says `smtp_force_implicit_tls: false`** (#1767, 1.11.694). The
     mailer reads `SMTP_SECURE` and never the port (nodemailer chooses by
     port 465 only when `secure` is not given, and `createTransport()` always
     gives it). By itself Alertmanager starts TLS at the first byte on 465:
@@ -794,7 +794,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
     leaves, nothing else (`BEFORE_ENCRYPTION`). A case that could not be
     tried is a failure, never a pass. Measured with the file of before
     1.11.692: 5 of the 32 sends were not as the rule says; with 1.11.692's:
-    2 (port 465 without `SMTP_SECURE=true`); with 1.11.693's: none, for
+    2 (port 465 without `SMTP_SECURE=true`); with 1.11.694's: none, for
     0.35.1 and for 0.34.1 alike.
     - The program is the one the pinned image starts, taken out of it
       (`docker create`, `docker cp` of its entrypoint: no path and no
