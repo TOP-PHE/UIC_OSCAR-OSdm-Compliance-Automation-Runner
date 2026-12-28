@@ -82,8 +82,8 @@ describe('the commits of transaction() are timed (#1221)', () => {
 });
 
 describe('every COMMIT of the server goes through transaction()', () => {
-  // Outside db.js (whose migrations commit their own steps at start), a
-  // COMMIT written by hand would not be timed.
+  // Outside db.js and the list of migrations (db/migrations.js, which commit
+  // their own steps at start), a COMMIT written by hand would not be timed.
   test('no other file runs a COMMIT', () => {
     const src = path.join(ROOT, 'Oscar_Server', 'src');
     const commitsBy = [];
@@ -98,9 +98,13 @@ describe('every COMMIT of the server goes through transaction()', () => {
     };
     walk(src);
     // checkIndexes.js (#1295) commits the swap of the checks' index: at start,
-    // inside a migration like db.js's own, or on the connection of a command
+    // inside a migration like the list's own, or on the connection of a command
     // run by hand. Never while the server serves.
-    expect(commitsBy.sort((a, b) => a.localeCompare(b))).toEqual(['db/checkIndexes.js', 'db/db.js']);
+    expect(commitsBy.sort((a, b) => a.localeCompare(b))).toEqual(['db/checkIndexes.js', 'db/db.js', 'db/migrations.js']);
+    // In db.js itself, since the list left it (#1728), the one COMMIT is timedCommit()'s.
+    const own = fs.readFileSync(path.join(src, 'db', 'db.js'), 'utf8');
+    expect(own.match(/exec\(\s*['"`]COMMIT/gi)).toHaveLength(1);
+    expect(own.slice(own.indexOf('function timedCommit() {'), own.indexOf('// ── Checkpoints in a thread of their own'))).toContain("db.exec('COMMIT');");
   });
 
   test('transaction() commits through timedCommit()', () => {

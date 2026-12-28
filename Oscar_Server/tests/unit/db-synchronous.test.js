@@ -109,5 +109,8 @@ describe('synchronousSetting()', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../src/db/db.js'), 'utf8');
     expect(src).toContain("db.exec(SYNCHRONOUS === 'FULL' ? 'PRAGMA synchronous = FULL' : 'PRAGMA synchronous = NORMAL');");
     expect(src).not.toMatch(/PRAGMA synchronous = \$\{/);
+    // The list of migrations was part of that file until #1728: it is read as well.
+    const migrations = fs.readFileSync(path.join(__dirname, '../../src/db/migrations.js'), 'utf8');
+    expect(migrations).not.toMatch(/PRAGMA synchronous/);
   });
 });

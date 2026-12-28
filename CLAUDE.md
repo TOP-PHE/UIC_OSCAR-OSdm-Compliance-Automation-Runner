@@ -843,7 +843,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 
 | File | Role |
 |---|---|
-| `Oscar_Server/src/db/schema.sql` + `db/db.js` | schema + versioned migration runner |
+| `Oscar_Server/src/db/schema.sql` + `db/db.js` + `db/migrations.js` | schema + versioned migration runner + the list of migrations it applies (its own file since #1728) |
 | `Oscar_Server/src/api/routes/company.js` | datafile CRUD; `GET /datafile` serves the decrypted, gating-annotated datafile to Bruno |
 | `Oscar_Server/src/api/routes/company-findings.js` | Test Findings CRUD + comments + baseline projection trigger |
 | `Oscar_Server/src/api/routes/company-test-framework.js` | Test Framework CRUD + legacy migration |

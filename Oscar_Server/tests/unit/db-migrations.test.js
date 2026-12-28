@@ -16,7 +16,8 @@
  * every OAuth run. The existing unit test mocks the DB, so it could not catch it.
  *
  * These tests run the REAL migration path (schema.sql + the versioned migrations
- * in db.js) against throwaway temp databases and assert:
+ * of db/migrations.js, which db.js applies) against throwaway temp databases
+ * and assert:
  *   1. fresh install — all migrations apply cleanly and produce every column the
  *      runtime depends on (the "schema contract");
  *   2. upgrade — a DB that is already at a high schema_version but MISSING a
@@ -103,6 +104,63 @@ describe('DB migrations — fresh install', () => {
       const missing = cols.filter((c) => !have.includes(c));
       expect(missing).toEqual([]); // names the missing columns if it fails
     }
+  });
+});
+
+describe('the list of migrations (db/migrations.js)', () => {
+  const { migrationsFor } = require('../../src/db/migrations');
+
+  test('the versions follow one another from 2, each with a name of its own and its up()', () => {
+    const list = migrationsFor({});
+    expect(list.map((m) => m.version)).toEqual(list.map((_m, i) => i + 2));
+    expect(new Set(list.map((m) => m.name)).size).toBe(list.length);
+    for (const m of list) {
+      expect([m.version, Object.keys(m), typeof m.up]).toEqual([m.version, ['version', 'name', 'up'], 'function']);
+      expect(m.name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    }
+  });
+
+  test('db.js applies it whole: a new database holds every version, in order', () => {
+    const dbFile = tempDbPath();
+    bootDbAgainst(dbFile);
+    const d = new DatabaseSync(dbFile);
+    try {
+      const applied = d.prepare('SELECT version FROM schema_version ORDER BY version').all().map((r) => r.version);
+      // Version 1 is schema.sql's own.
+      expect(applied).toEqual([1, ...migrationsFor({}).map((m) => m.version)]);
+    } finally {
+      d.close();
+    }
+  });
+
+  test('an entry calls what the db.js that asked last gave it', () => {
+    const calls = [];
+    const given = (who) => ({
+      db: { exec: (sql) => calls.push([who, 'db.exec', sql.replaceAll(/\s+/g, ' ').trim()]) },
+      _key: () => { calls.push([who, '_key']); return Buffer.alloc(32, 7); },
+      _safeAlter: (sql) => calls.push([who, '_safeAlter', sql]),
+      countedIfStatistics: (index, table) => calls.push([who, 'countedIfStatistics', index, table]),
+    });
+    const first = migrationsFor(given('first'));
+    first.find((m) => m.version === 2).up();
+    expect(calls).toEqual([
+      ['first', '_safeAlter', 'ALTER TABLE runs ADD COLUMN deleted_by TEXT'],
+      ['first', '_safeAlter', 'ALTER TABLE runs ADD COLUMN previous_status TEXT'],
+    ]);
+    // Migration 69 makes an index on the connection and has it counted.
+    calls.length = 0;
+    first.find((m) => m.version === 69).up();
+    expect(calls).toEqual([
+      ['first', 'db.exec', 'CREATE INDEX IF NOT EXISTS idx_runs_user_queued ON runs(user_id, queued_at, id, status)'],
+      ['first', 'countedIfStatistics', 'idx_runs_user_queued', 'runs'],
+      ['first', 'db.exec', 'DROP INDEX IF EXISTS idx_runs_user_id'],
+    ]);
+    // A second db.js (a test that loads the server twice) gets the same list, on its own connection.
+    calls.length = 0;
+    const second = migrationsFor(given('second'));
+    expect(second).toBe(first);
+    first.find((m) => m.version === 3).up();
+    expect(calls).toEqual([['second', '_safeAlter', 'ALTER TABLE companies ADD COLUMN subscription_key_enc TEXT']]);
   });
 });
 
