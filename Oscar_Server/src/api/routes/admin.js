@@ -51,6 +51,7 @@ const { keptToken } = require('../../utils/linkTokens');
 const sessionSecret = require('../../utils/sessionSecret');
 const alertmanagerConfig = require('../../utils/alertmanagerConfig');
 const mailSettings = require('../../utils/mailSettings');
+const mailSender = require('../../utils/mailSender');
 const bootstrapToken = require('../../utils/bootstrapToken');
 const { allowPrivate } = require('../../utils/urlPolicy');
 const { deploymentKind } = require('../../utils/deployment');
@@ -1267,7 +1268,8 @@ router.get('/config', (req, res) => {
     // commands instead of the Apply button (#1175).
     alerting_mode:   alertmanagerConfig.alertingMode(),
     // #1363: 'environment', 'stored' (saved from this page by an earlier
-    // version) or 'none', and the hints on the sender address.
+    // version) or 'none', and the hints on the sender address: first, when
+    // it is so, that the mail library refuses it and no e-mail is sent.
     mail_source:     mail.source,
     mail_replaced:   mail.replaced,
     mail_warnings:   mail.warnings,
@@ -1294,12 +1296,17 @@ router.get('/config', (req, res) => {
 // unusual set-up), shown by the page under the mail settings. They come from
 // the SMTP_USER-pasted-into-SMTP_FROM incident. Since #1363 they are given
 // with a read of the settings, which the page no longer saves.
+// The first one is of another weight (1.11.689): a sender the mail library
+// refuses stops every e-mail, and the library itself is asked
+// (utils/mailSender.js).
 const INTERNAL_RELAY_DOMAINS = [
   'smtp-brevo.com', 'smtp.sendgrid.net', 'smtp-sendgrid.net',
   'smtp.mailgun.org', 'smtp.postmarkapp.com', 'smtp.mailtrap.io'
 ];
 function smtpFromWarnings(value, allValues) {
   const w = [];
+  const refused = mailSender.senderHint(value);
+  if (refused) w.push(refused);
   const v = String(value || '').toLowerCase();
   if (INTERNAL_RELAY_DOMAINS.some(d => v.endsWith('@' + d) || v.includes('@' + d + '>'))) {
     w.push("This looks like an SMTP relay's internal authentication identity, not a sender address. Recipients will see this in the From: header and most receiving mail servers will reject the message. Use an address on a domain your relay has verified (e.g. noreply@yourdomain.com).");
