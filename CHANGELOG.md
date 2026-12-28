@@ -314,7 +314,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **What reads a line of a run's output is a file of its own** (#1728, second piece; server 1.11.694, listed as 2026.745 without moving `current_release`; collection unchanged).
+- **What reads a line of a run's output is a file of its own** (#1728, second piece; server 1.11.695, listed as 2026.746 without moving `current_release`; collection unchanged).
   - **Before:** `src/worker/runner.js` (2,058 lines) carried a run from its start to its stored results, and also held what reads each line the Bruno CLI prints: `inferLevel()`, which gives a line its level, and the `LogParser` class, which says of each line the suite, request and scenario it belongs to, its category and the HTTP status it names.
   - **Now** those 202 lines are `src/worker/logParser.js`, moved as they were, and `runner.js` is 1,859 lines. `runner.js` takes the two by name and still exports them. The new file reads lines and keeps the place a run is at; it takes one name from one module, the mark of an intrusion line.
   - **Not changed:** what a run's log holds, line by line: levels, suites, requests, scenarios, retries, categories, statuses.
