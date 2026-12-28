@@ -1,12 +1,13 @@
 /* global OscarTripApply, OscarJourneyPlanner, logout, oscarToast */  // defined in other public/ files
 /* global ENUMS, FW_RETURN_MODELS, PLACE_SELECTION_MODES, datafileSaveHeaders, defaultSalesFlowActions,
-   deleteTrainResource, directBookingPanelHtml, distributionPanelHtml, esc, fwFilter, fwGroupProductsHtml,
-   fwIropsCodesFor, fwOfferOptionsHtml, fwProductsHtml, fwReductionCardsHtml, isReadOnlyForMe, isTestManager,
-   isTester, loadForEdit, loadedVersion, markDirty, offerRequestPanelHtml, offerSearchOptionsPanelHtml,
-   partialScopePanelHtml, placeSelectionFlowsPanelHtml, reRenderScenarioDetail, refreshAllSections,
-   renderTestDataSection, renderWizardStep1InSection, renderWizardStep2InSection, renderWizardStep3InSection,
-   returnModelVersionNote, saveFrameworkDebounced, scenarioTripIds, showMsg, state, traceContextPanelHtml,
+   deleteTrainResource, directBookingPanelHtml, distributionPanelHtml, esc, fwFilter, fwIropsCodesFor,
+   isReadOnlyForMe, isTestManager, isTester, loadForEdit, loadedVersion, markDirty, offerRequestPanelHtml,
+   offerSearchOptionsPanelHtml, partialScopePanelHtml, placeSelectionFlowsPanelHtml, reRenderScenarioDetail,
+   refreshAllSections, renderTestDataSection, renderWizardStep1InSection, renderWizardStep2InSection,
+   renderWizardStep3InSection, returnModelVersionNote, saveFrameworkDebounced, scenarioTripIds, state,
    tripSearchParametersHtml, user */  // scenarios.js, loaded before this file by the page
+/* global fwGroupProductsHtml, fwOfferOptionsHtml, fwProductsHtml, fwReductionCardsHtml, showMsg,
+   traceContextPanelHtml */  // scenarios-state.js, loaded before this file by the page
 /* global fwTimeZoneHtml */  // scenarios-events.js, a later part of this page's script
 // Copyright [2026] [International Union of Railways (UIC)]
 //
