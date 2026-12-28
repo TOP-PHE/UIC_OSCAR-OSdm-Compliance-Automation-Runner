@@ -145,7 +145,7 @@ module.exports = {
   },
   '/v1/admin/test-email': {
     post: { tags, summary: 'Send a test e-mail with the current SMTP settings', security: bearer,
-      description: `${ADMIN} Also 6 per 5 minutes per administrator. Body: { to }. Answers 200 { ok: true, to, messageId, response, accepted, rejected }, or 200 { ok: false, to, error, code, command, responseCode, response } when the SMTP server refused.`,
+      description: `${ADMIN} Also 6 per 5 minutes per administrator. Body: { to }. Answers 200 { ok: true, to, messageId, response, accepted, rejected }, or 200 { ok: false, to, error, code, command, responseCode, response } when the send failed: the SMTP server refused, or the connection could not be encrypted (code ETLS; the server sends on an encrypted connection only).`,
       requestBody: jsonBody('{ to }'),
       responses: { 200: { description: 'Sent, or the SMTP error' }, 400: { description: 'Not an e-mail address' }, 401: r401, 403: r403, 409: { description: 'SMTP not configured' }, 429: r429 } },
   },

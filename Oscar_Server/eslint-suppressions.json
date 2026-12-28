@@ -1,9 +1,4 @@
 {
-  "public/js/admin.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "public/js/ai-analysis.js": {
     "complexity": {
       "count": 2

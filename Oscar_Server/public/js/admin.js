@@ -1611,6 +1611,23 @@ document.getElementById('components-panel').addEventListener('input', function (
 });
 
 // ─── Test Email (admin diagnostic) ────────────────────────────────────────────
+// What Send Test Email says of a send that failed: what the mail library
+// answered, then what the usual answers mean. Shown as text.
+function testEmailFailureText(data) {
+  return `❌ SMTP rejected the message.\n\n` +
+    `   to:           ${data.to}\n` +
+    `   error:        ${data.error}\n` +
+    `   code:         ${data.code || '(none)'}\n` +
+    `   command:      ${data.command || '(none)'}\n` +
+    `   responseCode: ${data.responseCode || '(none)'}\n` +
+    `   response:     ${data.response || '(none)'}\n\n` +
+    `Common causes:\n` +
+    `  • 535 → wrong SMTP_PASSWORD (Brevo: must be your SMTP key, not account password)\n` +
+    `  • 550 sender not allowed → SMTP_FROM domain not verified in your relay's senders\n` +
+    `  • ETLS at STARTTLS → the mail server offers no STARTTLS on this port, or refused it. OSCAR sends its user, its password and its messages on an encrypted connection only: set SMTP_PORT to the port where the mail server offers STARTTLS (usually 587), or to its TLS port (usually 465) with SMTP_SECURE=true\n` +
+    `  • ECONNREFUSED / timeout → SMTP_HOST or SMTP_PORT wrong, or VPS firewall`;
+}
+
 async function sendTestEmail() {
   const toEl    = document.getElementById('test-email-to');
   const btn     = document.getElementById('btn-test-email');
@@ -1661,18 +1678,7 @@ async function sendTestEmail() {
       out.style.background = '#ffebee';
       out.style.color      = '#c62828';
       out.style.border     = '1px solid #ef9a9a';
-      out.textContent =
-        `❌ SMTP rejected the message.\n\n` +
-        `   to:           ${data.to}\n` +
-        `   error:        ${data.error}\n` +
-        `   code:         ${data.code || '(none)'}\n` +
-        `   command:      ${data.command || '(none)'}\n` +
-        `   responseCode: ${data.responseCode || '(none)'}\n` +
-        `   response:     ${data.response || '(none)'}\n\n` +
-        `Common causes:\n` +
-        `  • 535 → wrong SMTP_PASSWORD (Brevo: must be your SMTP key, not account password)\n` +
-        `  • 550 sender not allowed → SMTP_FROM domain not verified in your relay's senders\n` +
-        `  • ECONNREFUSED / timeout → SMTP_HOST or SMTP_PORT wrong, or VPS firewall`;
+      out.textContent = testEmailFailureText(data);
     }
   } catch (err) {
     out.style.background = '#ffebee';

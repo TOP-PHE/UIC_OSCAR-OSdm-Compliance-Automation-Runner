@@ -130,6 +130,11 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - "No e-mail is sent" is said only where a send fails.
   - A hint never stops the page or the start.
   - `mail-sender.test.js` holds the helper to real sends
+- OSCAR sends to the mail server on an encrypted connection, or sends nothing
+  - There is no send without a sign-in.
+  - No setting allows a sign-in without encryption.
+  - Alertmanager, given the same settings, was run against the same stand-in
+  - A failed send is told by its code.
 - A new company holds nothing, and an invitation never taken up does not hold its address
   - `isNewCompany()` reads three lists
   - A column linked to `companies(id)` is named in `HELD_IN`, `HELD_BY` or `NOT_HELD`
