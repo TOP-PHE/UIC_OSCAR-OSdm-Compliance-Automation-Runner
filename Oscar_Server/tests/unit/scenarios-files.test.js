@@ -21,8 +21,9 @@
  * A file of a page shares its top-level names with the page's other files:
  * a name declared twice stops the second file from loading at all, and a
  * name read at load from a file that comes later is not there yet. Both are
- * held here; the lint holds that every name a file reads is declared in it
- * or named in its head.
+ * held here. The lint holds the rest: a name a file reads is declared in it
+ * or named in its head (`no-undef`), so the heads are complete; this file
+ * holds that they name nothing that is not there.
  */
 
 const fs = require('node:fs');
@@ -207,10 +208,6 @@ describe("Test Config's script is several files, loaded one straight after anoth
       expect(list.names.filter((n) => !words.has(n))).toEqual([]);
       expect([...list.names].sort((a, b) => (a < b ? -1 : 1))).toEqual(list.names);
     }
-    // And it names every name of another file of the script that it reads.
-    const told = new Set(fromScript.flatMap((l) => l.names));
-    const read_ = [...scriptNames].filter((n) => !own.has(n) && words.has(n));
-    expect(read_.filter((n) => !told.has(n) && new RegExp(String.raw`(?<![.\w$'"-])${n.replaceAll('$', String.raw`\$`)}(?![\w$'":-])`).test(body.replaceAll(/\/\/[^\n]*/g, '')))).toEqual([]);
   });
 
   test('a head says of each other file whether the page loads it before or after', () => {
@@ -223,9 +220,6 @@ describe("Test Config's script is several files, loaded one straight after anoth
         expect([nameOf(rel), list.where, said]).toEqual([nameOf(rel), list.where, other < FILES.indexOf(rel) ? 'before' : 'after']);
       }
     }
-    // scenarios.js reads one name of the last file, inside a function.
-    const last = headOf(CODE['js/scenarios.js']).lists.find((l) => l.where.startsWith('scenarios-events.js, '));
-    expect(last.names).toEqual(['fwTimeZoneHtml']);
   });
 });
 
