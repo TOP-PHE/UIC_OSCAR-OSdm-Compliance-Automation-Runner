@@ -125,6 +125,11 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   - A provider is not a company of `PATCH` / `DELETE /v1/admin/companies/:id`
   - A certifier's second factor is required
 - The mail server's settings are the server's environment's; no page writes them
+- A sender the mail library refuses is said before a send is tried, and the library is the one asked
+  - No rule of OSCAR's says what an address is.
+  - "No e-mail is sent" is said only where a send fails.
+  - A hint never stops the page or the start.
+  - `mail-sender.test.js` holds the helper to real sends
 - OSCAR sends to the mail server on an encrypted connection, or sends nothing
   - There is no send without a sign-in.
   - No setting allows a sign-in without encryption.
