@@ -486,6 +486,31 @@
     `OTST_REFUND_PARTIAL_PASSENGER_2ADT` / `_LEG_1ADT`. A variant (last name)
     cannot be a reference scenario's source: the copy would send that name
     to the provider.
+  - **A through trip is chosen by a leg's carrier or by the trip's stop place,
+    and sold for the provider's own legs** (#1643, 0.93.0, profile
+    `throughTickets`, `src/osdm/throughTickets.js`). It is what OSDM already
+    holds, read from 3.8 (`rulesOf()`: the key is in the seven profiles, as
+    `config.test.js` wants, and alpha and beta answer nothing of it). A
+    specified leg that names one of the profile's `partners` is run by it
+    (`buildLeg()` no longer gives every leg the provider's carrier); a trip
+    with such a leg, or from `regulatedFrom` (`0000011`) or `taggedFrom`
+    (`0000012`), is a through trip. **Only a through trip reads
+    `requestedSections` for its product offers**: any other trip is answered
+    whole, as before, so no earlier scenario moves. `soldPartOf()` gives a
+    *view* of the trip (same id, the legs sold, the places and times of the
+    first and last of them) and `buildOffer()` is given the views: what reads
+    `trip.legs`, the price and the validity follows by itself, and what is
+    remembered and booked keeps the whole trips. An admission's
+    `regulatoryConditions` and `throughTicketTags` come from the view
+    (`membersOf()`, a list of its own each time: a booked part must never
+    share a list with its offer part). `admissionFrom()` is a list of members:
+    a new member of an admission offer part reaches the booking only if it is
+    added there. An offer that carries tags is booked with them sent back
+    (`tagsApplied()`: `THROUGH_TICKET_TAGS_MISSING`, or
+    `THROUGH_TICKET_TAG_NOT_OFFERED`, which does not write back what was
+    sent), and the booked offer says them. Left out on purpose: after-sales
+    (an exchanged booked offer says no tag) and the tags per passenger of
+    OSDM#1354, which wait for OSDM's votes.
   - **A semi-flexible part states its conditions** (#950, 0.53.0):
     `src/osdm/afterSales.js` gives WITH_CONDITION parts one REFUND and one
     EXCHANGE condition (a quarter of the price, no window), on offer parts
