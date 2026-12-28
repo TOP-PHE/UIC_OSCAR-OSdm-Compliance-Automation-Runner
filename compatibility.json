@@ -4,6 +4,17 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.752",
+      "date": "2026-12-28",
+      "server": "1.11.699",
+      "collection": "OTST_V2.0.300",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Collection OTST_V2.0.300 (#1728, seventh piece, second step): the checks of the chosen offer's parts are a module of their own, library-bruno/offerParts.js (validateOfferParts(), validateAdmissions(), validateReservations() and validateAncillaries(), with the function of the after-sales conditions and their helpers), and the two functions that read an offer's overall flexibility are library-bruno/offerFlexibility.js. The code was moved as it was from library-bruno/offers.js, which is 2,105 lines for 2,782, requires the two modules and still exports the six names. Behaviour unchanged: the validators of before and of now do the same on 10,595 offers (the 815 that a replay of the 224 scenarios of OSDM 3.8 received from the simulator, and seeded variants), check for check, line for line and variable for variable, and the replay of those 224 scenarios records the same 65,450 checks, 73 failed as the scenarios of wrong answers expect, and 244 warning lines before and after. Of 244 faults put one at a time, the comparison sees 235 and the tests six more; the three others change nothing the code does. A new test file, bruno-offer-parts-alone.test.js, loads each of the two modules without offers.js. The lint's record follows the functions that moved; its totals do not change. Server unchanged (1.11.699). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.751",
       "date": "2026-12-28",
       "server": "1.11.699",

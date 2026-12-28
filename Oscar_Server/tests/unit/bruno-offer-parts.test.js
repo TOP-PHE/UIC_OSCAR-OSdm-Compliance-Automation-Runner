@@ -146,6 +146,9 @@ describe('validateOfferParts: prices, coverage and currency of the whole offer',
       ['ancillaryOfferParts[0].price.currency', true], ['ancillaryOfferParts[1].price.currency', true],
     ]);
     expect(named(r, 'reservationOfferParts[0]')[0].message).toBe('Currency mismatch in reservationOfferParts[0]: expected EUR, got CHF');
+    // The names whole: both currencies are in them.
+    expect(named(r, 'admissionOfferParts[0]')[0].name).toBe('admissionOfferParts[0].price.currency matches offerSummary currency (expected: EUR, actual: EUR)');
+    expect(named(r, 'reservationOfferParts[0]')[0].name).toBe('reservationOfferParts[0].price.currency matches offerSummary currency (expected: EUR, actual: CHF)');
     // Without a currency in the summary there is nothing to compare with.
     const bare = run(() => offers.validateOfferParts(offer({ offerSummary: { minimalPrice: { amount: 1000 } } })));
     expect(named(bare, 'price.currency matches')).toEqual([]);
@@ -178,6 +181,14 @@ describe('validateOfferParts: the flexibility the summary gives', () => {
     const absent = run(() => offers.validateOfferParts(offer(undefined, ['SEMI_FLEXIBLE', 'FULL_FLEXIBLE'])));
     expect(named(absent, 'overallFlexibility consistency')).toEqual([]);
     expect(lines(absent, 'INFO', 'offerSummary absent — overall flexibility derived from products [SEMI_FLEXIBLE, FULL_FLEXIBLE] → most restrictive = SEMI_FLEXIBLE')).toHaveLength(1);
+  });
+
+  test('a flexibility that is not one of the three is left out of the reading of the products', () => {
+    expect(offers.deriveOfferFlexibilityFromProducts({ products: [{ flexibility: 'OTHER' }] })).toBeUndefined();
+    expect(offers.deriveOfferFlexibilityFromProducts({ products: [{ flexibility: 'OTHER' }, { flexibility: 'SEMI_FLEXIBLE' }, { flexibility: 'OTHER' }] })).toBe('SEMI_FLEXIBLE');
+    // The most restrictive one, in whatever order the products come.
+    expect(offers.deriveOfferFlexibilityFromProducts({ products: [{ flexibility: 'NON_FLEXIBLE' }, { flexibility: 'FULL_FLEXIBLE' }] })).toBe('NON_FLEXIBLE');
+    expect(offers.deriveOfferFlexibilityFromProducts({ products: [{ flexibility: 'FULL_FLEXIBLE' }, { flexibility: 'NON_FLEXIBLE' }] })).toBe('NON_FLEXIBLE');
   });
 });
 
@@ -224,6 +235,14 @@ describe('validateOfferParts: what the parts ask of the passengers', () => {
       ['admissionOfferParts[0] is conformant', true, undefined], ['ancillaryOfferParts[0] is conformant', false, 'not conformant'],
     ]);
     expect(lines(r, 'INFO', 'read ')).toEqual(['[INFO] read admissionOfferParts[0]', '[INFO] read ancillaryOfferParts[0]']);
+  });
+
+  test('a reservation that asks is read in its turn, with the number of passengers of the request', () => {
+    envStore = { offerPassengerNumber: '4', passengerAdditionalData: JSON.stringify([{}]) };
+    const asked = [];
+    mockRequested = (a) => { asked.push([a.tag, a.passengerCount]); return { provided: [], additional: a.additional }; };
+    run(() => offers.validateOfferParts({ ...offer, reservationOfferParts: [{ id: 'R1', requestedInformation: 'passengers[0].lastName' }] }));
+    expect(asked).toEqual([['admissionOfferParts[0]', 4], ['reservationOfferParts[0]', 4], ['ancillaryOfferParts[0]', 4]]);
   });
 
   test.each([['omit', 'omit'], ['INVALID', 'invalid'], ['off', 'autofeed'], ['anything', 'autofeed']])('the probe %s is the mode %s; its targets are kept', (probe, mode) => {
@@ -391,7 +410,7 @@ describe('validateAdmissions', () => {
   test('validFrom is a date; validUntil, when given, is after now', () => {
     const good = one({ validFrom: '2026-01-01T10:00:00Z', validUntil: FUTURE });
     expect(okOf(good, 'validFrom is a valid date - validFrom: 2026-01-01T10:00:00Z')).toEqual([true]);
-    expect(okOf(good, `validUntil is in the future - validUntil: ${FUTURE}`)).toEqual([true]);
+    expect(named(good, 'validUntil is in the future')).toEqual([{ name: `AdmissionOfferPart 1 validUntil is in the future - validUntil: ${FUTURE}`, ok: true }]);
     const bad = one({ validFrom: 'tomorrow', validUntil: '2001-01-01T00:00:00Z' });
     expect(named(bad, 'validFrom is a valid date')[0]).toMatchObject({ ok: false, message: 'validFrom should be a valid ISO date' });
     expect(okOf(bad, 'validUntil is in the future')).toEqual([false]);
@@ -414,6 +433,8 @@ describe('validateAdmissions', () => {
     expect(okOf(good, 'isReusable is a boolean or null - isReusable: null')).toEqual([true]);
     expect(okOf(good, 'appliedPassengerTypes are valid - count: 2')).toEqual([true]);
     expect(lines(good, 'WARNING', "AdmissionOfferPart 1 appliedPassengerTypes[1].type 'A' is not one of the PassengerType values")).toHaveLength(1);
+    // ADULT is of OSDM's list: no line for it.
+    expect(lines(good, 'WARNING', 'appliedPassengerTypes')).toHaveLength(1);
     const bad = one({ offerMode: 'GROUP', isReusable: 'yes', passengerRefs: [], appliedPassengerTypes: [{ passengerRef: 7 }] });
     expect(failed(bad)).toEqual([
       'AdmissionOfferPart 1 offerMode is a known value - offerMode: GROUP',
@@ -484,6 +505,13 @@ describe('validateReservations', () => {
     const none = run(() => offers.validateReservations({ offerId: 'O9', reservationOfferParts: [] }));
     expect(none.results).toEqual([]);
     expect(lines(none, 'DEBUG', 'No reservationOfferParts found for offer.id : O9')).toHaveLength(1);
+  });
+
+  test.each([['YES', 'INDIVIDUAL'], ['NO', 'COLLECTIVE']])('exchangeable %s and offerMode %s are OSDM values', (exchangeable, offerMode) => {
+    const r = one({ exchangeable, offerMode });
+    expect(failed(r)).toEqual([]);
+    expect(okOf(r, `exchangeable is a valid value - exchangeable: ${exchangeable}`)).toEqual([true]);
+    expect(okOf(r, `offerMode is a known value - offerMode: ${offerMode}`)).toEqual([true]);
   });
 
   test('what is not an OSDM value fails, check by check', () => {
