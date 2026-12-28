@@ -26,7 +26,9 @@ global:
   # For a mail server's TLS port (TLS from the first byte, what
   # SMTP_SECURE=true is for OSCAR), whichever the port, add the line below:
   # by itself Alertmanager does so on port 465 only. It reads the line since
-  # 0.31.0. OSCAR writes it from SMTP_SECURE=true.
+  # 0.31.0. OSCAR writes it from SMTP_SECURE=true. For port 465 without
+  # SMTP_SECURE=true, OSCAR writes it with `false`: STARTTLS there too, as
+  # its own mailer asks.
   # smtp_force_implicit_tls: true
 
 route:

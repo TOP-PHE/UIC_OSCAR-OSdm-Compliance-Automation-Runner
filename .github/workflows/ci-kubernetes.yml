@@ -50,6 +50,14 @@ on:
       - 'OSCAR_Deploy/alloy/**'
       - 'OSCAR_Deploy/scripts/oscar-autoheal*.sh'
       - 'Oscar_Server/src/api/routes/auth.js'
+      # The alert e-mail (ci/alert-mail.js, step 4 of ci/alert-rules.sh): the
+      # file the server renders for Alertmanager, the mailer it is compared
+      # with, and the stand-in mail server both send to.
+      - 'Oscar_Server/src/utils/alertmanagerConfig.js'
+      - 'Oscar_Server/src/utils/mailer.js'
+      - 'Oscar_Server/src/utils/mailSettings.js'
+      - 'Oscar_Server/tests/helpers/smtp-stand-in.js'
+      - 'Oscar_Server/tests/helpers/self-signed.js'
       - '.github/workflows/ci-kubernetes.yml'
   push:
     branches: [main]
@@ -78,6 +86,14 @@ on:
       - 'OSCAR_Deploy/alloy/**'
       - 'OSCAR_Deploy/scripts/oscar-autoheal*.sh'
       - 'Oscar_Server/src/api/routes/auth.js'
+      # The alert e-mail (ci/alert-mail.js, step 4 of ci/alert-rules.sh): the
+      # file the server renders for Alertmanager, the mailer it is compared
+      # with, and the stand-in mail server both send to.
+      - 'Oscar_Server/src/utils/alertmanagerConfig.js'
+      - 'Oscar_Server/src/utils/mailer.js'
+      - 'Oscar_Server/src/utils/mailSettings.js'
+      - 'Oscar_Server/tests/helpers/smtp-stand-in.js'
+      - 'Oscar_Server/tests/helpers/self-signed.js'
       - '.github/workflows/ci-kubernetes.yml'
   schedule:
     - cron: '23 5 * * 1'

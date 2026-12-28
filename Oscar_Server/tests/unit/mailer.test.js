@@ -406,7 +406,7 @@ describe('mailer.js', () => {
         else run(`DELETE FROM server_config WHERE key = 'ALERT_RECIPIENTS'`);
       });
 
-      test.each([['true', '465'], ['true', '2465'], ['false', '587'], ['false', '465'], ['TRUE', '587'], ['yes', '587'], [null, '587']])('SMTP_SECURE %s, port %s', async (value, port) => {
+      test.each([['true', '465'], ['true', '2465'], ['false', '587'], ['false', '465'], ['TRUE', '587'], ['yes', '587'], [null, '587'], [null, '465'], ['TRUE', '465']])('SMTP_SECURE %s, port %s', async (value, port) => {
         setSmtpConfigured();
         run(`UPDATE server_config SET value = ? WHERE key = 'SMTP_PORT'`, [port]);
         if (value === null) run(`DELETE FROM server_config WHERE key = 'SMTP_SECURE'`);
@@ -418,7 +418,12 @@ describe('mailer.js', () => {
         const written = yaml.load(renderConfig()).global;
 
         expect(transport.secure).toBe(value === 'true');
-        expect(written.smtp_force_implicit_tls === true).toBe(transport.secure);
+        // What Alertmanager does: what the file says, or, where the file
+        // says nothing, its own choice, which is TLS from the first byte on
+        // port 465 and there only. The transport never chooses by the port.
+        const byItself = port === '465';
+        const tlsFirst = 'smtp_force_implicit_tls' in written ? written.smtp_force_implicit_tls : byItself;
+        expect(tlsFirst).toBe(transport.secure);
         expect([transport.requireTLS, written.smtp_require_tls]).toEqual([true, true]);
         expect(written.smtp_smarthost).toBe(`${transport.host}:${transport.port}`);
         expect([written.smtp_auth_username, written.smtp_auth_password]).toEqual([transport.auth.user, transport.auth.pass]);

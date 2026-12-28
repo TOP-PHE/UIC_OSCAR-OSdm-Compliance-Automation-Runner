@@ -269,7 +269,10 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   repository shows is the real relay: after the release, *Server Config →
   Send Test Email*. What OSCAR asks of the library for the connection
   (`requireTLS`, 1.11.691) is in `access-and-sessions.md`, on the encrypted
-  connection to the mail server.
+  connection to the mail server. The stand-in listens on a loopback address
+  only: its `address` option takes one of 127.0.0.0/8 and nothing else
+  (#1767, for `ci/alert-mail.js`, which gives each of its cases an address
+  and may ask for port 465).
   - **`SMTP_FROM` is `Name <address>` or the address alone.** Since
     nodemailer 11 a sender that is not one address (quotation marks kept
     around the whole value, a name without an address, text after the

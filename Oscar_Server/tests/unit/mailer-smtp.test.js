@@ -258,6 +258,45 @@ describe('a mail server that offers no STARTTLS', () => {
     expect(server.sessions[0].tls).toBe(false);
   });
 
+  // Whatever a test asks of it, the stand-in is reached from this machine
+  // alone: it listens on a loopback address, or does not listen. Were one
+  // made all the same, it is closed here before the test fails.
+  test.each(['0.0.0.0', '192.0.2.10', '::', '::1', 'localhost', '127.0.0.1.example.org', '1127.0.0.1', '127.0.0.256', '127.1'])('the stand-in itself: asked to listen on %s, it refuses', async (address) => {
+    let made = null;
+    let refusal = null;
+    try { made = await smtpStandIn({ address }); } catch (err) { refusal = err; }
+    if (made) await made.close();
+
+    expect(made).toBeNull();
+    expect(refusal.message).toBe(`the stand-in mail server listens on a loopback address only, not on ${address}`);
+  });
+
+  // Whether a port of an address answers: its greeting's code, or the refusal's.
+  const greetingAt = (address, port) => new Promise((resolve) => {
+    const socket = net.connect(port, address);
+    socket.once('error', err => resolve(err.code));
+    socket.once('data', (chunk) => { socket.destroy(); resolve(chunk.toString('utf8').slice(0, 3)); });
+  });
+
+  test('the stand-in itself: it listens on the port and the loopback address it is given, there only, and says which', async () => {
+    const probe = net.createServer();
+    await new Promise(resolve => probe.listen(0, '127.0.0.2', resolve));
+    const { port } = probe.address();
+    await new Promise(resolve => probe.close(resolve));
+
+    stand = await smtpStandIn({ port, address: '127.0.0.2' });
+    expect({ port: stand.port, address: stand.address }).toEqual({ port, address: '127.0.0.2' });
+    expect(await greetingAt('127.0.0.2', port)).toBe('220');
+    expect(await greetingAt('127.0.0.1', port)).toBe('ECONNREFUSED');
+    await stand.close();
+
+    // Without them: 127.0.0.1, and a port of the system's choice.
+    stand = await smtpStandIn();
+    expect(stand.address).toBe('127.0.0.1');
+    expect(stand.port).toBeGreaterThan(0);
+    expect(await greetingAt('127.0.0.1', stand.port)).toBe('220');
+  });
+
   const MAILS = [
     ['the verification e-mail', 'verification', to => mailer.sendVerificationEmail({ to, verificationUrl: LINK })],
     ['the password reset e-mail', 'password_reset', to => mailer.sendPasswordResetEmail({ to, resetUrl: LINK })],

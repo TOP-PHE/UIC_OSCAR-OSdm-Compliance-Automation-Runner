@@ -61,6 +61,17 @@ const SEED_RELOAD_DELAYS_MS = [5000, 15000, 30000, 60000];
 // reload has no fixed length.
 const KEPT_ERROR_CHARS = 600;
 
+// The one port on which Alertmanager starts TLS at the first byte without
+// being told to (notify/email of Alertmanager: the smarthost's port).
+const ALERTMANAGER_TLS_PORT = 465;
+// The earliest Alertmanager that reads smtp_force_implicit_tls, and that
+// asks no STARTTLS of a connection begun with TLS when smtp_require_tls is
+// true. An earlier one refuses a file that names the setting, and says so
+// by naming it (UNKNOWN_SETTING): it goes on with the file it had, and does
+// not start again on this one.
+const MIN_ALERTMANAGER = '0.31.0';
+const UNKNOWN_SETTING = /field smtp_force_implicit_tls not found/;
+
 // On Kubernetes, Alertmanager's configuration is a Secret
 // (OSCAR_Deploy/kubernetes/monitoring), and the server has no right on the
 // cluster, on purpose: the administrator makes the Secret from these values
@@ -167,12 +178,19 @@ function renderConfig() {
   //   the mail server offers none.
   // - With SMTP_SECURE=true, smtp_force_implicit_tls makes the connection
   //   TLS from the first byte on the port named, whichever it is. Left to
-  //   itself Alertmanager does so on port 465 only. The line is written with
-  //   SMTP_SECURE=true only (Alertmanager reads it since 0.31.0): the file
-  //   of an installation on STARTTLS is the one of before, line for line.
+  //   itself Alertmanager does so on port 465 only.
+  // - Without it, on port 465, the same line says `false`: STARTTLS there
+  //   as on any other port, which is what the mailer asks whatever the
+  //   port. So the port decides nothing for either, and what Send Test
+  //   Email shows is what an alert e-mail does.
+  // - Without it on any other port the line is left out, Alertmanager
+  //   asking for STARTTLS there by itself: the file of an installation on
+  //   STARTTLS off port 465 is the one of before, line for line.
+  //   Alertmanager reads the line since MIN_ALERTMANAGER.
   // smtp_hello defaults to 'localhost' which Brevo etc. accept.
   const tlsLines = ['  smtp_require_tls:   true'];
   if (smtpSecure) tlsLines.push('  smtp_force_implicit_tls: true');
+  else if (Number.parseInt(smtpPort, 10) === ALERTMANAGER_TLS_PORT) tlsLines.push('  smtp_force_implicit_tls: false');
 
   const yaml = `${OSCAR_MARK} (do not edit by hand — changes will be overwritten).
 # Source of truth: Server Config tab → SMTP + Alerting sections.
@@ -338,14 +356,25 @@ function writeRefusal(out, yaml, onlyIfAbsent = false) {
   }
 }
 
+// Why a reload failed, for the page and the log. An Alertmanager too old for
+// the file is said first and in words: its own answer names a setting and no
+// version, and what is kept of a reason is its first KEPT_ERROR_CHARS.
+function reloadFailure(out, r) {
+  if (UNKNOWN_SETTING.test(r.body)) {
+    return `Alertmanager at ${RELOAD_URL} is earlier than ${MIN_ALERTMANAGER} and refused ${out.configPath}, which OSCAR wrote: it does not know a setting of the file. `
+      + 'It goes on with the file it had, and will not start again on this one: make its container again from the compose files of the release (Server Admin Guide, section 14.9). '
+      + `Its answer (${r.status}): ${r.body}`;
+  }
+  return `Wrote ${out.configPath} successfully, but Alertmanager reload at ${RELOAD_URL} returned ${r.status || 'no response'}: ${r.body}. The new config will take effect on the next Alertmanager restart.`;
+}
+
 async function tryReload(out) {
   const r = await reload();
   out.reloadStatus = r.status;
   out.reloadBody   = r.body;
   out.reloaded     = r.ok;
   out.ok           = r.ok;  // overall success only if reload landed
-  out.error        = r.ok ? null
-    : `Wrote ${out.configPath} successfully, but Alertmanager reload at ${RELOAD_URL} returned ${r.status || 'no response'}: ${r.body}. The new config will take effect on the next Alertmanager restart.`;
+  out.error        = r.ok ? null : reloadFailure(out, r);
   noteOutcome(out);
   return out;
 }
@@ -512,6 +541,7 @@ module.exports = {
   KUBERNETES_COMMANDS,
   KUBERNETES_TEXT,
   WEEKLY_TEST,
+  MIN_ALERTMANAGER,
   // Tests only: what the last write or reload gave is forgotten.
   _forgetOutcome() { lastOutcome = null; },
 };

@@ -26,7 +26,13 @@
 #      group oscar.alert-chain read is there under its job and with its
 #      labels, the group's rules evaluate, and the weekly test alert reaches
 #      Alertmanager under the administrators' receiver, where it is held
-#      outside the weekly window (Monday 08:00 to 09:00 UTC).
+#      outside the weekly window (Monday 08:00 to 09:00 UTC);
+#   4. the alert e-mail itself (alert-mail.js): for each form of the mail
+#      settings and each kind of mail server, the server's own mailer and
+#      Alertmanager's own program, on the file the server renders for it,
+#      each send to a stand-in mail server on a loopback address, and both do
+#      the same: a message on an encrypted connection, or nothing sent. In a
+#      container of the server image that has no network.
 #
 #   OSCAR_SERVER_IMAGE  the server image to try (the one the job built)
 #
@@ -45,6 +51,7 @@ services=(prometheus alertmanager loki alloy)
 remove_all() {
   local s
   for s in "${services[@]}"; do docker rm -f -v "$prefix-$s" > /dev/null 2>&1 || true; done
+  docker rm -f -v "$prefix-program" > /dev/null 2>&1 || true
   docker network rm "$net" > /dev/null 2>&1 || true
 }
 trap 'remove_all; rm -rf "$work"' EXIT
@@ -344,3 +351,29 @@ else
   [ "$(held)" = 0 ] && [ "$(tried)" != 0 ] || fail "inside the weekly window, Alertmanager did not try to send the weekly test alert"
 fi
 echo "OK: the group's rules evaluate; the weekly test alert reaches Alertmanager and keeps to its window"
+
+# ── 4. The alert e-mail itself ───────────────────────────────────────────────
+step "4. the alert e-mail: the server's mailer and Alertmanager, the same mail settings, the same stand-in mail server"
+# Alertmanager's own program, the one its image starts, taken out of the
+# image the compose file pins and put beside the server's code: a container
+# of the server image, without network. There alert-mail.js makes a stand-in
+# mail server on loopback addresses and gives it, for each form of the mail
+# settings, one send by the server's mailer and one by Alertmanager on the
+# file the server renders. Port 465 is one of the forms: the container's
+# user may listen on it. The helpers are the tests' own, from the checkout.
+am_program=$(docker inspect --format '{{index .Config.Entrypoint 0}}' "$am_image") || am_program=""
+case "$am_program" in
+  /*) ;;
+  *) fail "the Alertmanager image names no program it starts" ;;
+esac
+docker create --name "$prefix-program" "$am_image" > /dev/null
+docker cp "$prefix-program:$am_program" "$work/alertmanager" > /dev/null || fail "the Alertmanager image holds no $am_program"
+docker rm -f -v "$prefix-program" > /dev/null
+chmod 755 "$work/alertmanager"
+docker run --rm --network none --sysctl net.ipv4.ip_unprivileged_port_start=0 --entrypoint node \
+  -v "$work/alertmanager:/check/alertmanager:ro" \
+  -v "$root/OSCAR_Deploy/kubernetes/ci/alert-mail.js:/check/alert-mail.js:ro" \
+  -v "$root/Oscar_Server/tests/helpers:/check/helpers:ro" \
+  "$OSCAR_SERVER_IMAGE" --no-warnings /check/alert-mail.js --alertmanager /check/alertmanager --server /app --helpers /check/helpers \
+  || fail "with the same mail settings, the server's mailer and Alertmanager do not do the same, or one of them sent without encryption"
+echo "OK: the mailer and Alertmanager send on an encrypted connection or send nothing, alike for each form of the mail settings"
