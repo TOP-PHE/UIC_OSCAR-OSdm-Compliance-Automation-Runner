@@ -302,6 +302,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The guides say that the steps of #1727 for a Docker host installed before were done on production** (#1727, after it; two guides: no version).
+  - **Before:** the guides gave the steps for a proxy installed before (the kept connections, HTTP/2, the buffers) and for Loki's period. The pull request that wrote them said that nothing of them had been tried on a real server.
+  - **Now** *installation-guide.md*, section 6, and *Server Admin Guide*, 13.23, say that the steps were done this way on production on 2026-12-28, at release 2026.737, and what each check printed there.
+  - **One thing the guide did not say, seen there:** on a Docker host the check of the kept connections (`ss`, port 3001) prints two lines for one connection: nginx's own, and the one by which Docker passes it on to the server's container. The installation guide says so.
+  - **Not changed:** the steps, their commands and every deployment file. No test reads the new sentences.
+  - **What to do with this release:** nothing.
 - **Loki keeps the logs one year, in place of 30 days** (#1754, maintainer's decision of 27/12/2026; deployment files, tests, CI and guides, no server version; released as 2026.737).
   - **Before:** #1727 gave Loki a period where it had none: 30 days, a proposal made before anything was measured.
   - **Measured since**, on production, read only: Loki's logs take 50 MB for seven and a half months. The disk is no reason for a short period.

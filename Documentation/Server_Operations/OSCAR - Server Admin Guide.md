@@ -1740,6 +1740,8 @@ sudo du -sh "$(sudo docker volume inspect -f '{{.Mountpoint}}' "$(sudo docker vo
 - The second prints nothing until the first pass, then the time of the last pass (seconds since 1970: `date -d @<the number without its decimals>`).
 - The third is the room Loki's logs take on the disk.
 
+Done this way on production on 2026-12-28, at release 2026.737: Loki and Alloy were made again with the command above, the first check printed the three values, and the second the time of a first pass. With seven and a half months of logs, nothing was older than one year.
+
 **No deletion on request.** With the removal by age on, Loki would also accept a request to delete logs (`/loki/api/v1/delete`) from whoever reaches it, and Loki has no sign-in of its own: reaching it takes an account on the machine, or the right to edit an alert's contact point in Grafana. The file refuses it (`deletion_mode: disabled`): a request is answered 403, and logs leave by their age only. The price is in Loki's own log: Loki 3.7 writes an error and a warning at every query it answers, both saying `deletion is not available for this tenant`. Nothing has failed. Alloy leaves those two lines out of what it sends to Loki, so the dashboards do not show them and Loki does not store them; `docker logs oscar-loki` does, within the size Docker keeps for a container (13.8).
 
 **On a cluster** the same file is in a ConfigMap. Apply the monitoring again, then restart Loki, which reads its file at its start:
