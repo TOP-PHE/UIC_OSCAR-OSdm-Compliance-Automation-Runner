@@ -38,7 +38,8 @@ const PAGE = read('scenarios.html');
 // does as it loads: the listeners it wires and what it asks the server. Put
 // end to end, the lists are what the one file did, in the same order.
 const PARTS = [
-  { file: 'js/scenarios.js', wires: ['window:beforeunload', 'body:focusin'], asks: [] },
+  { file: 'js/scenarios.js', wires: ['window:beforeunload'], asks: [] },
+  { file: 'js/scenarios-wizard.js', wires: ['body:focusin'], asks: [] },
   {
     file: 'js/scenarios-events.js',
     wires: ['body:click', 'body:change', 'body:input'],
