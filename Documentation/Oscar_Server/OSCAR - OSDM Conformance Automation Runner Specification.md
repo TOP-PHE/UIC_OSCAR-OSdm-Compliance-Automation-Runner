@@ -621,7 +621,7 @@ Since #306 the token never enters the environment `.yml` at all (it travels via 
 child process environment, §9.9), so a malformed token can no longer break YAML parsing.
 
 Since v1.11.208 (audit tracker NEW-02) every value that does enter the file is written
-by one function, `yamlQuoted()` in `worker/runner.js`: the environment name, the API
+by one function, `yamlQuoted()` in `worker/envFile.js` (in `worker/runner.js` until #1728): the environment name, the API
 base URL, the datafile URL, the requestor, the scenario override, the dedicated
 headers and the three variables the runner adds itself. It writes a YAML double-quoted
 scalar on one line that holds printable ASCII only. The quote, the backslash and the

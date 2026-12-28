@@ -4,6 +4,19 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.747",
+      "date": "2026-12-28",
+      "server": "1.11.696",
+      "collection": "OTST_V2.0.298",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.696 (#1728, third piece): the writer of a run's Bruno environment file is a file of its own, src/worker/envFile.js: serverUrls(), which says where Bruno reaches this server, yamlQuoted() and envVar(), through which every value and every variable of the file is written, and buildEnvYml(), which writes the file's text. The 123 lines were moved as they were from src/worker/runner.js, which takes the four by name and still exports the three it exported.",
+        "Behaviour unchanged. The runner.js of before and the files of now wrote the same 10,060 files (1,566 real scenario codes, then seeded variants of each argument), quoted the same 87,102 values, and gave the same addresses and the same log line under 15,093 settings of the four variables serverUrls() reads. The log line of a schema address on the loopback keeps the module name it had.",
+        "No migration, no setting, nothing to do on a server, no change of the collection (OTST_V2.0.298). Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.746",
       "date": "2026-12-28",
       "server": "1.11.695",

@@ -1107,6 +1107,23 @@ describe('executeRun — RUN_ISOLATION=pod (#1130)', () => {
     expect((await done).exitCode).toBe(0);
   });
 
+  // #1728: the variables the run's own stage adds (writeEnvironment) are
+  // written by the envVar() of worker/envFile.js, as the file's first ones are.
+  test('a variable the run adds itself is written as a value too: an address that holds a quote reads back as it is', async () => {
+    const address = 'http://oscar-internal:3003/a"b\\c é';
+    process.env.RUN_SERVER_URL = address;
+    const { request, proc, done } = await startPodRun();
+    const text = Buffer.from(request.envYml, 'base64').toString('utf8');
+    // The run is ended before the file is read: a file that cannot be read must not leave the run waiting.
+    proc.emit('close', 0);
+    expect((await done).exitCode).toBe(0);
+    const file = readEnvYml(text);               // throws on any line that is not a name or a quoted value
+    expect(valueIn(file, 'oscar_loopback_base')).toBe(address);
+    expect(valueIn(file, 'data_base').startsWith(`${address}/data/`)).toBe(true);
+    expect(text).toContain(String.raw`    value: "http://oscar-internal:3003/a\"b\\c \u00e9"`);
+    expect(/^[\n\x20-\x7e]*$/.test(text)).toBe(true);
+  });
+
   test('a JSON_SCHEMA_URL on the loopback (the old deployment files) still gives the pod the internal port', async () => {
     process.env.JSON_SCHEMA_URL = 'http://127.0.0.1:3001/json_validator/datafile.schema.json';
     const { request, proc, done } = await startPodRun();
