@@ -18,6 +18,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { pageConstant, pageTableTexts, OscarFrameworkRules } = require('../helpers/page-constant');
 
 const {
   offerRequestFormOf, offerRequestFormDeclared, annotateDatafile, OFFER_REQUEST_FORMS,
@@ -279,16 +280,20 @@ describe('#748 — the Test Framework page', () => {
     const end = lines.findIndex((l, i) => i > start && l === '}');
     return vm.runInNewContext(`(${lines.slice(start, end + 1).join('\n')})`, context);
   };
-  const start = lines.indexOf('const FW_OFFER_REQUEST_FORMS = [');
-  const FW_OFFER_REQUEST_FORMS = vm.runInNewContext(lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_OFFER_REQUEST_FORMS = ', ''));
+  // #1728: the page's table is the server's list with the page's texts, read as the page makes it.
+  const FW_OFFER_REQUEST_FORMS = pageConstant('FW_OFFER_REQUEST_FORMS');
 
-  test('the page\'s forms are the server\'s', () => {
+  test('the page\'s forms are the server\'s, each with its text and no text for another', () => {
     expect(FW_OFFER_REQUEST_FORMS.map(([f]) => f)).toEqual(OFFER_REQUEST_FORMS);
+    expect(pageTableTexts('FW_OFFER_REQUEST_FORMS').sort()).toEqual([...OFFER_REQUEST_FORMS].sort());
+    for (const row of FW_OFFER_REQUEST_FORMS) expect(row).toEqual([expect.any(String), expect.stringMatching(/\S/)]);
+    expect(page).toContain('const FW_OFFER_REQUEST_FORMS = fwListWithTexts(OscarFrameworkRules.OFFER_REQUEST_FORMS, {\n');
+    expect(page).toContain('function fwOfferRequestFormDeclared(fw, form) {\n  return OscarFrameworkRules.offerRequestFormDeclared(fw, form);\n}\n');
   });
 
   test('the first click starts from the trip forms, never declaring a non-trip one (#1258); the pills follow', () => {
     const wizData = { framework: {} };
-    const fwOfferRequestFormDeclared = lift('fwOfferRequestFormDeclared', {});
+    const fwOfferRequestFormDeclared = lift('fwOfferRequestFormDeclared', { OscarFrameworkRules });
     const toggle = lift('fwToggleOfferRequestForm', { wizData, FW_OFFER_REQUEST_FORMS, fwOfferRequestFormDeclared });
     const el = { classList: { toggle: (_c, on) => { el.on = on; } } };
     toggle(el, 'SEARCH');
@@ -305,7 +310,7 @@ describe('#748 — the Test Framework page', () => {
   });
 
   test('the trip type picker marks a form the framework does not take', () => {
-    const fwOfferRequestFormDeclared = lift('fwOfferRequestFormDeclared', {});
+    const fwOfferRequestFormDeclared = lift('fwOfferRequestFormDeclared', { OscarFrameworkRules });
     const text = lift('tripTypeOptionText', { fwOfferRequestFormDeclared, lbl: (v) => v });
     expect(text('SEARCH', {})).toBe('SEARCH');
     expect(text('SEARCH', { offerRequestForms: ['SPECIFICATION'] })).toBe('⚠ SEARCH — not declared in the Test Framework (Offer requests)');

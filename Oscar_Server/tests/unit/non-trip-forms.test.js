@@ -21,6 +21,7 @@ const G = require('../../src/utils/frameworkGating');
 const { derivedCapability, CAPABILITIES } = require('../../src/utils/capabilities');
 const { facetsOf } = require('../../src/utils/runFilters');
 const R = require('../../src/utils/referenceConfiguration');
+const { OscarFrameworkRules } = require('../helpers/page-constant');
 
 const datafile = {
   tripRequirements: [
@@ -253,7 +254,7 @@ describe('the Test Config page', () => {
   });
 
   test('the page reads a framework\'s forms as the server does (#1258: no list = the trip forms)', () => {
-    const fwOfferRequestFormDeclared = lift('fwOfferRequestFormDeclared', {});
+    const fwOfferRequestFormDeclared = lift('fwOfferRequestFormDeclared', { OscarFrameworkRules });
     const frameworks = [{}, null, { offerRequestForms: [] }, { offerRequestForms: ['SEARCH', 'NON_TRIP_ZONES'] }, { offerRequestForms: ['NON_TRIP_PLACES'] }];
     for (const fw of frameworks) {
       for (const form of G.OFFER_REQUEST_FORMS) {
@@ -263,7 +264,7 @@ describe('the Test Config page', () => {
   });
 
   test('the trip type picker marks NON_TRIP when neither non-trip form is declared', () => {
-    const fwOfferRequestFormDeclared = lift('fwOfferRequestFormDeclared', {});
+    const fwOfferRequestFormDeclared = lift('fwOfferRequestFormDeclared', { OscarFrameworkRules });
     const text = lift('tripTypeOptionText', { fwOfferRequestFormDeclared, lbl: (v) => v, NON_TRIP_FORMS: ['NON_TRIP_PLACES', 'NON_TRIP_ZONES'] });
     expect(text('NON_TRIP', {})).toMatch(/^⚠ NON_TRIP — not declared/);
     expect(text('SEARCH', {})).toBe('SEARCH');

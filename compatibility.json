@@ -4,6 +4,17 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.753",
+      "date": "2026-12-28",
+      "server": "1.11.700",
+      "collection": "OTST_V2.0.300",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.700 (#1728, eighth piece): what a Test Framework may declare is one file for the server and for Test Config, public/js/framework-rules.js. It holds the lists of values a framework can hold (return models, partial refund scopes, offer request forms, place selection flows, offer search options, distribution modes, forms of direct booking, the four fare lists and the highest free age, trip search parameters, the forms of a mandatory reservation, what an OSDM version is) and the eight functions that say whether a framework declares one, moved as they were from seven server modules (frameworkGating.js, distributionModes.js, directBooking.js, fareDeclarations.js, tripSearchParameters.js, osdmVersion.js, mandatoryReservation.js), which require the file and export the same names. scenarios.html loads the file before scenarios.js, whose 14 copies of those lists and 8 copies of those functions are gone: a table of the page is the file's values with the page's own texts, and each of the eight page functions is one call of the file's. No behaviour changes: what the server answers and what Test Config shows, asks and saves are the same. No migration, no setting, collection unchanged."
+      ]
+    },
+    {
       "release": "2026.752",
       "date": "2026-12-28",
       "server": "1.11.699",

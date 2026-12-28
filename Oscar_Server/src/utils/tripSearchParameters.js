@@ -21,7 +21,9 @@
  * Pure module.
  */
 
-const TRIP_SEARCH_PARAMETERS = Object.freeze(['ARRIVAL_TIME', 'VIAS', 'NOT_VIAS', 'TRANSFER_LIMIT', 'NUMBER_OF_RESULTS', 'IGNORE_REALTIME_DATA', 'TRAIN_FILTER']);
+// The parameters and whether a framework takes one are in the file the
+// editor shares with the server (public/js/framework-rules.js, #1728).
+const { TRIP_SEARCH_PARAMETERS, tripSearchParameterDeclared } = require('../../public/js/framework-rules.js');
 
 // How each one is named in a sentence (the catalogue's "missing" list).
 const TRIP_SEARCH_PARAMETER_TEXT = Object.freeze({
@@ -63,12 +65,6 @@ function tripSearchParametersOf(scenario, datafile) {
   const trip = trips.find((t) => t && typeof t === 'object' && t.id === scenario.tripRequirementId);
   if (!trip || trip.tripType === 'SPECIFICATION') return [];
   return parametersOfCriteria(trip.trip?.searchCriteria);
-}
-
-/** True when the framework takes this parameter: no list declared, or listed. */
-function tripSearchParameterDeclared(framework, name) {
-  const declared = framework?.tripSearchParameters;
-  return !Array.isArray(declared) || declared.includes(name);
 }
 
 module.exports = {

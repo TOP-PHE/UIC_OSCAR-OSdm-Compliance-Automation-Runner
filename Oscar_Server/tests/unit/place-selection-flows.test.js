@@ -20,6 +20,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { pageConstant, pageTableTexts, OscarFrameworkRules } = require('../helpers/page-constant');
 
 const {
   placeSelectionFlowOf, placeSelectionFlowDeclared, annotateDatafile, PLACE_SELECTION_FLOWS, PLACE_SELECTION_TEXT,
@@ -227,11 +228,15 @@ describe('#766 — the Test Framework page', () => {
     const end = lines.findIndex((l, i) => i > start && l === '}');
     return vm.runInNewContext(`(${lines.slice(start, end + 1).join('\n')})`, context);
   };
-  const start = lines.indexOf('const FW_PLACE_SELECTION_FLOWS = [');
-  const FW_PLACE_SELECTION_FLOWS = vm.runInNewContext(lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_PLACE_SELECTION_FLOWS = ', ''));
+  // #1728: the page's table is the server's list with the page's texts, read as the page makes it.
+  const FW_PLACE_SELECTION_FLOWS = pageConstant('FW_PLACE_SELECTION_FLOWS');
 
-  test('the page\'s flows are the server\'s', () => {
+  test('the page\'s flows are the server\'s, each with its text and no text for another', () => {
     expect(FW_PLACE_SELECTION_FLOWS.map(([f]) => f)).toEqual(PLACE_SELECTION_FLOWS);
+    expect(pageTableTexts('FW_PLACE_SELECTION_FLOWS').sort()).toEqual([...PLACE_SELECTION_FLOWS].sort());
+    for (const row of FW_PLACE_SELECTION_FLOWS) expect(row).toEqual([expect.any(String), expect.stringMatching(/\S/)]);
+    expect(page).toContain('const FW_PLACE_SELECTION_FLOWS = fwListWithTexts(OscarFrameworkRules.PLACE_SELECTION_FLOWS, {\n');
+    expect(page).toContain('function fwPlaceSelectionFlowDeclared(fw, flow) {\n  return OscarFrameworkRules.placeSelectionFlowDeclared(fw, flow);\n}\n');
   });
 
   test('the first click starts from every flow; the pills follow; the panel is drawn and wired', () => {
@@ -244,7 +249,7 @@ describe('#766 — the Test Framework page', () => {
     toggle(el, 'AUTOMATIC_PLACE_SELECTION');
     expect(wizData.framework.placeSelectionFlows).toEqual([...PLACE_SELECTION_FLOWS.slice(1), 'AUTOMATIC_PLACE_SELECTION']);
     expect(el.on).toBe(true);
-    const declared = lift('fwPlaceSelectionFlowDeclared', {});
+    const declared = lift('fwPlaceSelectionFlowDeclared', { OscarFrameworkRules });
     const panel = lift('placeSelectionFlowsPanelHtml', { FW_PLACE_SELECTION_FLOWS, fwPlaceSelectionFlowDeclared: declared, esc: (v) => v, mandatoryReservationFormHtml: () => '' });
     const html = panel({ placeSelectionFlows: ['MANUAL_PLACE_SELECTION_WITH_FEE'] });
     expect((html.match(/class="pill selected"/g) || []).length).toBe(1);

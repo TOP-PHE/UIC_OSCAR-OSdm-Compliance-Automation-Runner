@@ -557,6 +557,7 @@ What a company's Test Framework declares and how that reaches a run: the golden 
   - The run gets the annotation too
   - Coach layouts follow the seat map
 - The OSDM version is checked and follows the Test Framework
+- What a Test Framework may declare is one file, `public/js/framework-rules.js`, for the server and for Test Config: a new value is written there, once, and its texts beside the others
 
 ### `pages.md`: The pages
 
@@ -869,6 +870,7 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
 | `Oscar_Server/public/providers.html` | Providers page (Test Managers): add/rename, endpoint, tester access, #540 |
 | `Oscar_Server/src/utils/scenarioCopy.js` | rules of copying scenarios between providers, #540 |
 | `Oscar_Server/public/js/trip-apply.js` | the one "Apply test data" implementation (browser + server), #540 |
+| `Oscar_Server/public/js/framework-rules.js` | what a Test Framework may declare: the lists of values and the functions that say whether a framework declares one, for the server (seven modules of `src/utils/` require it) and for Test Config (`OscarFrameworkRules`), #1728 |
 | `Oscar_Server/public/js/journey-planner.js` | Find journeys: chains Test Data's train sets into 2- or 3-leg journeys, no provider call, #711 |
 | `Oscar_Server/src/utils/datafileVersion.js` | the data file version (ETag) a Test Config save is checked against, #540 |
 | `Oscar_Server/src/utils/datafileSchema.js` | the upload's data file check: the collection's run-time schema rules, re-stated and pinned to `validators.js` by a test, #549 |

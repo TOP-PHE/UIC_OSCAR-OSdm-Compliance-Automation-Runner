@@ -15,7 +15,7 @@ Fare-based distribution from end to end: the distribution modes and fare declara
   `featureNotDeclaredWarning()` is that `||` `capabilityWarning()` (the
   other entries), so each stays under Sonar's complexity limit of 15.
   The catalogue's `missingFor()` names the mode first. Editor: 🧭
-  Distribution after the OSDM version (`FW_DISTRIBUTION_MODES`, pinned to
+  Distribution after the OSDM version (`FW_DISTRIBUTION_MODES`, made from
   the server's list; `clickDistributionMode()` before the click's table;
   the last mode cannot be unticked). The simulator references take both
   modes from the profile (`fares`) until the checklist asks (#938).
@@ -36,7 +36,7 @@ Fare-based distribution from end to end: the distribution modes and fare declara
   one-leg trip takes the whole trip, a station not on the trip is left as
   it is. Editor: `faresPanelHtml()` in the Distribution section, hidden
   without FARE; `clickFarePanel()` before the click's table, `changeFareAge()`
-  in the change's list; `FW_FARE_LISTS` pinned by `ui-scripts.test.js`. References:
+  in the change's list; `FW_FARE_LISTS` holds the server's lists (`framework-rules.js`, #1728), and what a list absent means is pinned by `ui-scripts.test.js`. References:
   `referenceFares(profile)`. No run-time warning for undeclared fare
   features yet.
   **The checklist asks them** (#938, part C, 1.11.389): template V01.06,

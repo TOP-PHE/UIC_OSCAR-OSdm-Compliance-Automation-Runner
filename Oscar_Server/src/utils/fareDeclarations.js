@@ -31,12 +31,12 @@
  * and fareMissing() says what a framework lacks for it, as sentences.
  */
 
-const FARE_CLUSTERS = Object.freeze(['BUSINESS', 'FULL_FLEX', 'SEMI_FLEX', 'NON_FLEX', 'PROMO']);
-const COMBINATION_MODELS = Object.freeze(['CLUSTERING', 'COMBINING']);
-const FARE_RESERVATIONS = Object.freeze(['BICYCLE']);
-const FARE_SALES_FLOWS = Object.freeze(['SALE', 'REFUND_FULL']);
+// The lists and the age limit are in the file the editor shares with the
+// server (public/js/framework-rules.js, #1728).
+const {
+  FARE_CLUSTERS, COMBINATION_MODELS, FARE_RESERVATIONS, FARE_SALES_FLOWS, MAX_FREE_UNDER_AGE,
+} = require('../../public/js/framework-rules.js');
 const FARE_KEYS = Object.freeze(['clusters', 'combinationModels', 'statedRefundFee', 'reservations', 'salesFlows', 'freeUnderAge', 'nonTrip']);
-const MAX_FREE_UNDER_AGE = 30;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const configOf = (framework) => (isObj(framework?.config) ? framework.config : framework);
