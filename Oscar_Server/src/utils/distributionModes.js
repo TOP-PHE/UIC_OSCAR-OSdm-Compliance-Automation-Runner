@@ -29,18 +29,11 @@
 
 const { scenarioOfferCriteria } = require('./frameworkGating');
 
-const DISTRIBUTION_MODES = Object.freeze(['PRODUCT', 'FARE']);
+// The modes and the reading of a framework's are in the file the editor
+// shares with the server (public/js/framework-rules.js, #1728).
+const { DISTRIBUTION_MODES, declaredDistributionModes } = require('../../public/js/framework-rules.js');
 const DISTRIBUTION_MODE_TEXT = Object.freeze({ PRODUCT: 'product-based', FARE: 'fare-based' });
-const DEFAULT_MODES = Object.freeze(['PRODUCT']);
 const FARE_PARTS = new Set(['FARE_ADMISSION', 'FARE_RESERVATION', 'FARE_ANCILLARY']);
-
-/** The modes a framework declares, in DISTRIBUTION_MODES order: product only when it says nothing. */
-function declaredDistributionModes(framework) {
-  const raw = framework?.distributionModes;
-  if (!Array.isArray(raw)) return [...DEFAULT_MODES];
-  const known = DISTRIBUTION_MODES.filter((m) => raw.includes(m));
-  return known.length > 0 ? known : [...DEFAULT_MODES];
-}
 
 /** True when the framework declares this mode. */
 function distributionModeDeclared(framework, mode) {

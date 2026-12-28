@@ -55,76 +55,29 @@
  *   - `scope`            : optional, the partialRefundScopes entry it needs
  */
 
-// #619: the return models a Test Framework may declare (framework.returnModels),
-// as the collection names them (library-bruno/returnJourney.js).
-const RETURN_MODELS = ['SEPARATE', 'COMBINED'];
+// What a Test Framework may declare, and whether it declares a value: one
+// file for the server and for Test Config (public/js/framework-rules.js,
+// #1728). The lists and the functions below were defined here until then.
+const {
+  RETURN_MODELS, PARTIAL_REFUND_SCOPES, TRIP_REQUEST_FORMS, NON_TRIP_REQUEST_FORMS, OFFER_REQUEST_FORMS,
+  PLACE_SELECTION_FLOWS, OFFER_SEARCH_OPTIONS,
+  partialRefundScopeDeclared, offerRequestFormDeclared, offerSearchOptionDeclared, placeSelectionFlowDeclared,
+  scenarioReturnModel,
+} = require('../../public/js/framework-rules.js');
 
-// #713: how a provider takes a partial refund (framework.partialRefundScopes).
-// Absent = every scope (frameworks from before 1.11.271); [] = none.
-const PARTIAL_REFUND_SCOPES = ['FULFILLMENT', 'LEG', 'PASSENGER'];
-
-// #748: how a provider takes an offer request (framework.offerRequestForms):
-// by trip search (tripSearchCriteria), by trip specification
-// (tripSpecifications), by trip id (tripIds). Absent = every trip form
-// (frameworks from before 1.11.289); [] = none. #1258: without a trip
-// (nonTripSearchCriteria), between stop places or in zones; declared only
-// when listed, since most rail providers sell none.
-const TRIP_REQUEST_FORMS = Object.freeze(['SEARCH', 'SPECIFICATION', 'TRIP_IDS']);
-const NON_TRIP_REQUEST_FORMS = Object.freeze(['NON_TRIP_PLACES', 'NON_TRIP_ZONES', 'NON_TRIP_NUTS']);
-const OFFER_REQUEST_FORMS = [...TRIP_REQUEST_FORMS, ...NON_TRIP_REQUEST_FORMS];
+// The server's words for a form and for a flow, in a warning.
 const OFFER_REQUEST_TEXT = Object.freeze({
   SEARCH: 'by trip search', SPECIFICATION: 'by trip specification', TRIP_IDS: 'by trip id',
   NON_TRIP_PLACES: 'without a trip, between stop places', NON_TRIP_ZONES: 'without a trip, in zones',
   NON_TRIP_NUTS: 'without a trip, in regions named by NUTS codes',
 });
 
-// #766: how a provider lets a place be chosen (framework.placeSelectionFlows),
-// OSDM's PlaceSelectionFlow. Absent = every flow (frameworks from before
-// 1.11.297); [] = none.
-const PLACE_SELECTION_FLOWS = [
-  'AUTOMATIC_PLACE_SELECTION',
-  'AUTOMATIC_PLACE_SELECTION_PREFERENCES',
-  'AUTOMATIC_PLACE_SELECTION_NEARBY',
-  'MANUAL_PLACE_SELECTION_WITHOUT_FEE',
-  'MANUAL_PLACE_SELECTION_WITH_FEE',
-];
 const PLACE_SELECTION_TEXT = Object.freeze({
   AUTOMATIC_PLACE_SELECTION: 'by accommodation and place properties',
   AUTOMATIC_PLACE_SELECTION_PREFERENCES: 'by the available preferences',
   AUTOMATIC_PLACE_SELECTION_NEARBY: 'next to a given place',
   MANUAL_PLACE_SELECTION_WITHOUT_FEE: 'of a named place, without fee',
   MANUAL_PLACE_SELECTION_WITH_FEE: 'of a named place, with a fee',
-});
-
-// #780: the offer search options a provider takes (framework.offerSearchOptions):
-// per OSDM OfferSearchCriteria member, the values it supports. A key absent =
-// every value (frameworks from before 1.11.306); [] = none. `field` is the
-// member of a scenario's offerSearchCriteria that holds it.
-const PRODUCT_TAGS = Object.freeze(['ADMISSION_POINT2POINT', 'ADMISSION_MULTI_RIDE', 'ADMISSION_PASS', 'UPGRADE_POINT2POINT',
-  'UPGRADE_MULTI_RIDE', 'UPGRADE_PASS', 'RESERVATION', 'SPLIT_RESERVATION', 'ANCILLARY_SERVICE', 'ANCILLARY_ITEM',
-  'REDUCTION_CARD', 'CARD_LOST', 'TICKET_LOST']);
-
-// #780 PR A: the forms of a scenario's productSelections entries.
-function selectionForms(raw) {
-  const list = Array.isArray(raw) ? raw : [];
-  const forms = [];
-  for (const s of list) {
-    if (typeof s?.productCode === 'string' && s.productCode.trim() !== '') forms.push('PRODUCT_CODE');
-    else if (typeof s?.productTag === 'string' && s.productTag.trim() !== '') forms.push('PRODUCT_TAG');
-  }
-  return forms;
-}
-
-const OFFER_SEARCH_OPTIONS = Object.freeze({
-  offerModes: { member: 'offerMode', field: 'offerMode', values: ['INDIVIDUAL', 'COLLECTIVE'] },
-  requestedOfferParts: { member: 'requestedOfferParts', field: 'requestedOfferParts', values: ['ADMISSION', 'RESERVATION', 'ANCILLARY', 'FARE_ADMISSION', 'FARE_RESERVATION', 'FARE_ANCILLARY', 'CONTINUOUS_SERVICE', 'ALL'] },
-  travelClasses: { member: 'travelClasses', field: 'travelClass', values: ['FIRST', 'SECOND', 'ANY_CLASS'] },
-  serviceClassTypes: { member: 'serviceClassTypes', field: 'serviceClass', values: ['BEST', 'HIGH', 'STANDARD', 'BASIC', 'ANY_CLASS'] },
-  // #780 PR A: the OSDM ProductTag list (extensible: a tag outside it is not
-  // declarable, and warns as not declared only when a list is declared).
-  productTags: { member: 'productTags', field: 'productTags', values: PRODUCT_TAGS },
-  // How products are selected: an entry naming a productCode, or a productTag.
-  productSelections: { member: 'productSelections', field: 'productSelections', values: ['PRODUCT_CODE', 'PRODUCT_TAG'], valuesOf: selectionForms },
 });
 
 module.exports = {
@@ -202,16 +155,6 @@ function gatingRules() {
 }
 
 /**
- * #713: true when the framework lets a partial refund take `scope`: no scope
- * asked, or no list declared (every scope), or the scope is in the list.
- */
-function partialRefundScopeDeclared(framework, scope) {
-  if (!scope) return true;
-  const declared = framework?.partialRefundScopes;
-  return !Array.isArray(declared) || declared.includes(scope);
-}
-
-/**
  * #748: the form of a scenario's offer request: TRIP_IDS when it asks offers
  * by trip id (offersByTripIds, or the tripIdsExpectRejection probe), else its
  * trip's type, SPECIFICATION or SEARCH (the collection's default).
@@ -231,15 +174,6 @@ function nonTripFormOf(trip) {
   const by = String(trip?.nonTrip?.by || '').toUpperCase();
   if (by === 'ZONES') return 'NON_TRIP_ZONES';
   return by === 'NUTS' ? 'NON_TRIP_NUTS' : 'NON_TRIP_PLACES';
-}
-
-/**
- * #748: true when the framework takes this form: listed, or no list declared
- * and a trip form. #1258: a non-trip form only when listed.
- */
-function offerRequestFormDeclared(framework, form) {
-  const declared = framework?.offerRequestForms;
-  return Array.isArray(declared) ? declared.includes(form) : TRIP_REQUEST_FORMS.includes(form);
 }
 
 /**
@@ -295,19 +229,6 @@ function offerSearchOptionsOf(scenario, datafile) {
   return out;
 }
 
-/** #780: true when the framework takes this value of the option: no list, or listed. */
-function offerSearchOptionDeclared(framework, key, value) {
-  const declared = framework?.offerSearchOptions?.[key];
-  return !Array.isArray(declared) || declared.includes(value);
-}
-
-/** #766: true when the framework lets a place be chosen this way: no flow, no list, or listed. */
-function placeSelectionFlowDeclared(framework, flow) {
-  if (!flow) return true;
-  const declared = framework?.placeSelectionFlows;
-  return !Array.isArray(declared) || declared.includes(flow);
-}
-
 /**
  * True if scenario[field] represents an armed value AND the rule applies
  * to this scenario's type. Returns false for unrelated scenario types.
@@ -341,20 +262,6 @@ function scenarioWarnings(scenario, framework, rules) {
   const declared = Array.isArray(framework?.returnModels) ? framework.returnModels : null;
   if (model && declared && !declared.includes(model)) out.push('returnModel');
   return out;
-}
-
-/**
- * #619: the return model a scenario asks for, or null when it has no return.
- * A return is a non-negative whole offerSearchCriteria.returnOffsetDays, as
- * the collection reads it (scenarioParser buildReturnSearchParameters); the
- * model defaults to SEPARATE, as normaliseReturnModel does.
- */
-function scenarioReturnModel(scenario) {
-  const c = scenario && typeof scenario === 'object' ? scenario.offerSearchCriteria : null;
-  if (!c || typeof c !== 'object' || c.returnOffsetDays == null || c.returnOffsetDays === '') return null;
-  const offset = Number.parseInt(c.returnOffsetDays, 10);
-  if (!Number.isInteger(offset) || offset < 0) return null;
-  return RETURN_MODELS.includes(c.returnModel) ? c.returnModel : 'SEPARATE';
 }
 
 /** #619: the return models the scenarios use, in RETURN_MODELS order. */

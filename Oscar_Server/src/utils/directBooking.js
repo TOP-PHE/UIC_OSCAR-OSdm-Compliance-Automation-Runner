@@ -34,19 +34,15 @@
  * is declared only when listed: absent or empty is none.
  */
 
-const DIRECT_BOOKING_FORMS = Object.freeze(['TRIP', 'NON_TRIP', 'FARE', 'SOLD']);
+// The forms and the reading of a framework's are in the file the editor
+// shares with the server (public/js/framework-rules.js, #1728).
+const { DIRECT_BOOKING_FORMS, declaredDirectBookingForms } = require('../../public/js/framework-rules.js');
 const DIRECT_BOOKING_TEXT = Object.freeze({ TRIP: 'for a trip', NON_TRIP: 'without a trip', FARE: 'of fares for a trip', SOLD: 'of a sale already paid (Flow 1)' });
 // #1539: 'product', a product the provider does not sell for the places, zones or day named;
 // #1636: 'fulfillmentOption', a fulfilment option the product does not have.
 const PROBES = Object.freeze(['price', 'catalogueVersion', 'product', 'fulfillmentOption']);
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-/** The forms a framework declares, in DIRECT_BOOKING_FORMS order: none when it lists none. */
-function declaredDirectBookingForms(framework) {
-  const raw = framework?.directBooking;
-  return Array.isArray(raw) ? DIRECT_BOOKING_FORMS.filter((f) => raw.includes(f)) : [];
-}
 
 /** True when the framework declares this form. */
 const directBookingDeclared = (framework, form) => declaredDirectBookingForms(framework).includes(form);

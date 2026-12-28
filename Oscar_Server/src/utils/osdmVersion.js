@@ -18,7 +18,9 @@
  * - a run whose version is not one is refused before anything is sent.
  */
 
-const OSDM_VERSION = /^\d{1,2}\.\d{1,2}(?:\.\d{1,3})?$/;
+// What a version is, in the file the editor shares with the server
+// (public/js/framework-rules.js, #1728).
+const { OSDM_VERSION } = require('../../public/js/framework-rules.js');
 
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
 
