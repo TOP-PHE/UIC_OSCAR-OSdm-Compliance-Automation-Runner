@@ -4,6 +4,17 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.755",
+      "date": "2026-12-28",
+      "server": "1.11.702",
+      "collection": "OTST_V2.0.301",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.702 (#1728, ninth piece, first cut): Test Config's script is two files. The end of public/js/scenarios.js, the three delegates of the page with the tables they read and the page's first load, is public/js/scenarios-events.js, moved as it was; scenarios.html loads it straight after scenarios.js. Nothing changes for a user. Collection unchanged."
+      ]
+    },
+    {
       "release": "2026.754",
       "date": "2026-12-28",
       "server": "1.11.701",

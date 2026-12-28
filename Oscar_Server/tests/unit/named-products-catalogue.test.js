@@ -21,6 +21,7 @@ const { catalogueFor, catalogueDatafile } = require('../../src/utils/scenarioCat
 const { adaptCatalogueDatafile } = require('../../src/utils/catalogueMatch');
 const { frameworkFromChecklist } = require('../../src/utils/referenceConfiguration');
 const { schemaProblems } = require('../../src/utils/datafileSchema');
+const { pageScript } = require('../helpers/page-source');
 
 const DATA = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'data_base');
 const catalogue = JSON.parse(fs.readFileSync(path.join(DATA, 'scenario_catalogue.json'), 'utf8'));
@@ -106,7 +107,7 @@ describe('the catalogue\'s named-product scenario', () => {
 });
 
 describe('the Test Framework page', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8');
+  const src = pageScript('scenarios');
   const lift = (name) => src.slice(src.indexOf(`function ${name}(`), src.indexOf('\n}\n', src.indexOf(`function ${name}(`)) + 3);
   const consts = src.slice(src.indexOf('const FW_CARD_FIELDS'), src.indexOf('};\n', src.indexOf('const FW_LISTS')) + 3);
 
@@ -224,7 +225,7 @@ describe('the catalogue\'s group scenarios', () => {
   });
 
   test('the page draws the group list in Tariff Flexibility', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8');
+    const src = pageScript('scenarios');
     expect(src.indexOf('${fwGroupProductsHtml(fw)}')).toBeGreaterThan(src.indexOf('${fwProductsHtml(fw)}'));
     expect(src).toContain("group: { key: 'groupProducts', fields: FW_GROUP_FIELDS, noun: 'group product' }");
   });

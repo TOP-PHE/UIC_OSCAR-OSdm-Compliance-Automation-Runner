@@ -14,12 +14,10 @@
  * every framework kept the default, all three.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
+const { pageScript } = require('../helpers/page-source');
 
-const FILE = path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js');
-const source = fs.readFileSync(FILE, 'utf8');
+const source = pageScript('scenarios');
 
 function loadFunction(name, context) {
   const lines = source.split('\n');

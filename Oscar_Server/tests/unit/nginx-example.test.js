@@ -22,6 +22,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { pageScriptFiles } = require('../helpers/page-source');
+
 const REPO = path.resolve(__dirname, '../../..');
 const read = rel => fs.readFileSync(path.join(REPO, rel), 'utf8').replaceAll('\r\n', '\n');
 const SECURITY_HEADERS = /(content-security-policy|strict-transport-security|x-frame-options|x-content-type-options|referrer-policy|permissions-policy|cross-origin-[a-z-]+)/i;
@@ -251,8 +253,13 @@ describe('the nginx example keeps its connections to the server (#1727)', () => 
     expect(busy).toBeLessThanOrEqual((Number(count) - 1) * size);
     // What the comment says is what the lines give.
     expect(example).toContain('With these sizes an answer of up to 1 MB stays in memory');
-    // The Test Config script, the longest page script, is within it.
-    expect(fs.statSync(path.join(REPO, 'Oscar_Server/public/js/scenarios.js')).size).toBeLessThan(first + Number(count) * size);
+    // The longest page script is within it: a file of Test Config's script,
+    // which was one file until #1728.
+    const scripts = path.join(REPO, 'Oscar_Server/public/js');
+    const sizes = fs.readdirSync(scripts).filter((f) => f.endsWith('.js')).map((f) => [fs.statSync(path.join(scripts, f)).size, f]);
+    const [longest, name] = sizes.reduce((a, b) => (b[0] > a[0] ? b : a));
+    expect(pageScriptFiles('scenarios')).toContain(`js/${name}`);
+    expect(longest).toBeLessThan(first + Number(count) * size);
   });
 
   test('every rule the file had is still there', () => {

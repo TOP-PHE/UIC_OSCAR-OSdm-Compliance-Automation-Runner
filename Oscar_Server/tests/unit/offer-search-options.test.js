@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { pageConstant, OscarFrameworkRules } = require('../helpers/page-constant');
+const { pageScript } = require('../helpers/page-source');
 
 const {
   OFFER_SEARCH_OPTIONS, scenarioOfferCriteria, offerSearchOptionsOf, offerSearchOptionDeclared, annotateDatafile,
@@ -224,7 +225,7 @@ describe('server: the framework declares the options', () => {
 });
 
 describe('the Test Framework page', () => {
-  const page = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').replaceAll('\r\n', '\n');
+  const page = pageScript('scenarios').replaceAll('\r\n', '\n');
   const lines = page.split('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));
@@ -457,7 +458,7 @@ describe('#780 part 3: the catalogue offers the combinations', () => {
 });
 
 describe('#780 part 3: the Test Framework page', () => {
-  const page = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').replaceAll('\r\n', '\n');
+  const page = pageScript('scenarios').replaceAll('\r\n', '\n');
   const lines = page.split('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));

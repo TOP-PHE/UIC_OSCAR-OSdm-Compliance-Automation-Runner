@@ -20,6 +20,7 @@ const vm = require('node:vm');
 const R = require('../../src/utils/referenceConfiguration');
 const B = require('../../src/utils/configurationBundle');
 const { referenceOf, textOf, OUT_DIR } = require('../../scripts/generate-reference-configurations');
+const { pageScript } = require('../helpers/page-source');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const DATAFILE_TEXT = fs.readFileSync(path.join(REPO, 'Bruno_Collection', 'data_base', R.DATAFILE_NAME), 'utf8');
@@ -28,7 +29,7 @@ const profileOf = p => JSON.parse(fs.readFileSync(path.join(REPO, 'OSDM_Simulato
 const storedOf = p => fs.readFileSync(path.join(OUT_DIR, `${R.referenceName(p)}.json`), 'utf8');
 
 // A top-level function of scenarios.js, with the `const` lines it needs.
-const PAGE = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').split('\n');
+const PAGE = pageScript('scenarios').split('\n');
 function lift(name) {
   const start = PAGE.findIndex(l => l.startsWith(`function ${name}(`));
   const end = PAGE.findIndex((l, i) => i > start && l === '}');

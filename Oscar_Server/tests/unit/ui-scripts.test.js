@@ -6,7 +6,7 @@
 //        http://www.apache.org/licenses/LICENSE-2.0
 
 'use strict';
-const { pageSource } = require('../helpers/page-source');
+const { pageSource, pageScript } = require('../helpers/page-source');
 const { pageConstant, pageTableTexts, OscarFrameworkRules } = require('../helpers/page-constant');
 
 /**
@@ -32,7 +32,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const PUBLIC_DIR = path.resolve(__dirname, '..', '..', 'public');
-const read = (rel) => pageSource(path.join(PUBLIC_DIR, rel), 'utf8').replaceAll('\r\n', '\n');
+// Test Config's script is several files (#1728): 'js/scenarios.js' reads as the
+// whole script, its files one after another in the order the page loads them,
+// so a function is found whichever file holds it.
+const WHOLE_SCRIPTS = { 'js/scenarios.js': 'scenarios' };
+const read = (rel) => (Object.hasOwn(WHOLE_SCRIPTS, rel) ? pageScript(WHOLE_SCRIPTS[rel]) : pageSource(path.join(PUBLIC_DIR, rel), 'utf8'))
+  .replaceAll('\r\n', '\n');
 
 // Walks the page the way the HTML parser does, as dashboard-pages.test.js does:
 // a script element ends at the first "</script" followed by whitespace, "/" or ">".

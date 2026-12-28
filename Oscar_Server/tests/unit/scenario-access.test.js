@@ -26,9 +26,10 @@ const path = require('path');
 
 const client = require('../../public/js/scenario-access.js');
 const server = require('../../src/utils/datafileOwnership');
+const { pageScript } = require('../helpers/page-source');
 
 const PUBLIC = path.join(__dirname, '../../public');
-const SCENARIOS_JS = fs.readFileSync(path.join(PUBLIC, 'js/scenarios.js'), 'utf8');
+const SCENARIOS_JS = pageScript('scenarios');
 const SCENARIOS_HTML = fs.readFileSync(path.join(PUBLIC, 'scenarios.html'), 'utf8');
 
 const ANA = 'ana@vendor.test';

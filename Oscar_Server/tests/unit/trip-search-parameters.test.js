@@ -23,6 +23,7 @@ const { pageConstant, pageTableTexts, OscarFrameworkRules } = require('../helper
 const T = require('../../src/utils/tripSearchParameters');
 const { annotateDatafile } = require('../../src/utils/frameworkGating');
 const { catalogueFor, catalogueDatafile, requirementsOf, missingFor } = require('../../src/utils/scenarioCatalogue');
+const { pageScript } = require('../helpers/page-source');
 
 const LIB = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'library-bruno');
 const DATA = path.join(LIB, '..', 'data_base');
@@ -226,7 +227,7 @@ describe('collection: the trips keep to the parameters sent', () => {
 });
 
 describe('the Test Framework page', () => {
-  const page = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8');
+  const page = pageScript('scenarios');
   const lines = page.split('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));

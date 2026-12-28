@@ -13,6 +13,7 @@ const path = require('path');
 const fares = require('../../../Bruno_Collection/library-bruno/fares.js');
 const { buildOfferCollection } = require('../../../OSDM_Simulator/src/osdm/offers');
 const { loadProviders } = require('../../../OSDM_Simulator/src/config');
+const { pageScript } = require('../helpers/page-source');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const providers = loadProviders(path.join(ROOT, 'OSDM_Simulator', 'providers'));
@@ -384,7 +385,7 @@ describe('the negative fare requests (#905)', () => {
       expect(read(file)).toContain('"bookMode", "expectFares", "fareOfferId"');
     }
     expect(read('Bruno_Collection/library-bruno/requestsBuilder.js')).toContain('const requestedSections = tripType === "NON_TRIP" ? null : sectionsToSend(parseEnvJson("requestedSections", null), parseEnvJson("offerSearchCriteria", null));');
-    const src = read('Oscar_Server/public/js/scenarios.js');
+    const src = pageScript('scenarios');
     expect(src).toContain("buildSelect(idx, 'expectFares', 'Fares expected', ENUMS.expectFares,");
     expect(src).toContain("expectFares:                       [null, 'false'],");
     const schema = JSON.parse(read('Bruno_Collection/json_validator/datafile.schema.json'));
@@ -395,7 +396,7 @@ describe('the negative fare requests (#905)', () => {
 
 describe('the Test Config fields (#903)', () => {
   const vm = require('vm');
-  const src = fs.readFileSync(path.join(ROOT, 'Oscar_Server/public/js/scenarios.js'), 'utf8');
+  const src = pageScript('scenarios');
   const lift = (name, context = {}) => {
     const lines = src.split('\n');
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));
@@ -473,7 +474,7 @@ describe('the requested sections against the trip (#904)', () => {
       expect(read(file)).toContain('"__fareSectionsOutside", "__chosenTripLegs"');
     }
     const vm = require('vm');
-    const src = read('Oscar_Server/public/js/scenarios.js');
+    const src = pageScript('scenarios');
     const lines = src.split('\n');
     const start = lines.findIndex((l) => l.startsWith('function fareInternationalField('));
     const end = lines.findIndex((l, i) => i > start && l === '}');

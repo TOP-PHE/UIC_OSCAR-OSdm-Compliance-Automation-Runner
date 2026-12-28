@@ -14,12 +14,10 @@
  * OSDM's own CompanyRef example has a second number (urn:uic:rics:1185:000011).
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
+const { pageScript } = require('../helpers/page-source');
 
-const SCENARIOS = path.resolve(__dirname, '..', '..', 'public', 'js', 'scenarios.js');
-const source = fs.readFileSync(SCENARIOS, 'utf8').replaceAll('\r\n', '\n');
+const source = pageScript('scenarios').replaceAll('\r\n', '\n');
 
 // A top-level function of scenarios.js, from its `function name(` line to the
 // next `}` at column 0 (how the file is written).

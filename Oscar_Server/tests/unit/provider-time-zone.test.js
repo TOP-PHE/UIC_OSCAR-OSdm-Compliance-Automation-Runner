@@ -18,6 +18,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 
 const TZ = require('../../public/js/provider-time-zone.js');
+const { pageScript } = require('../helpers/page-source');
 const LIB = path.resolve(__dirname, '../../../Bruno_Collection/library-bruno');
 const Day = require(path.join(LIB, 'providerDay.js'));
 
@@ -51,7 +52,7 @@ describe('the server\'s rule', () => {
     const html = fs.readFileSync(path.join(__dirname, '../../public/scenarios.html'), 'utf8');
     expect(html.indexOf('/js/provider-time-zone.js')).toBeGreaterThan(0);
     expect(html.indexOf('/js/provider-time-zone.js')).toBeLessThan(html.indexOf('/js/scenarios.js'));
-    const page = fs.readFileSync(path.join(__dirname, '../../public/js/scenarios.js'), 'utf8');
+    const page = pageScript('scenarios');
     expect(page).toContain("'fw-time-zone': changeFwTimeZone,");
     expect(page).toContain('OscarProviderTimeZone.timeZoneProblem(value)');
   });
@@ -168,7 +169,7 @@ describe('the editor\'s list of zones', () => {
   });
 
   // The editor's own functions, lifted from scenarios.js (top-level, `}` at column 0).
-  const editor = fs.readFileSync(path.join(__dirname, '../../public/js/scenarios.js'), 'utf8');
+  const editor = pageScript('scenarios');
   function lift(name) {
     const lines = editor.split('\n');
     const start = lines.findIndex((line) => line.startsWith(`function ${name}(`));

@@ -37,7 +37,8 @@ const PUBLIC = path.resolve(__dirname, '../../public');
 const FILE = path.join(PUBLIC, 'js/framework-rules.js');
 const source = fs.readFileSync(FILE, 'utf8').replaceAll('\r\n', '\n');
 const rules = require('../../public/js/framework-rules.js');
-const page = fs.readFileSync(path.join(PUBLIC, 'js/scenarios.js'), 'utf8').replaceAll('\r\n', '\n');
+const { pageScript } = require('../helpers/page-source');
+const page = pageScript('scenarios').replaceAll('\r\n', '\n');
 
 // The server module that exports each name, as it did when it defined it.
 const SERVER = {

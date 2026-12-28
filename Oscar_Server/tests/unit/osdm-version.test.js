@@ -14,11 +14,10 @@
  * the framework's version offers the scenarios on the old one the new one.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const { OSDM_VERSION, isOsdmVersion, scenarioVersion, withFrameworkVersion, versionRefusal } = require('../../src/utils/osdmVersion');
 const { pageConstant } = require('../helpers/page-constant');
+const { pageScript } = require('../helpers/page-source');
 
 describe('#785 the server\'s rule', () => {
   test('a version is digits and dots', () => {
@@ -54,7 +53,7 @@ describe('#785 the server\'s rule', () => {
 });
 
 describe('#785 the Test Config page', () => {
-  const lines = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'scenarios.js'), 'utf8').split('\n');
+  const lines = pageScript('scenarios').split('\n');
   const source = lines.join('\n');
   const lift = (name, context) => {
     const start = lines.findIndex((l) => l.startsWith(`function ${name}(`));
