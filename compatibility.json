@@ -4,6 +4,17 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.757",
+      "date": "2026-12-28",
+      "server": "1.11.704",
+      "collection": "OTST_V2.0.301",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.704 (#1728, ninth piece, third cut): Test Config's changes of its working copy, its save and its downloads are scenarios-state.js. The part of public/js/scenarios.js that holds the changes of the working copy, the save and the downloads is public/js/scenarios-state.js, moved as it was; scenarios.html loads it after scenarios.js and before scenarios-wizard.js. Nothing changes for a user. Collection unchanged."
+      ]
+    },
+    {
       "release": "2026.756",
       "date": "2026-12-28",
       "server": "1.11.703",
