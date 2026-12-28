@@ -623,6 +623,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   - Escaping is not the end of it: Bruno expands `{{...}}` in a value when a script reads it
 - `runSteps()` is split by stage
 - What reads a line of a run's output is `worker/logParser.js`; `worker/runner.js` keeps the run's stages
+- What a run asks of the server is `src/runCalls.js`; `server.js` registers the three calls of the public port and listens on the internal one
 - A batch is read through `runs(company_id, batch_id)`, and shared in one transaction
 - A line of a run's output is logged once it is whole, and a known deviation's line is one the run's company declares
   - A line holds `MAX_LINE_CHARS`

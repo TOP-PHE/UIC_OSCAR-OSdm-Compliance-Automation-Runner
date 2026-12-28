@@ -678,7 +678,7 @@ describe('only a run\'s report files take the compressed form', () => {
     // Those that still read through at-rest.js read data files, never a file of data/artifacts/<runId>/.
     expect(filesWith(readers)).toEqual([
       'api/helpers/catalogueSource.js', 'api/routes/company-ai-analysis-results.js', 'api/routes/company-test-framework.js',
-      'api/routes/company.js', 'server.js', 'utils/at-rest.js', 'utils/knownDeviationProjection.js', 'utils/runDatafile.js',
+      'api/routes/company.js', 'runCalls.js', 'utils/at-rest.js', 'utils/knownDeviationProjection.js', 'utils/runDatafile.js',
     ]);
   });
 });

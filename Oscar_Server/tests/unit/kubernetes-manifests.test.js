@@ -484,7 +484,7 @@ describe('what CI deploys', () => {
   });
 
   test('the workflow runs when what it deploys changes', () => {
-    for (const p of ['OSCAR_Deploy/kubernetes/**', 'Oscar_Server/Dockerfile', 'Oscar_Server/src/server.js', 'Oscar_Server/src/utils/clusterSettings.js',
+    for (const p of ['OSCAR_Deploy/kubernetes/**', 'Oscar_Server/Dockerfile', 'Oscar_Server/src/server.js', 'Oscar_Server/src/runCalls.js', 'Oscar_Server/src/utils/clusterSettings.js',
       'Oscar_Server/src/runner-agent/**', 'Oscar_Server/src/utils/runAgentPeer.js', 'Oscar_Server/src/run-pod/**',
       'Oscar_Server/src/run-dispatcher/**']) {
       expect(workflow.split(`'${p}'`).length - 1).toBe(2);   // pull_request and push

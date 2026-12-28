@@ -281,7 +281,7 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   them (`SPANS`; `STEP_NAMES`, pinned to `metrics.RUN_STEPS`). **Nothing
   is read from what the run prints**: `output` is the moment the pod's
   first line arrives (pod mode only), `call` / `upload` / `uploaded` are
-  noted by the run's routes in `server.js` once the run's own secret is
+  noted by the run's calls in `runCalls.js` once the run's own secret is
   verified. The scenario's span is split with Bruno's own times of the
   requests (`SUM(run_suites.duration_ms)`: Bruno's `runDuration` covers a
   request's scripts and its answer), else given whole as `scenario`.
@@ -664,6 +664,67 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   some. One fault at a time (135, two unchanged copies as control): one
   stays unseen, the removal of a line that answers "no refusal" for a
   company without a framework, which the rule after it answers too.
+- **What a run asks of the server is `src/runCalls.js`; `server.js` registers
+  the three calls of the public port and listens on the internal one**
+  (#1728, 1.11.698). The run's copy of the data file with what is added to
+  it, the data file's schema, a renewed token, the result files, the run's
+  output and a kept pod's next run: 593 lines moved as they were, with
+  `fromThisMachine()`, `verifiedRunCompany()`, `internalRunCaller()` and the
+  internal port (`internalApp`) itself, which holds a run's calls and
+  nothing else. **A call of a run on the public port is registered in
+  `server.js`**, under `fileDownloadLimiter`, where the three stood: the
+  tests that read the server's routes (`openapi-coverage`, `runner-calls`)
+  read them there. **A call of the internal port is registered in
+  `runCalls.js`**, and `server.js` adds nothing to that port
+  (`run-calls.test.js`). The file is beside `server.js` because its code
+  names folders and modules from where it is (`__dirname`, `./utils/…`).
+  `fromRunAgentContainer()` is in both files, written by the assembling
+  script from the same lines: `server.js` asks it before the redirect to
+  https, `fromThisMachine()` after its own look at the forwarding headers.
+  **A file cut out of one that a workflow names by path is added to that
+  workflow's list in the same pull request**: `ci-kubernetes.yml` starts on
+  `server.js` for what a run pod calls, and now on `runCalls.js` too
+  (`kubernetes-manifests.test.js` holds both).
+  **How a move of routes was proved** (scratch files): each side is a
+  process of its own that loads one tree's `server.js` on two ports, with a
+  database, a collection folder and a data folder of its own, the same
+  seeds and the schema file at the same date; a script sends the same calls to
+  both and records, for each, the answer (status, headers, length, a hash),
+  the lines logged and the audit lines written, then the counters, the rows
+  of each table and the files left. 2,186 recorded cases and 3,128 calls,
+  in each of the three ways a run is started (child processes, the runner's
+  container, a pod per run): every kind of account and session against
+  four companies, the names of a file, the run's secret from this machine,
+  the runner's container and elsewhere, stored files that cannot be read,
+  the simulator's data file under the seven reference configurations and
+  five providers' data files, 240 seeded variants of a data file with a
+  Test Framework and Test Data, the token, result files (three in flight,
+  100 MB), output batches, kept pods, and both rate limits to their end.
+  What the record must not hold: a time, a random id, a port, the audit
+  line's tie. **It holds the names a logger was made with** (`bindings()`):
+  a line logged through a child logger is another line in the log, and the
+  record did not show it until it kept them. **It holds no line that
+  reports how long something took**: on a loaded machine the server warned
+  of a slow statement of the script's own, a difference that came once and
+  not again. A difference counts when it comes twice.
+  **Two comparisons never run on one tree at a time**: the folder of the
+  data files is named from where the code is, and four runs on the same
+  tree wrote one another's files. **A rate limit is emptied between two
+  groups of calls** (each limiter given a store the script can empty), or
+  the 301st call of the script is refused for a reason that is not its
+  own. Every line of code of the new file was run but four: the handlers'
+  own checks of a run's id and secret, which `runSecretFirst()` answers
+  before them, and the folder check after the name's pattern. One fault at
+  a time (278, two unchanged copies as control): 252 seen at first. Nine
+  more once the cases had what they pointed at: a child logger, a company
+  whose name begins with a digit, two files in flight of which one ends, a
+  file written again in place with the same size, a framework that adds
+  nothing and one whose steps each change one scenario, a call without the
+  secret whose body has not come. Seventeen stay unseen: seven in the four
+  lines above, three in lines written for the move that change nothing as
+  the two files are wired, five where both forms answer the same, one in
+  the collection's default folder, one in what is answered to a caller
+  that has gone.
 - **A batch is read through `runs(company_id, batch_id)`, and shared in one
   transaction** (#221 review, P7, 1.11.622). No index names a batch alone: a
   read by `batch_id` only reads every run of every company. The four routes

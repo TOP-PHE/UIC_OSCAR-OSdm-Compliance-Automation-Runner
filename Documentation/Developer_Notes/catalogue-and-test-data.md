@@ -209,7 +209,7 @@ Reference scenarios and how a copy is placed on a company's Test Data; a full co
 - **A run goes on a day its trip's trains run** (#717, 1.11.273 /
   OTST_V2.0.153). Trips keep no calendar, so the server matches each trip
   requirement against the TRAIN resources when it serves the run's copy
-  (`withTripCalendars()` in `server.js`, `utils/tripCalendar.js`): stop
+  (`withTripCalendars()` in `runCalls.js`, `utils/tripCalendar.js`): stop
   places and train number, else departure time. It writes `__operatingDays`
   and `__calendarNotes` there, never into the stored file. Test Data text in
   a note has `{{` broken up, because the run reads the file as a template.

@@ -1,5 +1,5 @@
 # The server's internal port (INTERNAL_PORT): what a run pod calls, and
-# nothing else (src/server.js, internalApp). Never exposed by an Ingress or a
+# nothing else (src/runCalls.js, internalApp). Never exposed by an Ingress or a
 # Route; the network policy lets run pods only reach it.
 apiVersion: v1
 kind: Service
