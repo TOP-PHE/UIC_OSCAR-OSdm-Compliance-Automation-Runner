@@ -182,6 +182,16 @@ module.exports = {
       description: 'Administrators only, 30 requests a minute per address. What the host\'s own script (oscar-host-check.sh, run by root once a day) last wrote in data/host-check.json: { state, checked_at, age_seconds, stale, release, lines: [{ id, state, codes, names, count }], counts }. state is none (no result: the check is not installed, or this is a cluster, which has none), unreadable, or reported. Each line (image, checkout, scripts, containers, proxy, ssh, firewall, alerting) is ok, differs, unknown (it could not be read) or skipped (by the host\'s setting); codes are words of fixed lists, names are containers or scripts, count a number of files or blocks. stale is true for a result older than two days. No route starts the check or changes what it looks at.',
       responses: { 200: { description: 'The last result' }, 401: r401, 403: r403, 429: r429 } },
   },
+  '/v1/admin/components': {
+    get: { tags, summary: 'The open-source components the server carries, with version and licence (read only, #1757)', security: bearer,
+      description: 'Administrators only, 30 requests a minute per address. Read from what is installed, once for the life of the process: { total, groups: [{ key, title, count, licences: [{ licence, count }], components: [{ name, version, licence }], unread? }] }. key is server (the npm packages of the server, without those only development needs), bruno (Bruno CLI\'s), runtime (Node.js and what it carries), pages (the script vendored for the pages) or system (the packages of the image\'s system). licence is empty where the source names none. unread, when a list could not be read, is not_found, too_large or not_readable; the group is then empty. No path of the server is answered. The Server Config page asks for it when its panel is opened.',
+      responses: { 200: { description: 'The components, by group' }, 401: r401, 403: r403, 429: r429 } },
+  },
+  '/v1/admin/components/download': {
+    get: { tags, summary: 'The same list as an .xlsx workbook (read only, #1757)', security: bearer,
+      description: 'Administrators only, within the 30 requests a minute of the list. Two sheets: Components (group, name, version, licence) and Licences (group, licence, number of components). Every cell is text or a number, never a formula. The file is named oscar-components-<server version>.xlsx.',
+      responses: { 200: { description: 'The workbook' }, 401: r401, 403: r403, 429: r429 } },
+  },
   '/v1/admin/simulator/version': {
     get: { tags, summary: 'The simulator\'s version and what OSCAR needs of it (#1010)', security: bearer,
       description: `${SIM} Read from the simulator's public health check at the saved address; no key is sent. { version (N.N.N or null), needs, supports }.`,

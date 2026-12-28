@@ -1087,6 +1087,169 @@ function smtpAlertingNote(mode) {
   return '💡 <strong>One mail server for everything.</strong> It sends OSCAR\'s own e-mails (invitations, password resets) and Alertmanager\'s alerts to administrators (' + how + ').';
 }
 
+// ── What answers this page (#1757) ───────────────────────────────────────────
+// The card's figures: the server's own version (a constant, "1.0.0", until
+// #1757), its release, the collection, what runs the tests and what holds
+// the data.
+function serverInfoTiles(si) {
+  return [
+    { n: si.version || 'unknown', l: 'OSCAR server' },
+    { n: si.release || 'not listed', l: 'Release' },
+    { n: si.collection_version || 'unknown', l: 'Collection' },
+    { n: si.node_version || 'unknown', l: 'Node.js' },
+    { n: si.bruno_version || 'unknown', l: 'Bruno CLI' },
+    { n: si.sqlite_version || 'unknown', l: 'SQLite' },
+    { n: formatUptime(si.uptime_seconds), l: 'Uptime' },
+  ];
+}
+
+// A size in the unit that reads best; '' when it is not known.
+function sizeText(bytes) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '';
+  const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return (unit === 0 ? String(value) : value.toFixed(1)) + ' ' + units[unit];
+}
+
+// The system the server runs on, in one line.
+function serverSystemText(si) {
+  const system = si.system || {};
+  return [system.name, system.kernel ? 'kernel ' + system.kernel : '', system.arch].filter(Boolean).join(' · ') || 'unknown';
+}
+
+// Where a run's processes start (server_info.run_isolation), in words.
+const RUN_ISOLATION_WORDS = {
+  local: 'runs started by the server itself',
+  isolated: 'runs started in the runner container',
+  pod: 'each run in a pod of its own',
+};
+
+// The card's lines under its figures. Every value is drawn as text.
+function serverInfoLines(si) {
+  const database = si.database || {};
+  const runs = Object.hasOwn(RUN_ISOLATION_WORDS, si.run_isolation) ? RUN_ISOLATION_WORDS[si.run_isolation] : 'runs: unknown mode';
+  const lines = [
+    ['System', serverSystemText(si), 'the system this server runs on: in a container, the image\'s, not the machine\'s'],
+    ['Deployment', (si.deployment === 'kubernetes' ? 'Kubernetes' : 'Docker host') + ' · ' + runs, ''],
+    ['Database', [typeof database.migration === 'number' ? 'migration ' + database.migration : '', sizeText(database.bytes)].filter(Boolean).join(' · ') || 'unknown', ''],
+    ['OpenSSL', si.openssl_version || 'unknown', ''],
+    ['Image', si.image_digest || 'not named by this deployment', ''],
+    ['Collection', si.collection_path || '', ''],
+    ['Bruno CLI', si.bru_cmd || '', ''],
+  ];
+  return '<div class="kpi" style="grid-column:1/-1;text-align:left;font-size:12px;padding:10px 14px">'
+    + lines.map(([label, value, note]) => '<div style="margin-bottom:4px"><strong style="color:#546e7a">' + esc(label) + ':</strong> '
+      + '<span class="mono" style="overflow-wrap:anywhere">' + esc(value) + '</span>'
+      + (note ? ' <span style="color:#90a4ae">(' + esc(note) + ')</span>' : '') + '</div>').join('')
+    + '</div>';
+}
+
+// The server and the collection are not a pair a release names (#1757,
+// server_info.compatibility_status): said on the card, where the versions are.
+const COMPATIBILITY_NOTES = {
+  untested_combination: 'This server and this collection are not a pair the compatibility table lists (<code>compatibility.json</code>): no release names them together.',
+  matrix_missing: 'The compatibility table (<code>compatibility.json</code>) was not found: the pair this server runs cannot be checked.',
+};
+
+function compatibilityNote(status) {
+  if (!Object.hasOwn(COMPATIBILITY_NOTES, status)) return '';
+  return '<div class="kpi" style="grid-column:1/-1;text-align:left;font-size:12px;padding:10px 14px;color:#7c5800;background:#fff8e1;border-left:3px solid #f9a825">⚠️ '
+    + COMPATIBILITY_NOTES[status] + '</div>';
+}
+
+// ── The open-source components (#1757) ────────────────────────────────────────
+// GET /v1/admin/components, asked when the panel is opened and kept for the
+// page's life. A name, a version and a licence are other people's text: each
+// is drawn through esc().
+let _componentsList = null;
+
+// Why a group has no line (group.unread), in words.
+const COMPONENTS_UNREAD = {
+  not_found: 'its list was not found here',
+  too_large: 'its list is too large to read',
+  not_readable: 'its list could not be read',
+};
+
+function componentMatches(component, query) {
+  if (!query) return true;
+  return (component.name + ' ' + component.version + ' ' + (component.licence || '')).toLowerCase().includes(query);
+}
+
+// "MIT 123, ISC 6, …": the five most common licences of a group, then how many
+// more. Nothing for a group that states none (what Node carries, the system's
+// packages): each of its lines says so already.
+function licenceSummaryText(licences) {
+  if (!(licences || []).some((entry) => entry.licence)) return '';
+  const named = (licences || []).map((entry) => (entry.licence || 'not stated') + ' ' + entry.count);
+  return named.length > 5 ? named.slice(0, 5).join(', ') + ' and ' + (named.length - 5) + ' more' : named.join(', ');
+}
+
+// One group, folded. With a search it shows the lines that match, unfolded,
+// and nothing at all when none does.
+function componentsGroupHtml(group, query) {
+  const shown = (group.components || []).filter((component) => componentMatches(component, query));
+  if (query && shown.length === 0) return '';
+  const count = query ? shown.length + ' of ' + group.count : String(group.count);
+  const unread = Object.hasOwn(COMPONENTS_UNREAD, group.unread) ? ' (' + COMPONENTS_UNREAD[group.unread] + ')' : '';
+  const summary = !query && group.count > 0 ? licenceSummaryText(group.licences) : '';
+  const licences = summary ? ' · ' + summary : '';
+  const rows = shown.map((component) => '<tr><td class="mono">' + esc(component.name) + '</td><td class="mono">' + esc(component.version)
+    + '</td><td>' + esc(component.licence || 'not stated') + '</td></tr>').join('');
+  return '<details style="margin-top:8px"' + (query ? ' open' : '') + '><summary style="cursor:pointer;font-size:13px"><strong>' + esc(group.title) + '</strong>: '
+    + esc(count) + esc(unread) + '<span style="color:#78909c">' + esc(licences) + '</span></summary>'
+    + (rows ? '<table style="margin-top:6px"><thead><tr><th>Name</th><th>Version</th><th>Licence</th></tr></thead><tbody>' + rows + '</tbody></table>' : '')
+    + '</details>';
+}
+
+function componentsGroupsHtml(list, search) {
+  const query = String(search || '').trim().toLowerCase();
+  const html = (list.groups || []).map((group) => componentsGroupHtml(group, query)).join('');
+  return html || '<p style="font-size:12px;color:#78909c;margin-top:8px">No component matches this search.</p>';
+}
+
+// The panel: what it lists, the search, the download, then the groups. The
+// search redraws the groups only, so the field keeps its focus.
+function componentsPanelHtml(list) {
+  return '<p style="font-size:12px;color:#546e7a;margin:10px 0 8px">' + esc(String(list.total))
+    + ' components, as installed on this server. Each line is the name, the version and the licence the component states for itself.</p>'
+    + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+    + '<label for="components-search" style="font-size:12px;color:#546e7a">Search</label>'
+    + '<input id="components-search" type="search" placeholder="a name, a version or a licence" style="flex:1;min-width:220px;padding:7px 9px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px">'
+    + '<a class="btn btn-secondary" href="/v1/admin/components/download" target="_blank" rel="noopener" style="text-decoration:none">Download (.xlsx)</a>'
+    + '</div>'
+    + '<div id="components-groups">' + componentsGroupsHtml(list, '') + '</div>';
+}
+
+// The button opens and closes the panel. The list is asked the first time it
+// opens; a read that failed is asked again at the next opening.
+async function toggleComponents() {
+  const button = document.getElementById('btn-components');
+  const panel = document.getElementById('components-panel');
+  const opening = panel.hidden;
+  panel.hidden = !opening;
+  button.setAttribute('aria-expanded', opening ? 'true' : 'false');
+  button.textContent = opening ? 'Hide the open-source components' : 'Open-source components';
+  if (!opening || _componentsList) return;
+  panel.textContent = 'Reading the list…';
+  const res = await fetch('/v1/admin/components', { headers: authHeaders });
+  if (!res.ok) {
+    panel.textContent = 'The list of components could not be read (HTTP ' + res.status + ').';
+    return;
+  }
+  _componentsList = await res.json();
+  panel.innerHTML = componentsPanelHtml(_componentsList);
+}
+
+function searchComponents(value) {
+  if (!_componentsList) return;
+  document.getElementById('components-groups').innerHTML = componentsGroupsHtml(_componentsList, value);
+}
+
 // A bootstrap token left in the server's environment (#1365,
 // server_info.bootstrap_token_set). The administrator reading this exists, so
 // the token creates no account any more: the note says how to remove it.
@@ -1259,57 +1422,30 @@ function savedConfigMessage(mode) {
   return 'Configuration saved — changes take effect immediately. (' + next + ')';
 }
 
-async function loadConfig() {
-  const res = await fetch('/v1/admin/config', { headers: authHeaders });
-  if (!res.ok) { showMsg('Failed to load config', false); return; }
-  const data = await res.json();
-  _configCache = data.config;
+// One setting of Runtime Configuration: its field, its words and its range.
+function configRow([key, cfg]) {
+  const isNum = cfg.type === 'number';
+  const isEnum = cfg.type === 'enum';
+  const isSensitive = cfg.sensitive;
+  const rangeHint = configRangeHint(cfg);
+  const fieldId = configFieldId(key, cfg);
 
-  // Server info cards
-  const si = data.server_info;
-  _alertingMode = si.alerting_mode === 'kubernetes' ? 'kubernetes' : 'file';
-  document.getElementById('server-info-grid').innerHTML = [
-    { n: si.version, l: 'Version' },
-    { n: si.node_version, l: 'Node.js' },
-    { n: si.platform, l: 'Platform' },
-    { n: formatUptime(si.uptime_seconds), l: 'Uptime' },
-  ].map(k => `<div class="kpi"><div class="n" style="font-size:18px">${esc(k.n)}</div><div class="l">${k.l}</div></div>`).join('')
-    + `<div class="kpi" style="grid-column:1/-1;text-align:left;font-size:12px;padding:10px 14px">
-         <div style="margin-bottom:4px"><strong style="color:#546e7a">Collection:</strong> <span class="mono">${esc(si.collection_path)}</span></div>
-         <div><strong style="color:#546e7a">Bruno CLI:</strong> <span class="mono">${esc(si.bru_cmd)}</span></div>
-       </div>`
-    + bootstrapTokenNote(si.bootstrap_token_set)
-    + privateTargetsNote(si.private_targets_allowed);
+  let control;
+  if (cfg.read_only) {
+    // Shown, never sent back (#1363). A sensitive value arrives masked.
+    control = `<input id="${esc(fieldId)}" type="text" readonly value="${esc(cfg.value || '')}" style="font-size:14px;font-weight:600;background:#f5f7f8;color:#546e7a" placeholder="not set">`;
+  } else if (isEnum) {
+    const opts = (cfg.options || []).map(o =>
+      `<option value="${esc(o)}"${o === cfg.value ? ' selected' : ''}>${esc(o)}</option>`
+    ).join('');
+    control = `<select id="${esc(fieldId)}" style="font-size:14px;font-weight:600;padding:9px 10px;border:1px solid #cfd8dc;border-radius:6px;width:100%">${opts}</select>`;
+  } else {
+    const inputType = configInputType(isSensitive, isNum);
+    const attrs = isNum ? `min="${esc(cfg.min)}" max="${esc(cfg.max)}"` : '';
+    control = `<input id="${esc(fieldId)}" type="${inputType}" ${attrs} value="${esc(cfg.value || '')}" style="font-size:14px;font-weight:600" placeholder="${esc(configPlaceholder(cfg))}">`;
+  }
 
-  // Config form — group by category
-  const smtpKeys     = Object.entries(data.config).filter(([_, cfg]) => cfg.group === 'smtp');
-  const loggingKeys  = Object.entries(data.config).filter(([_, cfg]) => cfg.group === 'logging');
-  const alertingKeys = Object.entries(data.config).filter(([_, cfg]) => cfg.group === 'alerting');
-  const runnerKeys   = Object.entries(data.config).filter(([_, cfg]) => !cfg.group);
-
-  function configRow([key, cfg]) {
-    const isNum = cfg.type === 'number';
-    const isEnum = cfg.type === 'enum';
-    const isSensitive = cfg.sensitive;
-    const rangeHint = configRangeHint(cfg);
-    const fieldId = configFieldId(key, cfg);
-
-    let control;
-    if (cfg.read_only) {
-      // Shown, never sent back (#1363). A sensitive value arrives masked.
-      control = `<input id="${esc(fieldId)}" type="text" readonly value="${esc(cfg.value || '')}" style="font-size:14px;font-weight:600;background:#f5f7f8;color:#546e7a" placeholder="not set">`;
-    } else if (isEnum) {
-      const opts = (cfg.options || []).map(o =>
-        `<option value="${esc(o)}"${o === cfg.value ? ' selected' : ''}>${esc(o)}</option>`
-      ).join('');
-      control = `<select id="${esc(fieldId)}" style="font-size:14px;font-weight:600;padding:9px 10px;border:1px solid #cfd8dc;border-radius:6px;width:100%">${opts}</select>`;
-    } else {
-      const inputType = configInputType(isSensitive, isNum);
-      const attrs = isNum ? `min="${esc(cfg.min)}" max="${esc(cfg.max)}"` : '';
-      control = `<input id="${esc(fieldId)}" type="${inputType}" ${attrs} value="${esc(cfg.value || '')}" style="font-size:14px;font-weight:600" placeholder="${esc(configPlaceholder(cfg))}">`;
-    }
-
-    return `
+  return `
     <div class="row" style="margin-bottom:12px;align-items:start">
       <div class="field" style="max-width:320px">
         <label for="${esc(fieldId)}">${esc(CONFIG_LABELS[key] || key)}</label>
@@ -1319,7 +1455,29 @@ async function loadConfig() {
         ${esc(cfg.description)} ${rangeHint ? `<span style="color:#b0bec5">${rangeHint}</span>` : ''}
       </div>
     </div>`;
-  }
+}
+
+async function loadConfig() {
+  const res = await fetch('/v1/admin/config', { headers: authHeaders });
+  if (!res.ok) { showMsg('Failed to load config', false); return; }
+  const data = await res.json();
+  _configCache = data.config;
+
+  // Server info cards
+  const si = data.server_info;
+  _alertingMode = si.alerting_mode === 'kubernetes' ? 'kubernetes' : 'file';
+  document.getElementById('server-info-grid').innerHTML = serverInfoTiles(si)
+    .map(k => `<div class="kpi"><div class="n" style="font-size:18px;overflow-wrap:anywhere">${esc(k.n)}</div><div class="l">${esc(k.l)}</div></div>`).join('')
+    + serverInfoLines(si)
+    + compatibilityNote(si.compatibility_status)
+    + bootstrapTokenNote(si.bootstrap_token_set)
+    + privateTargetsNote(si.private_targets_allowed);
+
+  // Config form — group by category
+  const smtpKeys     = Object.entries(data.config).filter(([_, cfg]) => cfg.group === 'smtp');
+  const loggingKeys  = Object.entries(data.config).filter(([_, cfg]) => cfg.group === 'logging');
+  const alertingKeys = Object.entries(data.config).filter(([_, cfg]) => cfg.group === 'alerting');
+  const runnerKeys   = Object.entries(data.config).filter(([_, cfg]) => !cfg.group);
 
   let html = '<div style="font-size:13px;font-weight:700;color:#546e7a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:10px">Runner Settings</div>';
   html += runnerKeys.map(configRow).join('');
@@ -1445,6 +1603,12 @@ function formatUptime(seconds) {
 
 // Wire up save config button (avoids inline onclick blocked by CSP)
 document.getElementById('btn-save-config').addEventListener('click', saveConfig);
+
+// #1757: the components panel, and its search (the field is drawn with the panel).
+document.getElementById('btn-components').addEventListener('click', function () { toggleComponents().catch(oscarReportError); });
+document.getElementById('components-panel').addEventListener('input', function (e) {
+  if (e.target?.id === 'components-search') searchComponents(e.target.value);
+});
 
 // ─── Test Email (admin diagnostic) ────────────────────────────────────────────
 // What Send Test Email says of a send that failed: what the mail library

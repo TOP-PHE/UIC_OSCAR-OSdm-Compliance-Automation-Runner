@@ -6,7 +6,8 @@
  *
  * An export is a file OSCAR serves to be kept (a data file, a configuration,
  * a run's report, the archive of a batch's reports, a coverage workbook, an AI
- * analysis's download) or the results of a test request read through the API.
+ * analysis's download, the list of the components the server carries) or the
+ * results of a test request read through the API.
  * What a page reads to draw itself is not one.
  *
  * - `asDownload(req, res, kind, about)` writes the line, then names the file
@@ -37,6 +38,7 @@ const EXPORTS = Object.freeze({
   coverageReport: 'coverage_report_downloaded',
   aiAnalysis: 'ai_analysis_downloaded',
   testRequestResults: 'test_request_results_read',
+  components: 'components_downloaded',
 });
 
 const SAME_EXPORT_MS = 10 * 60 * 1000;
