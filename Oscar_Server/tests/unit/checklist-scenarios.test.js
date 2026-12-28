@@ -34,6 +34,11 @@ test('a train and a journey of two legs: every entry the framework declares is c
   expect(p.noTestData).toEqual([]);
   expect(p.noNamedTrain).toEqual([]);
   const mappings = Object.values(p.tripMap);
+  // #1779: each says what its trip goes on; an offer without a trip, nothing.
+  const on = code => p.copy.find(c => c.code === code).on;
+  expect(on('OTST_SALE_ONE_WAY_1ADT')).toEqual(['1 08:00–09:00, operator urn:x:op']);
+  expect(on('OTST_NONTRIP_ZONES_1ADT')).toEqual([]);
+  expect(p.copy.some(c => c.on[0] === 'J')).toBe(true);
   expect(mappings).toContainEqual({ type: 'train', train_id: 't1', service_index: 0 });
   expect(mappings).toContainEqual({ type: 'journey', journey_id: 'j2' });
   expect(mappings.every(m => m.type === 'train' || m.journey_id === 'j2')).toBe(true);
@@ -91,7 +96,7 @@ test('helpers', () => {
 test('two routes in the Test Data: the exchange to another route is copied onto both', () => {
   const back = { ...train, id: 't2', origin: 'B', destination: 'C', services: [{ index: 3, vehicleNumber: '2', departureTime: '10:00', arrivalTime: '11:00' }] };
   const p = plan({ trains: [train, back], journeys: [journey2] });
-  expect(p.copy.map(c => c.code)).toContain('OTST_EXCHANGE_OTHER_ROUTE_1ADT');
+  expect(p.copy.find(c => c.code === 'OTST_EXCHANGE_OTHER_ROUTE_1ADT').on).toEqual(['1 08:00–09:00, operator urn:x:op', '2 10:00–11:00, operator urn:x:op']);
   const source = p.source.scenarios.find(s => s.code === 'OTST_EXCHANGE_OTHER_ROUTE_1ADT');
   expect(p.tripMap[String(source.tripRequirementId)]).toEqual({ type: 'train', train_id: 't1', service_index: 0 });
   expect(p.tripMap[String(source.exchange.tripRequirementId)]).toEqual({ type: 'train', train_id: 't2', service_index: 3 });

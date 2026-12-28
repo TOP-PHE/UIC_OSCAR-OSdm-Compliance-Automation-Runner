@@ -53,4 +53,17 @@ function offsetOfStopPlace(stopPlaceRef, atMs = Date.now()) {
   }
 }
 
-module.exports = { UIC_COUNTRY_ZONES, zoneOfStopPlace, offsetOfStopPlace };
+const offsetsByZone = new Map();
+
+/** The offsets a stop place's zone uses in a year, winter's and summer's; [] when its zone is not known. */
+function offsetsOfStopPlace(stopPlaceRef) {
+  const zone = zoneOfStopPlace(stopPlaceRef);
+  if (!zone) return [];
+  if (!offsetsByZone.has(zone)) {
+    const year = new Date().getUTCFullYear();
+    offsetsByZone.set(zone, [Date.UTC(year, 0, 15), Date.UTC(year, 6, 15)].map(at => offsetOfStopPlace(stopPlaceRef, at)).filter(Boolean));
+  }
+  return offsetsByZone.get(zone);
+}
+
+module.exports = { UIC_COUNTRY_ZONES, zoneOfStopPlace, offsetOfStopPlace, offsetsOfStopPlace };

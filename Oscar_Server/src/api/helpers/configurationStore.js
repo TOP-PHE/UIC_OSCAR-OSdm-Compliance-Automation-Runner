@@ -48,8 +48,16 @@ function storeFramework(companyId, config) {
 }
 
 function storeTestData(companyId, incoming, mode) {
-  const plan = configurationBundle.planTestData(testResourcesOf(companyId), incoming, mode, () => crypto.randomUUID());
+  return storeTestDataPlan(companyId, configurationBundle.planTestData(testResourcesOf(companyId), incoming, mode, () => crypto.randomUUID()), mode);
+}
+
+/** Store a plan of planTestData(), or of planChecklistTestData() (#1778), which also has `update`. */
+function storeTestDataPlan(companyId, plan, mode) {
   for (const id of plan.deleteIds) run('DELETE FROM test_resources WHERE id = ? AND company_id = ?', [id, companyId]);
+  for (const r of plan.update || []) {
+    run(`UPDATE test_resources SET label = ?, data = ?, updated_at = datetime('now') WHERE id = ? AND company_id = ?`,
+      [r.label, colEncrypt(JSON.stringify(r.data)), r.id, companyId]);
+  }
   for (const r of plan.create) {
     run('INSERT INTO test_resources (id, company_id, resource_type, label, data) VALUES (?, ?, ?, ?, ?)',
       [r.id, companyId, r.resource_type, r.label, colEncrypt(JSON.stringify(r.data))]);
@@ -64,4 +72,4 @@ function storeTestData(companyId, incoming, mode) {
   };
 }
 
-module.exports = { frameworkConfigOf, testResourcesOf, storeFramework, storeTestData };
+module.exports = { frameworkConfigOf, testResourcesOf, storeFramework, storeTestData, storeTestDataPlan };
