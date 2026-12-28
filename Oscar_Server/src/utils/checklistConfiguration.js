@@ -20,7 +20,10 @@
  *  - The Test Data: a train set per route of each service sheet (Part B), a
  *    journey per combination of Part C that is sold, its legs on those train
  *    sets. Local times get the offset of the station's zone today
- *    (`stationZones.js`); the collection moves it to the trip date.
+ *    (`stationZones.js`); the collection moves it to the trip date. How one
+ *    answer is read is `checklistReading.js`.
+ *  - What it corrects (#1778): the train sets and trips an earlier checklist
+ *    made that this one gives otherwise (`checklistCorrections.js`).
  *  - The changes: the answers that changed since the checklist applied
  *    before, the framework values that change, the Test Data that would be
  *    added or removed. `previewHash()` names what was shown: the apply must
@@ -29,9 +32,11 @@
 
 const crypto = require('node:crypto');
 const RC = require('./referenceConfiguration');
-const { canonical, planTestData } = require('./configurationBundle');
+const { canonical } = require('./configurationBundle');
 const { isOsdmVersion } = require('./osdmVersion');
-const { offsetOfStopPlace } = require('./stationZones');
+const { isOddRicsCode } = require('./urnText');
+const { textOf, stationOf, timeAt, productOf, READING, FORMER_READING } = require('./checklistReading');
+const K = require('./checklistCorrections');
 
 const PT_MODES = Object.freeze(['TRAM', 'UNDERGROUND', 'BUS']);
 const SHARED_MODES = Object.freeze(['SHARED_TAXI', 'TAXI', 'ON_DEMAND_SERVICE']);
@@ -40,7 +45,6 @@ const TICKET_TYPES = Object.freeze(['IRT', 'NRT_NO_RESERVATION', 'NRT_OPTIONAL_R
 const MAX_SHOWN = 300;   // characters of an answer shown in a change
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const textOf = v => (typeof v === 'string' ? v.trim() : '');
 
 // The ticked codes of a question ("fw.otherModes" → ["BUS"]).
 function ticksOf(answers, name) {
@@ -83,42 +87,6 @@ function frameworkOfChecklist(answers, current) {
 
 // ── The Test Data ───────────────────────────────────────────────────────────
 
-// "urn:uic:stn:8503000", "8503000 Zürich HB" → the stop place's URN, or ''.
-// A code of 7 or 8 digits is kept as written (some providers give the check
-// digit too).
-function stationOf(text) {
-  const t = textOf(text);
-  const urn = /urn:uic:stn:\d+/.exec(t);
-  if (urn) return urn[0];
-  const code = /(?:^|\D)(\d{7,8})(?!\d)/.exec(t);
-  if (code) return `urn:uic:stn:${code[1]}`;
-  const other = /urn:[^\s,;]+/.exec(t);
-  return other ? other[0] : '';
-}
-
-// "8:05", "08.05", "08h05" → "08:05:00" with the station's offset when its
-// zone is known, else without one.
-function timeAt(text, station, atMs) {
-  const m = /^(\d{1,2})[:.h](\d{2})/.exec(textOf(text));
-  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return '';
-  const time = `${m[1].padStart(2, '0')}:${m[2]}:00`;
-  const offset = offsetOfStopPlace(station, atMs);
-  return offset ? time + offset : time;
-}
-
-// "EuroCity, urn:uic:sbc:EC; operator urn:uic:rics:1185" → name, category, operator.
-function productOf(text) {
-  const t = textOf(text);
-  const urns = t.match(/urn:[^\s,;]+/g) || [];
-  const operatorAt = /operator\s*(?::\s*)?(urn:[^\s,;]+)/i.exec(t);
-  const isOperator = u => /:(rics|carrier|operator)s?:/i.test(u);
-  const operatorCode = operatorAt ? operatorAt[1] : (urns.find(isOperator) || '');
-  const productCategoryRef = urns.find(u => u !== operatorCode && /(sbc|product-?category)/i.test(u))
-    || urns.find(u => u !== operatorCode) || '';
-  const head = t.split(/[,;]/)[0].trim();
-  return { productCategoryName: head.startsWith('urn:') ? '' : head, productCategoryRef, operatorCode };
-}
-
 const stationLabel = urn => String(urn || '').slice(String(urn || '').lastIndexOf(':') + 1);
 
 // The numbers n of the service sheets answered (svc1, svc2…).
@@ -149,9 +117,10 @@ function rowsOf(answers, prefix, cols) {
  * The Test Data a checklist names: { resources, skipped }. Trains have ids
  * 1, 2…, journeys after them; the import gives them new ids
  * (configurationBundle.planTestData), as for a full configuration (#810).
+ * `former`: as a server before #1777 read them, to recognise what it stored.
  */
-function testDataOfChecklist(answers, { atMs = Date.now() } = {}) {
-  const ctx = { answers, atMs, trains: [], skipped: [], byRoute: new Map() };
+function testDataOfChecklist(answers, { atMs = Date.now(), former = false } = {}) {
+  const ctx = { answers, atMs, read: former ? FORMER_READING : READING, trains: [], skipped: [], oddCodes: [], byRoute: new Map() };
   trainsOfServiceSheets(ctx);
   const journeys = journeysOfCombinations(ctx);
   const { trains, skipped } = ctx;
@@ -161,7 +130,7 @@ function testDataOfChecklist(answers, { atMs = Date.now() } = {}) {
   // hour off half the year.
   const noOffset = trains.filter(t => t.data.services.some(sv => /^\d{2}:\d{2}:\d{2}$/.test(sv.departureTime))).length;
   const notes = noOffset ? [`${noOffset} train set(s) keep local times without a UTC offset: their stations have no 7-digit UIC code with a known country.`] : [];
-  return { resources, skipped, notes };
+  return { resources, skipped, notes: [...ctx.oddCodes, ...notes] };
 }
 
 const routeKey = (o, d) => `${o}|${d}`;
@@ -190,14 +159,18 @@ function missingStationText(n, row, originURN, destinationURN) {
 
 // One train set per service sheet and route, with the sheet's services.
 function trainsOfServiceSheets(ctx) {
-  const { answers, atMs, trains, skipped, byRoute } = ctx;
+  const { answers, atMs, read, trains, skipped, byRoute } = ctx;
   for (const n of sheetsOf(answers)) {
     const s = `svc${n}`;
-    const product = productOf(answers[`${s}.product`]);
+    const product = read.productOf(answers[`${s}.product`]);
+    // #1777: said, never refused: a register of companies is not OSCAR's to judge.
+    if (isOddRicsCode(product.operatorCode)) {
+      ctx.oddCodes.push(`Service sheet ${n}: the operator code ${product.operatorCode.slice(0, 80)} is not urn:uic:rics: followed by four letters or digits.`);
+    }
     const kind = product.productCategoryName || ticksOf(answers, `${s}.mode`)[0] || 'service';
     for (const row of rowsOf(answers, `${s}.service`, ['origin', 'destination', 'departure', 'arrival', 'number'])) {
-      const originURN = stationOf(row.origin);
-      const destinationURN = stationOf(row.destination);
+      const originURN = read.stationOf(row.origin);
+      const destinationURN = read.stationOf(row.destination);
       if (!originURN || !destinationURN) {
         skipped.push(missingStationText(n, row, originURN, destinationURN));
         continue;
@@ -234,11 +207,11 @@ function trainsOfServiceSheets(ctx) {
 
 // The legs of one journey table, or null when a leg names no station code.
 function legsOfCombination(ctx, code, rows) {
-  const { atMs, trains, byRoute } = ctx;
+  const { atMs, read, trains, byRoute } = ctx;
   const legs = [];
   for (const row of rows) {
-    const originURN = stationOf(row.from);
-    const destinationURN = stationOf(row.to);
+    const originURN = read.stationOf(row.from);
+    const destinationURN = read.stationOf(row.to);
     if (!originURN || !destinationURN) return null;
     let train = byRoute.get(routeKey(originURN, destinationURN));
     if (!train) {
@@ -348,19 +321,45 @@ function frameworkChanges(current, proposed) {
 }
 
 /**
- * What the Test Data would become: `existing` the company's rows (data
- * parsed), `incoming` the checklist's, `mode` add or replace.
+ * The Test Data each checklist applied before made: a list of resources for
+ * each reading of each (`applied`: their answers, the latest first). The day
+ * it was applied, which gave its times their offsets, is not needed: sets are
+ * compared by local time.
  */
-function testDataChanges(existing, incoming, mode) {
+function earlierTestData(applied) {
+  return (applied || []).flatMap(answers => [false, true].map(former => testDataOfChecklist(answers, { former }).resources));
+}
+
+// The plan of a preview: the ids of the rows it would create are new-1, new-2…
+function previewPlan(existing, incoming, options) {
   let n = 0;
-  const plan = planTestData(existing, incoming, mode, () => `new-${++n}`);
-  const byId = new Map((existing || []).map(r => [String(r.id), r]));
+  return K.planChecklistTestData(existing || [], incoming, { ...options, newId: () => `new-${++n}` });
+}
+
+/**
+ * What the Test Data would become: `existing` the company's rows (data
+ * parsed), `incoming` the checklist's, `mode` add or replace, `earlier` what
+ * the checklists applied before made, `correct` whether what this one gives
+ * otherwise is corrected (#1778). Each train and journey is named with what
+ * was read of it (#1779). `corrections` is said whatever `correct` is.
+ */
+function testDataChanges(existing, incoming, mode, { earlier = [], correct = true } = {}) {
+  const rows = existing || [];
+  const plan = previewPlan(rows, incoming, { mode, earlier, correct });
+  const offered = correct ? plan : previewPlan(rows, incoming, { mode, earlier });
+  const after = K.rowsAfter(rows, plan);
+  const [trainsBefore, trainsAfter] = [rows, after].map(K.trainsById);
+  const corrected = new Set(plan.update.map(u => String(u.id)));
+  const gone = new Set(plan.deleteIds.map(String));
   return {
     mode,
-    add: plan.create.map(r => ({ type: r.resource_type, label: r.label })),
-    remove: plan.deleteIds.map(id => ({ type: byId.get(String(id))?.resource_type, label: byId.get(String(id))?.label || '' })),
-    alreadyThere: plan.alreadyThere,
+    add: plan.create.map(r => K.described(r, trainsAfter)),
+    // Under add, what goes is a set the checklist corrects: said in `corrections`.
+    remove: mode === 'replace' ? rows.filter(r => gone.has(String(r.id))).map(r => K.described(r, trainsBefore)) : [],
+    kept: after.filter(r => plan.held.includes(r.id) && !corrected.has(String(r.id))).map(r => K.described(r, trainsAfter)),
+    alreadyThere: plan.held.filter(id => !corrected.has(String(id))).length,
     unresolvedLegs: plan.unresolvedLegs,
+    corrections: { choice: correct ? 'replace' : 'keep', sets: offered.corrected, left: offered.left },
   };
 }
 
@@ -371,37 +370,39 @@ function previewHash(preview) {
     framework: preview.proposedFramework,
     testData: preview.testData,
     incoming: preview.incomingTestData,
+    // #1778: the trips of the data file corrected, when the route adds them.
+    trips: preview.trips || null,
     // #862 PR 2: the reference scenarios copied, when the route adds them.
     scenarios: preview.scenarios || null,
   })).digest('hex');
 }
 
 /**
- * The trains and journeys a company holds once `incoming` is applied in
- * `mode`: those kept, then those created, under the ids planTestData gives
- * (`new-1`, `new-2`…; journeys' legs point at them).
+ * The trains and journeys a company holds once `incoming` is applied: those
+ * kept, corrected or not, then those created (`new-1`, `new-2`…; journeys'
+ * legs point at them), the checklist's own first (#1778): the scenarios
+ * copied with it go on them.
  */
-function testDataAfter(existing, incoming, mode) {
-  let n = 0;
-  const plan = planTestData(existing, incoming, mode, () => `new-${++n}`);
+function testDataAfter(existing, incoming, mode, options = {}) {
   const kinds = new Set(['TRAIN', 'JOURNEY']);
-  const kept = mode === 'replace' ? [] : (existing || []).filter(r => kinds.has(r.resource_type));
-  return [...kept, ...plan.create];
+  const rows = K.rowsAfter(existing || [], previewPlan(existing, incoming, { mode, ...options }));
+  return K.checklistFirst(rows.filter(r => kinds.has(r.resource_type)), incoming);
 }
 
 /**
  * The preview of applying `answers` to a company: `current` its framework
  * (or null), `existing` its Test Data rows, `previous` the answers applied
- * before (or null), `mode` add | replace.
+ * before (or null), `mode` add | replace, `earlier` and `correct` as for
+ * testDataChanges().
  */
-function previewOf({ importId, answers, previous, current, existing, mode, atMs }) {
+function previewOf({ importId, answers, previous, current, existing, mode, atMs, earlier, correct }) {
   const { framework, unplaced } = frameworkOfChecklist(answers, current);
   const { resources, skipped, notes } = testDataOfChecklist(answers, { atMs });
   const preview = {
     importId,
     answerChanges: previous ? answerChanges(previous, answers) : null,
     framework: { changes: frameworkChanges(current, framework), unplaced, created: !isObject(current) },
-    testData: testDataChanges(existing, resources, mode),
+    testData: testDataChanges(existing, resources, mode, { earlier, correct }),
     skipped,
     notes,
     proposedFramework: framework,
@@ -414,5 +415,5 @@ function previewOf({ importId, answers, previous, current, existing, mode, atMs 
 module.exports = {
   PT_MODES, SHARED_MODES,
   frameworkOfChecklist, testDataOfChecklist, stationOf, timeAt, productOf,
-  answerChanges, frameworkChanges, testDataChanges, testDataAfter, previewOf, previewHash,
+  answerChanges, frameworkChanges, earlierTestData, testDataChanges, testDataAfter, previewOf, previewHash,
 };

@@ -247,8 +247,8 @@ describe('every writer of a data file', () => {
       calls += text.split('saveChecksRefusal(').length - 1;
     }
     // The save, the upload (and the configuration import through it), the
-    // restore, the scenario copy and the checklist's scenarios.
-    expect(calls).toBe(5);
+    // restore, the scenario copy, and the checklist's scenarios and trips (#1778).
+    expect(calls).toBe(6);
   });
 });
 

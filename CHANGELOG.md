@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A corrected provider checklist corrects what the one before set up, and the box shows what was read** (#1777, #1778, #1779, #1780; server 1.11.701, collection OTST_V2.0.301, listed as 2026.754 without moving `current_release`).
+  - **A URN keeps nothing of the sentence around it (#1777).** The operator of a service sheet was read up to a space, a comma or a semicolon: "operator Example Rail (urn:uic:rics:1185)" gave `urn:uic:rics:1185)`, which went into the train sets and the trips. A full stop, a colon, a quotation mark and a closing bracket whose opening one stands before the URN are now left out; a pair of brackets inside a URN stays. A code that starts with `urn:uic:rics:` without four letters or digits after it is a remark in the box, never a refusal.
+  - **An operator of a provider's own scheme, named after the word *operator* in brackets, is now the operator**, where it was read as the product category.
+  - **A corrected checklist imported again corrects (#1778).** With *add those not there yet*, the default, a train whose number or operator was corrected was added beside the wrong one. The wrong one stayed first: its trips did not change, and the scenarios copied next went on it. Now the train sets, journeys and trips that a checklist applied before set up, and that the new one gives otherwise on the same route, are corrected. The box lists them with what changes, in two ticks that can be taken off (`corrections`, `trips`). A train set keeps its id, so the journeys made on it stay. Left as they are: a set or a trip changed by hand, a route the new checklist does not give, and a set whose train a journey made by hand still needs, which the box says.
+  - **Sets stored by an earlier server are recognised**, the operator code with its bracket included: importing the same checklist again is enough to correct them.
+  - **The same checklist imported in another season, or after *Re-probe*, no longer doubles its train sets.** The UTC offset of the day of the import and the provider's last answer were compared too.
+  - **The box shows what was read (#1779):** each train set with its operator code, train numbers and times, each journey with its legs, each scenario to copy with the train or journey it goes on.
+  - **The trains can be checked with the provider from the box (#1779).** *Trains of the Test Data*, once a checklist is applied, calls the check Test Data already has (*Re-probe*) on a click, and writes under each train set what the provider's answers say otherwise: a train not found and the one that runs at that time, a number written another way or in another alphabet. OSCAR asks the provider nothing by itself.
+  - **The group that is too large is adults only (#1780).** `NHF_SALE_GROUP_TOO_LARGE` and its forms had one passenger more than the group product's maximum, children among them. A tariff that counts a child as half a person, or not at all, rightly offered the product, and the scenario failed. **A copy made before keeps its passengers**: delete it and copy it again, or make its passengers adults in Test Config.
+  - **`GET /v1/company/checklists/{id}/preview` and `POST …/apply`** take `corrections` (replace | keep) and `trips` (correct | keep); the hash covers them. The preview gains `testData.kept`, `testData.corrections`, `trips` and `scenarios.copy[].on`; the apply answers `trips`.
+  - **Tests:** `checklist-corrections.test.js` is new, with cases added to the checklist, catalogue and route tests. One fault at a time was put in the new code, with an unchanged copy as a control: 55 faults. A test failed for 52, eight of them only once a case was added; the three others change nothing, and two of the lines they were in are gone.
+  - **Seen on a throwaway server with the simulator:** a checklist with the defects reported, imported and applied, then the corrected one: 9 train sets and 29 trips corrected, the two ticks, the check of the trains, and the three forms of `NHF_SALE_GROUP_TOO_LARGE` and `OTST_SALE_GROUP_TARIFF` run without a failed check.
+  - **Not verified:** the check of the trains against a real provider from the box; it is the *Re-probe* already in use.
+  - No migration, no new setting. A news entry; *Tester User Guide* 3.0; the OpenAPI document; developer notes *The scenario catalogue, configurations and Test Data* and *What the collection checks in a sale, a refund and an exchange*.
+
 ### Added
 
 - **Server Config and the start log say when the sender setting stops every e-mail** (#1762, after #1759; server 1.11.690, listed as 2026.741 without moving `current_release`; collection unchanged).

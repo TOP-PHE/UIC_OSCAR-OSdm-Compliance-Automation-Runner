@@ -18,6 +18,12 @@
  * removed), and the Test Manager applies it, after a confirmation, or
  * discards it. Testers see nothing. The *Html functions are pure (lifted by
  * the page test); the rest is wiring.
+ *
+ * #1778: what an applied checklist set up and this one gives otherwise is
+ * replaced, and the trips that still hold its values corrected, unless the
+ * Test Manager unticks it. #1779: every train is shown with the operator and
+ * the number read, and once a checklist is applied the box offers to look for
+ * the trains of the Test Data in the provider's answers.
  */
 
 const CHECKLIST_BOX_STYLE = 'padding:12px 14px;border-radius:6px;font-size:13px;line-height:1.5;margin-bottom:14px;background:#eceff1;color:#37474f;border:1px solid #cfd8dc;';
@@ -62,6 +68,7 @@ function checklistBoxHtml(imports) {
     </div>
     <div style="font-size:11px;color:#78909c;margin-top:6px">The checklist sets up the Test Framework and the Test Data. Importing it changes nothing: you see what would change, then apply or discard it. Its answers are kept with the date (never the API and contact answers); the file itself is not.</div>
     ${history}
+    ${applied ? checklistTrainsBoxHtml() : ''}
     <div id="checklist-preview"></div></div>`;
 }
 
@@ -122,9 +129,58 @@ function checklistFrameworkHtml(fw) {
   return html;
 }
 
+// #1779: a train set or journey with what was read of it.
 function checklistResourceText(r) {
-  const kind = r.type === 'JOURNEY' ? 'Journey' : 'Train set';
-  return kind + ': ' + r.label;
+  if (r.type === 'JOURNEY') {
+    const legs = Array.isArray(r.legs) && r.legs.length ? ' — ' + r.legs.join('; ') : '';
+    return 'Journey: ' + r.label + legs;
+  }
+  const services = Array.isArray(r.services) && r.services.length ? r.services.join('; ') : 'no train';
+  return 'Train set: ' + r.label + ' — ' + (r.operator ? 'operator ' + r.operator : 'no operator code') + ' — ' + services;
+}
+
+function checklistTick(id, action, ticked, label) {
+  return `<input type="checkbox" id="${id}" data-checklist-action="${action}"${ticked ? ' checked' : ''}> <label for="${id}">${label}</label>`;
+}
+
+function checklistWhatLine(c) {
+  return c.label + ' — ' + (Array.isArray(c.what) ? c.what.join('; ') : '');
+}
+
+// #1778: the train sets and journeys an earlier checklist made that this one
+// gives otherwise, replaced unless the box is unticked.
+function checklistCorrectionsHtml(corrections) {
+  const sets = Array.isArray(corrections?.sets) ? corrections.sets : [];
+  const left = Array.isArray(corrections?.left) ? corrections.left : [];
+  let html = '';
+  if (sets.length) {
+    const tick = checklistTick('checklist-corrections', 'corrections', corrections.choice !== 'keep',
+      `replace what an earlier checklist set up and this one gives otherwise (${checklistCount(sets)})`);
+    html += `<div style="font-size:12px;margin-top:4px">${tick}${checklistList(sets.map(checklistWhatLine))}</div>`;
+  }
+  if (left.length) {
+    html += `<div style="font-size:12px;margin-top:4px;color:#7a4f01">Given otherwise by this checklist, but left as they are:${checklistList(left.map(l => l.label + ': ' + l.reason))}</div>`;
+  }
+  return html;
+}
+
+// "2 scenarios: A, B"; one trip may be that of eighty: the first ones are named.
+function checklistUsersText(scenarios) {
+  const codes = Array.isArray(scenarios) ? scenarios : [];
+  if (!codes.length) return 'a trip no scenario uses';
+  const more = codes.length > 6 ? `, … and ${codes.length - 6} more` : '';
+  return `${codes.length} scenario${codes.length > 1 ? 's' : ''}: ${codes.slice(0, 6).join(', ')}${more}`;
+}
+
+// #1778: the trips of the data file that still hold an earlier checklist's values.
+function checklistTripsHtml(trips) {
+  if (trips?.unavailable) return '<div style="font-size:12px;margin-top:4px;color:#7a4f01">Trips not looked at: ' + esc(trips.unavailable) + '</div>';
+  const changes = Array.isArray(trips?.changes) ? trips.changes : [];
+  if (!changes.length) return '';
+  const tick = checklistTick('checklist-trips', 'trips', trips.choice !== 'keep',
+    `correct the trips of your scenarios that still hold those values (${checklistCount(changes)})`);
+  const lines = changes.map(c => (c.what || []).join('; ') + ' — ' + checklistUsersText(c.scenarios));
+  return `<div style="font-size:12px;margin-top:4px">${tick}${checklistList(lines)}</div>`;
 }
 
 function checklistTestDataHtml(td, p) {
@@ -140,8 +196,10 @@ function checklistTestDataHtml(td, p) {
     ? `<div style="font-size:12px">Added (${checklistCount(add)}):${checklistList(add.map(checklistResourceText))}</div>`
     : '<div style="font-size:12px">Nothing to add.</div>';
   html.push(added);
-  if (td.alreadyThere) html.push(`<div style="font-size:12px">Already there, left as they are: ${Number(td.alreadyThere)}.</div>`);
-  if (remove.length) html.push(`<div style="font-size:12px;color:#b71c1c">Removed (${checklistCount(remove)}):${checklistList(remove.map(r => r.label || r.type || ''))}</div>`);
+  const kept = Array.isArray(td.kept) ? td.kept : [];
+  if (kept.length) html.push(`<details style="font-size:12px"><summary style="cursor:pointer">Already there, left as they are: ${checklistCount(kept)}.</summary>${checklistList(kept.map(checklistResourceText))}</details>`);
+  if (remove.length) html.push(`<div style="font-size:12px;color:#b71c1c">Removed (${checklistCount(remove)}):${checklistList(remove.map(checklistResourceText))}</div>`);
+  html.push(checklistCorrectionsHtml(td.corrections), checklistTripsHtml(p.trips));
   if (Array.isArray(p.skipped) && p.skipped.length) html.push(`<div style="font-size:12px;margin-top:4px;color:#7a4f01">From the checklist, not built:${checklistList(p.skipped)}</div>`);
   if (Array.isArray(p.notes) && p.notes.length) html.push(`<div style="font-size:12px;margin-top:4px;color:#7a4f01">To check:${checklistList(p.notes)}</div>`);
   return html.join('');
@@ -149,7 +207,8 @@ function checklistTestDataHtml(td, p) {
 
 function checklistScenarioLine(c) {
   const toComplete = Array.isArray(c.toComplete) && c.toComplete.length ? ' (to complete: ' + c.toComplete.join('; ') + ')' : '';
-  return c.code + ' — ' + (c.purpose || '') + toComplete;
+  const on = Array.isArray(c.on) && c.on.length ? ' [on ' + c.on.join(', then exchanged to ') + ']' : '';
+  return c.code + ' — ' + (c.purpose || '') + on + toComplete;
 }
 
 function checklistScenarioChoiceHtml(copy) {
@@ -171,7 +230,7 @@ function checklistScenariosHtml(sc) {
     html.push('<div style="font-size:12px">None to copy.</div>');
   } else if (copy) {
     const items = checklistList(list.map(checklistScenarioLine));
-    html.push(`<details style="font-size:12px"><summary style="cursor:pointer">Copied (${checklistCount(list)}): each trip on the first train set, or a journey of as many legs, as Copy scenarios proposes. The copies are yours and in no run list.</summary>${items}</details>`);
+    html.push(`<details style="font-size:12px"><summary style="cursor:pointer">Copied (${checklistCount(list)}): each trip on the first train set of this checklist, or a journey of as many legs, as named on each line. The copies are yours and in no run list.</summary>${items}</details>`);
   } else {
     html.push(`<div style="font-size:12px">${checklistCount(list)} could be copied; none will be.</div>`);
   }
@@ -213,6 +272,79 @@ function checklistPreviewHtml(p) {
   return `<div style="margin-top:10px;padding:10px;border-radius:6px;background:#fff;border:1px solid #cfd8dc;color:#263238">${parts.join('')}</div>`;
 }
 
+// ── The trains of the Test Data, looked for at the provider (#1779) ─────────
+
+function checklistTrainsBoxHtml() {
+  return `<details id="checklist-trains" style="margin-top:8px"><summary style="cursor:pointer;font-size:12px">Trains of the Test Data: what was read, and whether the provider knows them</summary>
+      <div style="margin:6px 0"><button class="btn btn-secondary btn-sm" data-checklist-action="check-trains">Check these trains with the provider</button>
+        <span style="font-size:11px;color:#78909c;margin-left:6px">Asks its API for offers on each route: three days, then once more at the time of a train not seen. Changes no train and no scenario.</span></div>
+      <div id="checklist-trains-list" style="font-size:12px"></div></details>`;
+}
+
+function checklistClock(time) {
+  const m = /^\d{2}:\d{2}/.exec(typeof time === 'string' ? time : '');
+  return m ? m[0] : '';
+}
+
+// A train set of the Test Data with what the last check found, or null.
+function checklistTrainOf(resource) {
+  if (resource?.resource_type !== 'TRAIN') return null;
+  let data = resource.data;
+  if (typeof data === 'string') { try { data = JSON.parse(data); } catch { data = null; } }
+  if (!data || typeof data !== 'object') data = {};
+  const services = (Array.isArray(data.services) ? data.services : []).map(s => (s?.vehicleNumber || 'no train number')
+    + ' ' + [checklistClock(s?.departureTime), checklistClock(s?.arrivalTime)].filter(Boolean).join('–'));
+  const probe = data.offerProbe && Array.isArray(data.offerProbe.findings) ? data.offerProbe : null;
+  return { type: 'TRAIN', label: resource.label || '', operator: data.operatorCode || '', services, probe };
+}
+
+function checklistTrainHtml(t) {
+  let found = '<div style="color:#78909c">Not checked with the provider.</div>';
+  if (t.probe) {
+    const on = esc(String(t.probe.probedAt || '').slice(0, 10));
+    found = t.probe.findings.length
+      ? `<div style="color:#7a4f01">Checked ${on}:${checklistList(t.probe.findings)}</div>`
+      : `<div style="color:#2e7d32">Checked ${on}: no difference found.</div>`;
+  }
+  return '<li style="margin-bottom:4px">' + esc(checklistResourceText(t)) + found + '</li>';
+}
+
+/** The train sets of the Test Data (GET /v1/company/test-resources), each with its last check. */
+function checklistTrainsHtml(resources) {
+  const trains = (Array.isArray(resources) ? resources : []).map(checklistTrainOf).filter(Boolean);
+  if (!trains.length) return '<div>No train set in the Test Data.</div>';
+  return '<ul style="margin:4px 0 0 18px;padding:0">' + trains.map(checklistTrainHtml).join('') + '</ul>';
+}
+
+// ── Applying: what is asked, and what is said after ─────────────────────────
+
+/** The confirmation asked before applying `preview` with `choices`. */
+function checklistConfirmText(preview, choices) {
+  const adding = choices.testData === 'add';
+  const replaced = adding && choices.corrections === 'replace' ? checklistCount(preview.testData?.corrections?.sets) : 0;
+  const trips = choices.trips === 'correct' ? checklistCount(preview.trips?.changes) : 0;
+  const copying = choices.scenarios === 'copy' ? checklistCount(preview.scenarios?.copy) : 0;
+  return [
+    'Apply this checklist to the Test Framework and the Test Data, as shown?',
+    adding ? '' : 'The trains and journeys now in the Test Data are removed first.',
+    replaced ? `${replaced} train set(s) or journey(s) of an earlier checklist are replaced.` : '',
+    trips ? `${trips} trip(s) of your scenarios are corrected.` : '',
+    copying ? `${copying} reference scenario(s) are copied into the data file, in no run list.` : 'No scenario is copied.',
+    'The endpoint and the credentials are not changed.',
+  ].filter(Boolean).join('\n\n');
+}
+
+/** What is said once a checklist is applied: { text, kind }, from the server's answer. */
+function checklistAppliedText(answer) {
+  const start = 'The checklist is applied to the Test Framework and the Test Data.';
+  const errors = [answer.trips?.error, answer.scenarios?.error].filter(Boolean);
+  if (errors.length) return { text: [start, ...errors].join(' '), kind: 'error' };
+  const corrected = Number(answer.trips?.corrected) || 0;
+  const copied = checklistCount(answer.scenarios?.copied);
+  const done = [corrected ? `${corrected} trip(s) corrected.` : '', copied ? `${copied} reference scenario(s) copied.` : ''];
+  return { text: [start, ...done].filter(Boolean).join(' '), kind: 'success' };
+}
+
 // An import id from an answer: a UUID (the server makes them with
 // crypto.randomUUID), else null. Only that goes into a request address.
 const CHECKLIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -229,6 +361,7 @@ function checklistIdOf(value) {
   try { user = JSON.parse(localStorage.getItem('oscar_user') || '{}'); } catch { user = {}; }
   if (user.role !== 'test_manager') return;
   let current = null;   // the preview shown
+  const TRAINS_SHOWN = 'oscar_checklist_trains';
 
   async function detailOf(res, fallback) {
     try { return (await res.json()).detail || fallback; } catch { return fallback; }
@@ -245,16 +378,30 @@ function checklistIdOf(value) {
     if (!res.ok) { box.innerHTML = ''; return; }
     const { imports } = await res.json();
     box.innerHTML = checklistBoxHtml(imports);
+    // #1779: opened by itself once, after a checklist was applied.
+    const trains = document.getElementById('checklist-trains');
+    if (trains && sessionStorage.getItem(TRAINS_SHOWN)) {
+      sessionStorage.removeItem(TRAINS_SHOWN);
+      trains.open = true;
+    }
     const waiting = (imports || []).find(i => i.status === 'waiting');
-    if (waiting) await loadPreview(waiting.id, 'add', 'copy');
+    if (waiting) await loadPreview(waiting.id, {});
   }
 
-  async function loadPreview(value, mode, choice) {
+  // The choices of the preview shown, as the requests name them.
+  function choicesShown() {
+    return {
+      testData: current?.testData?.mode === 'replace' ? 'replace' : 'add',
+      corrections: current?.testData?.corrections?.choice === 'keep' ? 'keep' : 'replace',
+      trips: current?.trips?.choice === 'keep' ? 'keep' : 'correct',
+      scenarios: current?.scenarios?.choice === 'none' ? 'none' : 'copy',
+    };
+  }
+
+  async function loadPreview(value, choices) {
     const id = checklistIdOf(value);
     if (id === null) return;
-    const testData = mode === 'replace' ? 'replace' : 'add';
-    const scenarios = choice === 'none' ? 'none' : 'copy';
-    const res = await fetch(`/v1/company/checklists/${id}/preview?testData=${testData}&scenarios=${scenarios}`);
+    const res = await fetch(`/v1/company/checklists/${id}/preview?${new URLSearchParams(choices)}`);
     if (!res.ok) { oscarToast(await detailOf(res, 'The preview could not be made.'), 'error'); return; }
     showPreview(await res.json());
   }
@@ -271,16 +418,12 @@ function checklistIdOf(value) {
 
   async function apply() {
     if (!current) return;
-    const mode = current.testData?.mode || 'add';
-    const choice = current.scenarios?.choice === 'none' ? 'none' : 'copy';
-    const removing = mode === 'replace' ? '\n\nThe trains and journeys now in the Test Data are removed first.' : '';
-    const copying = choice === 'copy' ? checklistCount(current.scenarios?.copy) : 0;
-    const scenariosLine = copying ? `\n\n${copying} reference scenario(s) are copied into the data file, in no run list.` : '\n\nNo scenario is copied.';
-    if (!confirm(`Apply this checklist to the Test Framework and the Test Data, as shown?${removing}${scenariosLine}\n\nThe endpoint and the credentials are not changed.`)) return;
+    const choices = choicesShown();
+    if (!confirm(checklistConfirmText(current, choices))) return;
     const id = checklistIdOf(current.import.id);
     if (id === null) return;
     const res = await fetch(`/v1/company/checklists/${id}/apply`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hash: current.hash, testData: mode, scenarios: choice }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hash: current.hash, ...choices }),
     });
     if (res.status === 409) {
       const body = await res.json().catch(() => ({}));
@@ -289,14 +432,9 @@ function checklistIdOf(value) {
       return;
     }
     if (!res.ok) { oscarToast(await detailOf(res, 'The checklist could not be applied.'), 'error'); return; }
-    const outcome = (await res.json().catch(() => ({}))).scenarios || {};
-    if (outcome.error) {
-      oscarToastAfterNav(`The checklist is applied to the Test Framework and the Test Data. ${outcome.error}`, 'error');
-    } else {
-      const copied = checklistCount(outcome.copied);
-      const scenariosText = copied ? ` ${copied} reference scenario(s) copied.` : '';
-      oscarToastAfterNav(`The checklist is applied to the Test Framework and the Test Data.${scenariosText}`, 'success');
-    }
+    const said = checklistAppliedText(await res.json().catch(() => ({})));
+    sessionStorage.setItem(TRAINS_SHOWN, '1');
+    oscarToastAfterNav(said.text, said.kind);
     window.location.reload();
   }
 
@@ -310,16 +448,52 @@ function checklistIdOf(value) {
     await refresh();
   }
 
+  // #1779: the train sets stored, each with its last check.
+  async function loadTrains() {
+    const at = document.getElementById('checklist-trains-list');
+    if (!at) return;
+    const res = await fetch('/v1/company/test-resources');
+    if (!res.ok) { oscarToast(await detailOf(res, 'The Test Data could not be read.'), 'error'); return; }
+    at.innerHTML = checklistTrainsHtml(await res.json());
+  }
+
+  async function checkTrains(button) {
+    button.disabled = true;
+    try {
+      oscarToast('Looking for the trains in the provider\'s answers…', 'info');
+      const res = await fetch('/v1/company/test-resources/reprobe-offers', { method: 'POST' });
+      if (!res.ok) { oscarToast(await detailOf(res, 'The trains could not be checked.'), 'error'); return; }
+      const routes = (await res.json()).routes || [];
+      const silent = checklistCount(routes.filter(r => !r.probed));
+      await loadTrains();
+      if (silent) oscarToast(`The provider gave no usable answer for ${silent} of ${checklistCount(routes)} route(s): their trains are not checked.`, 'warn');
+      else oscarToast('The trains are checked: the list says what the provider answered.', 'success');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   const report = err => oscarToast(err.message, 'error');
+  // Each choice of the preview, and the value its control asks for.
+  const CONTROLS = {
+    mode: el => ({ testData: el.value }),
+    corrections: el => ({ corrections: el.checked ? 'replace' : 'keep' }),
+    trips: el => ({ trips: el.checked ? 'correct' : 'keep' }),
+    scenarios: el => ({ scenarios: el.value }),
+  };
   box.addEventListener('change', (e) => {
     const input = e.target.closest('[data-checklist-action="import"]');
     if (input?.files?.[0]) importFile(input.files[0]).catch(report);
-    const mode = e.target.closest('[data-checklist-action="mode"]');
-    if (mode && current) loadPreview(current.import.id, mode.value, current.scenarios?.choice).catch(report);
-    const scenarios = e.target.closest('[data-checklist-action="scenarios"]');
-    if (scenarios && current) loadPreview(current.import.id, current.testData?.mode, scenarios.value).catch(report);
+    const action = e.target.dataset?.checklistAction;
+    if (current && Object.hasOwn(CONTROLS, action)) loadPreview(current.import.id, { ...choicesShown(), ...CONTROLS[action](e.target) }).catch(report);
   });
+  // "toggle" does not bubble: listened to on the way down.
+  box.addEventListener('toggle', (e) => {
+    if (e.target.id === 'checklist-trains' && e.target.open) loadTrains().catch(report);
+  }, true);
   box.addEventListener('click', (e) => {
+    const check = e.target.closest('[data-checklist-action="check-trains"]');
+    if (check) checkTrains(check).catch(report);
     if (e.target.closest('[data-checklist-action="apply"]')) apply().catch(report);
     if (e.target.closest('[data-checklist-action="discard"]')) discard().catch(report);
   });

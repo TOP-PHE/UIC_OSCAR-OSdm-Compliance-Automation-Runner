@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-28-checklist-corrected",
+    "date": "December 28, 2026",
+    "tag": "Improvement",
+    "title": "A corrected provider checklist corrects your trains and trips",
+    "summary": "For Test Managers: import a corrected set-up checklist, and the trains and trips the earlier one set up take the new values. The box shows the operator code and the train numbers it read, and can check them with the provider.",
+    "content": "This concerns Test Managers who set up a provider from its checklist (Test Config, Provider checklist).\n\nUntil now, a train whose number or operator code was corrected in the checklist was added beside the wrong one, and the scenarios already copied kept the wrong train. Now the box lists what the corrected checklist changes, value by value, and applying it corrects the train sets and the trips of your scenarios that still hold the old values. Two ticks let you keep them as they are. What you changed by hand is never touched.\n\nThe box also shows what OSCAR read for each train set: the operator code, the train numbers and the times, and for each scenario to copy the train it goes on. Once a checklist is applied, open Trains of the Test Data and choose Check these trains with the provider: OSCAR asks the provider for offers on each route and says which trains it does not find, for example because the number is written in another alphabet.\n\nAn operator code written in brackets, such as (urn:uic:rics:1185), no longer keeps the closing bracket. If you imported such a checklist, import it once more: the trains and the trips are corrected.\n\nThe scenario NHF_SALE_GROUP_TOO_LARGE, a group too large for your group product, now has adults only, so it is too large even when your tariff counts children as half a person or not at all. A copy you already have keeps its passengers: delete it and copy it again from the catalogue, or make its passengers adults.\n\nThe Tester User Guide, section 3.0, describes each step."
+  },
+  {
     "id": "2026-12-28-mail-server-encrypted-connection",
     "date": "December 28, 2026",
     "tag": "Security",
