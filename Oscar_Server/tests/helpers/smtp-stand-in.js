@@ -55,8 +55,10 @@ function signedIn(options, session) {
   return ok ? '235 2.7.0 Authentication successful' : '535 5.7.8 Authentication credentials invalid';
 }
 
-// What a command is answered: lines to send, and what the connection does next.
-const COMMANDS = {
+// What a command is answered: lines to send, and what the connection does
+// next. A Map: the word comes from the client, and is a command only if it is
+// one of these.
+const COMMANDS = new Map(Object.entries({
   EHLO: (options, session) => ({ lines: capabilities(options, session) }),
   STARTTLS: () => ({ lines: ['220 2.0.0 Ready to start TLS'], then: 'tls' }),
   AUTH: (options, session, line) => {
@@ -77,7 +79,7 @@ const COMMANDS = {
   DATA: () => ({ lines: ['354 End data with <CR><LF>.<CR><LF>'], then: 'message' }),
   RSET: () => ({ lines: ['250 2.0.0 Ok'] }),
   QUIT: () => ({ lines: ['221 2.0.0 Bye'], then: 'end' }),
-};
+}));
 
 // The two lines of AUTH LOGIN, then the message until the line of one dot.
 const MODES = {
@@ -92,7 +94,8 @@ const MODES = {
   command: (options, session, line) => {
     const word = line.split(' ')[0].toUpperCase();
     if (options.closeAt === word) return { lines: [], then: 'drop' };
-    return (COMMANDS[word] || (() => ({ lines: ['502 5.5.2 Command not recognised'] })))(options, session, line);
+    const answer = COMMANDS.get(word);
+    return answer ? answer(options, session, line) : { lines: ['502 5.5.2 Command not recognised'] };
   },
 };
 
