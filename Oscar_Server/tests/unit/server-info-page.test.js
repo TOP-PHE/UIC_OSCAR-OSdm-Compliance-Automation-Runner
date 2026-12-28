@@ -227,7 +227,7 @@ describe('the panel\'s wiring', () => {
 
   test('the script wires both, and reports a failed opening', () => {
     expect(SCRIPT).toContain("document.getElementById('btn-components').addEventListener('click', function () { toggleComponents().catch(oscarReportError); });");
-    expect(SCRIPT).toContain("if (e.target && e.target.id === 'components-search') searchComponents(e.target.value);");
+    expect(SCRIPT).toContain("if (e.target?.id === 'components-search') searchComponents(e.target.value);");
   });
 
   function panelPage(answer) {

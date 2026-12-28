@@ -35,6 +35,7 @@ const MAX_COMPONENTS = 5000;
 const MAX_NAME = 214;        // npm's own limit for a package's name
 const MAX_VERSION = 64;
 const MAX_LICENCE = 120;
+const MAX_CELL = 400;         // a cell of a notice's table
 const MAX_UP = 8;            // folders walked up from the Bruno command
 const MAX_OWN_WORD = 200;    // packages asked for their own word on their licence
 // A place in npm's list: node_modules/<name>, nested or not, and nothing that climbs.
@@ -126,9 +127,10 @@ function systemPackages(statusText) {
       continue;
     }
     const colon = line.indexOf(':');
-    // A line that starts with a space goes on with the field before it.
-    const startsField = colon > 0 && line[0] !== ' ' && line[0] !== '\t';
-    if (startsField && !fields.has(line.slice(0, colon))) fields.set(line.slice(0, colon), line.slice(colon + 1).trim());
+    // A line that goes on with the field before it starts with a space: read
+    // with that space, its name is no field asked for. The first line of a name wins.
+    const name = colon > 0 ? line.slice(0, colon) : '';
+    if (name !== '' && !fields.has(name)) fields.set(name, line.slice(colon + 1).trim());
   }
   endOfPackage();
   return rows.sort(byNameThenVersion);
@@ -140,16 +142,45 @@ function osReleaseName(text) {
   return found ? plain(found[1].trim().replace(/^(["'])(.*)\1$/, '$2'), 80) : '';
 }
 
+/** A cell's text without its Markdown: a link is its words, and the marks of code and bold go. */
+function bareCell(text) {
+  let rest = String(text ?? '').slice(0, MAX_CELL);
+  let out = '';
+  let close = rest.indexOf('](');
+  while (close !== -1) {
+    const end = rest.indexOf(')', close);
+    if (end === -1) break;
+    const open = rest.lastIndexOf('[', close);
+    out += open === -1 ? rest.slice(0, end + 1) : rest.slice(0, open) + rest.slice(open + 1, close);
+    rest = rest.slice(end + 1);
+    close = rest.indexOf('](');
+  }
+  return (out + rest).replaceAll('`', '').replaceAll('*', '').trim();
+}
+
+/** The rows of a notice's table, by the words of their first cell: `| Version | **3.12.0** |`. */
+function noticeCells(noticeText) {
+  const cells = new Map();
+  for (const line of String(noticeText || '').split('\n')) {
+    // "| label | value |": nothing before the first bar, the label, the value.
+    const parts = line.trim().split('|');
+    if (parts.length < 4 || parts[0] !== '') continue;
+    const label = parts[1].trim().toLowerCase();
+    if (label !== '' && !cells.has(label)) cells.set(label, parts[2]);
+  }
+  return cells;
+}
+
 /** What a vendored script's notice says of it: its package, version and licence. */
 function vendoredPart(noticeText, folder) {
-  const cell = (label) => {
-    const found = new RegExp(`^\\|\\s*${label}\\s*\\|([^|\\n]*)\\|`, 'mi').exec(String(noticeText || ''));
-    return found ? found[1] : '';
-  };
-  const bare = (text) => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').trim();
-  const version = plain(bare(cell('Version')), MAX_VERSION);
+  const cells = noticeCells(noticeText);
+  const version = plain(bareCell(cells.get('version')), MAX_VERSION);
   if (version === '') return null;
-  return { name: plain(bare(cell('Package')), MAX_NAME) || plain(folder, MAX_NAME), version, licence: plain(bare(cell('License')), MAX_LICENCE) };
+  return {
+    name: plain(bareCell(cells.get('package')), MAX_NAME) || plain(folder, MAX_NAME),
+    version,
+    licence: plain(bareCell(cells.get('license')), MAX_LICENCE),
+  };
 }
 
 /** How many components each licence covers, the most common first. */

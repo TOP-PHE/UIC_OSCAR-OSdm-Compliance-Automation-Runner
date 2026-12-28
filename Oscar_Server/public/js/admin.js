@@ -1422,6 +1422,41 @@ function savedConfigMessage(mode) {
   return 'Configuration saved — changes take effect immediately. (' + next + ')';
 }
 
+// One setting of Runtime Configuration: its field, its words and its range.
+function configRow([key, cfg]) {
+  const isNum = cfg.type === 'number';
+  const isEnum = cfg.type === 'enum';
+  const isSensitive = cfg.sensitive;
+  const rangeHint = configRangeHint(cfg);
+  const fieldId = configFieldId(key, cfg);
+
+  let control;
+  if (cfg.read_only) {
+    // Shown, never sent back (#1363). A sensitive value arrives masked.
+    control = `<input id="${esc(fieldId)}" type="text" readonly value="${esc(cfg.value || '')}" style="font-size:14px;font-weight:600;background:#f5f7f8;color:#546e7a" placeholder="not set">`;
+  } else if (isEnum) {
+    const opts = (cfg.options || []).map(o =>
+      `<option value="${esc(o)}"${o === cfg.value ? ' selected' : ''}>${esc(o)}</option>`
+    ).join('');
+    control = `<select id="${esc(fieldId)}" style="font-size:14px;font-weight:600;padding:9px 10px;border:1px solid #cfd8dc;border-radius:6px;width:100%">${opts}</select>`;
+  } else {
+    const inputType = configInputType(isSensitive, isNum);
+    const attrs = isNum ? `min="${esc(cfg.min)}" max="${esc(cfg.max)}"` : '';
+    control = `<input id="${esc(fieldId)}" type="${inputType}" ${attrs} value="${esc(cfg.value || '')}" style="font-size:14px;font-weight:600" placeholder="${esc(configPlaceholder(cfg))}">`;
+  }
+
+  return `
+    <div class="row" style="margin-bottom:12px;align-items:start">
+      <div class="field" style="max-width:320px">
+        <label for="${esc(fieldId)}">${esc(CONFIG_LABELS[key] || key)}</label>
+        ${control}
+      </div>
+      <div style="flex:1;font-size:12px;color:#78909c;padding-top:22px">
+        ${esc(cfg.description)} ${rangeHint ? `<span style="color:#b0bec5">${rangeHint}</span>` : ''}
+      </div>
+    </div>`;
+}
+
 async function loadConfig() {
   const res = await fetch('/v1/admin/config', { headers: authHeaders });
   if (!res.ok) { showMsg('Failed to load config', false); return; }
@@ -1443,40 +1478,6 @@ async function loadConfig() {
   const loggingKeys  = Object.entries(data.config).filter(([_, cfg]) => cfg.group === 'logging');
   const alertingKeys = Object.entries(data.config).filter(([_, cfg]) => cfg.group === 'alerting');
   const runnerKeys   = Object.entries(data.config).filter(([_, cfg]) => !cfg.group);
-
-  function configRow([key, cfg]) {
-    const isNum = cfg.type === 'number';
-    const isEnum = cfg.type === 'enum';
-    const isSensitive = cfg.sensitive;
-    const rangeHint = configRangeHint(cfg);
-    const fieldId = configFieldId(key, cfg);
-
-    let control;
-    if (cfg.read_only) {
-      // Shown, never sent back (#1363). A sensitive value arrives masked.
-      control = `<input id="${esc(fieldId)}" type="text" readonly value="${esc(cfg.value || '')}" style="font-size:14px;font-weight:600;background:#f5f7f8;color:#546e7a" placeholder="not set">`;
-    } else if (isEnum) {
-      const opts = (cfg.options || []).map(o =>
-        `<option value="${esc(o)}"${o === cfg.value ? ' selected' : ''}>${esc(o)}</option>`
-      ).join('');
-      control = `<select id="${esc(fieldId)}" style="font-size:14px;font-weight:600;padding:9px 10px;border:1px solid #cfd8dc;border-radius:6px;width:100%">${opts}</select>`;
-    } else {
-      const inputType = configInputType(isSensitive, isNum);
-      const attrs = isNum ? `min="${esc(cfg.min)}" max="${esc(cfg.max)}"` : '';
-      control = `<input id="${esc(fieldId)}" type="${inputType}" ${attrs} value="${esc(cfg.value || '')}" style="font-size:14px;font-weight:600" placeholder="${esc(configPlaceholder(cfg))}">`;
-    }
-
-    return `
-    <div class="row" style="margin-bottom:12px;align-items:start">
-      <div class="field" style="max-width:320px">
-        <label for="${esc(fieldId)}">${esc(CONFIG_LABELS[key] || key)}</label>
-        ${control}
-      </div>
-      <div style="flex:1;font-size:12px;color:#78909c;padding-top:22px">
-        ${esc(cfg.description)} ${rangeHint ? `<span style="color:#b0bec5">${rangeHint}</span>` : ''}
-      </div>
-    </div>`;
-  }
 
   let html = '<div style="font-size:13px;font-weight:700;color:#546e7a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:10px">Runner Settings</div>';
   html += runnerKeys.map(configRow).join('');
@@ -1606,7 +1607,7 @@ document.getElementById('btn-save-config').addEventListener('click', saveConfig)
 // #1757: the components panel, and its search (the field is drawn with the panel).
 document.getElementById('btn-components').addEventListener('click', function () { toggleComponents().catch(oscarReportError); });
 document.getElementById('components-panel').addEventListener('input', function (e) {
-  if (e.target && e.target.id === 'components-search') searchComponents(e.target.value);
+  if (e.target?.id === 'components-search') searchComponents(e.target.value);
 });
 
 // ─── Test Email (admin diagnostic) ────────────────────────────────────────────
