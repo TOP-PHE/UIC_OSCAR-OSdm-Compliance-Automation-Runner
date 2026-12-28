@@ -538,6 +538,11 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
     server-side value. `yamlQuoted` gives a one-line double-quoted scalar of
     printable ASCII: JSON escapes, plus `\uXXXX` from DEL upwards because some
     YAML parsers break lines on U+0085, U+2028 and U+2029.
+    The two, `buildEnvYml()` and `serverUrls()` are `worker/envFile.js`
+    since #1728 (1.11.690); the stage of `runner.js` that writes the file
+    adds the run's own variables with the same `envVar()`.
+    `runner-env-yml.test.js` fails when `runner.js` holds a `- name:` or a
+    `value:` line of its own.
   - **`tests/helpers/env-yml.js` is a strict reader** that accepts the four
     line shapes and nothing else. `runner.test.js` reads the file `executeRun`
     writes through it; a line pasted by hand fails there.
@@ -615,6 +620,21 @@ From a launch to stored results: the ceiling of waiting runs, pages of runs and 
   first streams left five unseen, four for want of a two-digit counter or of
   a 6xx status, added since; the last changes a letter of `oauth` in a
   pattern where `auth` already matches it.
+  **The environment file's writer went the same way** (1.11.690):
+  `worker/envFile.js` holds `serverUrls()` with its helpers, `yamlQuoted()`,
+  `envVar()` and `buildEnvYml()`, 123 lines moved as they were; `runner.js`
+  takes the four by name and still exports the three it exported. **A line
+  a moved function logs keeps its module name**: the new file's logger is
+  made with `{ module: 'runner' }`, so the one line it writes (a schema
+  address on the loopback) is found in the log where it was. Compared, old
+  against new: 10,060 files written (1,566 real scenario codes, then seeded
+  variants of each argument), `yamlQuoted()` on 87,102 values (every UTF-16
+  code unit alone among them), and `serverUrls()` under 15,093 settings of
+  the four variables it reads, in sequences on a module loaded afresh, with
+  every line logged. One fault at a time (102, two unchanged copies as
+  control): the comparison left two unseen, both in how the runner's own
+  stage writes its variables, which only a run shows; `runner.test.js`
+  gained the test that sees them.
 - **A batch is read through `runs(company_id, batch_id)`, and shared in one
   transaction** (#221 review, P7, 1.11.622). No index names a batch alone: a
   read by `batch_id` only reads every run of every company. The four routes
