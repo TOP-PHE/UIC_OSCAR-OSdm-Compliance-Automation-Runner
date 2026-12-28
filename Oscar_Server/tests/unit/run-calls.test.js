@@ -205,8 +205,11 @@ describe('a handler is mounted with the rule of where a run\'s secret is taken f
     const rule = { says: true, asked: [] };
     const runCaller = (req, runId) => { rule.asked.push(runId); return rule.says; };
     const mine = express();
-    mine.get('/data/:filename', calls.runDatafileHandler({ runCaller, allowSession }));
-    mine.post('/v1/runs/:runId/refresh-access-token', calls.refreshAccessTokenHandler({ runCaller }));
+    // Under a limit, as server.js mounts them: a handler that reads a file is
+    // mounted bare nowhere, a test's own app included.
+    const limit = require('express-rate-limit')({ windowMs: 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false });
+    mine.get('/data/:filename', limit, calls.runDatafileHandler({ runCaller, allowSession }));
+    mine.post('/v1/runs/:runId/refresh-access-token', limit, calls.refreshAccessTokenHandler({ runCaller }));
     return { mine, rule };
   }
 
