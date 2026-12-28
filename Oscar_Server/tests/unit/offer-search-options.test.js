@@ -17,6 +17,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { pageConstant, OscarFrameworkRules } = require('../helpers/page-constant');
 
 const {
   OFFER_SEARCH_OPTIONS, scenarioOfferCriteria, offerSearchOptionsOf, offerSearchOptionDeclared, annotateDatafile,
@@ -230,12 +231,22 @@ describe('the Test Framework page', () => {
     const end = lines.findIndex((l, i) => i > start && l === '}');
     return vm.runInNewContext(`(${lines.slice(start, end + 1).join('\n')})`, context);
   };
-  const start = lines.indexOf('const FW_OFFER_SEARCH_OPTIONS = [');
-  const FW_OFFER_SEARCH_OPTIONS = vm.runInNewContext(lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_OFFER_SEARCH_OPTIONS = ', ''));
+  // #1728: the page's table is the server's options and values with a label of the page's for each option,
+  // read as the page makes it.
+  const FW_OFFER_SEARCH_OPTION_LABELS = pageConstant('FW_OFFER_SEARCH_OPTION_LABELS');
+  const FW_OFFER_SEARCH_OPTIONS = pageConstant('FW_OFFER_SEARCH_OPTIONS', { FW_OFFER_SEARCH_OPTION_LABELS });
 
-  test('the page\'s options and values are the server\'s', () => {
+  test('the page\'s options and values are the server\'s, each option with its label and no label for another', () => {
     expect(Object.fromEntries(FW_OFFER_SEARCH_OPTIONS.map(([k, , v]) => [k, v]))).toEqual(
       Object.fromEntries(Object.entries(OFFER_SEARCH_OPTIONS).map(([k, o]) => [k, o.values])));
+    expect(FW_OFFER_SEARCH_OPTIONS.map(([k]) => k)).toEqual(Object.keys(OFFER_SEARCH_OPTIONS));
+    expect(Object.keys(FW_OFFER_SEARCH_OPTION_LABELS).sort()).toEqual(Object.keys(OFFER_SEARCH_OPTIONS).sort());
+    for (const [key, label, values] of FW_OFFER_SEARCH_OPTIONS) {
+      expect([key, label]).toEqual([key, expect.stringMatching(/\S \(\w+\)$/)]);
+      // The page's list is its own: a click on the page never changes the server's.
+      expect(values).not.toBe(OFFER_SEARCH_OPTIONS[key].values);
+    }
+    expect(page).toContain('function fwOfferSearchOptionDeclared(fw, key, value) {\n  return OscarFrameworkRules.offerSearchOptionDeclared(fw, key, value);\n}\n');
   });
 
   test('the first click starts from every value; the pills follow; the panel is drawn and wired', () => {
@@ -250,7 +261,7 @@ describe('the Test Framework page', () => {
     expect(el.on).toBe(true);
     toggle(el, 'nothing', 'X');
     expect(Object.keys(wizData.framework.offerSearchOptions)).toEqual(['travelClasses']);
-    const declared = lift('fwOfferSearchOptionDeclared', {});
+    const declared = lift('fwOfferSearchOptionDeclared', { OscarFrameworkRules });
     const esc = (v) => String(v);
     const html = lift('offerSearchOptionsPanelHtml', { FW_OFFER_SEARCH_OPTIONS, fwOfferSearchOptionDeclared: declared, esc, offerCombinationsHtml: () => '', currenciesHtml: () => '' })({ offerSearchOptions: { offerModes: ['INDIVIDUAL'] } });
     expect(html).toContain('data-key="offerModes" data-val="INDIVIDUAL"');

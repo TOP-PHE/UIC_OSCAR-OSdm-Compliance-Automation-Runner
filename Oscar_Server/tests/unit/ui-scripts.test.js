@@ -7,6 +7,7 @@
 
 'use strict';
 const { pageSource } = require('../helpers/page-source');
+const { pageConstant, pageTableTexts, OscarFrameworkRules } = require('../helpers/page-constant');
 
 /**
  * ui-scripts.test.js — the scripts under Oscar_Server/public, without a browser.
@@ -496,15 +497,13 @@ describe('js/scenarios.js — helpers moved out of their host function (#526)', 
   const escHtml = require('../../public/js/esc.js').esc;   // S11: esc is shared now
   const isArmed = loadFunction(page, 'isArmed');
   const returnModelUndeclared = loadFunction(page, 'returnModelUndeclared', {
-    scenarioReturnModel: loadFunction(page, 'scenarioReturnModel'),
+    scenarioReturnModel: loadFunction(page, 'scenarioReturnModel', { OscarFrameworkRules }),
     fwReturnModels: loadFunction(page, 'fwReturnModels'),
   });
-  // #713: the page's scope table, read from its source as the page writes it.
-  const scopeLines = read(page).split('\n');
-  const scopeStart = scopeLines.indexOf('const FW_PARTIAL_REFUND_SCOPES = [');
-  const FW_PARTIAL_REFUND_SCOPES = vm.runInNewContext(
-    scopeLines.slice(scopeStart, scopeLines.indexOf('];', scopeStart) + 1).join('\n').replace('const FW_PARTIAL_REFUND_SCOPES = ', ''));
-  const fwPartialScopeDeclared = loadFunction(page, 'fwPartialScopeDeclared');
+  // #713: the page's scope table, as the page makes it: the server's scopes
+  // (js/framework-rules.js, #1728) with the page's flag and label of each.
+  const FW_PARTIAL_REFUND_SCOPES = pageConstant('FW_PARTIAL_REFUND_SCOPES');
+  const fwPartialScopeDeclared = loadFunction(page, 'fwPartialScopeDeclared', { OscarFrameworkRules });
   const undeclaredPartialScopes = loadFunction(page, 'undeclaredPartialScopes', { isArmed, fwPartialScopeDeclared, FW_PARTIAL_REFUND_SCOPES });
 
   test('isArmed accepts the spellings datafiles use, and nothing else', () => {
@@ -543,7 +542,9 @@ describe('js/scenarios.js — helpers moved out of their host function (#526)', 
 
   test('#713: the scope table is the server\'s', () => {
     const { PARTIAL_REFUND_SCOPES, gatingRules } = require('../../src/utils/frameworkGating');
-    expect(FW_PARTIAL_REFUND_SCOPES.map(([scope]) => scope).sort()).toEqual([...PARTIAL_REFUND_SCOPES].sort());
+    expect(FW_PARTIAL_REFUND_SCOPES.map(([scope]) => scope)).toEqual([...PARTIAL_REFUND_SCOPES]);
+    expect(pageTableTexts('FW_PARTIAL_REFUND_SCOPES').sort()).toEqual([...PARTIAL_REFUND_SCOPES].sort());
+    for (const row of FW_PARTIAL_REFUND_SCOPES) expect(row).toEqual([expect.any(String), expect.stringMatching(/^partialRefundBy\w+$/), expect.stringMatching(/^Per \w+$/)]);
     const ruleScopes = Object.fromEntries(gatingRules().filter((r) => r.scope).map((r) => [r.field, r.scope]));
     expect(Object.fromEntries(FW_PARTIAL_REFUND_SCOPES.map(([scope, field]) => [field, scope]))).toEqual(ruleScopes);
   });
@@ -1542,6 +1543,7 @@ describe('pages — written this way on purpose (#527)', () => {
 describe('Test Config return model and fulfillments (#594)', () => {
   const source = read('js/scenarios.js');
   const constant = (name) => vm.runInNewContext(`(${new RegExp(`^const ${name} = (\\[[\\s\\S]*?\\]);$`, 'm').exec(source)[1]})`);
+  const { RETURN_MODELS } = require('../../src/utils/frameworkGating');
   const schema = require('../../../Bruno_Collection/json_validator/datafile.schema.json');
   const criteria = JSON.stringify(schema).match(/"returnModel":\{[^}]*\}|"returnFulfillments":\{[^}]*\}/g).map((s) => JSON.parse(`{${s}}`));
   const enumOf = (field) => criteria.find((c) => c[field])[field].enum;
@@ -1553,9 +1555,10 @@ describe('Test Config return model and fulfillments (#594)', () => {
     returnFieldsLocked: loadFunction('js/scenarios.js', 'returnFieldsLocked'),
     returnModelChoices: loadFunction('js/scenarios.js', 'returnModelChoices'),
     returnModelUndeclared: loadFunction('js/scenarios.js', 'returnModelUndeclared', {
-      fwReturnModels, scenarioReturnModel: loadFunction('js/scenarios.js', 'scenarioReturnModel'),
+      fwReturnModels, scenarioReturnModel: loadFunction('js/scenarios.js', 'scenarioReturnModel', { OscarFrameworkRules }),
     }),
-    RETURN_MODEL_OPTIONS: constant('RETURN_MODEL_OPTIONS'),
+    // #1728: the server's models (js/framework-rules.js) with the page's text of each.
+    RETURN_MODEL_OPTIONS: pageConstant('RETURN_MODEL_OPTIONS'),
     RETURN_FULFILLMENT_OPTIONS: constant('RETURN_FULFILLMENT_OPTIONS'),
   };
   const render = loadFunction('js/scenarios.js', 'buildReturnModelFields', context);
@@ -1617,8 +1620,14 @@ describe('Test Config return model and fulfillments (#594)', () => {
   test('#619: the framework editor stores the declaration and keeps the note current', () => {
     expect(source).toContain("\n  'fw-return-model': (el) => { fwToggleSimplePill(el, 'returnModels', el.dataset.val); refreshReturnVersionNote(); saveFrameworkDebounced(); },\n");
     expect(source).toContain("wizData.framework.osdmVersion = v;\n  refreshReturnVersionNote();");
-    const fwModels = vm.runInNewContext(`(${/^const FW_RETURN_MODELS = (\[[\s\S]*?\]);$/m.exec(source)[1]})`);
+    const fwModels = pageConstant('FW_RETURN_MODELS');
     expect(fwModels.map(([v]) => v)).toEqual(context.RETURN_MODEL_OPTIONS.map(([v]) => v));
+    // #1728: both tables are the server's models, each with its text and no text for another.
+    expect(fwModels.map(([v]) => v)).toEqual(RETURN_MODELS);
+    for (const table of ['RETURN_MODEL_OPTIONS', 'FW_RETURN_MODELS']) {
+      expect(pageTableTexts(table).sort()).toEqual([...RETURN_MODELS].sort());
+      for (const row of pageConstant(table)) expect(row).toEqual([expect.any(String), expect.stringMatching(/\S/)]);
+    }
   });
 
   test('the input delegate stores both fields on the offer criteria', () => {
@@ -1827,11 +1836,9 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
   const page = 'js/scenarios.js';
   const escHtml = require('../../public/js/esc.js').esc;
   const DB = require('../../src/utils/directBooking');
-  const lines = read(page).split('\n');
-  const start = lines.indexOf('const FW_DIRECT_BOOKING_FORMS = [');
-  const FW_DIRECT_BOOKING_FORMS = vm.runInNewContext(
-    lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_DIRECT_BOOKING_FORMS = ', ''));
-  const fwDirectBookingForms = loadFunction(page, 'fwDirectBookingForms', { FW_DIRECT_BOOKING_FORMS });
+  // #1728: the server's forms (js/framework-rules.js) with the page's label and description of each.
+  const FW_DIRECT_BOOKING_FORMS = pageConstant('FW_DIRECT_BOOKING_FORMS');
+  const fwDirectBookingForms = loadFunction(page, 'fwDirectBookingForms', { OscarFrameworkRules });
   const toggledDirectBookingForms = loadFunction(page, 'toggledDirectBookingForms', { FW_DIRECT_BOOKING_FORMS, fwDirectBookingForms });
   const directBookingFaresOf = loadFunction(page, 'directBookingFaresOf', { directBookingFareOf: loadFunction(page, 'directBookingFareOf') });
   const directBookingFaresText = loadFunction(page, 'directBookingFaresText');
@@ -1839,6 +1846,8 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
 
   test('the page\'s forms are the server\'s, and read as the server reads them', () => {
     expect(FW_DIRECT_BOOKING_FORMS.map(([form]) => form)).toEqual([...DB.DIRECT_BOOKING_FORMS]);
+    expect(pageTableTexts('FW_DIRECT_BOOKING_FORMS').sort()).toEqual([...DB.DIRECT_BOOKING_FORMS].sort());
+    for (const row of FW_DIRECT_BOOKING_FORMS) expect(row).toEqual([expect.any(String), expect.stringMatching(/\S/), expect.stringMatching(/\S/)]);
     for (const fw of [{}, null, { directBooking: [] }, { directBooking: ['NON_TRIP', 'TRIP'] }, { directBooking: ['X'] }, { directBooking: 'TRIP' }]) {
       expect(fwDirectBookingForms(fw)).toEqual(DB.declaredDirectBookingForms(fw));
     }
@@ -1924,16 +1933,16 @@ describe('js/scenarios.js — direct booking (#1524)', () => {
 describe('js/scenarios.js — the Distribution section (#936)', () => {
   const page = 'js/scenarios.js';
   const escHtml = require('../../public/js/esc.js').esc;
-  const lines = read(page).split('\n');
-  const start = lines.indexOf('const FW_DISTRIBUTION_MODES = [');
-  const FW_DISTRIBUTION_MODES = vm.runInNewContext(
-    lines.slice(start, lines.indexOf('];', start) + 1).join('\n').replace('const FW_DISTRIBUTION_MODES = ', ''));
-  const fwDistributionModes = loadFunction(page, 'fwDistributionModes', { FW_DISTRIBUTION_MODES });
+  // #1728: the server's modes (js/framework-rules.js) with the page's label and description of each.
+  const FW_DISTRIBUTION_MODES = pageConstant('FW_DISTRIBUTION_MODES');
+  const fwDistributionModes = loadFunction(page, 'fwDistributionModes', { OscarFrameworkRules });
   const toggledDistributionModes = loadFunction(page, 'toggledDistributionModes', { FW_DISTRIBUTION_MODES, fwDistributionModes });
 
   test('the page\'s modes are the server\'s', () => {
     const { DISTRIBUTION_MODES } = require('../../src/utils/distributionModes');
     expect(FW_DISTRIBUTION_MODES.map(([mode]) => mode)).toEqual([...DISTRIBUTION_MODES]);
+    expect(pageTableTexts('FW_DISTRIBUTION_MODES').sort()).toEqual([...DISTRIBUTION_MODES].sort());
+    for (const row of FW_DISTRIBUTION_MODES) expect(row).toEqual([expect.any(String), expect.stringMatching(/\S/), expect.stringMatching(/\S/)]);
   });
 
   test('nothing declared reads as product only, as on the server', () => {
@@ -1990,14 +1999,12 @@ describe('js/scenarios.js — the Distribution section (#936)', () => {
 describe('js/scenarios.js — the Fares panel (#937)', () => {
   const page = 'js/scenarios.js';
   const escHtml = require('../../public/js/esc.js').esc;
-  const lines = read(page).split('\n');
-  const constant = (name) => {
-    const start = lines.indexOf(`const ${name} = {`);
-    return vm.runInNewContext(`(${lines.slice(start, lines.indexOf('};', start) + 1).join('\n').replace(`const ${name} = `, '').replace(/;$/, '')})`);
-  };
+  // #1728: the lists and the age limit are the server's (js/framework-rules.js); what a list absent means,
+  // and the labels, are the page's.
+  const constant = (name) => pageConstant(name);
   const FW_FARE_LISTS = constant('FW_FARE_LISTS');
   const FW_FARE_LABELS = constant('FW_FARE_LABELS');
-  const FW_FARE_MAX_FREE_AGE = 30;
+  const FW_FARE_MAX_FREE_AGE = constant('FW_FARE_MAX_FREE_AGE');
   const fares = require('../../src/utils/fareDeclarations');
   const fwFareList = loadFunction(page, 'fwFareList', { FW_FARE_LISTS });
   const toggledFareList = loadFunction(page, 'toggledFareList', { FW_FARE_LISTS, fwFareList });
@@ -2009,7 +2016,17 @@ describe('js/scenarios.js — the Fares panel (#937)', () => {
     expect(FW_FARE_LISTS.reservations.values).toEqual([...fares.FARE_RESERVATIONS]);
     expect(FW_FARE_LISTS.salesFlows.values).toEqual([...fares.FARE_SALES_FLOWS]);
     expect(Object.keys(FW_FARE_LISTS).every((k) => fares.FARE_KEYS.includes(k))).toBe(true);
-    expect(read(page)).toContain(`const FW_FARE_MAX_FREE_AGE = ${fares.MAX_FREE_UNDER_AGE};`);
+    expect(FW_FARE_MAX_FREE_AGE).toBe(fares.MAX_FREE_UNDER_AGE);
+    expect(read(page)).toContain('const FW_FARE_MAX_FREE_AGE = OscarFrameworkRules.MAX_FREE_UNDER_AGE;');
+    // The page's lists are its own: a click on the page never changes the server's.
+    expect(FW_FARE_LISTS.clusters.values).not.toBe(fares.FARE_CLUSTERS);
+    // What a list absent means is the page's reading of the server's.
+    expect(Object.fromEntries(Object.entries(FW_FARE_LISTS).map(([k, l]) => [k, l.absent]))).toEqual({ clusters: 'all', combinationModels: 'all', reservations: [], salesFlows: ['SALE'] });
+    expect(fwFareList({}, 'clusters')).toEqual(fares.declaredFareClusters({}));
+    for (const [key, declared, known] of [['combinationModels', fares.combinationModelDeclared, fares.COMBINATION_MODELS],
+      ['reservations', fares.fareReservationDeclared, fares.FARE_RESERVATIONS], ['salesFlows', fares.fareSalesFlowDeclared, fares.FARE_SALES_FLOWS]]) {
+      expect([key, fwFareList({}, key)]).toEqual([key, known.filter((value) => declared({}, value))]);
+    }
   });
 
   test('a list absent reads as on the server', () => {
@@ -2038,7 +2055,7 @@ describe('js/scenarios.js — the Fares panel (#937)', () => {
   });
 
   test('the panel is hidden unless FARE is declared, and shows what is declared', () => {
-    const fwDistributionModes = loadFunction(page, 'fwDistributionModes', { FW_DISTRIBUTION_MODES: [['PRODUCT'], ['FARE']] });
+    const fwDistributionModes = loadFunction(page, 'fwDistributionModes', { OscarFrameworkRules });
     const panel = loadFunction(page, 'faresPanelHtml', { FW_FARE_LISTS, FW_FARE_LABELS, FW_FARE_MAX_FREE_AGE, fwFareList, fwDistributionModes, esc: escHtml });
     expect(panel({})).toContain('id="fw-fares-panel" style="margin-top:10px;border-top:1px solid #e0e0e0;padding-top:8px" hidden');
     const html = panel({ distributionModes: ['FARE'], fares: { clusters: ['NON_FLEX'], statedRefundFee: true, freeUnderAge: 6 } });
