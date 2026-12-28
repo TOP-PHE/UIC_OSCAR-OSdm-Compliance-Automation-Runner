@@ -311,7 +311,7 @@ Node's defaults. The server says what it was given in one line at its start,
 | `SMTP_FROM` | `OSCAR Platform <noreply@oscar.uic.org>` | From header for emails: `Name <address>`, or the address alone. Since server 1.11.688 a value that is not one address (quotation marks kept around the whole value, a name without an address, text after the address) sends no e-mail, and *Send Test Email* answers `Invalid sender` |
 
 **The connection to the mail server is encrypted, or nothing is sent (server
-1.11.689, #1760).** OSCAR signs in to the mail server with `SMTP_USER` and
+1.11.689, #1761).** OSCAR signs in to the mail server with `SMTP_USER` and
 `SMTP_PASS`. It sends neither of them, and no message, on a connection that
 is not encrypted:
 

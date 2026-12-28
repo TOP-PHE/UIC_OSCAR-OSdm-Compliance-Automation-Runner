@@ -289,7 +289,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **OSCAR sends to the mail server on an encrypted connection, or sends nothing** (#1760; server 1.11.689, listed as 2026.740 without moving `current_release`).
+- **OSCAR sends to the mail server on an encrypted connection, or sends nothing** (#1761; server 1.11.689, listed as 2026.740 without moving `current_release`).
   - **Before:** with `SMTP_SECURE` not `true` (the default, port 587), OSCAR asked for STARTTLS when the mail server's answer offered it. When the answer offered none, OSCAR went on without encryption and signed in there with `SMTP_USER` and `SMTP_PASS`. This is how the settings were given to the mail library since the first version; it is not a change of the library (nodemailer 10.6.10 and 11.1.0 do the same).
   - **Now** STARTTLS is a condition of the send. A mail server that offers none on the port named, or refuses it, receives no user, no password and no message: the send fails with `code: ETLS` at `command: STARTTLS`, with the mail server's own refusal. With `SMTP_SECURE=true` nothing changes: TLS from the first byte.
   - **For an installation:** a mail server that offers STARTTLS, as the usual relays do on port 587, sees the same dialogue as before, line for line. **An installation whose mail server offers no STARTTLS on `SMTP_PORT` sends no e-mail after this version** (invitations, password resets, notices), where it sent them without encryption: set `SMTP_PORT` to the port where the mail server offers STARTTLS (usually 587), or to its TLS port (usually 465) with `SMTP_SECURE=true`.

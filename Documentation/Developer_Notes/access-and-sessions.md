@@ -659,7 +659,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   nodemailer 11 (1.11.688; `ci-and-dependencies.md`, on a new version of the
   mail library, and `mailer-smtp.test.js`).
 - **OSCAR sends to the mail server on an encrypted connection, or sends
-  nothing** (#1760, 1.11.689). `createTransport()` of `utils/mailer.js`, the
+  nothing** (#1761, 1.11.689). `createTransport()` of `utils/mailer.js`, the
   one place that makes a transport, gives the mail library `requireTLS:
   true`. With `SMTP_SECURE` not `true` the library then asks for STARTTLS
   whatever the mail server's EHLO answer offers; a mail server that has none
