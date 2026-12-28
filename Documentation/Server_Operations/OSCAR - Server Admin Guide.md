@@ -305,10 +305,78 @@ Node's defaults. The server says what it was given in one line at its start,
 |----------|---------|-------------|
 | `SMTP_HOST` | (unset) | SMTP server hostname. **Set, it makes the environment the source of every mail setting** |
 | `SMTP_PORT` | `587` | SMTP port |
-| `SMTP_SECURE` | `false` | Use TLS (`true` for port 465) |
-| `SMTP_USER` | (unset) | SMTP username |
+| `SMTP_SECURE` | `false` | `true`: TLS from the first byte (port 465). Any other value: the connection starts in plain text and STARTTLS encrypts it (port 587) before anything is sent on it. See the paragraph below |
+| `SMTP_USER` | (unset) | SMTP username. OSCAR sends e-mail only when this and `SMTP_PASS` are both set |
 | `SMTP_PASS` | (unset) | SMTP password |
 | `SMTP_FROM` | `OSCAR Platform <noreply@oscar.uic.org>` | From header for emails: `Name <address>`, or the address alone. Since server 1.11.688 a value that is not one address (quotation marks kept around the whole value, a name without an address, text after the address) sends no e-mail, and *Send Test Email* answers `Invalid sender`. Since server 1.11.690 *Server Config* and the start log say so beforehand (below) |
+
+**The connection to the mail server is encrypted, or nothing is sent (server
+1.11.691, #1761).** OSCAR signs in to the mail server with `SMTP_USER` and
+`SMTP_PASS`. It sends neither of them, and no message, on a connection that
+is not encrypted:
+
+| `SMTP_SECURE` | The connection | A mail server that cannot do it |
+|---|---|---|
+| `true` | TLS from the first byte, the mail server's certificate checked | the send fails (`ESOCKET`), as before |
+| anything else | OSCAR asks for STARTTLS, checks the certificate, and signs in only then | **the send fails** with `code: ETLS` at `command: STARTTLS`, and the mail server receives no user, no password and no message. Before 1.11.691 OSCAR went on without encryption with a mail server whose answer offered no STARTTLS |
+
+A send that fails this way is one like the others: *Send test email* shows
+the code, the server's log line holds it, it is counted in
+`oscar_smtp_send_total{result="failure"}` and the alert `OscarSmtpDegraded`
+(14.2) fires.
+
+**If *Send test email* answers `ETLS` after an upgrade**, the mail server
+offers no STARTTLS on the port named: set `SMTP_PORT` to the port where it
+does (usually 587), or to its TLS port (usually 465) with
+`SMTP_SECURE=true`, then create the container again as below. No setting
+allows a sign-in on a connection that is not encrypted. A mail server that
+asks for no sign-in is not a case OSCAR has: without `SMTP_USER` or without
+`SMTP_PASS` it sends nothing, as before.
+
+**Alertmanager's alert e-mails follow the same rule (server 1.11.692,
+#1765).** The file OSCAR writes for Alertmanager from these settings (14.3)
+says so:
+
+| `SMTP_SECURE` | In Alertmanager's file | What Alertmanager does |
+|---|---|---|
+| `true` | `smtp_require_tls: true` and `smtp_force_implicit_tls: true` | TLS from the first byte on the port named, whichever it is, then the sign-in. To a mail server that does not start with TLS on that port it sends nothing (`establish TLS connection to server` in its log) |
+| anything else | `smtp_require_tls: true`, and on port 465 `smtp_force_implicit_tls: false` as well (server 1.11.694) | STARTTLS, then the sign-in, on port 465 as on any other. To a mail server that offers no STARTTLS it sends nothing (`'require_tls' is true … does not advertise the STARTTLS extension` in its log) |
+
+Before 1.11.692 the file left the choice of TLS from the first byte to
+Alertmanager, which makes it on port 465 only: with `SMTP_SECURE=true` and
+another port, an alert e-mail did not take the connection OSCAR's own
+e-mails take. With `SMTP_SECURE` not `true`, off port 465, the file is the
+one of before, line for line.
+
+**The port decides nothing: what *Send test email* shows is what an alert
+e-mail does (server 1.11.694, #1767).** OSCAR reads `SMTP_SECURE` and never
+the port. Left to itself, Alertmanager starts TLS at the first byte on port
+465 whatever `SMTP_SECURE` says. From 1.11.694 the file says which on that
+port too, so that for the same settings and the same mail server the two do
+the same in every case: both send on a connection encrypted the same way,
+or neither sends. The release's Alertmanager is run on these files beside
+OSCAR's own mailer at each change of either (14.9).
+
+- **On a Docker host there is nothing to do,** but for the case of the next
+  line. The server writes the file at its start and Alertmanager reads it
+  again.
+- **`SMTP_PORT=465` without `SMTP_SECURE=true`: look before the upgrade to
+  1.11.694.** Click **Send test email** on Server Config. If it fails (the
+  usual case: port 465 is a TLS port), OSCAR's own e-mails do not leave
+  today while the alert e-mails do, and from 1.11.694 the alert e-mails stop
+  as well: set `SMTP_SECURE=true` and create the container again as below,
+  and both leave. If the test e-mail arrives, the mail server offers
+  STARTTLS on that port: the alert e-mails, which did not leave there until
+  now, start to leave, and there is nothing to set.
+- **On Kubernetes, with `SMTP_SECURE=true` or with port 465,** make
+  Alertmanager's Secret again (guide *OSCAR - k3s on one VPS*, section 8a,
+  step 1): the server does not write it.
+- Alertmanager reads `smtp_force_implicit_tls` since its version 0.31.0;
+  the compose file names 0.35.1 and the cluster's chart installs 0.34.1.
+  With `SMTP_SECURE=true` or with port 465, an older Alertmanager refuses
+  the whole file and goes on with the one it had: the **Alerting** section
+  of Server Config says so and `OscarAlertmanagerConfigNotLoaded` fires
+  (14.8). What to do is in 14.9.
 
 **Where the mail settings come from (server 1.11.565, #1363).** The mail
 server is part of the installation, as the encryption key is. *Server
@@ -1862,7 +1930,7 @@ OSCAR ships a self-healing + paging stack so production incidents get caught and
 | `OscarRunnerMemoryHigh` | warning | With `RUN_ISOLATION=isolated`: the runner container uses more than 85 % of its memory limit, for 5 min | At the limit the runs in progress fail. Lower *Max Concurrent Runs* (about 250 MB a run), or raise `RUNNER_MEMORY_LIMIT` in `.env` and recreate `oscar-runner`. Grafana → *OSCAR · Overview* → *Runner memory against its limit*. |
 | `OscarAlertingHeartbeat` | heartbeat | Always; mailed once a week, on Monday between 08:00 and 09:00 UTC | Nothing: it is the weekly test e-mail. A Monday without it is the signal (14.8). |
 | `OscarAlertNotificationFailed` | critical | Alertmanager gave up on a notification in the last 15 min | An alert e-mail was not delivered. `docker logs oscar-alertmanager --tail 50`, then the mail server on Server Config (14.8). |
-| `OscarAlertmanagerConfigNotLoaded` | warning | Alertmanager refused its configuration file, for 5 min | It goes on with the file it had. Server Config → Alerting gives the reason (14.7, 14.8). |
+| `OscarAlertmanagerConfigNotLoaded` | warning | Alertmanager refused its configuration file, for 5 min | It goes on with the file it had. Server Config → Alerting gives the reason (14.7, 14.8); an Alertmanager too old for the file: 14.9. |
 | `OscarAlertsNotReachingAlertmanager` | critical | Prometheus fails to send alerts to Alertmanager, drops some, or knows no Alertmanager, for 10 min | No alert is mailed. Is `oscar-alertmanager` running? (14.8) |
 | `OscarAlertRuleFailing` | warning | A rule fails at each evaluation, for 10 min | Its alerts cannot fire. Prometheus's Rules page shows the error (14.8). |
 | `OscarAlertmanagerDown` | critical | Alertmanager unscrapeable for 5 min | No alert is mailed. `docker logs oscar-alertmanager --tail 50` (14.8). |
@@ -2068,7 +2136,7 @@ without it says that something on the way is broken.
 | Alert | What it means | What to do |
 |---|---|---|
 | `OscarAlertNotificationFailed` (critical) | In the last 15 minutes Alertmanager gave up on at least one notification: the mail server refused it or did not answer. Alerts may not have reached the recipients. | `docker logs oscar-alertmanager --tail 50` gives the mail server's answer. On the Server Config tab, check the mail server with **Send test email**, read the line at the top of **Alerting** (14.7), then **Apply alerting config** and send the test alert of 14.4. The alert ends 15 minutes after the last failure. |
-| `OscarAlertmanagerConfigNotLoaded` (warning) | For 5 minutes: Alertmanager refused the last configuration file it was asked to read, and goes on with the one it had. A change of the mail server, of the recipients or of the repeat intervals is not in use. | The **Alerting** section of Server Config shows the reason Alertmanager gave (14.7); `docker logs oscar-alertmanager --tail 50` has it too. Correct the value it names (a repeat interval is written like `1h` or `30m`), save, then **Apply alerting config**. |
+| `OscarAlertmanagerConfigNotLoaded` (warning) | For 5 minutes: Alertmanager refused the last configuration file it was asked to read, and goes on with the one it had. A change of the mail server, of the recipients or of the repeat intervals is not in use. | The **Alerting** section of Server Config shows the reason Alertmanager gave (14.7); `docker logs oscar-alertmanager --tail 50` has it too. Correct the value it names (a repeat interval is written like `1h` or `30m`), save, then **Apply alerting config**. When the reason says that Alertmanager is earlier than 0.31.0: 14.9. |
 | `OscarAlertsNotReachingAlertmanager` (critical) | For 10 minutes: Prometheus fails to send its alerts to Alertmanager, drops some, or knows no Alertmanager to send them to. No alert is mailed meanwhile. | Is Alertmanager running? `docker ps --filter name=oscar-alertmanager`, `docker logs oscar-alertmanager --tail 50`, `docker logs oscar-prometheus --tail 50`. `prometheus/prometheus.yml` names it under `alerting` (`alertmanager:9093`). |
 | `OscarAlertRuleFailing` (warning) | For 10 minutes: a rule of the group the alert names (label `rule_group`: the rule file and the group) fails at each evaluation. The alerts of that rule cannot fire. | Prometheus's Rules page (`https://<your host>/prometheus/rules`) shows the rule and its error. Correct the rule file, then `docker exec oscar-prometheus kill -HUP 1`. |
 | `OscarAlertmanagerDown` (critical) | Prometheus has had no answer from Alertmanager for 5 minutes. No alert is mailed while it is down, this one included. | `docker ps -a --filter name=oscar-alertmanager`, `docker logs oscar-alertmanager --tail 50`. Alertmanager does not start without a configuration file it accepts: the **Alerting** section of Server Config says which file it has (14.7). |
@@ -2159,6 +2227,77 @@ needs none of this: its containers are made from the files of the release.
 weekly test e-mail, and the chart's own rules watch the chain: guide
 *OSCAR - k3s on one VPS*, section 8a. The group `oscar.alert-chain` is a
 Docker host's and is not installed there.
+
+### 14.9 The connection to the mail server, and an Alertmanager too old for the file (#1767)
+
+**What Alertmanager is told.** The file OSCAR writes says how the connection
+to the mail server is encrypted, from `SMTP_SECURE` alone (section 7, "SMTP"):
+
+| The settings | The lines of the file | The connection |
+|---|---|---|
+| `SMTP_SECURE=true`, any port | `smtp_require_tls: true`, `smtp_force_implicit_tls: true` | TLS from the first byte |
+| `SMTP_SECURE` not `true`, port 465 | `smtp_require_tls: true`, `smtp_force_implicit_tls: false` | STARTTLS |
+| `SMTP_SECURE` not `true`, any other port | `smtp_require_tls: true` | STARTTLS |
+
+It is what OSCAR's own mailer does with the same settings. A mail server
+that does not encrypt that way receives nothing from either: no user, no
+password, no message.
+
+**How this is held.** In the CI job that starts the release's services on a
+Docker host, the program of the Alertmanager image the compose file names
+and OSCAR's own mailer each send to a stand-in mail server on the machine's
+loopback address: both forms of `SMTP_SECURE`, port 465 and another, and a
+mail server with STARTTLS, with TLS from the first byte, and without TLS.
+The job fails when the two do not do the same in one of these sixteen cases,
+or when a user, a password or a message is sent on a connection that is not
+encrypted. It runs when the file OSCAR writes, the mailer or the version of
+Alertmanager changes, and every week. No real mail server is part of it:
+**Send test email** and the test alert of 14.4 are the proof on your own.
+
+**An Alertmanager earlier than 0.31.0 does not read
+`smtp_force_implicit_tls`,** and refuses a file that names it: with
+`SMTP_SECURE=true` (from server 1.11.692) or with port 465 (from 1.11.694).
+The compose files name a later version since November 2026 (0.35.1 today),
+and the production VPS has run the versions they name since 2026-11-30
+(13.8). A promotion to a new release makes `oscar` and `oscar-runner` again
+and leaves the monitoring as it runs: an Alertmanager container made before
+November 2026 and not since is still 0.27.0, and the daily check of the
+host says `differs` on its `containers` line (13.15).
+
+| Where | What you see |
+|---|---|
+| Server Config → **Alerting** | *The last write or reload failed*: `Alertmanager at … is earlier than 0.31.0 and refused /etc/oscar-managed/alertmanager.yml, which OSCAR wrote` |
+| Prometheus's Alerts page, and by e-mail | `OscarAlertmanagerConfigNotLoaded` (14.8) |
+| `docker logs oscar-alertmanager --tail 50` | `field smtp_force_implicit_tls not found in type config.plain` |
+
+Alertmanager goes on with the file it had: alerts are mailed as before the
+upgrade, and a change of the mail server or of the recipients is not in
+use. **It does not start again on the new file:** after a restart of its
+container or of the machine, no alert is mailed until the step below is done.
+
+Its version, then the container made again from the compose files the
+`oscar` container was made from. Its silences are kept (they are on its
+volume), and it is away for a few seconds:
+
+```bash
+sudo docker exec oscar-alertmanager alertmanager --version | head -1
+
+cd /opt/OSCAR/OSCAR_Deploy
+FILES=$(sudo docker inspect oscar --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
+C="docker compose $(printf -- '-f %s ' ${FILES//,/ })"
+sudo $C up -d --force-recreate alertmanager
+```
+
+**Check:** the first command now prints the version the compose file names.
+In Server Config, click **Apply alerting config**: the line at the top of
+**Alerting** reads *The file Alertmanager reads is the one OSCAR wrote from
+these settings*, with no warning (14.7). Then send the test alert of 14.4.
+
+**On Kubernetes** the chart of the k3s guide (92.13.1) installs Alertmanager
+0.34.1, which reads the line. A Secret keeps what the server that rendered
+it wrote: make it again after a change of `SMTP_SECURE` or of the port, and
+once after the upgrade when `SMTP_SECURE=true` or the port is 465 (guide
+*OSCAR - k3s on one VPS*, section 8a, step 1).
 
 ---
 
