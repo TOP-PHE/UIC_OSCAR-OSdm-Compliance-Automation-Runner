@@ -1,16 +1,15 @@
 /* global OscarTripApply, OscarProviderTimeZone, oscarToast */  // defined in other public/ files
-/* global _paxEditOpen, buildLoyaltyCardRow, buildReductionCardRow, cardElementById, cardScenarioIndex,
-   changeCurrencies, changeExchange, changeFareAge, changeMandatoryReservationForm, changeNonTrip,
-   changeScenarioSearch, clickDirectBookingForm, clickDistributionMode, clickFarePanel, clickScenarioSearch,
-   closeConfigPanels, defaultSalesFlowActions, deleteAllScenarios, deleteAllTestData, deleteDatafile, deleteFramework,
-   deleteScenario, esc, fwNewOfferCombinationSeed, fwSupportsIrops, fwToggleOfferRequestForm,
-   fwToggleOfferSearchOption, fwTogglePartialScope, fwTogglePlaceSelectionFlow, fwToggleTripSearchParameter,
-   handleFileUpload, inputDirectBooking, inputFareRefundFee, inputLostCard, inputRequestedSection,
-   inputScenarioSearch, isLockedControl, loadDatafile, markDirty, openScenarioCreator, overruleCodeChoices,
-   reRenderScenarioDetail, refreshAllSections, renderAll, renderScenarioDetail, renderWizardStep1InSection,
-   renderWizardStep2InSection, restorePreviousDatafile, runConfigurationImport, saveFrameworkDebounced,
-   saveFrameworkFromSection, scenarioTitle, scenarioTripIds, selectAll, state, syncPurchaserFromPassenger,
-   toggleDetail, toggleScenario, toggleSection, user */  // scenarios.js, loaded before this file by the page
+/* global buildLoyaltyCardRow, buildReductionCardRow, cardElementById, cardScenarioIndex, changeCurrencies,
+   changeExchange, changeFareAge, changeMandatoryReservationForm, changeNonTrip, changeScenarioSearch,
+   clickDirectBookingForm, clickDistributionMode, clickFarePanel, clickScenarioSearch, closeConfigPanels,
+   defaultSalesFlowActions, deleteAllScenarios, deleteAllTestData, deleteDatafile, deleteFramework, deleteScenario,
+   esc, fwNewOfferCombinationSeed, fwSupportsIrops, fwToggleOfferRequestForm, fwToggleOfferSearchOption,
+   fwTogglePartialScope, fwTogglePlaceSelectionFlow, fwToggleTripSearchParameter, handleFileUpload,
+   inputDirectBooking, inputFareRefundFee, inputLostCard, inputRequestedSection, inputScenarioSearch, isLockedControl,
+   loadDatafile, markDirty, openScenarioCreator, overruleCodeChoices, reRenderScenarioDetail, refreshAllSections,
+   renderAll, renderScenarioDetail, renderWizardStep1InSection, renderWizardStep2InSection, restorePreviousDatafile,
+   runConfigurationImport, saveFrameworkDebounced, saveFrameworkFromSection, scenarioTitle, scenarioTripIds,
+   selectAll, state, syncPurchaserFromPassenger, toggleDetail, toggleScenario, toggleSection, user */  // scenarios.js, loaded before this file by the page
 /* global changeFwList, changeOfferCombination, changeOfferOptionDiscovery, changeOsdmVersion, changePassengerUpdate,
    changePaxAge, changeTraceContext, clickFwList, convertTripType, downloadConfiguration, downloadJson,
    downloadScenarios, downloadUnsavedEdits, inputTraceState, isOsdmVersionText, reportActionError, saveDatafile,
@@ -51,6 +50,12 @@
 
 // ── Event Delegation ─────────────────────────────────────────────────────────
 // Single delegation block for all data-action handlers (replaces inline handlers)
+
+// Per-passenger "Edit ▾" expand state is kept here (keys "pIdx:pi") so a
+// re-render of the scenario detail (e.g. after changing scenario type or
+// tripType) doesn't snap open editors closed. Set survives the lifetime of
+// the page session; cleared when the user navigates away.
+const _paxEditOpen = new Set();
 
 function findAction(target) {
   let el = target;
