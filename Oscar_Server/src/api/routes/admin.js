@@ -1296,7 +1296,7 @@ router.get('/config', (req, res) => {
 // unusual set-up), shown by the page under the mail settings. They come from
 // the SMTP_USER-pasted-into-SMTP_FROM incident. Since #1363 they are given
 // with a read of the settings, which the page no longer saves.
-// The first one is of another weight (1.11.689): a sender the mail library
+// The first one is of another weight (1.11.690): a sender the mail library
 // refuses stops every e-mail, and the library itself is asked
 // (utils/mailSender.js).
 const INTERNAL_RELAY_DOMAINS = [

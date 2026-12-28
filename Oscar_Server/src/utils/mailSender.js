@@ -9,7 +9,7 @@
 
 /**
  * mailSender.js — whether the mail library sends under the sender setting
- * (SMTP_FROM), said before a send is tried (1.11.689, after #1759).
+ * (SMTP_FROM), said before a send is tried (#1762, 1.11.690, after #1759).
  *
  * Every e-mail of the server goes out under SMTP_FROM. Since nodemailer 11 a
  * send whose sender the library does not read as an address fails before any

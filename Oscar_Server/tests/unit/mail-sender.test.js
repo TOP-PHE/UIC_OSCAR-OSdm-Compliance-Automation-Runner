@@ -250,7 +250,7 @@ describe("the line of the server's start", () => {
 // new version of the library or a new wording does not leave it behind.
 describe('the Server Admin Guide says what the server does', () => {
   const guide = fs.readFileSync(path.join(__dirname, '../../../Documentation/Server_Operations/OSCAR - Server Admin Guide.md'), 'utf8');
-  const start = guide.indexOf('**A sender that stops every e-mail (server 1.11.689).**');
+  const start = guide.indexOf('**A sender that stops every e-mail (server ');
   const section = guide.slice(start, guide.indexOf('\nAll passwords must be', start));
   const oneLine = section.replaceAll(/\s+/g, ' ');
   const codeOf = cell => [...cell.matchAll(/`([^`]+)`/g)].map(m => m[1]);

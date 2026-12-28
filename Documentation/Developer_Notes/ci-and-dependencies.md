@@ -274,7 +274,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     address) fails every send with `EENVELOPE`, command `API`, message
     `Invalid sender`, before any connection; 10.x sent under a sender it made
     up, or with none. `getConfig()` gives the value as the environment holds
-    it, trimmed, quotation marks included. Since 1.11.689 Server Config and
+    it, trimmed, quotation marks included. Since 1.11.690 Server Config and
     the start log say so before a send is tried, by the library's own
     reading (`access-and-sessions.md`, on a sender the mail library
     refuses).

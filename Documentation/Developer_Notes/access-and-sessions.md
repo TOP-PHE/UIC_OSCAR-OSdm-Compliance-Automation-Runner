@@ -660,7 +660,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   mail library, and `mailer-smtp.test.js`). The next entry is what says so
   to an administrator.
 - **A sender the mail library refuses is said before a send is tried, and
-  the library is the one asked** (after #1759, 1.11.689). Since nodemailer 11
+  the library is the one asked** (#1762, after #1759; 1.11.690). Since nodemailer 11
   a send whose sender is not an address fails before any connection, so a
   wrong `SMTP_FROM` stops every e-mail, and only *Send Test Email* said so.
   `utils/mailSender.js`: `refusedSender(value)` gives the setting to the

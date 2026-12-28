@@ -308,7 +308,7 @@ Node's defaults. The server says what it was given in one line at its start,
 | `SMTP_SECURE` | `false` | Use TLS (`true` for port 465) |
 | `SMTP_USER` | (unset) | SMTP username |
 | `SMTP_PASS` | (unset) | SMTP password |
-| `SMTP_FROM` | `OSCAR Platform <noreply@oscar.uic.org>` | From header for emails: `Name <address>`, or the address alone. Since server 1.11.688 a value that is not one address (quotation marks kept around the whole value, a name without an address, text after the address) sends no e-mail, and *Send Test Email* answers `Invalid sender`. Since server 1.11.689 *Server Config* and the start log say so beforehand (below) |
+| `SMTP_FROM` | `OSCAR Platform <noreply@oscar.uic.org>` | From header for emails: `Name <address>`, or the address alone. Since server 1.11.688 a value that is not one address (quotation marks kept around the whole value, a name without an address, text after the address) sends no e-mail, and *Send Test Email* answers `Invalid sender`. Since server 1.11.690 *Server Config* and the start log say so beforehand (below) |
 
 **Where the mail settings come from (server 1.11.565, #1363).** The mail
 server is part of the installation, as the encryption key is. *Server
@@ -343,7 +343,7 @@ The server says once at its start where it reads them (`Mail settings: …`),
 as a warning while they are still the saved ones. A mail server named by the
 environment is not copied into the database.
 
-**A sender that stops every e-mail (server 1.11.689).** The mail library
+**A sender that stops every e-mail (server 1.11.690).** The mail library
 sends nothing under a sender it does not read as an address: no invitation,
 no password reset, no notice. The server asks the library itself how it
 reads `SMTP_FROM`, and says so in two places before any send is tried:
@@ -867,7 +867,7 @@ Once you log in as **administrator**, the top navigation exposes a set of admin-
 
 - **Runtime Config** — change `MAX_CONCURRENT_RUNS`, `PARALLEL_STAGGER_MS`, `RUN_TIMEOUT_MS`, `LOG_LEVEL` and the alerting settings. Save applies immediately — the worker queue re-reads on every drain, the runner re-reads per run, and `LOG_LEVEL` swaps the active pino sink. **No restart needed.** Audit-logged.
   - **The mail server's settings are shown, not changed** (server 1.11.565, #1363): they are the server's environment's (section 7, "SMTP"). The page says where the ones in use come from. A save that asks for another value is refused, named in the answer and written to the audit log (`config_mail_change_refused`).
-  - **A sender that stops every e-mail is said above the mail settings** (server 1.11.689): when the mail library does not read `SMTP_FROM` as a sender address, the page says that no e-mail is sent until it is corrected, how to write it, and what the library refuses (section 7, "SMTP"). The other hints on the sender (a relay's internal identity, the login used as sender) are advice and stop nothing.
+  - **A sender that stops every e-mail is said above the mail settings** (server 1.11.690): when the mail library does not read `SMTP_FROM` as a sender address, the page says that no e-mail is sent until it is corrected, how to write it, and what the library refuses (section 7, "SMTP"). The other hints on the sender (a relay's internal identity, the login used as sender) are advice and stop nothing.
   - **Max Waiting Runs per Account** (`MAX_WAITING_RUNS_PER_ACCOUNT`, server 1.11.568, #1369): the runs one person or one Company API account may have queued or running at once, all companies and providers together; 5,000 by default, 100 to 100,000. A launch that would go over is refused (`429`) and queues nothing. A campaign is a few hundred scenarios on each of a few providers: the default is there for a pipeline that asks in a loop, whose runs would otherwise fill the queue and the disk shared by every company.
   - **Max Waiting Runs per Company** (`MAX_WAITING_RUNS_PER_COMPANY`, server 1.11.601, #1489): the runs a company and its providers may have queued or running at once, whoever launched them; 10,000 by default, 100 to 1,000,000. A launch that would go over is refused the same way (`429`, nothing queued; the answer's `of` says `account` or `company`). The limit per account does not bound a company, which may have many people and several API accounts.
   - **Run Detail Kept (days)** (`RUN_DETAIL_RETENTION_DAYS`, server 1.11.684, #1243): how long a finished run keeps its detail; 90 by default, 30 to 3,650, and `0` keeps everything. The page says under the field how many finished runs have their detail today, how many wait for the next pass and what the last pass did. Section 13.21 says what the detail is, what stays, and what a first pass does.

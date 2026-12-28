@@ -1241,7 +1241,7 @@ describe('pages — helpers taken out of nested conditionals (#527)', () => {
       expect(html).toContain('second');
     });
 
-    // 1.11.689: the hint on a sender the mail library refuses names the form
+    // 1.11.690: the hint on a sender the mail library refuses names the form
     // "Name <address>", and <address> is an element of HTML: drawn as markup,
     // the rest of the hint would be inside it and the form would not be read.
     test("the server's hint on a refused sender is drawn through the page's escaper", () => {

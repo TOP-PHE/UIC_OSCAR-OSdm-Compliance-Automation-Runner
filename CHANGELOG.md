@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Server Config and the start log say when the sender setting stops every e-mail** (after #1759; server 1.11.689, listed as 2026.740 without moving `current_release`; collection unchanged).
+- **Server Config and the start log say when the sender setting stops every e-mail** (#1762, after #1759; server 1.11.690, listed as 2026.741 without moving `current_release`; collection unchanged).
   - **Before:** since nodemailer 11 (server 1.11.688) a sender, `SMTP_FROM`, that the library does not read as an address stops every e-mail of the server: no invitation, no password reset, no notice. The only place that said so was *Admin → Server Config → Send Test Email*, which answers `Invalid sender`.
   - **Now *Server Config* says it above the mail settings**, as soon as the page is read: that the server sends no e-mail until the setting is corrected, the two forms to write (`Name <address>`, or the address alone), where to look (quotation marks kept around the whole value, an `@` in the name, text after the address) and what the library refuses, in one short line.
   - **The server says it once at its start too**, as a warning after the line that says where the mail settings come from: the setting is the environment's, and a start is when it changes. The line names the setting and never its value.

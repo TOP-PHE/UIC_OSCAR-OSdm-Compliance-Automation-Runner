@@ -95,7 +95,7 @@ const mailStored = Object.fromEntries(
 const mailStart = mailSettings.startLine(
   mailSettings.sourceOf(mailStored.SMTP_HOST), mailSettings.replacedByEnvironment(mailStored));
 log[mailStart.level](mailStart.text);
-// 1.11.689: a sender (SMTP_FROM) the mail library refuses stops every e-mail
+// 1.11.690: a sender (SMTP_FROM) the mail library refuses stops every e-mail
 // since nodemailer 11; said here too, the setting being the environment's.
 const mailSender = require('./utils/mailSender');
 const senderStart = mailSender.startLine(dbGetConfig('SMTP_FROM', ''));

@@ -1395,7 +1395,7 @@ describe("Server Config: the mail server's settings are not changed from the pag
     expect((await read()).body.server_info.mail_warnings).toEqual([]);
   });
 
-  // 1.11.689: since nodemailer 11 a sender that is not an address stops
+  // 1.11.690: since nodemailer 11 a sender that is not an address stops
   // every e-mail. The read says so first, by the mail library's own answer
   // (utils/mailSender.js; mail-sender.test.js holds it to real sends).
   describe('a sender the mail library refuses', () => {
