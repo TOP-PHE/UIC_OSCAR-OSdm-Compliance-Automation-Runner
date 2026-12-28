@@ -84,7 +84,8 @@ function load(role, files) {
 const BOTH = [['report-builder.js', FIRST], ['report-builder-coverage.js', COVERAGE]];
 
 describe('the page loads its two files in the order their code needs', () => {
-  const sources = [...PAGE.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+  // The opening tags as the page writes them: a tag with another attribute (defer, async, a type) is not one of them.
+  const sources = [...PAGE.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]);
 
   test('the coverage report is the last script, straight after report-builder.js', () => {
     expect(sources).toEqual(['/js/banner.js', '/js/esc.js', '/nav.js', '/js/report-builder.js', '/js/report-builder-coverage.js']);
