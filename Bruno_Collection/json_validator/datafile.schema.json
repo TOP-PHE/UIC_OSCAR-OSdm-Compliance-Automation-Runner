@@ -302,6 +302,29 @@
             "type": ["array", "string", "null"],
             "items": { "type": "string" }
           },
+          "regulatoryConditions": {
+            "description": "Through tickets (#1643): the regulatory conditions the scenario expects on every admission offered and booked, a list such as [\"EU_PRR\", \"CIT_AJC\"], or the same as text, \"EU_PRR, CIT_AJC\". OSDM's RegulatoryCondition is a closed list: CIV, MD, EU_PRR, and CIT_AJC from 3.8. Empty or null: none is expected.",
+            "type": ["array", "string", "null"],
+            "items": { "type": "string", "maxLength": 120 },
+            "maxItems": 8
+          },
+          "throughTicketTags": {
+            "description": "Through tickets (#1643): the through-ticket tags the scenario expects on every admission offered (AdmissionOfferPart.throughTicketTags), a list such as [\"RESPLUS\"], or the same as text. When the booking request sends them back, the booked offer must say them (appliedThroughTicketTags). Empty or null: none is expected.",
+            "type": ["array", "string", "null"],
+            "items": { "type": "string", "maxLength": 120 },
+            "maxItems": 8
+          },
+          "sendThroughTicketTags": {
+            "description": "Through tickets (#1643): the booking request sends back the through-ticket tags of the offer it books (OfferSelection.throughTicketTags), as a provider that requires them asks. The run's copy takes true from the Test Framework when it says the provider wants the tags back and the scenario, which names tags, says nothing here. Empty, false or null: no tag is sent.",
+            "type": ["boolean", "string", "null"],
+            "enum": [true, false, "true", "false", "", null]
+          },
+          "coveredLegs": {
+            "description": "Through tickets (#1643): the legs of the trip the offer chosen must cover (tripCoverage.coveredLegIds), numbered from 1 in the order of the trip's legs: a list such as [1, 2], or the same as text, \"1, 2\". For an offer of the sections asked (requestedSections), or of the provider's own legs of a trip it shares with other carriers. Empty or null: the legs covered are not checked.",
+            "type": ["array", "string", "null"],
+            "items": { "type": ["integer", "string"] },
+            "maxItems": 20
+          },
           "passengerUpdateScope": {
             "description": "Which passengers step 03 updates after the booking (PATCH /bookings/{id}/passengers/{id}). ALL (default): every passenger. MAIN: the first passenger only, for providers that let only the main passenger be changed. Passengers not updated are read back at step 04 against the values the booking sent.",
             "type": ["string", "null"],

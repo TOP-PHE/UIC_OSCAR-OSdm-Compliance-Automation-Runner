@@ -4,6 +4,18 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.761",
+      "date": "2026-12-29",
+      "server": "1.11.707",
+      "collection": "OTST_V2.0.302",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Collection OTST_V2.0.302 (#1643, layer 1, part B): a sale can say what it expects of a through ticket, on members OSDM already has, and the collection checks it at the offer and at the booking. Four optional scenario fields: regulatoryConditions (every admission offered and booked states each; a value outside OSDM's closed list for the version fails), throughTicketTags (every admission offered carries each; a tag outside OSDM's listed values is a warning), coveredLegs (the legs of the trip the offer covers, and none outside the sections asked) and sendThroughTicketTags (the booking request names the tags of the offer chosen in its selection, and the booked offer must say them). A scenario that names none is run and checked as before.",
+        "Server 1.11.707 unchanged. No migration, no setting, nothing to do on a server. Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.760",
       "date": "2026-12-29",
       "server": "1.11.707",

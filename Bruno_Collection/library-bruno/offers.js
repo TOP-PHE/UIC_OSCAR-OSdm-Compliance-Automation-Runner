@@ -50,6 +50,8 @@ module.exports = {
   checkOfferPlaceSelection,
   checkOfferSearchCriteria,
   checkOfferCurrency,
+  checkOfferThroughTicket,
+  keepReturnOfferThroughTicketTags,
   askPlacePreferences,
   askNamedPlaces,
   askNearbyPlace,
@@ -1558,6 +1560,16 @@ function checkOfferSearchCriteria(jsonData) {
 /** #781: after 01, the offers are in the currency expected, and the sale's is kept. */
 function checkOfferCurrency(jsonData) {
   require('./currencies.js').checkSaleCurrency(jsonData, chosenOffer());
+}
+
+/** #1643: after an offer step, what the scenario expects of a through ticket, on the offer chosen. */
+function checkOfferThroughTicket(jsonData) {
+  require('./throughTickets.js').checkOfferChosen(jsonData, chosenOffer());
+}
+
+/** #1643: after the return offer step, the tags of the inbound offer chosen are kept for the booking. */
+function keepReturnOfferThroughTicketTags() {
+  require('./throughTickets.js').keepTagsToSend(chosenOffer());
 }
 
 // ── Travel class per leg (#600) ──────────────────────────────────────────────

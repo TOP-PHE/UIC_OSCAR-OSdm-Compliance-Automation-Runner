@@ -252,6 +252,9 @@ function buildBookingRequest() {
     if (ancillarySelections.length > 0) offer.optionalAncillarySelections = ancillarySelections;
     offers.push(offer);
   }
+  // #1643: a selection of an offer whose through-ticket tags are kept names
+  // them, when the scenario sends them back.
+  require('./throughTickets.js').addTagsToSelections(offers);
 
   // #258: purchaser is OPTIONAL in BookingRequest (OSDM required = [offers,
   // passengerSpecifications]). `bookingPurchaserMode` decides whether we send it
