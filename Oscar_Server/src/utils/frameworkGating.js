@@ -62,7 +62,7 @@ const {
   RETURN_MODELS, PARTIAL_REFUND_SCOPES, TRIP_REQUEST_FORMS, NON_TRIP_REQUEST_FORMS, OFFER_REQUEST_FORMS,
   PLACE_SELECTION_FLOWS, OFFER_SEARCH_OPTIONS,
   partialRefundScopeDeclared, offerRequestFormDeclared, offerSearchOptionDeclared, placeSelectionFlowDeclared,
-  scenarioReturnModel,
+  scenarioReturnModel, ARMED_WORDS, isArmedValue,
 } = require('../../public/js/framework-rules.js');
 
 // The server's words for a form and for a flow, in a warning.
@@ -107,19 +107,12 @@ module.exports = {
   scenarioOfferCriteria,
   offerSearchOptionsOf,
   offerSearchOptionDeclared,
+  ARMED_WORDS,
+  isArmedValue,
 };
 
-// Truthy values used across the codebase to mean "on" for scenario flags.
-// Keep aligned with Bruno_Collection/library-bruno/scenarioParser.js (which
-// treats 'on', 'true', 'yes', boolean true as armed).
-const ARMED_VALUES = new Set(['on', 'true', 'yes', '1', true, 1]);
-
-
-function isArmedValue(v) {
-  if (v === true || v === 1) return true;
-  if (v == null) return false;
-  return ARMED_VALUES.has(String(v).toLowerCase());
-}
+// A switch of a scenario is on as `isArmedValue()` of the shared rules says
+// (#1775): the rule the run goes by, one for the server and for Test Config.
 
 /**
  * The rule table. Add new rules here as features are added.

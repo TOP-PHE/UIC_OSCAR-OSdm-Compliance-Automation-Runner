@@ -923,9 +923,9 @@ function tripTypeOptionText(tripType, fw) {
   return declared ? lbl(tripType) : `⚠ ${lbl(tripType)} — not declared in the Test Framework (Offer requests)`;
 }
 
-// A scenario flag counts as armed in any of the spellings datafiles use.
+// A switch of a scenario is on as the run reads it: the shared rule (#1775).
 function isArmed(v) {
-  return v === true || v === 'on' || v === 'true' || v === 'yes' || v === 1;
+  return OscarFrameworkRules.isArmedValue(v);
 }
 
 // #619: the return model a scenario asks for, or null when it has no return.
