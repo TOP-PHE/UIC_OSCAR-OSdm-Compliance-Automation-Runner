@@ -173,7 +173,7 @@ Reference scenarios and how a copy is placed on a company's Test Data; a full co
   complete would run. It does not rewrite "ALL" into a list, on purpose.
 - **A through-ticket reference scenario says what it expects, and a copy keeps
   the legs it names only on a journey of as many legs** (#1643 layer 1, the
-  scenarios' part, 1.11.708 / OTST_V2.0.303). Six `_38` scenarios ride five
+  scenarios' part, 1.11.709 / OTST_V2.0.303). Six `_38` scenarios ride five
   through trips of gamma (67 to 71: `SIM_THROUGH_…`, and
   `SIM_WRONG_THROUGH_TAGS_LOST_38` outside the run list). They are copied from
   3.9 on and never for alpha and beta (`reasonNotPossible()`: the simulator
