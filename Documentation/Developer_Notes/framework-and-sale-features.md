@@ -586,6 +586,18 @@ What a company's Test Framework declares and how that reaches a run: the golden 
     Optionville, first stop place) and `nonTripZone` (`SIM-OPTIONS`) apply
     the trip's behaviours (`appliesTo()`); `tripResponseParameters`' "no
     offer, nothing said" is not shown without a trip.
+    **Without a trip the framework's product is not given** (#1771,
+    1.11.711): the products a framework names by code (#887) are sold for a
+    trip, so `withOfferOptionDeclarations()` gives a scenario whose trip
+    requirement is a NON_TRIP one the framework's values and declarations
+    but for `offerSearchCriteria.productSelections` (`TRIP_PRODUCT_OPTIONS`).
+    Given the first declared product, a provider left the selection aside
+    and said so, and the run failed "declared … taken by the provider": the
+    two discoveries without a trip of every simulator reference, and of any
+    provider declaring products. A product sold without a trip is named by
+    the scenario (`offerOptionValues`, `offerOptionDeclared`), which win.
+    **A value the framework declares is given to a request only where it
+    can apply**: a new declared value that is a trip's goes in that list.
   - **Currencies** (#781, 1.11.310): `currencies: { sold, default }` in the
     framework (`utils/currencies.js`; the default is always among those sold;
     nothing declared = every currency, none tested). Warning `currency:<C>`
