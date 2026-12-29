@@ -33,7 +33,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const CHANGELOG = 'CHANGELOG.md';
 const CHANGES = 'changes';
 const README = 'README.md';
-const BLOCKS = ['```json compatibility', '```json news'];
+const BLOCKS = new Set(['```json compatibility', '```json news']);
 const VERSION = /^\d+\.\d+\.\d+$/;
 
 // The release sections of the CHANGELOG, each as its lines.
@@ -104,18 +104,22 @@ function withoutBlocks(text) {
   let inBlock = false;
   for (const line of text.split('\n')) {
     if (inBlock) inBlock = line !== '```';
-    else if (BLOCKS.includes(line)) inBlock = true;
+    else if (BLOCKS.has(line)) inBlock = true;
     else out.push(line);
   }
   return out.join('\n');
 }
+
+// A name opens with its issue's number: #2 comes before #10, as in the script
+// that places the changes.
+const byName = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
 // The texts a version's notes are looked for in, in turn: the CHANGELOG, then
 // each change that waits, by name. The folder's README is not a change.
 function textsOf(root) {
   const folder = path.join(root, CHANGES);
   const names = fs.existsSync(folder)
-    ? fs.readdirSync(folder).filter((name) => name.endsWith('.md') && name !== README).sort()
+    ? fs.readdirSync(folder).filter((name) => name.endsWith('.md') && name !== README).sort(byName)
     : [];
   return [
     fs.readFileSync(path.join(root, CHANGELOG), 'utf8'),

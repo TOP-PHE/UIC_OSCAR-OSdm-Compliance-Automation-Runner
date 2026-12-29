@@ -140,6 +140,12 @@ test('the notes of a version are those of the CHANGELOG, or else of a change tha
   assert.equal(repositoryNotes(root, '9.9.9'), null);
   // The CHANGELOG comes first: a released version is read there.
   assert.equal(repositoryNotes(root, '0.2.0'), releaseNotes(CHANGELOG, '0.2.0'));
+
+  // The changes are read by name, an issue's number as a number: #3 before #10.
+  const later = CHANGE.replace('It answers one thing more.', 'It answers another.');
+  assert.notEqual(later, CHANGE);
+  const two = repository(t, { '10-another.md': later, '3-one-thing-more.md': CHANGE });
+  assert.equal(repositoryNotes(two, '0.3.0'), expected);
 });
 
 test('the folder\'s README is not a change, and neither is a file that is not Markdown', (t) => {

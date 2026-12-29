@@ -729,7 +729,15 @@ jobs:
             if [ "$conditions" -eq 2 ]; then break; fi
             sleep 2
           done
-          kubectl wait --for condition=established crd/servicemonitors.monitoring.coreos.com crd/prometheusrules.monitoring.coreos.com --timeout=120s
+          # The chart writes a CRD more than once, and its status can be empty
+          # again between that look and the wait (#1776, seen on #1773): the
+          # wait is tried again, and the step fails only when none passed.
+          established=no
+          for _ in $(seq 1 5); do
+            if kubectl wait --for condition=established crd/servicemonitors.monitoring.coreos.com crd/prometheusrules.monitoring.coreos.com --timeout=60s; then established=yes; break; fi
+            sleep 3
+          done
+          if [ "$established" != yes ]; then echo "::error::The monitoring CRDs were not established after five tries of the wait."; exit 1; fi
           ready() {
             for _ in $(seq 1 150); do
               if kubectl -n monitoring get "$1" > /dev/null 2>&1; then break; fi
