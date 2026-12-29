@@ -156,8 +156,9 @@ npm ls axios form-data nanoid @faker-js/faker js-yaml rimraf minimatch --all   #
   that silently blocks Dependabot). Remove one when Bruno ships the fixed
   version itself, and keep the Dockerfile comment that lists them in step.
 - A new Bruno version changes the engine of every run: it is a server release
-  (bump `Oscar_Server/package.json`, add a `compatibility.json` entry), and
-  the collection should be run against it before it merges.
+  (bump `Oscar_Server/package.json`, with its `compatibility.json` entry in
+  its file of `changes/`), and the collection should be run against it before
+  it merges.
 - Run the same version on your own machine:
   `npm install -g @usebruno/cli@<version>`, or `npm ci` in
   `Oscar_Server/bruno-cli` and point `BRU_CMD` at
@@ -196,6 +197,39 @@ A workflow sees a version move on `main` (`Oscar_Server/package.json`,
 creates the matching Git tag. A change of the collection alone has no tag of
 its own: it is released with the next release. Contributors don't need to
 tag anything manually.
+
+### What a pull request writes for its release
+
+One file in `changes/`, named after its issue (`changes/README.md` shows
+one): its change log text under the heading it belongs to, its entry of
+`compatibility.json` when it takes a version, its news when it has one. A
+pull request does not write in `CHANGELOG.md`, in `compatibility.json` or in
+`Oscar_Server/public/news/index.json`: two pull requests open together would
+change the same lines there.
+
+It takes the next server version and the next release number as before
+(`Oscar_Server/package.json`, its lockfile, its file of `changes/`). When
+another pull request took the same ones and was merged first, `npm test`
+says so by the names of the two files, and the second takes the next.
+
+```bash
+node Oscar_Server/scripts/assemble-changes.js --check
+```
+
+says what waits and whether it can be placed.
+
+### What a release's pull request does
+
+1. `node Oscar_Server/scripts/assemble-changes.js` places every waiting text
+   in the three files and removes the files of `changes/` (its `README.md`
+   stays).
+2. It moves `current_release` in `compatibility.json` to the newest entry.
+3. It writes the release's own section in `CHANGELOG.md`, and the
+   collection's manifest
+   (`node Oscar_Server/scripts/generate-collection-manifest.js`).
+
+The merge of that pull request is what the tag `release-YYYY.NNN` is made
+from.
 
 ## Pinned GitHub Actions
 

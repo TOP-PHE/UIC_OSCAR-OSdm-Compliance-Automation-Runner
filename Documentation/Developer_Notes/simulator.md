@@ -571,7 +571,10 @@
     `simulator-<version>` with a GitHub release whose notes
     `scripts/release-notes.js` reads from the CHANGELOG (the section whose
     first line says `Simulator <version>.`; a version it does not find stops
-    the workflow, and `tests/release-notes.test.js` fails first). The same
+    the workflow, and `tests/release-notes.test.js` fails first). Since #1725
+    a pull request writes that section in its file of `changes/`, and the
+    script reads it there when the CHANGELOG has none yet
+    (`ci-and-dependencies.md`). The same
     change updates the installed simulator (`simulator-deploy.yml`, forced SSH
     command = a copy of `deploy/update.sh` outside the checkout). Only on a
     version change: a restart clears every booking and token.

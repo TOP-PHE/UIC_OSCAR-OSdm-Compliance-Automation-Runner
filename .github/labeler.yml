@@ -41,6 +41,7 @@ docs:
           - 'Documentation/**'
           - 'README.md'
           - 'CHANGELOG.md'
+          - 'changes/**'
           - 'SECURITY.md'
 
 release:
