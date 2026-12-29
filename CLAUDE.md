@@ -271,6 +271,7 @@ The rules of the checks in `Bruno_Collection/library-bruno/`, feature by feature
 - Names are compared after the update, and an empty passenger list is a probe
 - A scenario can name its own departure day, and the sales horizon is declared
 - A passenger can be given an age on the day of travel
+- A through ticket is checked where the scenario says what it expects, on the members OSDM already has; its tags go back in the booking only when the scenario says so
 - What a real provider's catalogue run taught
 
 ### `collection-library.md`: How the collection's library is written

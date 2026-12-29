@@ -92,6 +92,9 @@ runtime:
           return;
         }
         displayOfferResponse(jsonData);
+        // #1643: the through-ticket tags of the inbound offer chosen are kept
+        // for the booking, when the scenario sends them back.
+        require(bru.getEnvVar("library_base") + "offers.js").keepReturnOfferThroughTicketTags();
 
         // #598: no inbound offer holds the expected product: stop, as at 01.
         if (bru.getEnvVar("__productNotOffered") === "true") {

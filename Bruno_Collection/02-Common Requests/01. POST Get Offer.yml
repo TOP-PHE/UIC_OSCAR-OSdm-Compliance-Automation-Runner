@@ -292,6 +292,9 @@ runtime:
         require(bru.getEnvVar("library_base") + "offers.js").checkOfferSearchCriteria(jsonData);
         // #781: the offers are in the currency asked (or the default one).
         require(bru.getEnvVar("library_base") + "offers.js").checkOfferCurrency(jsonData);
+        // #1643: what the scenario expects of a through ticket (regulatory
+        // conditions, tags, legs covered), on the offer chosen.
+        require(bru.getEnvVar("library_base") + "offers.js").checkOfferThroughTicket(jsonData);
         if (bru.getEnvVar("offerSearchProbe") === "true") {
           const { loopbackOrStop } = require(bru.getEnvVar("library_base") + "loopback.js");
           loopbackOrStop("POST Get Offer (offer search probe)");
