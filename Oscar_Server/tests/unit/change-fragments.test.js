@@ -130,6 +130,8 @@ describe('a change, read from its file', () => {
     expect(change('a.md', {}).news).toBeNull();
     expect(change('a.md', { entries: {}, section: SECTION }).entries).toEqual([]);
     expect(change('a.md', { entries: {}, compatibility: entry('2026.10', '1.0.2') }).sections).toEqual([]);
+    // A section is its heading and its text: two lines are one, with or without an empty line between them.
+    expect(tool.fragmentOf('a.md', '## [simulator-0.3.0] — 2026-10-12\n- A text.\n').sections).toEqual([{ lines: ['## [simulator-0.3.0] — 2026-10-12', '- A text.'] }]);
     expect(change('a.md', { entries: {}, item: news('n') }).news.entry.id).toBe('n');
   });
 
@@ -144,6 +146,8 @@ describe('a change, read from its file', () => {
   const without = (key) => Object.fromEntries(Object.entries(good).filter(([name]) => name !== key));
   const refused = [
     ['text under no heading', 'Some words.\n', /line 1: text that is under no heading and in no block/],
+    ['text after a block', ['### Changed', '', '- **A change** (#10).', '', ...block('compatibility', good), 'Some words.', ''].join('\n'),
+      /^10-a-change\.md, line 19: text that is under no heading and in no block$/],
     ['a heading with nothing under it', '### Changed\n\n', /line 1: under a heading, the text opens with a list item/],
     ['a text that is not a list item', '### Changed\n\nSome words.\n', /line 1: under a heading, the text opens with a list item/],
     ['a section that is its heading alone', '## [simulator-0.3.0] — 2026-10-12\n\n', /line 1: a section holds text under its heading/],
@@ -165,7 +169,7 @@ describe('a change, read from its file', () => {
     ['an entry in another order', block('compatibility', { date: good.date, ...without('date') }).join('\n'), /in that order/],
     ['a release that is not one', block('compatibility', { ...good, release: 'release-2026.10' }).join('\n'), /"release" is a year, a dot and a number, in quotes/],
     ['a release that is a number', block('compatibility', { ...good, release: 2026.1 }).join('\n'), /"release" is a year, a dot and a number, in quotes/],
-    ['a date that is not a day', block('compatibility', { ...good, date: 'October 12, 2026' }).join('\n'), /"date" is a day/],
+    ['a date that is not a day', block('compatibility', { ...good, date: 'October 12, 2026' }).join('\n'), /the compatibility block "date" is a day, as 2026-12-29$/],
     ['a server that is not a version', block('compatibility', { ...good, server: 'v1.0.2' }).join('\n'), /"server" is a version of three numbers/],
     ['an empty collection', block('compatibility', { ...good, collection: ' ' }).join('\n'), /the three collections are text/],
     ['a range that is not text', block('compatibility', { ...good, max_collection: null }).join('\n'), /the three collections are text/],
