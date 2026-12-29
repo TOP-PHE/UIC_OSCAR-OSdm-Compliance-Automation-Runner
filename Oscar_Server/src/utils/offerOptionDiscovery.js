@@ -173,6 +173,17 @@ function asksWithoutTrip(scenario, datafile) {
 }
 
 /**
+ * What the framework gives each scenario of a data file, as a function of the
+ * scenario: its values and declarations for a trip, and the same but for the
+ * trip's product for a scenario asking offers without one (#1771).
+ */
+function frameworkGives(fw, datafile) {
+  const forTrip = declarationsOf(fw);
+  const withoutTrip = { values: withoutKeys(forTrip.values, TRIP_PRODUCT_OPTIONS), declared: withoutKeys(forTrip.declared, TRIP_PRODUCT_OPTIONS) };
+  return (scenario) => (asksWithoutTrip(scenario, datafile) ? withoutTrip : forTrip);
+}
+
+/**
  * The run's copy of a data file (changed in place): each scenario arming the
  * discovery gets the framework's ceiling, choice, values and declarations,
  * its own settings kept. A scenario asking offers without a trip gets them
@@ -184,10 +195,9 @@ function withOfferOptionDeclarations(datafile, framework) {
   if (armed.length === 0) return 0;
   const fw = frameworkOf(framework) || {};
   const settings = isObj(fw.offerOptionDiscovery) ? fw.offerOptionDiscovery : {};
-  const forTrip = declarationsOf(fw);
-  const withoutTrip = { values: withoutKeys(forTrip.values, TRIP_PRODUCT_OPTIONS), declared: withoutKeys(forTrip.declared, TRIP_PRODUCT_OPTIONS) };
+  const given = frameworkGives(fw, datafile);
   for (const scenario of armed) {
-    const { values, declared } = asksWithoutTrip(scenario, datafile) ? withoutTrip : forTrip;
+    const { values, declared } = given(scenario);
     if (scenario.offerOptionMaxRequests == null && Number.isInteger(settings.maxRequests)) scenario.offerOptionMaxRequests = settings.maxRequests;
     if (!scenario.offerOptionInvalidValues && INVALID_VALUES.includes(settings.invalidValues)) scenario.offerOptionInvalidValues = settings.invalidValues;
     const own = isObj(scenario.offerOptionValues) ? scenario.offerOptionValues : {};
