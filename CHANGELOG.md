@@ -2307,6 +2307,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [server-1.11.709] / [collection-OTST_V2.0.303] — 2026-12-29
+
+Release 2026.763 (`current_release`). Servers 1.11.687 to 1.11.709, listed as 2026.738 to 2026.763, are released with it (the numbers 1.11.689 and 2026.740 were never used). The collection moves from OTST_V2.0.298 to OTST_V2.0.303. The simulator is at 0.93.0, installed since 29 December 2026.
+
+**Release 2026.763 (`current_release`)**, with everything merged since 2026.737:
+- Server 1.11.687 (2026.738, PR #1758, issue #1757): Server Config says what runs, and lists the open-source components the server carries.
+- Server 1.11.688 (2026.739, PR #1759, issue #1756): nodemailer 11.1.0. `SMTP_FROM` is `Name <address>` or the address alone: with a sender that is not one address, no e-mail is sent.
+- Server 1.11.690 (2026.741, PR #1762): Server Config and the start log say when the sender setting stops every e-mail.
+- Server 1.11.691 (2026.742, PR #1761): OSCAR sends to the mail server on an encrypted connection, or sends nothing.
+- Servers 1.11.692 and 1.11.694 (2026.743 and 2026.745, PRs #1765 and #1767): Alertmanager's alert e-mails follow the server's own rule, whatever the port, and a step of the CI runs Alertmanager beside the server's mailer.
+- Server 1.11.701, collection OTST_V2.0.301 (2026.754, PR #1782, issues #1777 to #1780): a corrected provider checklist corrects its trains and trips, and says what it read; the group that is too large is adults only.
+- Issue #1728, seven large files cut along their seams, in ten pieces. No behaviour changes:
+  - servers 1.11.693 (2026.744, PR #1760), 1.11.695 to 1.11.700 (2026.746 to 2026.750 and 2026.753, PRs #1763, #1766, #1768, #1770, #1772 and #1781) and 1.11.702 to 1.11.707 (2026.755 to 2026.760, PRs #1783 to #1787 and #1792);
+  - collections OTST_V2.0.299 and OTST_V2.0.300 (2026.751 and 2026.752, PRs #1773 and #1774).
+- Issue #1643, layer 1: one ticket sold over several carriers (a through ticket), on what OSDM already holds:
+  - simulator 0.93.0 (PR #1788): from OSDM 3.8 the simulator answers through tickets;
+  - collection OTST_V2.0.302 (2026.761, PR #1789): a sale says what it expects of a through ticket, and the collection checks it;
+  - server 1.11.708 (2026.762, PR #1790): the Test Framework declares the regimes under which a provider sells through tickets;
+  - server 1.11.709, collection OTST_V2.0.303 (2026.763, PR #1791): six simulator scenarios and five reference scenarios sell a through ticket.
+- Without version: the guides say that the steps of #1727 for a Docker host were done on production (PR #1764); a test of the run dispatcher waits for the dispatcher's own line before it reads the log (PR #1769).
+
+Their entries are under *[Unreleased]* above, and the simulator's under *[simulator-0.93.0]* below.
+
+**What to do with this release.**
+- **Before merging this pull request:** approve the *Release · auto-tag on merge* runs that wait, one after the other. When this was written, run 824 waited and run 826, which tags `server-v1.11.709`, was behind it. Merged before them, this pull request's own run would cancel the one still pending.
+- **Tags:** `server-v1.11.687`, `server-v1.11.688`, `server-v1.11.692` to `server-v1.11.694`, `server-v1.11.697`, `server-v1.11.698`, `server-v1.11.700` to `server-v1.11.702` and `server-v1.11.707` are made. The runs of the other versions were cancelled by the merges that followed them: a version's tag is for the record only, and its run can be run again.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.763`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The image carries the collection OTST_V2.0.303, and this pull request writes the manifest of that collection: the server's comparison of the collection it runs with the one its release published reads `same` once the image runs.
+- **At the start:** no migration and no new setting. The start log says, once, when the sender setting stops every e-mail; with a sender written `Name <address>`, or as the address alone, it says nothing.
+- **The mail settings, to look at once before the promotion** (the server's `.env`):
+  - `SMTP_FROM` is `Name <address>` or the address alone (server 1.11.688);
+  - the mail server offers STARTTLS on `SMTP_PORT`, as the usual relays do on port 587, or `SMTP_SECURE=true` names its TLS port (server 1.11.691). A mail server that offers no encryption on the port named receives nothing from this release on;
+  - with port 465 and no `SMTP_SECURE=true`, read the entry of server 1.11.694 first.
+  An installation on STARTTLS with such a sender, production's form, has nothing to change.
+- **After it, on the production server, once:** *Admin → Server Config → Send Test Email*. Only a real send through the real relay shows that the relay takes the encrypted connection and the sender. On the same page, the card of what runs must read server 1.11.709 and release 2026.763.
+- **Alertmanager on a Docker host:** nothing to do. The server writes Alertmanager's file at its start and Alertmanager reads it again; for an installation on STARTTLS the file is the one of before, line for line.
+- **The simulator** is already on 0.93.0: its update was approved on 29 December 2026 and its run ends with `The simulator reports 0.93.0.` Nothing to approve for it.
+- **The cluster images** of the release are published by the tag's own workflow.
+- **On a cluster, when it moves to this release:** apply the release's runs' namespace before OSCAR's pods, as at every release. With `SMTP_SECURE=true`, or with port 465, make Alertmanager's Secret again with the commands Server Config gives (*OSCAR - k3s on one VPS*, 8a, step 1): the server does not write it.
+- **For the users:** five news entries: Server Config says what really runs; OSCAR sends its e-mails on an encrypted connection only; a corrected provider checklist corrects your trains and trips; the Test Framework can declare through tickets over several carriers; five reference scenarios sell a through ticket. Nothing changes for a provider that sells no through ticket.
+- **The Tester User Guide:** its opening note names this release. Its PDF is still the guide of 15 December 2026: it is not made again here.
+
+---
+
 ## [simulator-0.93.0] — 2026-12-29
 
 Issue #1643, part A (layer 1: what OSDM already holds). Simulator 0.93.0. Released on its own: server and collection unchanged, nothing listed in `compatibility.json`. From OSDM 3.8 (`gamma` to `zeta`) the simulator answers through tickets: partner carriers, the legs a provider sells of a trip, regulatory conditions, and through-ticket tags sent back at booking.
