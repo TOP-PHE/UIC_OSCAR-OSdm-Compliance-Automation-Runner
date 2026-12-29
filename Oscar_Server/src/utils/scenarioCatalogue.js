@@ -49,7 +49,8 @@ const { declaredProducts, declaredGroupProducts } = require('./namedProducts');
 const { throughTicketValuesOf, throughTicketDeclared, throughTicketWords, THROUGH_TICKET_REGIMES } = require('./throughTickets');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => structuredClone(v);
-const ARMED = new Set(['on', 'true', 'yes', true]);
+// #1775: a switch of a scenario is on as the run reads it, one rule for all.
+const { isArmedValue } = require('../../public/js/framework-rules.js');
 const LISTS = [
   ['tripRequirementId', 'tripRequirements'],
   ['passengersListId', 'passengersList'],
@@ -204,7 +205,7 @@ const PARTIAL_REFUND_FIELDS = [
 ];
 function partialRefundScopesOf(scenario) {
   if (String(scenario.scenarioType || 'SALE').toUpperCase() !== 'REFUND') return [];
-  return PARTIAL_REFUND_FIELDS.filter(([field]) => ARMED.has(scenario[field])).map(([, scope]) => scope);
+  return PARTIAL_REFUND_FIELDS.filter(([field]) => isArmedValue(scenario[field])).map(([, scope]) => scope);
 }
 
 /** The sales flows a scenario uses, as the Test Framework names them. */
@@ -212,10 +213,10 @@ function salesFlowsOf(scenario) {
   const type = String(scenario.scenarioType || 'SALE').toUpperCase();
   const flows = ['SALE'];
   if (type === 'SALE') return flows;
-  const partial = ['partialRefundByLeg', 'partialRefundByPax', 'partialRefundByFulfillment'].some((f) => ARMED.has(scenario[f]));
+  const partial = ['partialRefundByLeg', 'partialRefundByPax', 'partialRefundByFulfillment'].some((f) => isArmedValue(scenario[f]));
   flows.push(type === 'REFUND' && partial ? 'REFUND_PARTIAL' : `${type}_FULL`);
   // #700: the exchange of a refunded ticket is asked of a provider that exchanges.
-  if (ARMED.has(scenario.exchangeRefundedProbe) && !flows.includes('EXCHANGE_FULL')) flows.push('EXCHANGE_FULL');
+  if (isArmedValue(scenario.exchangeRefundedProbe) && !flows.includes('EXCHANGE_FULL')) flows.push('EXCHANGE_FULL');
   return flows;
 }
 
@@ -295,10 +296,10 @@ function offerRequestOf(scenario, datafile) {
   const form = offerRequestFormOf(scenario, datafile);
   if (form !== 'SEARCH') return { form, convertible: false };
   const trip = arr(datafile.tripRequirements).find((t) => isObj(t) && t.id === scenario.tripRequirementId);
-  const filtered = ARMED.has(trip?.trip?.searchCriteria?.trainFilter);
+  const filtered = isArmedValue(trip?.trip?.searchCriteria?.trainFilter);
   // #227: the offer request options are found on a search, whose trip
   // search members the other forms do not have.
-  const discovery = ARMED.has(scenario.offerOptionDiscovery);
+  const discovery = isArmedValue(scenario.offerOptionDiscovery);
   return { form, convertible: Boolean(trip) && !filtered && !discovery && scenarioReturnModel(scenario) === null };
 }
 
@@ -473,14 +474,14 @@ function dataNeedsOf(scenario, datafile, facts) {
     ...(nonTrip && typeof nonTrip.zoneOf === 'string' && nonTrip.zoneOf.trim() ? ['zoneOf'] : []),
     // #1266: NUTS codes named (none: those of GET /zones); a probe's unknown
     // code is made up, and stays unknown.
-    ...(nonTrip && arr(nonTrip.nutsCodes).length && !ARMED.has(scenario.nutsCodeExpectRejection) ? ['nutsCodes'] : []),
+    ...(nonTrip && arr(nonTrip.nutsCodes).length && !isArmedValue(scenario.nutsCodeExpectRejection) ? ['nutsCodes'] : []),
     ...(overrule ? ['overruleCode'] : []),
     ...(scenario.expectedProduct ? ['expectedProduct'] : []),
     // #1266: a product selected by its code names one of the simulator's.
     ...(arr(scenario.offerSearchCriteria?.productSelections).some((p) => isObj(p) && typeof p.productCode === 'string' && p.productCode.trim()) ? ['productCode'] : []),
     // #1266: a lost card is one of the provider's (a probe's unknown card is
     // made up, and stays unknown); a lost ticket's holder is one it knows.
-    ...(isObj(scenario.lostCard) && !ARMED.has(scenario.lostCardExpectRejection) ? ['lostCard'] : []),
+    ...(isObj(scenario.lostCard) && !isArmedValue(scenario.lostCardExpectRejection) ? ['lostCard'] : []),
     ...(asksTag(scenario, 'TICKET_LOST') ? ['lostTicketHolder'] : []),
     // #766: seat preferences are codes of the provider's own list.
     ...(placeSelectionFlowOf({ placePreferences: scenario.placePreferences }) ? ['placePreferences'] : []),
@@ -502,7 +503,7 @@ function dataNeedsOf(scenario, datafile, facts) {
     providerValues,
     requestedInformation: Boolean(scenario.requestedInformationProbe)
       || (facts.requestedInformationFrom !== null && stops.includes(facts.requestedInformationFrom)),
-    expiry: EXPIRY_TESTS.filter(([flag]) => ARMED.has(scenario[flag])).map(([, name]) => name),
+    expiry: EXPIRY_TESTS.filter(([flag]) => isArmedValue(scenario[flag])).map(([, name]) => name),
     // #959: an exchange to another route needs a second train.
     exchangeRoute: exchangeTripOf(scenario) !== null,
     // #1643: a journey the provider sells as one ticket under these conditions or tags.

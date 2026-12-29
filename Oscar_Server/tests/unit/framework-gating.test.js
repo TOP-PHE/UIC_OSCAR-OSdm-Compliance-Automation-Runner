@@ -53,8 +53,9 @@ describe('gatingRules', () => {
 });
 
 describe('isScenarioArmedForField', () => {
-  test('accepts the canonical truthy values', () => {
-    for (const v of ['on', 'true', 'yes', '1', true, 1]) {
+  // #1775: as the run reads it: true, and the words true, on and yes in any case.
+  test('accepts the values the run reads as on', () => {
+    for (const v of ['on', 'true', 'yes', 'ON', 'True', true]) {
       expect(isScenarioArmedForField(
         { scenarioType: 'REFUND', partialRefundByLeg: v }, PARTIAL_LEG_RULE
       )).toBe(true);
@@ -62,7 +63,7 @@ describe('isScenarioArmedForField', () => {
   });
 
   test('rejects falsy / off / unrelated values', () => {
-    for (const v of ['off', 'false', 'no', '0', false, 0, null, undefined, '']) {
+    for (const v of ['off', 'false', 'no', '0', '1', false, 0, 1, null, undefined, '']) {
       expect(isScenarioArmedForField(
         { scenarioType: 'REFUND', partialRefundByLeg: v }, PARTIAL_LEG_RULE
       )).toBe(false);

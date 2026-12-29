@@ -500,7 +500,7 @@ describe('js/scenarios.js — functions whose nested conditionals were unfolded 
 describe('js/scenarios.js — helpers moved out of their host function (#526)', () => {
   const page = 'js/scenarios.js';
   const escHtml = require('../../public/js/esc.js').esc;   // S11: esc is shared now
-  const isArmed = loadFunction(page, 'isArmed');
+  const isArmed = loadFunction(page, 'isArmed', { OscarFrameworkRules });
   const returnModelUndeclared = loadFunction(page, 'returnModelUndeclared', {
     scenarioReturnModel: loadFunction(page, 'scenarioReturnModel', { OscarFrameworkRules }),
     fwReturnModels: loadFunction(page, 'fwReturnModels'),
@@ -511,9 +511,12 @@ describe('js/scenarios.js — helpers moved out of their host function (#526)', 
   const fwPartialScopeDeclared = loadFunction(page, 'fwPartialScopeDeclared', { OscarFrameworkRules });
   const undeclaredPartialScopes = loadFunction(page, 'undeclaredPartialScopes', { isArmed, fwPartialScopeDeclared, FW_PARTIAL_REFUND_SCOPES });
 
-  test('isArmed accepts the spellings datafiles use, and nothing else', () => {
-    for (const v of [true, 'on', 'true', 'yes', 1]) expect(isArmed(v)).toBe(true);
-    for (const v of [false, 'off', 'ON', 'no', '1', 0, 2, null, undefined, '']) expect(isArmed(v)).toBe(false);
+  // #1775: the page reads a switch as the run does, by the shared rule of
+  // js/framework-rules.js: true, and the words true, on and yes in any case.
+  test('isArmed reads a switch as the run does, and nothing else', () => {
+    for (const v of [true, 'on', 'true', 'yes', 'ON', 'True', 'Yes']) expect([v, isArmed(v)]).toEqual([v, true]);
+    for (const v of [false, 'off', 'no', 1, '1', 0, 2, null, undefined, '', ' on']) expect([v, isArmed(v)]).toEqual([v, false]);
+    expect(read(page)).toContain('return OscarFrameworkRules.isArmedValue(v);');
   });
 
   test.each([
@@ -521,7 +524,8 @@ describe('js/scenarios.js — helpers moved out of their host function (#526)', 
     ['the flow is declared', [{ scenarioType: 'REFUND', partialRefundByPax: true }], ['REFUND_PARTIAL'], 0],
     ['nothing armed', [{ scenarioType: 'refund', partialRefundByLeg: 'off' }], [], 0],
     ['a SALE scenario is not counted', [{ scenarioType: 'SALE', partialRefundByLeg: 'on' }], [], 0],
-    ['two of three', [{ scenarioType: 'Refund', partialRefundByPax: 'yes' }, { scenarioType: 'REFUND', partialRefundByLeg: 1 }, {}], [], 2],
+    ['two of three', [{ scenarioType: 'Refund', partialRefundByPax: 'yes' }, { scenarioType: 'REFUND', partialRefundByLeg: 'ON' }, {}], [], 2],
+    ['#1775: the number 1 is not on for the run, so it is not counted', [{ scenarioType: 'REFUND', partialRefundByLeg: 1 }], [], 0],
     ['#595: by fulfillment armed, flow not declared', [{ scenarioType: 'REFUND', partialRefundByFulfillment: 'on' }], ['REFUND_FULL'], 1],
     ['#595: by fulfillment armed, flow declared', [{ scenarioType: 'REFUND', partialRefundByFulfillment: 'on' }], ['REFUND_PARTIAL'], 0],
   ])('fwUndeclaredArmedCount: %s', (_label, scenarios, salesFlows, expected) => {
@@ -1645,7 +1649,7 @@ describe('Test Config return model and fulfillments (#594)', () => {
 describe('Test Config partial refund per fulfillment (#595)', () => {
   const source = read('js/scenarios.js');
   const ENUMS = vm.runInNewContext(`({ partialRefundByFulfillment: ['off', 'on'], partialRefundFulfillmentSelection: ['first', 'last', 'outbound', 'inbound'] })`);
-  const isArmed = loadFunction('js/scenarios.js', 'isArmed');
+  const isArmed = loadFunction('js/scenarios.js', 'isArmed', { OscarFrameworkRules });
   const buildSelect = (idx, field, label, options) => `[${field}:${options.join('|')}]`;
   const render = loadFunction('js/scenarios.js', 'buildRefundByFulfillmentFields', { ENUMS, isArmed, buildSelect });
 

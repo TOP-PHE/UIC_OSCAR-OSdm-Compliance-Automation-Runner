@@ -4,6 +4,18 @@
   "current_release": "2026.763",
   "releases": [
     {
+      "release": "2026.764",
+      "date": "2026-12-29",
+      "server": "1.11.710",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.710 (#1775): a switch of a scenario is on by one rule, the one the run goes by: true, and the words true, on and yes in any letter case. It is isArmedValue() of public/js/framework-rules.js, which nine files of the server and Test Config now call in place of the list each kept.",
+        "What changes: the number 1 and the text \"1\" are no longer read as on by the server (the run never acted on them), and a word in capitals is read as on by the catalogue, the references and Test Config, as the run reads it. A data file written by Test Config holds on and off only: nothing changes for it. No migration, no new setting, the collection unchanged."
+      ]
+    },
+    {
       "release": "2026.763",
       "date": "2026-12-29",
       "server": "1.11.709",
