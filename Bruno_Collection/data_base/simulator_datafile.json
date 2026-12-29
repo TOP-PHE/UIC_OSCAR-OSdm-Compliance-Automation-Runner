@@ -1,5 +1,5 @@
 {
-  "scenariosToRun": ["SIM_SALE_SEARCH_1ADT_38", "SIM_SALE_SEARCH_2ADT_SAVER_38", "SIM_RETURN_SEPARATE_1ADT_38", "SIM_RETURN_COMBINED_1ADT_38", "SIM_REFUND_RETURN_1ADT_38", "SIM_REFUND_INBOUND_1ADT_38", "SIM_REFUND_OVERRULE_CONNECTION_BROKEN_38", "SIM_REFUND_OVERRULE_PAYMENT_FAILURE_38", "SIM_REFUND_OVERRULE_SALES_STAFF_ERROR_38", "SIM_REFUND_OVERRULE_TECHNICAL_FAILURE_38", "SIM_REFUND_OVERRULE_REFUSED_38", "SIM_SALE_CARD_25_1ADT_38", "SIM_SALE_CARD_50_2ADT_38", "SIM_SALE_CARD_STUDENT_1YTH_38", "SIM_SALE_PRODUCT_TRAIN_BOUND_1ADT_38", "SIM_SALE_PRODUCT_ALL_DAY_1ADT_38", "SIM_SALE_PRODUCT_FLEXI_SAVER_1ADT_38", "SIM_GROUP_WEEKEND_2ADT_2CHD_38", "SIM_GROUP_WEEKEND_RETURN_1ADT_2CHD_38", "SIM_GROUP_6ADT_38", "SIM_GROUP_WEEKEND_6PAX_ABSENT_38", "SIM_GROUP_WEEKEND_3ADT_ABSENT_38", "SIM_SALE_CLASS_PER_LEG_1ADT_38", "SIM_SALE_RESERVATION_MANDATORY_2ADT_38", "SIM_SALE_RESERVATION_SELECTION_2ADT_38", "SIM_SALE_RESERVATION_PLACE_SELECTION_2ADT_38", "SIM_SALE_RESERVATION_ADD_LATER_2ADT_38", "SIM_SALE_BY_TRIP_ID_1ADT_38", "SIM_SALE_BY_TRIP_ID_TRAIN_1ADT_38", "SIM_SALE_BY_TRIP_ID_UNKNOWN_38", "SIM_SALE_DOCUMENTS_RETURN_1ADT_38", "SIM_REFUND_RECEIPT_RETURN_1ADT_38", "SIM_SALE_IDEMPOTENCY_1ADT_38", "SIM_EXCHANGE_1ADT_38", "SIM_EXCHANGE_DELETE_1ADT_38", "SIM_EXCHANGE_OTHER_ROUTE_1ADT_38", "SIM_EXCHANGE_OTHER_DAY_1ADT_38", "SIM_REFUND_DELETE_1ADT_38", "SIM_REFUND_ONLY_OFFER_1ADT_38", "SIM_NHF_EXPIRED_OFFER_38", "SIM_NHF_EXPIRED_BOOKING_38", "SIM_NHF_EXPIRED_REFUND_OFFER_38", "SIM_NHF_EXPIRED_CHAIN_SEATMAP_38", "SIM_NHF_EXPIRED_EXCHANGE_OFFER_38", "SIM_NHF_EXPIRED_OFFER_CLOCK_BEHIND_38", "SIM_NHF_EXPIRED_BOOKING_CLOCK_BEHIND_38", "SIM_NHF_EXPIRED_OFFER_CLOCK_AHEAD_38", "SIM_VARIANT_PER_PASSENGER_2ADT_38", "SIM_VARIANT_PER_PASSENGER_REFUND_PAX_2ADT_38", "SIM_VARIANT_REORDERED_2ADT_38", "SIM_VARIANT_MINIMAL_2ADT_38", "SIM_RI_AUTOFEED_1ADT_38", "SIM_NHF_RI_OMIT_1ADT_38", "SIM_NHF_RI_INVALID_1ADT_38", "SIM_PURCHASER_DEFERRED_1ADT_38", "SIM_NHF_PURCHASER_INVALID_1ADT_38", "SIM_NHF_PURCHASER_INVALID_AT_BOOKING_1ADT_38", "SIM_REFUND_COMBINED_RETURN_1ADT_38", "SIM_REFUND_COMBINED_INBOUND_1ADT_38", "SIM_REFUND_COMBINED_OVERRULE_TECHNICAL_FAILURE_38", "SIM_REFUND_COMBINED_RECEIPT_1ADT_38", "SIM_SALE_CARD_STUDENT_RETURN_1YTH_38", "SIM_SALE_PRODUCT_ALL_DAY_RETURN_1ADT_38", "SIM_VARIANT_MAIN_PASSENGER_2ADT_38", "SIM_REFUND_PAX_2ADT_38", "SIM_REFUND_LEG_1ADT_38", "SIM_SALE_MAX_PASSENGERS_38", "SIM_NHF_TOO_MANY_PASSENGERS_38", "SIM_REFUND_PAX_THIRD_19PAX_38", "SIM_NHF_REFUND_AGAIN_38", "SIM_NHF_EXCHANGE_REFUNDED_38", "SIM_NHF_CONFIRM_AGAIN_38", "SIM_SALE_ACCENTED_NAMES_38", "SIM_NHF_NO_PASSENGER_38", "SIM_SALE_AT_SALES_HORIZON_38", "SIM_NHF_BEYOND_SALES_HORIZON_38", "SIM_NHF_DEPARTURE_IN_PAST_38", "SIM_SALE_AGE_LIMITS_38", "SIM_SALE_SEARCH_TRAIN_FILTER_1ADT_38", "SIM_SALE_CLASS_PER_LEG_NOT_OFFERED_1ADT_38", "SIM_SALE_SEAT_PREFERENCE_1ADT_38", "SIM_SALE_SEAT_PREFERENCES_FLOW_2ADT_38", "SIM_VARIANT_IGNORES_PREFERENCES_1ADT_38", "SIM_SALE_NAMED_PLACE_2ADT_38", "SIM_SALE_NAMED_PLACE_FEE_1ADT_38", "SIM_SALE_NAMED_COMPARTMENT_2ADT_38", "SIM_SALE_NEARBY_PLACE_2ADT_38", "SIM_VARIANT_IGNORES_REFERENCE_1ADT_38", "SIM_SALE_NAMED_PLACE_ADD_LATER_2ADT_38", "SIM_SALE_NEARBY_PLACE_ADD_LATER_2ADT_38", "SIM_SALE_SEAT_PREFERENCES_ADD_LATER_2ADT_38", "SIM_SALE_NEARBY_PLACE_AUTO_2ADT_38", "SIM_SALE_NEARBY_PLACE_AUTO_1ADT_38", "SIM_SALE_NEARBY_PLACE_AUTO_ADD_LATER_2ADT_38", "SIM_OFFER_PROBE_TRAVEL_CLASS_FIRST_38", "SIM_OFFER_PROBE_SERVICE_CLASS_HIGH_38", "SIM_OFFER_PROBE_FLEXIBILITY_NON_FLEXIBLE_38", "SIM_OFFER_PROBE_OFFER_PARTS_ADMISSION_38", "SIM_OFFER_PROBE_OFFER_MODE_INDIVIDUAL_38", "SIM_OFFER_PROBE_COMBINATION_38", "SIM_OFFER_PROBE_PRODUCT_TAG_ADMISSION_POINT2POINT_38", "SIM_OFFER_PROBE_PRODUCT_SELECTION_TAG_38", "SIM_TRIP_PROBE_VIA_38", "SIM_TRIP_PROBE_TRANSFER_LIMIT_0_38", "SIM_TRIP_PROBE_NOT_VIA_38", "SIM_OFFER_PROBE_NOT_DECLARED_38", "SIM_CURRENCY_EUR_REFUND_RETURN_1ADT_38", "SIM_CURRENCY_EUR_EXCHANGE_1ADT_38", "SIM_CURRENCY_DEFAULT_1ADT_38", "SIM_NHF_CURRENCY_NOT_SOLD_38", "SIM_VARIANT_REFUSES_BARE_PLACE_SELECTION_1ADT_38", "SIM_VARIANT_ONE_FULFILLMENT_PER_REFUND_1ADT_38", "SIM_VARIANT_BOOKING_WITHOUT_FULFILLMENTS_REFUND_1ADT_38", "SIM_VARIANT_BOOKING_WITHOUT_FULFILLMENTS_FARE_REFUND_1ADT_38", "SIM_VARIANT_BOOKING_WITHOUT_FULFILLMENTS_EXCHANGE_1ADT_38", "SIM_VARIANT_BOOKING_WITHOUT_TRIP_1ADT_38", "SIM_VARIANT_BOOKING_PRICE_CHANGE_1ADT_38", "SIM_FARE_SPEC_1ADT_38", "SIM_FARE_SPEC_FREE_CHILD_38", "SIM_FARE_SRCH_1ADT_38", "SIM_FARE_TRIPIDS_1ADT_38", "SIM_NHF_FARE_UNASKED_38", "SIM_NHF_FARE_NO_SECTION_SRCH_38", "SIM_NHF_FARE_NO_SECTION_SPEC_38", "SIM_NHF_FARE_EMPTY_SECTIONS_38", "SIM_FARE_REFUND_1ADT_38", "SIM_FARE_REFUND_SRCH_1ADT_38", "SIM_FARE_REFUND_TRIPIDS_1ADT_38", "SIM_FARE_REFUND_FEE_1ADT_38", "SIM_FARE_REFUND_COMBINING_1ADT_38", "SIM_FARE_BICYCLE_1ADT_38", "SIM_FARE_BICYCLE_ONLY_38", "SIM_NHF_FARE_EMPTY_SECTIONS_SRCH_38", "SIM_NHF_FARE_NO_SECTION_TRIPIDS_38", "SIM_NHF_FARE_EMPTY_SECTIONS_TRIPIDS_38", "SIM_OFFER_OPTION_DISCOVERY_38", "SIM_EXCHANGE_OVERRULE_TECHNICAL_FAILURE_1ADT_38", "SIM_SALE_YOUNG_CHILD_38", "SIM_OFFER_PROBE_PRODUCT_SELECTION_CODE_38", "SIM_TRIP_PROBE_ARRIVAL_TIME_38", "SIM_FARE_FIRST_1ADT_38", "SIM_FARE_CARD_1ADT_38", "SIM_FARE_FAMILY_38", "SIM_FARE_BICYCLE_ADMISSION_38", "SIM_FARE_GROUP_6ADT_38", "SIM_FARE_TRANSIT_1ADT_38", "SIM_FARE_ROUTES_1ADT_38", "SIM_FARE_REFUND_NON_FLEX_1ADT_38", "SIM_FARE_REAL_FORM_1ADT_38", "SIM_FARE_NEARBY_STOP_SRCH_1ADT_38", "SIM_NONTRIP_PLACES_1ADT_38", "SIM_NONTRIP_PLACES_LOOKUP_1ADT_38", "SIM_NONTRIP_ZONES_1ADT_38", "SIM_NONTRIP_PROBE_TAG_PASS_38", "SIM_NONTRIP_PROBE_TAG_SINGLE_RIDE_38", "SIM_NONTRIP_PRODUCT_CODE_1ADT_38", "SIM_NONTRIP_REFUND_1ADT_38", "SIM_NONTRIP_EXCHANGE_1ADT_38", "SIM_NONTRIP_TICKET_LOST_1ADT_38", "SIM_NONTRIP_CARD_LOST_1ADT_38", "SIM_NHF_NONTRIP_CARD_LOST_UNKNOWN_1ADT_38", "SIM_NONTRIP_NUTS_1ADT_38", "SIM_NHF_NONTRIP_NUTS_UNKNOWN_1ADT_38", "SIM_NONTRIP_SALE_TAG_SINGLE_RIDE_1ADT_38", "SIM_NONTRIP_SALE_TAG_PASS_1ADT_38", "SIM_NONTRIP_SALE_TAG_MULTI_RIDE_1ADT_38", "SIM_NONTRIP_OFFER_OPTION_DISCOVERY_PLACES_38", "SIM_NONTRIP_OFFER_OPTION_DISCOVERY_ZONES_38", "SIM_FARE_NONTRIP_ZONE_1ADT_38", "SIM_FARE_NONTRIP_NUTS_1ADT_38", "SIM_FARE_NONTRIP_PLACES_1ADT_38"],
+  "scenariosToRun": ["SIM_SALE_SEARCH_1ADT_38", "SIM_SALE_SEARCH_2ADT_SAVER_38", "SIM_RETURN_SEPARATE_1ADT_38", "SIM_RETURN_COMBINED_1ADT_38", "SIM_REFUND_RETURN_1ADT_38", "SIM_REFUND_INBOUND_1ADT_38", "SIM_REFUND_OVERRULE_CONNECTION_BROKEN_38", "SIM_REFUND_OVERRULE_PAYMENT_FAILURE_38", "SIM_REFUND_OVERRULE_SALES_STAFF_ERROR_38", "SIM_REFUND_OVERRULE_TECHNICAL_FAILURE_38", "SIM_REFUND_OVERRULE_REFUSED_38", "SIM_SALE_CARD_25_1ADT_38", "SIM_SALE_CARD_50_2ADT_38", "SIM_SALE_CARD_STUDENT_1YTH_38", "SIM_SALE_PRODUCT_TRAIN_BOUND_1ADT_38", "SIM_SALE_PRODUCT_ALL_DAY_1ADT_38", "SIM_SALE_PRODUCT_FLEXI_SAVER_1ADT_38", "SIM_GROUP_WEEKEND_2ADT_2CHD_38", "SIM_GROUP_WEEKEND_RETURN_1ADT_2CHD_38", "SIM_GROUP_6ADT_38", "SIM_GROUP_WEEKEND_6PAX_ABSENT_38", "SIM_GROUP_WEEKEND_3ADT_ABSENT_38", "SIM_SALE_CLASS_PER_LEG_1ADT_38", "SIM_SALE_RESERVATION_MANDATORY_2ADT_38", "SIM_SALE_RESERVATION_SELECTION_2ADT_38", "SIM_SALE_RESERVATION_PLACE_SELECTION_2ADT_38", "SIM_SALE_RESERVATION_ADD_LATER_2ADT_38", "SIM_SALE_BY_TRIP_ID_1ADT_38", "SIM_SALE_BY_TRIP_ID_TRAIN_1ADT_38", "SIM_SALE_BY_TRIP_ID_UNKNOWN_38", "SIM_SALE_DOCUMENTS_RETURN_1ADT_38", "SIM_REFUND_RECEIPT_RETURN_1ADT_38", "SIM_SALE_IDEMPOTENCY_1ADT_38", "SIM_EXCHANGE_1ADT_38", "SIM_EXCHANGE_DELETE_1ADT_38", "SIM_EXCHANGE_OTHER_ROUTE_1ADT_38", "SIM_EXCHANGE_OTHER_DAY_1ADT_38", "SIM_REFUND_DELETE_1ADT_38", "SIM_REFUND_ONLY_OFFER_1ADT_38", "SIM_NHF_EXPIRED_OFFER_38", "SIM_NHF_EXPIRED_BOOKING_38", "SIM_NHF_EXPIRED_REFUND_OFFER_38", "SIM_NHF_EXPIRED_CHAIN_SEATMAP_38", "SIM_NHF_EXPIRED_EXCHANGE_OFFER_38", "SIM_NHF_EXPIRED_OFFER_CLOCK_BEHIND_38", "SIM_NHF_EXPIRED_BOOKING_CLOCK_BEHIND_38", "SIM_NHF_EXPIRED_OFFER_CLOCK_AHEAD_38", "SIM_VARIANT_PER_PASSENGER_2ADT_38", "SIM_VARIANT_PER_PASSENGER_REFUND_PAX_2ADT_38", "SIM_VARIANT_REORDERED_2ADT_38", "SIM_VARIANT_MINIMAL_2ADT_38", "SIM_RI_AUTOFEED_1ADT_38", "SIM_NHF_RI_OMIT_1ADT_38", "SIM_NHF_RI_INVALID_1ADT_38", "SIM_PURCHASER_DEFERRED_1ADT_38", "SIM_NHF_PURCHASER_INVALID_1ADT_38", "SIM_NHF_PURCHASER_INVALID_AT_BOOKING_1ADT_38", "SIM_REFUND_COMBINED_RETURN_1ADT_38", "SIM_REFUND_COMBINED_INBOUND_1ADT_38", "SIM_REFUND_COMBINED_OVERRULE_TECHNICAL_FAILURE_38", "SIM_REFUND_COMBINED_RECEIPT_1ADT_38", "SIM_SALE_CARD_STUDENT_RETURN_1YTH_38", "SIM_SALE_PRODUCT_ALL_DAY_RETURN_1ADT_38", "SIM_VARIANT_MAIN_PASSENGER_2ADT_38", "SIM_REFUND_PAX_2ADT_38", "SIM_REFUND_LEG_1ADT_38", "SIM_SALE_MAX_PASSENGERS_38", "SIM_NHF_TOO_MANY_PASSENGERS_38", "SIM_REFUND_PAX_THIRD_19PAX_38", "SIM_NHF_REFUND_AGAIN_38", "SIM_NHF_EXCHANGE_REFUNDED_38", "SIM_NHF_CONFIRM_AGAIN_38", "SIM_SALE_ACCENTED_NAMES_38", "SIM_NHF_NO_PASSENGER_38", "SIM_SALE_AT_SALES_HORIZON_38", "SIM_NHF_BEYOND_SALES_HORIZON_38", "SIM_NHF_DEPARTURE_IN_PAST_38", "SIM_SALE_AGE_LIMITS_38", "SIM_SALE_SEARCH_TRAIN_FILTER_1ADT_38", "SIM_SALE_CLASS_PER_LEG_NOT_OFFERED_1ADT_38", "SIM_SALE_SEAT_PREFERENCE_1ADT_38", "SIM_SALE_SEAT_PREFERENCES_FLOW_2ADT_38", "SIM_VARIANT_IGNORES_PREFERENCES_1ADT_38", "SIM_SALE_NAMED_PLACE_2ADT_38", "SIM_SALE_NAMED_PLACE_FEE_1ADT_38", "SIM_SALE_NAMED_COMPARTMENT_2ADT_38", "SIM_SALE_NEARBY_PLACE_2ADT_38", "SIM_VARIANT_IGNORES_REFERENCE_1ADT_38", "SIM_SALE_NAMED_PLACE_ADD_LATER_2ADT_38", "SIM_SALE_NEARBY_PLACE_ADD_LATER_2ADT_38", "SIM_SALE_SEAT_PREFERENCES_ADD_LATER_2ADT_38", "SIM_SALE_NEARBY_PLACE_AUTO_2ADT_38", "SIM_SALE_NEARBY_PLACE_AUTO_1ADT_38", "SIM_SALE_NEARBY_PLACE_AUTO_ADD_LATER_2ADT_38", "SIM_OFFER_PROBE_TRAVEL_CLASS_FIRST_38", "SIM_OFFER_PROBE_SERVICE_CLASS_HIGH_38", "SIM_OFFER_PROBE_FLEXIBILITY_NON_FLEXIBLE_38", "SIM_OFFER_PROBE_OFFER_PARTS_ADMISSION_38", "SIM_OFFER_PROBE_OFFER_MODE_INDIVIDUAL_38", "SIM_OFFER_PROBE_COMBINATION_38", "SIM_OFFER_PROBE_PRODUCT_TAG_ADMISSION_POINT2POINT_38", "SIM_OFFER_PROBE_PRODUCT_SELECTION_TAG_38", "SIM_TRIP_PROBE_VIA_38", "SIM_TRIP_PROBE_TRANSFER_LIMIT_0_38", "SIM_TRIP_PROBE_NOT_VIA_38", "SIM_OFFER_PROBE_NOT_DECLARED_38", "SIM_CURRENCY_EUR_REFUND_RETURN_1ADT_38", "SIM_CURRENCY_EUR_EXCHANGE_1ADT_38", "SIM_CURRENCY_DEFAULT_1ADT_38", "SIM_NHF_CURRENCY_NOT_SOLD_38", "SIM_VARIANT_REFUSES_BARE_PLACE_SELECTION_1ADT_38", "SIM_VARIANT_ONE_FULFILLMENT_PER_REFUND_1ADT_38", "SIM_VARIANT_BOOKING_WITHOUT_FULFILLMENTS_REFUND_1ADT_38", "SIM_VARIANT_BOOKING_WITHOUT_FULFILLMENTS_FARE_REFUND_1ADT_38", "SIM_VARIANT_BOOKING_WITHOUT_FULFILLMENTS_EXCHANGE_1ADT_38", "SIM_VARIANT_BOOKING_WITHOUT_TRIP_1ADT_38", "SIM_VARIANT_BOOKING_PRICE_CHANGE_1ADT_38", "SIM_FARE_SPEC_1ADT_38", "SIM_FARE_SPEC_FREE_CHILD_38", "SIM_FARE_SRCH_1ADT_38", "SIM_FARE_TRIPIDS_1ADT_38", "SIM_NHF_FARE_UNASKED_38", "SIM_NHF_FARE_NO_SECTION_SRCH_38", "SIM_NHF_FARE_NO_SECTION_SPEC_38", "SIM_NHF_FARE_EMPTY_SECTIONS_38", "SIM_FARE_REFUND_1ADT_38", "SIM_FARE_REFUND_SRCH_1ADT_38", "SIM_FARE_REFUND_TRIPIDS_1ADT_38", "SIM_FARE_REFUND_FEE_1ADT_38", "SIM_FARE_REFUND_COMBINING_1ADT_38", "SIM_FARE_BICYCLE_1ADT_38", "SIM_FARE_BICYCLE_ONLY_38", "SIM_NHF_FARE_EMPTY_SECTIONS_SRCH_38", "SIM_NHF_FARE_NO_SECTION_TRIPIDS_38", "SIM_NHF_FARE_EMPTY_SECTIONS_TRIPIDS_38", "SIM_OFFER_OPTION_DISCOVERY_38", "SIM_EXCHANGE_OVERRULE_TECHNICAL_FAILURE_1ADT_38", "SIM_SALE_YOUNG_CHILD_38", "SIM_OFFER_PROBE_PRODUCT_SELECTION_CODE_38", "SIM_TRIP_PROBE_ARRIVAL_TIME_38", "SIM_FARE_FIRST_1ADT_38", "SIM_FARE_CARD_1ADT_38", "SIM_FARE_FAMILY_38", "SIM_FARE_BICYCLE_ADMISSION_38", "SIM_FARE_GROUP_6ADT_38", "SIM_FARE_TRANSIT_1ADT_38", "SIM_FARE_ROUTES_1ADT_38", "SIM_FARE_REFUND_NON_FLEX_1ADT_38", "SIM_FARE_REAL_FORM_1ADT_38", "SIM_FARE_NEARBY_STOP_SRCH_1ADT_38", "SIM_NONTRIP_PLACES_1ADT_38", "SIM_NONTRIP_PLACES_LOOKUP_1ADT_38", "SIM_NONTRIP_ZONES_1ADT_38", "SIM_NONTRIP_PROBE_TAG_PASS_38", "SIM_NONTRIP_PROBE_TAG_SINGLE_RIDE_38", "SIM_NONTRIP_PRODUCT_CODE_1ADT_38", "SIM_NONTRIP_REFUND_1ADT_38", "SIM_NONTRIP_EXCHANGE_1ADT_38", "SIM_NONTRIP_TICKET_LOST_1ADT_38", "SIM_NONTRIP_CARD_LOST_1ADT_38", "SIM_NHF_NONTRIP_CARD_LOST_UNKNOWN_1ADT_38", "SIM_NONTRIP_NUTS_1ADT_38", "SIM_NHF_NONTRIP_NUTS_UNKNOWN_1ADT_38", "SIM_NONTRIP_SALE_TAG_SINGLE_RIDE_1ADT_38", "SIM_NONTRIP_SALE_TAG_PASS_1ADT_38", "SIM_NONTRIP_SALE_TAG_MULTI_RIDE_1ADT_38", "SIM_NONTRIP_OFFER_OPTION_DISCOVERY_PLACES_38", "SIM_NONTRIP_OFFER_OPTION_DISCOVERY_ZONES_38", "SIM_FARE_NONTRIP_ZONE_1ADT_38", "SIM_FARE_NONTRIP_NUTS_1ADT_38", "SIM_FARE_NONTRIP_PLACES_1ADT_38", "SIM_THROUGH_PRR_1ADT_38", "SIM_THROUGH_AJC_CHAIN_1ADT_38", "SIM_THROUGH_PARTIAL_CHAIN_1ADT_38", "SIM_THROUGH_TAG_RESPLUS_1ADT_38", "SIM_THROUGH_SECTIONS_1ADT_38"],
   "systemInfoParameters": { "coachId": null, "productId": null },
   "knownDeviations": [],
   "scenarios": [
@@ -56329,6 +56329,1096 @@
         "offerMode": null,
         "requestedOfferParts": []
       }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PRR_1ADT_38",
+      "description": "Simulated provider: a through ticket of one carrier, two trains from station 0000011, sold whole under the EU passenger rights regulation: every admission offered and booked states the regulatory condition EU_PRR, and the offer covers both legs. OSDM 3.8.0, for gamma.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.8.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 67,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_AJC_CHAIN_1ADT_38",
+      "description": "Simulated provider: a journey with a partner carrier under an AJC agreement. The provider sells its own train, leg 1 of 2, and states the regulatory conditions EU_PRR and CIT_AJC on it; the partner's train is the partner's to sell. OSDM 3.8.0, for gamma.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.8.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 68,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PARTIAL_CHAIN_1ADT_38",
+      "description": "Simulated provider: a journey of three legs, the provider's train, a partner's train under an AJC agreement, then an urban bus outside any agreement. The provider sells leg 1 of 3, under EU_PRR and CIT_AJC. OSDM 3.8.0, for gamma.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.8.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 69,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_TAG_RESPLUS_1ADT_38",
+      "description": "Simulated provider: a through ticket with a through-ticket tag. Every admission offered from station 0000012 carries RESPLUS, the booking sends it back in its offer selection, as the provider requires, and the booked offer says it. OSDM 3.8.0, for gamma.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.8.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 70,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_SECTIONS_1ADT_38",
+      "description": "Simulated provider: the offer of the sections asked. Of a trip of three trains from station 0000011, the request asks the section from station 0000011 to station 0000014, and the provider offers legs 1 and 2 only, under EU_PRR. OSDM 3.8.0, for gamma.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.8.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "requestedSections": [
+        {
+          "startPlace": "urn:uic:stn:0000011",
+          "endPlace": "urn:uic:stn:0000014"
+        }
+      ],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 71,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_WRONG_THROUGH_TAGS_LOST_38",
+      "description": "Simulated provider, deliberately wrong: the booked offer does not say the through-ticket tag it was booked with. EXPECTED TO FAIL: the booked offer says the through-ticket tags it was booked with. OSDM 3.8.0, for gamma.",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.8.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 70,
+      "passengersListId": 43,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PRR_1ADT_39",
+      "description": "Simulated provider: a through ticket of one carrier, two trains from station 0000011, sold whole under the EU passenger rights regulation: every admission offered and booked states the regulatory condition EU_PRR, and the offer covers both legs. OSDM 3.9.0, for delta (a copy of SIM_THROUGH_PRR_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.9.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 3967,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_AJC_CHAIN_1ADT_39",
+      "description": "Simulated provider: a journey with a partner carrier under an AJC agreement. The provider sells its own train, leg 1 of 2, and states the regulatory conditions EU_PRR and CIT_AJC on it; the partner's train is the partner's to sell. OSDM 3.9.0, for delta (a copy of SIM_THROUGH_AJC_CHAIN_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.9.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 3968,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PARTIAL_CHAIN_1ADT_39",
+      "description": "Simulated provider: a journey of three legs, the provider's train, a partner's train under an AJC agreement, then an urban bus outside any agreement. The provider sells leg 1 of 3, under EU_PRR and CIT_AJC. OSDM 3.9.0, for delta (a copy of SIM_THROUGH_PARTIAL_CHAIN_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.9.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 3969,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_TAG_RESPLUS_1ADT_39",
+      "description": "Simulated provider: a through ticket with a through-ticket tag. Every admission offered from station 0000012 carries RESPLUS, the booking sends it back in its offer selection, as the provider requires, and the booked offer says it. OSDM 3.9.0, for delta (a copy of SIM_THROUGH_TAG_RESPLUS_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.9.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 3970,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_SECTIONS_1ADT_39",
+      "description": "Simulated provider: the offer of the sections asked. Of a trip of three trains from station 0000011, the request asks the section from station 0000011 to station 0000014, and the provider offers legs 1 and 2 only, under EU_PRR. OSDM 3.9.0, for delta (a copy of SIM_THROUGH_SECTIONS_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.9.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "requestedSections": [
+        {
+          "startPlace": "urn:uic:stn:0000011",
+          "endPlace": "urn:uic:stn:0000014"
+        }
+      ],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 3971,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_WRONG_THROUGH_TAGS_LOST_39",
+      "description": "Simulated provider, deliberately wrong: the booked offer does not say the through-ticket tag it was booked with. EXPECTED TO FAIL: the booked offer says the through-ticket tags it was booked with. OSDM 3.9.0, for delta (a copy of SIM_WRONG_THROUGH_TAGS_LOST_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.9.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 3970,
+      "passengersListId": 43,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PRR_1ADT_310",
+      "description": "Simulated provider: a through ticket of one carrier, two trains from station 0000011, sold whole under the EU passenger rights regulation: every admission offered and booked states the regulatory condition EU_PRR, and the offer covers both legs. OSDM 3.10.0, for epsilon (a copy of SIM_THROUGH_PRR_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.10.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31067,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_AJC_CHAIN_1ADT_310",
+      "description": "Simulated provider: a journey with a partner carrier under an AJC agreement. The provider sells its own train, leg 1 of 2, and states the regulatory conditions EU_PRR and CIT_AJC on it; the partner's train is the partner's to sell. OSDM 3.10.0, for epsilon (a copy of SIM_THROUGH_AJC_CHAIN_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.10.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31068,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PARTIAL_CHAIN_1ADT_310",
+      "description": "Simulated provider: a journey of three legs, the provider's train, a partner's train under an AJC agreement, then an urban bus outside any agreement. The provider sells leg 1 of 3, under EU_PRR and CIT_AJC. OSDM 3.10.0, for epsilon (a copy of SIM_THROUGH_PARTIAL_CHAIN_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.10.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31069,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_TAG_RESPLUS_1ADT_310",
+      "description": "Simulated provider: a through ticket with a through-ticket tag. Every admission offered from station 0000012 carries RESPLUS, the booking sends it back in its offer selection, as the provider requires, and the booked offer says it. OSDM 3.10.0, for epsilon (a copy of SIM_THROUGH_TAG_RESPLUS_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.10.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31070,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_SECTIONS_1ADT_310",
+      "description": "Simulated provider: the offer of the sections asked. Of a trip of three trains from station 0000011, the request asks the section from station 0000011 to station 0000014, and the provider offers legs 1 and 2 only, under EU_PRR. OSDM 3.10.0, for epsilon (a copy of SIM_THROUGH_SECTIONS_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.10.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "requestedSections": [
+        {
+          "startPlace": "urn:uic:stn:0000011",
+          "endPlace": "urn:uic:stn:0000014"
+        }
+      ],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31071,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_WRONG_THROUGH_TAGS_LOST_310",
+      "description": "Simulated provider, deliberately wrong: the booked offer does not say the through-ticket tag it was booked with. EXPECTED TO FAIL: the booked offer says the through-ticket tags it was booked with. OSDM 3.10.0, for epsilon (a copy of SIM_WRONG_THROUGH_TAGS_LOST_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.10.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31070,
+      "passengersListId": 43,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PRR_1ADT_311",
+      "description": "Simulated provider: a through ticket of one carrier, two trains from station 0000011, sold whole under the EU passenger rights regulation: every admission offered and booked states the regulatory condition EU_PRR, and the offer covers both legs. OSDM 3.11.0, for eta (a copy of SIM_THROUGH_PRR_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.11.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31167,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_AJC_CHAIN_1ADT_311",
+      "description": "Simulated provider: a journey with a partner carrier under an AJC agreement. The provider sells its own train, leg 1 of 2, and states the regulatory conditions EU_PRR and CIT_AJC on it; the partner's train is the partner's to sell. OSDM 3.11.0, for eta (a copy of SIM_THROUGH_AJC_CHAIN_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.11.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31168,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PARTIAL_CHAIN_1ADT_311",
+      "description": "Simulated provider: a journey of three legs, the provider's train, a partner's train under an AJC agreement, then an urban bus outside any agreement. The provider sells leg 1 of 3, under EU_PRR and CIT_AJC. OSDM 3.11.0, for eta (a copy of SIM_THROUGH_PARTIAL_CHAIN_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.11.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31169,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_TAG_RESPLUS_1ADT_311",
+      "description": "Simulated provider: a through ticket with a through-ticket tag. Every admission offered from station 0000012 carries RESPLUS, the booking sends it back in its offer selection, as the provider requires, and the booked offer says it. OSDM 3.11.0, for eta (a copy of SIM_THROUGH_TAG_RESPLUS_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.11.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31170,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_SECTIONS_1ADT_311",
+      "description": "Simulated provider: the offer of the sections asked. Of a trip of three trains from station 0000011, the request asks the section from station 0000011 to station 0000014, and the provider offers legs 1 and 2 only, under EU_PRR. OSDM 3.11.0, for eta (a copy of SIM_THROUGH_SECTIONS_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.11.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "requestedSections": [
+        {
+          "startPlace": "urn:uic:stn:0000011",
+          "endPlace": "urn:uic:stn:0000014"
+        }
+      ],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31171,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_WRONG_THROUGH_TAGS_LOST_311",
+      "description": "Simulated provider, deliberately wrong: the booked offer does not say the through-ticket tag it was booked with. EXPECTED TO FAIL: the booked offer says the through-ticket tags it was booked with. OSDM 3.11.0, for eta (a copy of SIM_WRONG_THROUGH_TAGS_LOST_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.11.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31170,
+      "passengersListId": 43,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PRR_1ADT_312",
+      "description": "Simulated provider: a through ticket of one carrier, two trains from station 0000011, sold whole under the EU passenger rights regulation: every admission offered and booked states the regulatory condition EU_PRR, and the offer covers both legs. OSDM 3.12.0, for zeta (a copy of SIM_THROUGH_PRR_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31267,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_AJC_CHAIN_1ADT_312",
+      "description": "Simulated provider: a journey with a partner carrier under an AJC agreement. The provider sells its own train, leg 1 of 2, and states the regulatory conditions EU_PRR and CIT_AJC on it; the partner's train is the partner's to sell. OSDM 3.12.0, for zeta (a copy of SIM_THROUGH_AJC_CHAIN_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31268,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_PARTIAL_CHAIN_1ADT_312",
+      "description": "Simulated provider: a journey of three legs, the provider's train, a partner's train under an AJC agreement, then an urban bus outside any agreement. The provider sells leg 1 of 3, under EU_PRR and CIT_AJC. OSDM 3.12.0, for zeta (a copy of SIM_THROUGH_PARTIAL_CHAIN_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR", "CIT_AJC"],
+      "coveredLegs": [1],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31269,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_TAG_RESPLUS_1ADT_312",
+      "description": "Simulated provider: a through ticket with a through-ticket tag. Every admission offered from station 0000012 carries RESPLUS, the booking sends it back in its offer selection, as the provider requires, and the booked offer says it. OSDM 3.12.0, for zeta (a copy of SIM_THROUGH_TAG_RESPLUS_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31270,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_THROUGH_SECTIONS_1ADT_312",
+      "description": "Simulated provider: the offer of the sections asked. Of a trip of three trains from station 0000011, the request asks the section from station 0000011 to station 0000014, and the provider offers legs 1 and 2 only, under EU_PRR. OSDM 3.12.0, for zeta (a copy of SIM_THROUGH_SECTIONS_1ADT_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "regulatoryConditions": ["EU_PRR"],
+      "coveredLegs": [1,2],
+      "requestedSections": [
+        {
+          "startPlace": "urn:uic:stn:0000011",
+          "endPlace": "urn:uic:stn:0000014"
+        }
+      ],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31271,
+      "passengersListId": 1,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
+    },
+    {
+      "collection": "OTST_V2.0.1_RFND_EXCH_ALL",
+      "loggingType": "INFO",
+      "code": "SIM_WRONG_THROUGH_TAGS_LOST_312",
+      "description": "Simulated provider, deliberately wrong: the booked offer does not say the through-ticket tag it was booked with. EXPECTED TO FAIL: the booked offer says the through-ticket tags it was booked with. OSDM 3.12.0, for zeta (a copy of SIM_WRONG_THROUGH_TAGS_LOST_38, #914).",
+      "scenarioType": "SALE",
+      "scenarioAction": null,
+      "osdmVersion": "3.12.0",
+      "desiredFlexibility": "FULL_FLEXIBLE",
+      "throughTicketTags": ["RESPLUS"],
+      "sendThroughTicketTags": true,
+      "coveredLegs": [1,2],
+      "overruleCode": null,
+      "salesFlowActions": {
+        "patchPassengers": true,
+        "placeSelection": false,
+        "addAncillary": false,
+        "getBooking": false,
+        "deleteAncillary": false
+      },
+      "placeSelectionMode": null,
+      "tripRequirementId": 31270,
+      "passengersListId": 43,
+      "purchaserListId": 1,
+      "requestedFulfillmentOptionsListId": 1,
+      "offerSearchCriteriaListId": 1,
+      "shared": true,
+      "version": "1.0",
+      "offerSearchCriteria": {
+        "serviceClass": [],
+        "travelClass": [],
+        "flexibilities": [],
+        "offerMode": null,
+        "requestedOfferParts": []
+      }
     }
   ],
   "offerSearchCriteriaList": [
@@ -60617,6 +61707,841 @@
         "description": "Non-trip offers (#1437) in zone SIM-OPTIONS (Optionville), where the simulator ignores, refuses or gives no offer for some optional parameters (requestOptions.nonTripZone)"
       },
       "description": "On eta's carrier (a copy of trip 55, #1022)."
+    },
+    {
+      "id": 67,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:gamma",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:gamma",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of one carrier: InterCity from station 0000011, from which the simulator sells under the EU passenger rights regulation, to station 0000013, then a regional train to station 0000014 (#1643)"
+    },
+    {
+      "id": 68,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:gamma",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        }
+      ],
+      "description": "Simulated through trip with a partner: InterCity from station 0000015 to station 0000016, then a Regional Express of Meridian Rail, the partner carrier with an AJC agreement, to station 0000017 (#1643)"
+    },
+    {
+      "id": 69,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:gamma",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        },
+        {
+          "origin": "urn:uic:stn:0000017",
+          "destination": "urn:uic:stn:0000018",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:00:00+01:00",
+          "vehicleNumber": "17",
+          "operatorCode": "urn:x_osdm_simulator:carrier:citybus",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:BUS",
+          "productCategoryName": "Bus",
+          "productCategoryShortName": "BUS"
+        }
+      ],
+      "description": "Simulated through trip of three legs: InterCity from station 0000015 to station 0000016, a Regional Express of Meridian Rail (AJC agreement) to station 0000017, then a bus of Citybus, which has no agreement, to station 0000018 (#1643)"
+    },
+    {
+      "id": 70,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000012",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1213",
+          "operatorCode": "urn:x_osdm_simulator:carrier:gamma",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:gamma",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip with a tag: InterCity from station 0000012, from which the simulator offers with the through-ticket tag RESPLUS, to station 0000013, then a regional train to station 0000014 (#1643)"
+    },
+    {
+      "id": 71,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:gamma",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:gamma",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        },
+        {
+          "origin": "urn:uic:stn:0000014",
+          "destination": "urn:uic:stn:0000019",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:40:00+01:00",
+          "vehicleNumber": "1419",
+          "operatorCode": "urn:x_osdm_simulator:carrier:gamma",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of three trains of one carrier: InterCity from station 0000011 to station 0000013, then regional trains to station 0000014 and to station 0000019 (#1643)"
+    },
+    {
+      "id": 3967,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of one carrier: InterCity from station 0000011, from which the simulator sells under the EU passenger rights regulation, to station 0000013, then a regional train to station 0000014 (#1643). On delta's carrier (a copy of trip 67, #1022)."
+    },
+    {
+      "id": 3968,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        }
+      ],
+      "description": "Simulated through trip with a partner: InterCity from station 0000015 to station 0000016, then a Regional Express of Meridian Rail, the partner carrier with an AJC agreement, to station 0000017 (#1643). On delta's carrier (a copy of trip 68, #1022)."
+    },
+    {
+      "id": 3969,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        },
+        {
+          "origin": "urn:uic:stn:0000017",
+          "destination": "urn:uic:stn:0000018",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:00:00+01:00",
+          "vehicleNumber": "17",
+          "operatorCode": "urn:x_osdm_simulator:carrier:citybus",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:BUS",
+          "productCategoryName": "Bus",
+          "productCategoryShortName": "BUS"
+        }
+      ],
+      "description": "Simulated through trip of three legs: InterCity from station 0000015 to station 0000016, a Regional Express of Meridian Rail (AJC agreement) to station 0000017, then a bus of Citybus, which has no agreement, to station 0000018 (#1643). On delta's carrier (a copy of trip 69, #1022)."
+    },
+    {
+      "id": 3970,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000012",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1213",
+          "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip with a tag: InterCity from station 0000012, from which the simulator offers with the through-ticket tag RESPLUS, to station 0000013, then a regional train to station 0000014 (#1643). On delta's carrier (a copy of trip 70, #1022)."
+    },
+    {
+      "id": 3971,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        },
+        {
+          "origin": "urn:uic:stn:0000014",
+          "destination": "urn:uic:stn:0000019",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:40:00+01:00",
+          "vehicleNumber": "1419",
+          "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of three trains of one carrier: InterCity from station 0000011 to station 0000013, then regional trains to station 0000014 and to station 0000019 (#1643). On delta's carrier (a copy of trip 71, #1022)."
+    },
+    {
+      "id": 31067,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:epsilon",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:epsilon",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of one carrier: InterCity from station 0000011, from which the simulator sells under the EU passenger rights regulation, to station 0000013, then a regional train to station 0000014 (#1643). On epsilon's carrier (a copy of trip 67, #1022)."
+    },
+    {
+      "id": 31068,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:epsilon",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        }
+      ],
+      "description": "Simulated through trip with a partner: InterCity from station 0000015 to station 0000016, then a Regional Express of Meridian Rail, the partner carrier with an AJC agreement, to station 0000017 (#1643). On epsilon's carrier (a copy of trip 68, #1022)."
+    },
+    {
+      "id": 31069,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:epsilon",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        },
+        {
+          "origin": "urn:uic:stn:0000017",
+          "destination": "urn:uic:stn:0000018",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:00:00+01:00",
+          "vehicleNumber": "17",
+          "operatorCode": "urn:x_osdm_simulator:carrier:citybus",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:BUS",
+          "productCategoryName": "Bus",
+          "productCategoryShortName": "BUS"
+        }
+      ],
+      "description": "Simulated through trip of three legs: InterCity from station 0000015 to station 0000016, a Regional Express of Meridian Rail (AJC agreement) to station 0000017, then a bus of Citybus, which has no agreement, to station 0000018 (#1643). On epsilon's carrier (a copy of trip 69, #1022)."
+    },
+    {
+      "id": 31070,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000012",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1213",
+          "operatorCode": "urn:x_osdm_simulator:carrier:epsilon",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:epsilon",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip with a tag: InterCity from station 0000012, from which the simulator offers with the through-ticket tag RESPLUS, to station 0000013, then a regional train to station 0000014 (#1643). On epsilon's carrier (a copy of trip 70, #1022)."
+    },
+    {
+      "id": 31071,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:epsilon",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:epsilon",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        },
+        {
+          "origin": "urn:uic:stn:0000014",
+          "destination": "urn:uic:stn:0000019",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:40:00+01:00",
+          "vehicleNumber": "1419",
+          "operatorCode": "urn:x_osdm_simulator:carrier:epsilon",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of three trains of one carrier: InterCity from station 0000011 to station 0000013, then regional trains to station 0000014 and to station 0000019 (#1643). On epsilon's carrier (a copy of trip 71, #1022)."
+    },
+    {
+      "id": 31167,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of one carrier: InterCity from station 0000011, from which the simulator sells under the EU passenger rights regulation, to station 0000013, then a regional train to station 0000014 (#1643). On eta's carrier (a copy of trip 67, #1022)."
+    },
+    {
+      "id": 31168,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        }
+      ],
+      "description": "Simulated through trip with a partner: InterCity from station 0000015 to station 0000016, then a Regional Express of Meridian Rail, the partner carrier with an AJC agreement, to station 0000017 (#1643). On eta's carrier (a copy of trip 68, #1022)."
+    },
+    {
+      "id": 31169,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        },
+        {
+          "origin": "urn:uic:stn:0000017",
+          "destination": "urn:uic:stn:0000018",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:00:00+01:00",
+          "vehicleNumber": "17",
+          "operatorCode": "urn:x_osdm_simulator:carrier:citybus",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:BUS",
+          "productCategoryName": "Bus",
+          "productCategoryShortName": "BUS"
+        }
+      ],
+      "description": "Simulated through trip of three legs: InterCity from station 0000015 to station 0000016, a Regional Express of Meridian Rail (AJC agreement) to station 0000017, then a bus of Citybus, which has no agreement, to station 0000018 (#1643). On eta's carrier (a copy of trip 69, #1022)."
+    },
+    {
+      "id": 31170,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000012",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1213",
+          "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip with a tag: InterCity from station 0000012, from which the simulator offers with the through-ticket tag RESPLUS, to station 0000013, then a regional train to station 0000014 (#1643). On eta's carrier (a copy of trip 70, #1022)."
+    },
+    {
+      "id": 31171,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        },
+        {
+          "origin": "urn:uic:stn:0000014",
+          "destination": "urn:uic:stn:0000019",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:40:00+01:00",
+          "vehicleNumber": "1419",
+          "operatorCode": "urn:x_osdm_simulator:carrier:eta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of three trains of one carrier: InterCity from station 0000011 to station 0000013, then regional trains to station 0000014 and to station 0000019 (#1643). On eta's carrier (a copy of trip 71, #1022)."
+    },
+    {
+      "id": 31267,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of one carrier: InterCity from station 0000011, from which the simulator sells under the EU passenger rights regulation, to station 0000013, then a regional train to station 0000014 (#1643). On zeta's carrier (a copy of trip 67, #1022)."
+    },
+    {
+      "id": 31268,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        }
+      ],
+      "description": "Simulated through trip with a partner: InterCity from station 0000015 to station 0000016, then a Regional Express of Meridian Rail, the partner carrier with an AJC agreement, to station 0000017 (#1643). On zeta's carrier (a copy of trip 68, #1022)."
+    },
+    {
+      "id": 31269,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000015",
+          "destination": "urn:uic:stn:0000016",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1516",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000016",
+          "destination": "urn:uic:stn:0000017",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1617",
+          "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+          "productCategoryName": "Regional Express",
+          "productCategoryShortName": "RE"
+        },
+        {
+          "origin": "urn:uic:stn:0000017",
+          "destination": "urn:uic:stn:0000018",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:00:00+01:00",
+          "vehicleNumber": "17",
+          "operatorCode": "urn:x_osdm_simulator:carrier:citybus",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:BUS",
+          "productCategoryName": "Bus",
+          "productCategoryShortName": "BUS"
+        }
+      ],
+      "description": "Simulated through trip of three legs: InterCity from station 0000015 to station 0000016, a Regional Express of Meridian Rail (AJC agreement) to station 0000017, then a bus of Citybus, which has no agreement, to station 0000018 (#1643). On zeta's carrier (a copy of trip 69, #1022)."
+    },
+    {
+      "id": 31270,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000012",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1213",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip with a tag: InterCity from station 0000012, from which the simulator offers with the through-ticket tag RESPLUS, to station 0000013, then a regional train to station 0000014 (#1643). On zeta's carrier (a copy of trip 70, #1022)."
+    },
+    {
+      "id": 31271,
+      "tripType": "SPECIFICATION",
+      "legs": [
+        {
+          "origin": "urn:uic:stn:0000011",
+          "destination": "urn:uic:stn:0000013",
+          "startDatetime": "%TRIP_DATE%T08:00:00+01:00",
+          "endDatetime": "%TRIP_DATE%T09:00:00+01:00",
+          "vehicleNumber": "1113",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+          "productCategoryName": "InterCity",
+          "productCategoryShortName": "IC"
+        },
+        {
+          "origin": "urn:uic:stn:0000013",
+          "destination": "urn:uic:stn:0000014",
+          "startDatetime": "%TRIP_DATE%T09:20:00+01:00",
+          "endDatetime": "%TRIP_DATE%T10:20:00+01:00",
+          "vehicleNumber": "1314",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        },
+        {
+          "origin": "urn:uic:stn:0000014",
+          "destination": "urn:uic:stn:0000019",
+          "startDatetime": "%TRIP_DATE%T10:40:00+01:00",
+          "endDatetime": "%TRIP_DATE%T11:40:00+01:00",
+          "vehicleNumber": "1419",
+          "operatorCode": "urn:x_osdm_simulator:carrier:zeta",
+          "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+          "productCategoryName": "Regional",
+          "productCategoryShortName": "R"
+        }
+      ],
+      "description": "Simulated through trip of three trains of one carrier: InterCity from station 0000011 to station 0000013, then regional trains to station 0000014 and to station 0000019 (#1643). On zeta's carrier (a copy of trip 71, #1022)."
     }
   ],
   "purchaserList": [
@@ -62533,6 +64458,24 @@
           "dateOfBirth": "1990-01-15",
           "firstName": "Alex",
           "lastName": "Simvariant-Booking-Price-Change",
+          "phoneNumber": "+33199000001",
+          "email": "alex.example@example.org",
+          "gender": "X",
+          "updateFirstName": "Alexis",
+          "updatePhoneNumber": "+33199000002",
+          "updateEmail": "alexis.sample@example.org",
+          "type": "PERSON"
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "passengers": [
+        {
+          "reference": "00001",
+          "dateOfBirth": "1990-01-15",
+          "firstName": "Alex",
+          "lastName": "Simvariant-Wrong-Through-Tags-Lost",
           "phoneNumber": "+33199000001",
           "email": "alex.example@example.org",
           "gender": "X",

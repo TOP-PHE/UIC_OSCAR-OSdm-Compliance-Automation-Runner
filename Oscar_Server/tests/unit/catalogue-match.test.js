@@ -127,6 +127,47 @@ describe('adaptReferenceScenario', () => {
   });
 });
 
+// #1643: a through ticket's journey is the simulator's; the copy says what to look at on the provider's.
+describe('a through ticket, adapted (#1643)', () => {
+  const JOURNEY = 'the chosen journey must be one the provider sells as a through ticket (EU_PRR, CIT_AJC); the legs its offer must cover (coveredLegs) are kept on a journey of as many legs as the simulator\'s, and left out on another';
+  const SECTION = 'the provider must offer the section asked of the chosen journey, and no leg outside it (requestedSections)';
+  const FARES = 'the provider must sell fares for the section asked on the chosen trip (requestedSections)';
+  const through = { code: 'T', regulatoryConditions: ['EU_PRR', 'CIT_AJC'], coveredLegs: [1] };
+  const sections = [{ startPlace: 'urn:uic:stn:0000011', endPlace: 'urn:uic:stn:0000014' }];
+
+  test('the journey is to check, with the values the scenario expects', () => {
+    const r = adaptReferenceScenario(through, { trip: 'SPECIFICATION', legs: 2, passengers: 1, throughTicket: ['EU_PRR', 'CIT_AJC'] }, {});
+    expect(r).toEqual({ scenario: through, toComplete: [], toCheck: [JOURNEY] });
+    expect(r.scenario).not.toBe(through);
+    expect(adaptReferenceScenario(through, { throughTicket: ['RESPLUS'] }, {}).toCheck).toEqual([JOURNEY.replace('EU_PRR, CIT_AJC', 'RESPLUS')]);
+  });
+
+  test('a scenario that needs none gets no such line', () => {
+    for (const needs of [{}, { throughTicket: [] }, { throughTicket: null }, { throughTicket: 'EU_PRR' }, undefined]) {
+      expect(adaptReferenceScenario({ code: 'S' }, needs, {}).toCheck).toEqual([]);
+    }
+  });
+
+  test('a section asked of a through ticket is said in its own words, a fare\'s section as before', () => {
+    const asked = { ...through, requestedSections: sections };
+    expect(adaptReferenceScenario(asked, { throughTicket: ['EU_PRR', 'CIT_AJC'] }, {}).toCheck).toEqual([JOURNEY, SECTION]);
+    expect(adaptReferenceScenario({ code: 'F', requestedSections: sections }, {}, {}).toCheck).toEqual([FARES]);
+    expect(adaptReferenceScenario({ code: 'F', requestedSections: sections }, { throughTicket: [] }, {}).toCheck).toEqual([FARES]);
+    expect(adaptReferenceScenario({ ...through, requestedSections: [] }, { throughTicket: ['EU_PRR'] }, {}).toCheck).toHaveLength(1);
+  });
+
+  test('the five reference scenarios say it, the sections one twice; no other entry does', () => {
+    const entries = catalogueFor(catalogue, simulator, {});
+    const { notes } = adaptCatalogueDatafile(catalogueDatafile(catalogue, simulator), entries, {});
+    const said = Object.entries(notes).filter(([, n]) => n.toCheck.some(line => /through ticket|section asked of the chosen journey/.test(line)));
+    expect(said.map(([code, n]) => [code, n.toCheck.length]).sort()).toEqual([
+      ['OTST_THROUGH_AJC_CHAIN_1ADT', 1], ['OTST_THROUGH_PARTIAL_CHAIN_1ADT', 1], ['OTST_THROUGH_PRR_1ADT', 1],
+      ['OTST_THROUGH_SECTIONS_1ADT', 2], ['OTST_THROUGH_TAG_RESPLUS_1ADT', 1]]);
+    expect(notes.OTST_THROUGH_SECTIONS_1ADT.toCheck).toEqual([JOURNEY.replace('EU_PRR, CIT_AJC', 'EU_PRR'), SECTION]);
+    expect(notes.OTST_FARE_SPEC_1ADT.toCheck).toContain(FARES);
+  });
+});
+
 describe('the catalogue, adapted', () => {
   test('every reference scenario is adapted, and nothing of the simulator\'s overrule codes stays undeclared', () => {
     const entries = catalogueFor(catalogue, simulator, {});

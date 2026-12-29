@@ -102,13 +102,24 @@ describe('#809 a trip specification names its carrier, or says why it cannot', (
         if (id != null) usedBy.set(id, new Set([...(usedBy.get(id) || []), carrierOf.get(s.osdmVersion)]));
       }
     }
+    // #1643: a leg of a through trip may be run by a partner of that provider, never the first leg.
+    const partnersOf = new Map(providers.map((p) => [p.carrier.ref, new Set((p.throughTickets?.partners || []).map((partner) => partner.ref))]));
     const trips = file.tripRequirements.filter((t) => t.tripType === 'SPECIFICATION');
     expect(trips.length).toBeGreaterThan(17);
+    const partnerLegs = new Map();
     for (const trip of trips) {
       expect(usedBy.get(trip.id)?.size).toBe(1);
       const [own] = usedBy.get(trip.id);
-      for (const leg of trip.legs) expect(leg.operatorCode).toBe(own);
+      expect(trip.legs[0].operatorCode).toBe(own);
+      for (const leg of trip.legs) {
+        if (partnersOf.get(own).has(leg.operatorCode)) partnerLegs.set(own, (partnerLegs.get(own) || 0) + 1);
+        else expect(leg.operatorCode).toBe(own);
+      }
     }
+    // The two chains of each provider from OSDM 3.8: one partner's leg, and two.
+    const fromGamma = providers.filter((p) => !['3.6.0', '3.7.0'].includes(p.osdmVersion)).map((p) => p.carrier.ref);
+    expect(fromGamma).toHaveLength(5);
+    expect([...partnerLegs].sort()).toEqual(fromGamma.map((carrier) => [carrier, 3]).sort());
   });
 
   test('the two warnings read the Test Framework\'s words', () => {

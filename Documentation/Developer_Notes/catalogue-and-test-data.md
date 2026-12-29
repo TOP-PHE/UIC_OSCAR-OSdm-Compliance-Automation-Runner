@@ -171,6 +171,32 @@ Reference scenarios and how a copy is placed on a company's Test Data; a full co
   adds to a run list; when the copier's list is "ALL" (`runsAllAfterCopy()`,
   the same reading as `POST /v1/runs`) the report warns that scenarios to
   complete would run. It does not rewrite "ALL" into a list, on purpose.
+- **A through-ticket reference scenario says what it expects, and a copy keeps
+  the legs it names only on a journey of as many legs** (#1643 layer 1, the
+  scenarios' part, 1.11.708 / OTST_V2.0.303). Six `_38` scenarios ride five
+  through trips of gamma (67 to 71: `SIM_THROUGH_…`, and
+  `SIM_WRONG_THROUGH_TAGS_LOST_38` outside the run list). They are copied from
+  3.9 on and never for alpha and beta (`reasonNotPossible()`: the simulator
+  answers a through ticket from OSDM 3.8), and the catalogue rules it the same
+  (`requestVersionOf()`: 3.8 for a scenario with `regulatoryConditions`,
+  `throughTicketTags` or `coveredLegs`; a test holds the two together). A trip
+  copy keeps a partner's carrier, as the copies only replace gamma's own, and
+  so do the references' trains (`namedTrains(resources, carrier, partners)`).
+  A reference declares the regimes its profile gives
+  (`withThroughTickets()`), the checklist having no question for them yet.
+  Five catalogue entries, capability `sale.throughTicket`.
+  **`coveredLegs` counts the legs of the scenario's own trip.**
+  `moveCoveredLegs()` in `scenarioCopy.js` keeps it on a trip of as many legs
+  and removes it on another, where the legs are then not checked; the
+  conditions and the tags still are. `requestedSections` moves as a fare's
+  does (`mappedSections()`): a place in the middle goes to the last but one,
+  which is why the sections scenario asks from the trip's first stop place to
+  its last but one, the first two legs of three. A section that ends at the
+  trip's last stop place stays there on any trip. What Test Data cannot show
+  is said in `toCheck` (`needsToCheck()`; a through ticket's section in its
+  own words in `adaptFareScenario()`): whether the provider sells the chosen
+  journey as a through ticket. No field of the scenario editor writes the
+  three members yet.
 - **Find journeys is a planner over Test Data, never the provider** (#711,
   1.11.270). `public/js/journey-planner.js` (pure; browser global and
   CommonJS, needs `trip-apply.js` first) chains TRAIN services into 2- or

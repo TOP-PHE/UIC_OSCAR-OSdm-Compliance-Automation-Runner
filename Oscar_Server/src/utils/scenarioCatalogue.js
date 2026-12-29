@@ -233,13 +233,16 @@ function minimumVersionOf(requirements) {
 // names the outbound trip (3.7); a named compartment needs
 // PlaceSelection.compartments (3.8, #1027: copied to a 3.6 or 3.7 provider,
 // the booking request did not conform); a product selection needs
-// OfferSearchCriteria.productSelections (3.7, #1266). As
+// OfferSearchCriteria.productSelections (3.7, #1266); a through ticket is
+// tested from 3.8, where CIT_AJC joins the regulatory conditions (#1643). As
 // `reasonNotPossible()` of the simulator's version copies
 // (`version-copies-lib.js`) rules it.
+const THROUGH_TICKET_FIELDS = Object.freeze(['regulatoryConditions', 'throughTicketTags', 'coveredLegs']);
 function requestVersionOf(scenario, model) {
   // #1524: a direct booking is an OSDM proposal, answered on the version in development only.
   if (require('./directBooking').isDirectBooking(scenario)) return '3.12';
   if (scenario.namedPlaceKind === 'COMPARTMENT') return '3.8';
+  if (THROUGH_TICKET_FIELDS.some((field) => scenario[field] != null)) return '3.8';
   if (arr(scenario.offerSearchCriteria?.productSelections).length > 0) return '3.7';
   return model === 'COMBINED' ? '3.7' : null;
 }

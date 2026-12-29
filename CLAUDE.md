@@ -165,6 +165,7 @@ Reference scenarios and how a copy is placed on a company's Test Data; a full co
 - A full configuration is the data file, the Test Framework and the Test Data in one file
 - A provider's filled checklist sets up its Test Framework and Test Data
 - The scenario catalogue is the simulator's scenarios under generic codes
+- A through-ticket reference scenario says what it expects, and a copy keeps the legs it names only on a journey of as many legs
 - Find journeys is a planner over Test Data, never the provider
 - Discover timetable keeps the provider's connections
 - A run goes on a day its trip's trains run

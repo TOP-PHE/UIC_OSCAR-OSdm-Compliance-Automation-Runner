@@ -131,6 +131,40 @@ describe('requirements and the golden rule', () => {
     expect(missingOn('3.8.0')).not.toContain('OSDM 3.8 or later');
   });
 
+  // #1643: a through ticket is tested from OSDM 3.8, as the simulator's
+  // copies rule it (version-copies-lib.js): alpha and beta have no copy.
+  test('a through ticket needs OSDM 3.8 and its regimes declared; the five entries are refused below', () => {
+    const { reasonNotPossible } = require('../../../OSDM_Simulator/scripts/version-copies-lib.js');
+    for (const field of ['regulatoryConditions', 'throughTicketTags', 'coveredLegs']) {
+      const sc = { scenarioType: 'SALE', [field]: field === 'coveredLegs' ? [1] : ['EU_PRR'] };
+      expect([field, requirementsOf(sc, {}).minOsdmVersion]).toEqual([field, '3.8']);
+      expect(reasonNotPossible(sc, '3.7.0')).toMatch(/from OSDM 3\.8/);
+      expect(reasonNotPossible(sc, '3.8.0')).toBeNull();
+      expect(requirementsOf({ scenarioType: 'SALE', [field]: null }, {}).minOsdmVersion).toBeNull();
+    }
+    expect(requirementsOf({ scenarioType: 'SALE', sendThroughTicketTags: true }, {}).minOsdmVersion).toBeNull();
+    const entries = (framework) => catalogueFor(catalogue, simulator, framework).filter((e) => e.code.startsWith('OTST_THROUGH_'));
+    const gamma38 = require(path.join(DATA, 'reference', 'simulator-gamma.json')).framework;
+    expect(catalogue.entries.filter((e) => e.capability === 'sale.throughTicket').map((e) => e.code)).toEqual(entries(gamma38).map((e) => e.code));
+    expect(entries(gamma38).map((e) => [e.code, e.missing])).toEqual([
+      ['OTST_THROUGH_PRR_1ADT', []], ['OTST_THROUGH_AJC_CHAIN_1ADT', []], ['OTST_THROUGH_PARTIAL_CHAIN_1ADT', []],
+      ['OTST_THROUGH_TAG_RESPLUS_1ADT', []], ['OTST_THROUGH_SECTIONS_1ADT', []]]);
+    for (const e of entries({ ...gamma38, osdmVersion: '3.7.0' })) expect(e.missing).toEqual(['OSDM 3.8 or later']);
+    // Every provider from gamma on can copy the five; alpha and beta are told the version and what they do not declare.
+    for (const provider of ['delta', 'epsilon', 'eta', 'zeta']) {
+      expect(entries(require(path.join(DATA, 'reference', `simulator-${provider}.json`)).framework).flatMap((e) => e.missing)).toEqual([]);
+    }
+    for (const provider of ['alpha', 'beta']) {
+      for (const e of entries(require(path.join(DATA, 'reference', `simulator-${provider}.json`)).framework)) {
+        expect(e.missing).toEqual(expect.arrayContaining(['OSDM 3.8 or later', expect.stringMatching(/^a through ticket /)]));
+      }
+    }
+    // Without its regime declared, a provider on 3.8 is told which one.
+    const none = entries({ ...gamma38, throughTicketRegimes: ['EU_PRR'] }).map((e) => [e.code, e.missing.length]);
+    expect(none).toEqual([['OTST_THROUGH_PRR_1ADT', 0], ['OTST_THROUGH_AJC_CHAIN_1ADT', 1], ['OTST_THROUGH_PARTIAL_CHAIN_1ADT', 1],
+      ['OTST_THROUGH_TAG_RESPLUS_1ADT', 1], ['OTST_THROUGH_SECTIONS_1ADT', 0]]);
+  });
+
   test('#713: a partial refund needs its scope declared, when the framework lists scopes', () => {
     const df = { passengersList: [{ id: 1, passengers: [{ type: 'ADULT' }] }] };
     const byPax = requirementsOf({ scenarioType: 'REFUND', passengersListId: 1, partialRefundByPax: 'on' }, df);

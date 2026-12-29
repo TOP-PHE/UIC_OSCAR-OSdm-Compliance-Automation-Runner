@@ -24,10 +24,12 @@ const framework = JSON.parse(fs.readFileSync(path.join(base, 'reference', 'simul
 
 const train = { id: 't1', label: 'T', origin: 'A', destination: 'B', operatorCode: 'urn:x:op', services: [{ index: 0, vehicleNumber: '1', departureTime: '08:00', arrivalTime: '09:00' }] };
 const journey2 = { id: 'j2', label: 'J', legs: 2 };
+// #1643: two through-ticket entries ride a trip of three legs.
+const journey3 = { id: 'j3', label: 'J3', legs: 3 };
 const plan = (testData, existingCodes = []) => CS.scenarioPlan({ catalogue, simulator, framework, testData, existingCodes });
 
-test('a train and a journey of two legs: every entry the framework declares is copied, on them', () => {
-  const p = plan({ trains: [train], journeys: [journey2] });
+test('a train and journeys of two and of three legs: every entry the framework declares is copied, on them', () => {
+  const p = plan({ trains: [train], journeys: [journey2, journey3] });
   const allowed = catalogueFor(catalogue, simulator, framework).filter(e => e.missing.length === 0).map(e => e.code);
   expect(p.copy.map(c => c.code)).toEqual(allowed);
   expect(p.noJourney).toEqual([]);
@@ -41,7 +43,13 @@ test('a train and a journey of two legs: every entry the framework declares is c
   expect(p.copy.some(c => c.on[0] === 'J')).toBe(true);
   expect(mappings).toContainEqual({ type: 'train', train_id: 't1', service_index: 0 });
   expect(mappings).toContainEqual({ type: 'journey', journey_id: 'j2' });
-  expect(mappings.every(m => m.type === 'train' || m.journey_id === 'j2')).toBe(true);
+  expect(mappings).toContainEqual({ type: 'journey', journey_id: 'j3' });
+  expect(mappings.every(m => m.type === 'train' || ['j2', 'j3'].includes(m.journey_id))).toBe(true);
+  // #1643: without the journey of three legs, the two entries that ride one are left out and said so, and no other.
+  const two = plan({ trains: [train], journeys: [journey2] });
+  expect(two.noJourney).toEqual([{ code: 'OTST_THROUGH_PARTIAL_CHAIN_1ADT', legs: [3] }, { code: 'OTST_THROUGH_SECTIONS_1ADT', legs: [3] }]);
+  expect(two.copy.map(c => c.code)).toEqual(allowed.filter(code => !two.noJourney.some(n => n.code === code)));
+  expect(Object.values(two.tripMap).every(m => m.type === 'train' || m.journey_id === 'j2')).toBe(true);
 });
 
 test('no journey of two legs: the scenarios with such a trip are left out, and said so', () => {

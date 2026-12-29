@@ -96,6 +96,58 @@ describe.each(R.PROVIDERS)('the reference of %s', (provider) => {
   });
 });
 
+// #1643: the checklist has no question on through tickets yet; a simulated
+// provider declares what its profile's rules give, from OSDM 3.8.
+describe('through tickets (#1643)', () => {
+  const rules = { regulatedFrom: 'urn:uic:stn:0000011', taggedFrom: 'urn:uic:stn:0000012', tag: 'RESPLUS',
+    partners: [{ ref: 'urn:x:partner', agreement: 'CIT_AJC' }, { ref: 'urn:x:bus', mode: 'BUS' }] };
+  const declared = (profile) => { const fw = {}; R.withThroughTickets(fw, profile); return fw; };
+
+  test('each provider from 3.8 declares the three regimes and the tags at booking; alpha and beta declare nothing', () => {
+    for (const provider of R.PROVIDERS) {
+      const { framework } = JSON.parse(storedOf(provider));
+      const profile = profileOf(provider);
+      expect(profile.throughTickets).toMatchObject({ tag: 'RESPLUS' });
+      if (['alpha', 'beta'].includes(provider)) {
+        expect(framework.throughTicketRegimes).toBeUndefined();
+        expect(framework.throughTicketTagsAtBooking).toBeUndefined();
+      } else {
+        expect(framework.throughTicketRegimes).toEqual(['EU_PRR', 'CIT_AJC', 'RESPLUS']);
+        expect(framework.throughTicketTagsAtBooking).toBe(true);
+      }
+    }
+  });
+
+  test('the regimes are what the profile gives, in the order of the framework\'s list', () => {
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: rules })).toEqual({ throughTicketRegimes: ['EU_PRR', 'CIT_AJC', 'RESPLUS'], throughTicketTagsAtBooking: true });
+    // No stop place sold with a tag: no tag regime, and nothing to send back.
+    expect(declared({ osdmVersion: '3.9.0', throughTickets: { ...rules, taggedFrom: undefined } })).toEqual({ throughTicketRegimes: ['EU_PRR', 'CIT_AJC'] });
+    // A partner alone still makes the journey one sold under the regulation.
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: { partners: [{ ref: 'urn:x:bus', mode: 'BUS' }] } })).toEqual({ throughTicketRegimes: ['EU_PRR'] });
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: { taggedFrom: 'urn:uic:stn:0000012', tag: 'RESPLUS' } })).toEqual({ throughTicketRegimes: ['RESPLUS'], throughTicketTagsAtBooking: true });
+    // A stop place sold under the regulation, and no partner.
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: { regulatedFrom: 'urn:uic:stn:0000011' } })).toEqual({ throughTicketRegimes: ['EU_PRR'] });
+    // Two partners under the same agreement: the regime once, in the framework's order whatever the profile's.
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: { ...rules, partners: [{ ref: 'urn:x:a', agreement: 'CIT_AJC' }, { ref: 'urn:x:b', agreement: 'CIT_AJC' }] } }))
+      .toEqual({ throughTicketRegimes: ['EU_PRR', 'CIT_AJC', 'RESPLUS'], throughTicketTagsAtBooking: true });
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: { taggedFrom: 'urn:uic:stn:0000012', tag: 'CIT_AJC', partners: [{ ref: 'urn:x:a', agreement: 'RESPLUS' }] } }).throughTicketRegimes)
+      .toEqual(['EU_PRR', 'CIT_AJC', 'RESPLUS']);
+    // A tag the framework cannot declare, an agreement it does not know: left out.
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: { taggedFrom: 'urn:uic:stn:0000012', tag: 'OWN_TAG' } })).toEqual({});
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: { regulatedFrom: 'urn:uic:stn:0000011', partners: [null, 'x', { ref: 'urn:x:p', agreement: 'OTHER' }] } }))
+      .toEqual({ throughTicketRegimes: ['EU_PRR'] });
+  });
+
+  test('nothing before OSDM 3.8, without rules, or with rules that are not an object', () => {
+    expect(declared({ osdmVersion: '3.7.0', throughTickets: rules })).toEqual({});
+    expect(declared({ osdmVersion: '3.6.0', throughTickets: rules })).toEqual({});
+    expect(declared({ osdmVersion: '3.8.0' })).toEqual({});
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: 'yes' })).toEqual({});
+    expect(declared({ osdmVersion: '3.8.0', throughTickets: {} })).toEqual({});
+    expect(declared(undefined)).toEqual({});
+  });
+});
+
 test('gamma\'s run list is the data file\'s own', () => {
   expect(JSON.parse(storedOf('gamma')).scenariosToRun).toEqual(DATAFILE.scenariosToRun);
 });
@@ -236,11 +288,28 @@ describe('a version per provider (#912)', () => {
 
   test('its Test Data are the trains of its own trips, each with a number and a carrier (#1019)', () => {
     const carrier = JSON.parse(fs.readFileSync(path.join(REPO, 'OSDM_Simulator', 'providers', 'delta.json'), 'utf8')).carrier.ref;
-    expect(ref.testResources).toEqual(R.namedTrains(R.testResourcesFromDatafile(R.providerPartOf(DATAFILE, '3.9.0')), carrier));
+    // #1643: a train of a through trip that a partner runs keeps the partner's name.
+    const partners = profileOf('delta').throughTickets.partners.map(p => p.ref);
+    expect(ref.testResources).toEqual(R.namedTrains(R.testResourcesFromDatafile(R.providerPartOf(DATAFILE, '3.9.0')), carrier, partners));
+    const carriers = new Map();
     for (const train of ref.testResources.filter(r => r.resource_type === 'TRAIN')) {
-      expect(train.data.operatorCode).toBe(carrier);
+      carriers.set(train.data.operatorCode, (carriers.get(train.data.operatorCode) || 0) + 1);
       for (const s of train.data.services) expect(s.vehicleNumber).not.toBe('');
     }
+    expect([...carriers.keys()].sort()).toEqual([carrier, ...partners].sort());
+    expect(partners.map(p => carriers.get(p))).toEqual([1, 1]);
+    expect(carriers.get(carrier)).toBeGreaterThan(40);
+  });
+
+  // #1643
+  test('a train of a partner keeps its carrier, and only a partner named does', () => {
+    const train = (id, operatorCode) => ({ id, resource_type: 'TRAIN', label: `Train ${id}`, data: { originURN: 'urn:uic:stn:0000016', destinationURN: 'urn:uic:stn:0000017',
+      operatorCode, services: [{ vehicleNumber: '77', departureTime: '09:00:00+01:00', arrivalTime: '10:00:00+01:00' }] } });
+    const resources = [train(1, 'urn:x:partner'), train(2, 'urn:x:other'), train(3, '')];
+    expect(R.namedTrains(resources, 'urn:x:sim', ['urn:x:partner']).map(r => r.data.operatorCode)).toEqual(['urn:x:partner', 'urn:x:sim', 'urn:x:sim']);
+    expect(R.namedTrains(resources, 'urn:x:sim').map(r => r.data.operatorCode)).toEqual(['urn:x:sim', 'urn:x:sim', 'urn:x:sim']);
+    expect(R.namedTrains(resources, 'urn:x:sim', ['']).map(r => r.data.operatorCode)).toEqual(['urn:x:sim', 'urn:x:sim', 'urn:x:sim']);
+    expect(R.namedTrains(resources, undefined, ['urn:x:partner']).map(r => r.data.operatorCode)).toEqual(['urn:x:partner', 'urn:x:other', '']);
   });
 
   test('every train names the carrier of the provider; a train of a search trip gets the simulator\'s number on its route, one naming it keeps it (#1019, #1021, #1027)', () => {

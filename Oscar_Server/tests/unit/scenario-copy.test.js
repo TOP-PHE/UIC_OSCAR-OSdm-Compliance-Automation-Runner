@@ -257,6 +257,58 @@ describe('trip-apply', () => {
 });
 
 // #959: the trip an exchange is for is mapped like the sale's.
+// #1643: the legs an offer must cover are counted on the scenario's trip.
+describe('the legs a through ticket must cover (#1643)', () => {
+  // Trip 1 of the source has one leg, trip 2 has two, trip 3 (added here) three; j1 has two legs, j3 three.
+  const RESOURCES = [...TRAINS, { id: 'j3', resource_type: 'JOURNEY', label: 'Basel-Lyon-Paris', data: { legs: [
+    { trainResourceId: 't1', serviceIndex: 0 }, { trainResourceId: 't2', serviceIndex: 0 }, { trainResourceId: 't1', serviceIndex: 1 }] } }];
+  const TWO = { type: 'journey', journey_id: 'j1' };
+  const THREE = { type: 'journey', journey_id: 'j3' };
+  const ONE = { type: 'train', train_id: 't1', service_index: 0 };
+  const through = (coveredLegs, tripRequirementId) => {
+    const src = source();
+    src.tripRequirements.push({ id: 3, tripType: 'SPECIFICATION', legs: [{ origin: 'urn:a', destination: 'urn:m' }, { origin: 'urn:m', destination: 'urn:n' }, { origin: 'urn:n', destination: 'urn:b' }] });
+    src.scenarios.push({ code: 'T1', scenarioType: 'SALE', tripRequirementId, passengersListId: 1, requestedFulfillmentOptionsListId: 1,
+      regulatoryConditions: ['EU_PRR'], throughTicketTags: ['RESPLUS'], ...(coveredLegs === undefined ? {} : { coveredLegs }) });
+    return src;
+  };
+  const copyOf = (src, mapping) => {
+    const trip = src.scenarios.find(s => s.code === 'T1').tripRequirementId;
+    const r = applyCopy(src, {}, { codes: ['T1'], tripMap: { [trip]: mapping }, frameworkConfig: FRAMEWORK, resources: RESOURCES, email: 'me@d.example' });
+    expect(r.errors).toBeUndefined();
+    expect(r.datafile.scenarios[0]).toMatchObject({ regulatoryConditions: ['EU_PRR'], throughTicketTags: ['RESPLUS'] });
+    return { copy: r.datafile.scenarios[0], legs: r.datafile.tripRequirements[0].legs };
+  };
+
+  test('kept on a trip of as many legs', () => {
+    const two = copyOf(through([1], 2), TWO);
+    expect(two.legs).toHaveLength(2);
+    expect(two.copy.coveredLegs).toEqual([1]);
+    expect(copyOf(through([1], 1), ONE).copy.coveredLegs).toEqual([1]);
+  });
+
+  test('left out on a trip of more legs or of fewer, where they would name other trains', () => {
+    const three = copyOf(through([1, 2], 2), THREE);
+    expect(three.legs).toHaveLength(3);
+    expect('coveredLegs' in three.copy).toBe(false);
+    expect('coveredLegs' in copyOf(through([1], 1), TWO).copy).toBe(false);
+    expect('coveredLegs' in copyOf(through([1], 1), THREE).copy).toBe(false);
+    // Three legs onto two, and onto three.
+    const shorter = copyOf(through([2, 3], 3), TWO);
+    expect(shorter.legs).toHaveLength(2);
+    expect('coveredLegs' in shorter.copy).toBe(false);
+    expect(copyOf(through([2, 3], 3), THREE).copy.coveredLegs).toEqual([2, 3]);
+  });
+
+  test('a scenario that names no leg gets none, an empty list stays one', () => {
+    expect('coveredLegs' in copyOf(through(undefined, 2), TWO).copy).toBe(false);
+    expect('coveredLegs' in copyOf(through(undefined, 2), THREE).copy).toBe(false);
+    expect('coveredLegs' in copyOf(through(null, 2), THREE).copy).toBe(true);
+    expect(copyOf(through([], 2), TWO).copy.coveredLegs).toEqual([]);
+    expect('coveredLegs' in copyOf(through([], 2), THREE).copy).toBe(false);
+  });
+});
+
 describe('the trip an exchange is for (#959)', () => {
   function withExchange() {
     const src = source();

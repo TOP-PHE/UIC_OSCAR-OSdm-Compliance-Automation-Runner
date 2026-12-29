@@ -112,6 +112,10 @@ const NO_PRODUCT_SELECTIONS = 'OSDM 3.6 has no OfferSearchCriteria.productSelect
 const NO_COMPARTMENT_SELECTION = 'OSDM before 3.8 has no PlaceSelection.compartments: a compartment cannot be named.';
 const NO_FARE_REFUND_FEE = 'OSDM before 3.8 has no RefundSpecification.refundFee: the fee of a fare cannot be stated (#907).';
 const NO_FARE_RESERVATION = 'OSDM before 3.8 has no distributionMode: a fare reservation cannot be told from a product one (#255; osdm.io, handling reservations).';
+const NO_THROUGH_TICKET = 'A through ticket is tested from OSDM 3.8, where CIT_AJC joins the regulatory conditions: the simulator answers one from that version (#1643).';
+// What a scenario expects of a through ticket (#1643): any of these fields.
+const THROUGH_TICKET_FIELDS = Object.freeze(['regulatoryConditions', 'throughTicketTags', 'coveredLegs']);
+const expectsThroughTicket = (scenario) => THROUGH_TICKET_FIELDS.some((field) => scenario?.[field] != null);
 const rank = (version) => { const [a, b] = String(version).split('.').map(Number); return a * 100 + b; };
 
 // #1524: a scenario of an OSDM proposal in no version yet (a direct booking)
@@ -133,6 +137,7 @@ function reasonNotPossible(source, version) {
   if (rank(version) < rank('3.8') && source?.namedPlaceKind === 'COMPARTMENT') return NO_COMPARTMENT_SELECTION;
   if (rank(version) < rank('3.8') && source?.fareRefundFee != null) return NO_FARE_REFUND_FEE;
   if (rank(version) < rank('3.8') && Array.isArray(criteria.requestedOfferParts) && criteria.requestedOfferParts.includes('FARE_RESERVATION')) return NO_FARE_RESERVATION;
+  if (rank(version) < rank('3.8') && expectsThroughTicket(source)) return NO_THROUGH_TICKET;
   const named = NOT_POSSIBLE[version] || {};
   const base = baseOf(source?.code);
   return Object.hasOwn(named, base) ? named[base] : null;
