@@ -96,3 +96,8 @@ texts earlier, and read them here:
 - the simulator is released at the merge of its own change:
   `OSDM_Simulator/scripts/release-notes.js` reads a section that waits here
   when the change log has none yet.
+
+Nothing else does. A server started from a checkout between two releases reads
+the table as it is: its banner and `/health` say *Untested combination*, since
+its version's entry waits here. A release's commit holds every entry, and a
+released server says *Tested*.
