@@ -50,6 +50,7 @@ const variants = require('./variants');
 const persons = require('./persons');
 const replacements = require('./replacements');
 const ticketing = require('./ticketing');
+const throughTickets = require('./throughTickets');
 
 const MAX_OFFERS_PER_BOOKING = 4;
 const MAX_PASSENGERS = 19;
@@ -192,6 +193,8 @@ function admissionFrom(part, passengers, createdOn, confirmableUntil) {
     // #601: as the offer said (true when a reservation is mandatory).
     isReservationRequired: part.isReservationRequired === true,
     ...(part.appliedPassengerTypes ? { appliedPassengerTypes: part.appliedPassengerTypes } : {}),
+    // #1643: an admission of a through trip keeps its regulatory conditions.
+    ...(part.regulatoryConditions ? { regulatoryConditions: [...part.regulatoryConditions] } : {}),
     // #1258: a non-trip admission keeps where it is valid (no trip coverage).
     ...(part.regionalValidities ? { regionalValidities: part.regionalValidities } : {}),
   });
@@ -236,8 +239,10 @@ function createBooking(body, findOffer, provider, realNowMs) {
   const chosenVariants = variants.variantsOf(specs, provider);
   // #793: a provider refusing a placeSelection that asks nothing.
   if (chosenVariants.has('refuses-bare-place-selection')) refuseBarePlaceSelections(selections);
-  for (const selection of selections) {
+  for (const [index, selection] of selections.entries()) {
     const { offer, trips: offerTrips, oneFulfillment: single, replacement } = bookableOffer(selection, findOffer, nowMs);
+    // #1643: an offer that carries through-ticket tags is booked with them sent back.
+    const throughTicketTags = throughTickets.tagsApplied(selection, offer, index, provider);
     // #1266: a replacement is booked for a lost ticket or card the provider knows.
     if (replacement) {
       replacements.checkBooking(replacement, offer.passengerRefs.map((ref) => ({ spec: specByRef.get(ref), index: specs.indexOf(specByRef.get(ref)) })), provider);
@@ -258,6 +263,7 @@ function createBooking(body, findOffer, provider, realNowMs) {
         reservationOptions(part, selection, offerTrips, provider, chosenVariants))),
       ancillaries: [],
     };
+    if (throughTicketTags) bookedOffer.appliedThroughTicketTags = throughTicketTags;
     // #1266: an offer's fees are booked with it.
     if (Array.isArray(offer.fees) && offer.fees.length > 0) bookedOffer.fees = offer.fees.map((fee) => ({ ...fee, status: 'PREBOOKED' }));
     // #906: an offer of fares books its fares.
