@@ -423,19 +423,21 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   at the top of those three files: two open together changed the same lines,
   and the one merged second resolved them by hand. `changes/README.md` shows
   the file and says how it is written.
-  - `Oscar_Server/scripts/assemble-changes.js` places each text where a hand
+  - **`assemble-changes.js` places text and rewrites none.**
+    `Oscar_Server/scripts/assemble-changes.js` places each text where a hand
     put it and removes the file: the change log text at the top of the first
     heading of its name under `## [Unreleased]`, a section of its own (the
     simulator's) above the first released one, the entry of the table above
     the first release of a lower number, the news at the top of the index.
-    **It places text and rewrites none**, which is what makes it provable:
+    That it only places is what makes it provable:
     of the 400 merges before it, the 235 whose additions have a change's
     shape were cut into files and placed again, and each gave the files of
     its merge byte for byte, 86 of them but for one empty line the hand had
     left after the entry. Do not make it sort, wrap or format a text. The
     others are merges of an earlier way (`current_release` moved by each
     pull request, a section per server version), not a shape it misses.
-  - The numbers are taken as before: the next server version and the next
+  - **The numbers are taken as before, and a test refuses the same ones
+    twice**: the next server version and the next
     release number, in `package.json`, its lockfile and the file of
     `changes/`. Two pull requests that take the same ones no longer conflict
     in a file, so `change-fragments.test.js` refuses it, naming the two
@@ -447,12 +449,12 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     alone keeps the server's version under a release number of its own
     (2026.760 and 2026.761 did), which is why a server version alone may be
     named twice.
-  - An entry of the table goes by its release number, not above everything:
+  - **An entry of the table goes by its release number**, not above everything:
     a pull request that still wrote by hand, merged while a file waits, is
     then placed around and the table stays newest first.
-  - Between two releases the three files hold released text, and the lines
-    written at their top before #1725, which stay. What needs a waiting
-    text earlier reads `changes/`: the kind and k3s jobs of
+  - **What needs a waiting text before its release reads `changes/`.**
+    Between two releases the three files hold released text, and the lines
+    written at their top before #1725, which stay. Two readers need more: the kind and k3s jobs of
     `ci-kubernetes.yml` run the command on their checkout before
     `build-images.sh`, because `ci/smoke.sh` asks the server they start for
     `compatibility_status: tested`; and
@@ -461,13 +463,40 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     none. A new job that starts a server of the pull request and asks
     whether its version is tested places the changes first: the test fails
     on a job with `smoke.sh` that the two do not cover.
-  - `changes/**` is not a path of `ci-kubernetes.yml`: every pull request
+  - **The folder `changes/` is not a path of `ci-kubernetes.yml`**: every pull request
     has a file there, and the workflow is started by what it tests. The
     script is one of its paths.
-  - The release's pull request runs the command first, then moves
+  - **The release's pull request runs the command first**, then moves
     `current_release` and writes its section and the collection's manifest
     (`deployment.md`). The test places the waiting files in a copy at every
     pull request, so a file that cannot be placed fails the pull request
     that brings it.
-  - A news reaches the welcome page when its release is made; a service
+  - **A news reaches the welcome page when its release is made**; a service
     notice that must show at once is still written in the index itself.
+- **The list of the notes' entries is `Documentation/Developer_Notes/INDEX.md`,
+  written by the script; `CLAUDE.md` names it on one line that starts with
+  `@`, and holds no part of it** (#1725, second piece, 1.11.713). The list
+  stood in `CLAUDE.md` between two marker lines: a pull request that added a
+  rule to a note changed `CLAUDE.md` too, and the file was held to 1,000
+  lines that the list alone came to fill (999 on 2026-12-29, 683 of them the
+  list). `node Oscar_Server/scripts/developer-notes-index.js` now writes the
+  file whole; the list is the one that stood in `CLAUDE.md`, a part per note
+  under `##`.
+  - **A session loads the file with `CLAUDE.md`, at its start.** Claude
+    Code's documentation says so of a line that starts with `@` (*How Claude
+    remembers your project*, on importing files).
+  - **The line is the path from the folder of `CLAUDE.md`, with forward
+    slashes, on a line of its own outside a block of code**:
+    `@Documentation/Developer_Notes/INDEX.md`. The test holds it there, as
+    the last line of section 2.
+  - **An `@` of `CLAUDE.md` or of the index stands in a code span**
+    (`` `@usebruno/cli` ``): outside one, a word that follows an `@` names a
+    file to load, in a loaded file too. `developer-notes.test.js` fails on
+    one.
+  - **`CLAUDE.md` holds 400 lines** (319 when the list left). The limit was
+    1,000 for the file with its list; the list is no longer counted, and has
+    no limit of its own.
+  - **A conflict in `INDEX.md` is answered by the script**: take either
+    side, resolve the notes, run it again. The file is never edited by
+    hand, and it is not a note: the script and the folder's README pass
+    over it.

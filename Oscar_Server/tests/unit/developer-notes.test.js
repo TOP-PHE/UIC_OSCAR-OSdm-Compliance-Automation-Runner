@@ -7,8 +7,12 @@
  * one note per area; CLAUDE.md, which every session reads whole, lists the
  * opening of each entry. Three things are held here:
  *
- *   - the list in CLAUDE.md is what the notes give (it is written by
+ *   - the list of `Documentation/Developer_Notes/INDEX.md` is what the notes
+ *     give (it is written by
  *     `node Oscar_Server/scripts/developer-notes-index.js`, never typed);
+ *   - CLAUDE.md names that file on a line that starts with `@`, which is how
+ *     a session loads it with CLAUDE.md (#1725: the list stood in CLAUDE.md
+ *     itself before);
  *   - a note is laid out so that the list can be made from it;
  *   - CLAUDE.md does not grow back: a rule goes in a note.
  */
@@ -22,9 +26,11 @@ const notes = require('../../scripts/developer-notes-index');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const places = notes.placesOf(ROOT);
 
-// CLAUDE.md was 6,279 lines when its entries were moved to the notes, 726 after.
-const MAX_LINES = 1000;
-// Section 2, before the list: the two entries on the repository's shape, and how the notes are used.
+// CLAUDE.md was 6,279 lines when its entries were moved to the notes and 726
+// after, the list among them; the limit was then 1,000 for the two together.
+// Without the list (683 lines when it left, #1725) it is 319 lines.
+const MAX_LINES = 400;
+// Section 2, before the line that names the list: the two entries on the repository's shape, and how the notes are used.
 const MAX_BEFORE_THE_LIST = 40;
 const TOP_FOLDERS = ['Oscar_Server/', 'Bruno_Collection/', 'OSDM_Simulator/', 'OSCAR_Deploy/', 'OSCAR_MCP/',
   'OSCAR_API_TestTool/', 'Documentation/', '.github/'];
@@ -35,6 +41,9 @@ describe('the notes of the repository', () => {
   const memory = fs.readFileSync(places.memory, 'utf8');
   const lines = memory.split('\n');
   const read = notes.notesIn(places.notes);
+  const index = fs.readFileSync(places.index, 'utf8');
+  // A text without its code spans: what a line that names a file is looked for in.
+  const outsideCode = (text) => text.replaceAll(/`[^`\n]*`/g, '');
 
   test('each note is laid out as one: a title, what it covers, entries that open in bold', () => {
     expect(read.length).toBeGreaterThanOrEqual(18);
@@ -45,13 +54,42 @@ describe('the notes of the repository', () => {
     }
   });
 
-  test('the list in CLAUDE.md is what the notes give', () => {
-    const made = notes.withIndex(memory, notes.indexOf(read));
+  test('the list of INDEX.md is what the notes give', () => {
+    const made = notes.indexFile(read);
     // Said in words: the two texts are 50 KB each, and a diff of them says less than the command to run.
-    const state = made === memory
+    const state = made === index
       ? 'up to date'
       : 'not what the notes give: run `node Oscar_Server/scripts/developer-notes-index.js`';
     expect(state).toBe('up to date');
+    // Every note has its part, and every entry its line.
+    for (const note of read) {
+      expect(index).toContain(`\n## \`${note.name}\`: ${note.title}\n\n${note.covers}\n\n- ${note.entries[0].opening}\n`);
+    }
+    expect(index.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(read.reduce((sum, note) => sum + note.entries.length, 0));
+  });
+
+  test('CLAUDE.md names the index on one line of its own that starts with "@", the file the script writes', () => {
+    expect(notes.IMPORT).toBe('@Documentation/Developer_Notes/INDEX.md');
+    // The path is read from the folder of CLAUDE.md: the root.
+    expect(path.join(ROOT, ...notes.IMPORT.slice(1).split('/'))).toBe(places.index);
+    expect(lines.filter((line) => line === notes.IMPORT)).toHaveLength(1);
+    // Such a line is not read inside a block of code.
+    const before = lines.slice(0, lines.indexOf(notes.IMPORT));
+    expect(before.filter((line) => line.startsWith('```')).length % 2).toBe(0);
+    expect(before.at(-1)).toBe('');
+    expect(lines[lines.indexOf(notes.IMPORT) + 1]).toBe('');
+  });
+
+  test('no other "@" of CLAUDE.md or of the index names a file to load: each stands in a code span', () => {
+    const named = (text) => outsideCode(text).split('\n').filter((line) => line.includes('@'));
+    expect(named(memory)).toEqual([notes.IMPORT]);
+    expect(named(index)).toEqual([]);
+  });
+
+  test('the list is in the index only: CLAUDE.md holds no part of a note', () => {
+    expect(lines.filter((line) => /^#+ `[a-z0-9-]+\.md`: /.test(line))).toEqual([]);
+    expect(memory).not.toContain('developer-notes-index:');
+    expect(index.split('\n').filter((line) => /^## `[a-z0-9-]+\.md`: /.test(line))).toHaveLength(read.length);
   });
 
   test('an entry is listed once: no two entries of a note open alike', () => {
@@ -64,14 +102,14 @@ describe('the notes of the repository', () => {
   test('CLAUDE.md does not grow back', () => {
     expect(lines.length).toBeLessThanOrEqual(MAX_LINES);
     const second = lines.findIndex((line) => line.startsWith('## 2. '));
-    const list = lines.indexOf(notes.START);
+    const list = lines.indexOf(notes.IMPORT);
     expect(second).toBeGreaterThan(0);
     expect(list).toBeGreaterThan(second);
     expect(list - second).toBeLessThanOrEqual(MAX_BEFORE_THE_LIST);
   });
 
-  test('section 2 of CLAUDE.md ends with the list: no entry is added after it', () => {
-    const end = lines.indexOf(notes.END);
+  test('section 2 of CLAUDE.md ends with the line that names the list: no entry is added after it', () => {
+    const end = lines.indexOf(notes.IMPORT);
     const third = lines.findIndex((line) => line.startsWith('## 3. '));
     expect(third).toBeGreaterThan(end);
     expect(lines.slice(end + 1, third).filter((line) => line !== '')).toEqual([]);
@@ -93,6 +131,8 @@ describe('the notes of the repository', () => {
     const readme = fs.readFileSync(path.join(places.notes, notes.README), 'utf8');
     const linked = [...readme.matchAll(/\]\(([a-z0-9-]+\.md)\)/g)].map((m) => m[1]).sort((a, b) => a.localeCompare(b, 'en'));
     expect(linked).toEqual(read.map((note) => note.name));
+    // The index is a file of the folder and no note: the README says what it is.
+    expect(readme).toContain(`[\`${notes.INDEX}\`](${notes.INDEX})`);
   });
 });
 
@@ -169,31 +209,26 @@ describe('the list made from the notes', () => {
 
   test('has a part per note: its file and title, what it covers, an item per entry', () => {
     expect(notes.indexOf(two)).toBe([
-      '### `a.md`: Area A', '', 'Covers A.', '',
+      '## `a.md`: Area A', '', 'Covers A.', '',
       '- One', '  - One, a', '  - One, b', '- Two', '',
-      '### `b.md`: Area B', '', 'Covers B.', '',
+      '## `b.md`: Area B', '', 'Covers B.', '',
       '- Three', '',
     ].join('\n'));
   });
 
-  test('is put between the two marker lines, and what stood there is replaced', () => {
-    const text = `before\n${notes.START}\nold list\n${notes.END}\nafter\n`;
-    expect(notes.withIndex(text, 'new\nlist\n')).toBe(`before\n${notes.START}\n\nnew\nlist\n\n${notes.END}\nafter\n`);
+  test('its file opens with a title and what the file is, and ends with one line break', () => {
+    const file = notes.indexFile(two).split('\n');
+    expect(file[0]).toMatch(/^# Developer notes/);
+    expect(file[1]).toBe('');
+    expect(file[2]).toContain('`node Oscar_Server/scripts/developer-notes-index.js`');
+    expect(file[2]).toContain('never by hand');
+    expect(file[3]).toBe('');
+    expect(file.slice(4).join('\n')).toBe(`${notes.indexOf(two).trimEnd()}\n`);
+    expect(notes.indexFile(two).endsWith('- Three\n')).toBe(true);
   });
 
-  test('putting it twice changes nothing more', () => {
-    const once = notes.withIndex(`a\n${notes.START}\n${notes.END}\nb\n`, notes.indexOf(two));
-    expect(notes.withIndex(once, notes.indexOf(two))).toBe(once);
-  });
-
-  test.each([
-    ['no marker line', 'a\nb\n'],
-    ['the first marker only', `a\n${notes.START}\nb\n`],
-    ['the second marker only', `a\n${notes.END}\nb\n`],
-    ['the markers in the wrong order', `${notes.END}\n${notes.START}\n`],
-    ['a marker twice', `${notes.START}\n${notes.START}\n${notes.END}\n`],
-  ])('refuses a text with %s', (_what, text) => {
-    expect(() => notes.withIndex(text, 'list')).toThrow(/two marker lines/);
+  test('the file of the same notes is the same file', () => {
+    expect(notes.indexFile(two)).toBe(notes.indexFile(structuredClone(two)));
   });
 });
 
@@ -208,7 +243,7 @@ describe('writing the list', () => {
     fs.writeFileSync(path.join(folder, 'a-area.md'), '# Area A\n\nCovers A.\n\n- **Rule of A** and why\n  - **Under it**\n');
     fs.writeFileSync(path.join(folder, notes.README), '# Not a note\n');
     fs.writeFileSync(path.join(folder, 'picture.png'), 'not a note either');
-    fs.writeFileSync(notes.placesOf(root).memory, `# Memory\n\n${notes.START}\n${notes.END}\n\n## Next\n`);
+    fs.writeFileSync(notes.placesOf(root).memory, `# Memory\n\n${notes.IMPORT}\n\n## Next\n`);
   });
 
   afterEach(() => {
@@ -219,8 +254,14 @@ describe('writing the list', () => {
     expect(notes.notesIn(notes.placesOf(root).notes).map((note) => note.name)).toEqual(['a-area.md', 'b-area.md']);
   });
 
+  test('the index it wrote is no note: the notes are read the same with it in the folder', () => {
+    notes.write(root);
+    expect(fs.existsSync(notes.placesOf(root).index)).toBe(true);
+    expect(notes.notesIn(notes.placesOf(root).notes).map((note) => note.name)).toEqual(['a-area.md', 'b-area.md']);
+  });
+
   test('the order is by name, whatever the order the folder gives its files in', () => {
-    const listed = jest.spyOn(fs, 'readdirSync').mockReturnValue(['b-area.md', notes.README, 'picture.png', 'a-area.md']);
+    const listed = jest.spyOn(fs, 'readdirSync').mockReturnValue(['b-area.md', notes.README, notes.INDEX, 'picture.png', 'a-area.md']);
     try {
       expect(notes.notesIn(notes.placesOf(root).notes).map((note) => note.name)).toEqual(['a-area.md', 'b-area.md']);
     } finally {
@@ -229,14 +270,15 @@ describe('writing the list', () => {
   });
 
   test('writes the list once, then finds it up to date', () => {
+    const memory = fs.readFileSync(notes.placesOf(root).memory, 'utf8');
+    expect(fs.existsSync(notes.placesOf(root).index)).toBe(false);
     expect(notes.write(root)).toEqual({ changed: true, notes: 2, entries: 2 });
-    const written = fs.readFileSync(notes.placesOf(root).memory, 'utf8');
-    expect(written).toBe([
-      '# Memory', '', notes.START, '',
-      '### `a-area.md`: Area A', '', 'Covers A.', '', '- Rule of A', '  - Under it', '',
-      '### `b-area.md`: Area B', '', 'Covers B.', '', '- Rule of B', '',
-      notes.END, '', '## Next', '',
-    ].join('\n'));
+    const written = fs.readFileSync(notes.placesOf(root).index, 'utf8');
+    expect(written.split('\n').slice(4)).toEqual([
+      '## `a-area.md`: Area A', '', 'Covers A.', '', '- Rule of A', '  - Under it', '',
+      '## `b-area.md`: Area B', '', 'Covers B.', '', '- Rule of B', '',
+    ]);
+    expect(written).toBe(notes.indexFile(notes.notesIn(notes.placesOf(root).notes)));
     const writes = jest.spyOn(fs, 'writeFileSync');
     try {
       expect(notes.write(root)).toEqual({ changed: false, notes: 2, entries: 2 });
@@ -244,21 +286,32 @@ describe('writing the list', () => {
     } finally {
       writes.mockRestore();
     }
-    expect(fs.readFileSync(notes.placesOf(root).memory, 'utf8')).toBe(written);
+    expect(fs.readFileSync(notes.placesOf(root).index, 'utf8')).toBe(written);
+    // The file beside the notes is the only one written: CLAUDE.md is as it was.
+    expect(fs.readFileSync(notes.placesOf(root).memory, 'utf8')).toBe(memory);
+  });
+
+  test('a file changed by hand is written again from the notes', () => {
+    notes.write(root);
+    const written = fs.readFileSync(notes.placesOf(root).index, 'utf8');
+    fs.appendFileSync(notes.placesOf(root).index, '- A line typed by hand\n');
+    expect(notes.write(root)).toEqual({ changed: true, notes: 2, entries: 2 });
+    expect(fs.readFileSync(notes.placesOf(root).index, 'utf8')).toBe(written);
   });
 
   test('a new entry of a note changes the list', () => {
     notes.write(root);
     fs.appendFileSync(path.join(notes.placesOf(root).notes, 'b-area.md'), '- **A second rule of B**\n');
     expect(notes.write(root)).toEqual({ changed: true, notes: 2, entries: 3 });
-    expect(fs.readFileSync(notes.placesOf(root).memory, 'utf8')).toContain('- Rule of B\n- A second rule of B\n');
+    expect(fs.readFileSync(notes.placesOf(root).index, 'utf8')).toContain('- Rule of B\n- A second rule of B\n');
   });
 
   test('a note that is not laid out as one stops the writing, and nothing is written', () => {
-    const before = fs.readFileSync(notes.placesOf(root).memory, 'utf8');
+    notes.write(root);
+    const before = fs.readFileSync(notes.placesOf(root).index, 'utf8');
     fs.appendFileSync(path.join(notes.placesOf(root).notes, 'a-area.md'), '- not in bold\n');
     expect(() => notes.write(root)).toThrow(/a-area\.md, line 7/);
-    expect(fs.readFileSync(notes.placesOf(root).memory, 'utf8')).toBe(before);
+    expect(fs.readFileSync(notes.placesOf(root).index, 'utf8')).toBe(before);
   });
 
   test('the command says what it did', () => {
@@ -267,8 +320,8 @@ describe('writing the list', () => {
     notes.main(root, out);
     notes.main(root, out);
     expect(said).toEqual([
-      'CLAUDE.md: the index of 2 notes, 2 entries, written\n',
-      'CLAUDE.md: the index of 2 notes, 2 entries, already up to date\n',
+      'Documentation/Developer_Notes/INDEX.md: the index of 2 notes, 2 entries, written\n',
+      'Documentation/Developer_Notes/INDEX.md: the index of 2 notes, 2 entries, already up to date\n',
     ]);
   });
 });

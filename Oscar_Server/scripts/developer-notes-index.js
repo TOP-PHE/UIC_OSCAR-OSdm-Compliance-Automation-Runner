@@ -8,16 +8,22 @@
 'use strict';
 
 /**
- * The index of `Documentation/Developer_Notes/` in `CLAUDE.md` (#221).
+ * The index of `Documentation/Developer_Notes/`, a file of its own beside the
+ * notes (#221, #1725).
  *
  *   node Oscar_Server/scripts/developer-notes-index.js
  *
  * `CLAUDE.md` is read whole at the start of every session; a note is read when
  * its area is worked on. The index ties the two: for each note, what it covers
  * and the opening of each of its entries, which is the rule itself, in bold.
- * It is made from the notes and never typed: this command writes it between
- * the two marker lines of `CLAUDE.md`, and `developer-notes.test.js` fails
- * while what stands there is not what the notes give.
+ * It is made from the notes and never typed: this command writes
+ * `Documentation/Developer_Notes/INDEX.md` whole, and
+ * `developer-notes.test.js` fails while that file is not what the notes give.
+ *
+ * `CLAUDE.md` names the file on a line of its own that starts with `@`: a
+ * session loads the file such a line names together with `CLAUDE.md`. Until
+ * #1725 the index stood in `CLAUDE.md` itself, which every pull request that
+ * added a rule then changed.
  *
  * A note is: a `# title`, an empty line, one line saying what it covers, an
  * empty line, then its entries. An entry is a list item at the start of a line
@@ -30,15 +36,27 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const START = '<!-- developer-notes-index:start -->';
-const END = '<!-- developer-notes-index:end -->';
 const NOTES_FOLDER = path.join('Documentation', 'Developer_Notes');
 const README = 'README.md';
+const INDEX = 'INDEX.md';
+// The line of `CLAUDE.md` that names the index. The path is read from the
+// folder of `CLAUDE.md`, with forward slashes on every system.
+const IMPORT = '@Documentation/Developer_Notes/INDEX.md';
+// What the file opens with, above the part of the first note.
+const HEAD = [
+  '# Developer notes: what each covers, and the opening of each of its entries',
+  '',
+  'Written from the notes of this folder by `node Oscar_Server/scripts/developer-notes-index.js`, never by hand. '
+    + 'The opening of an entry is its rule, in the note\'s own words: read the note of an area in full before changing anything there. '
+    + '`CLAUDE.md` names this file on a line that starts with `@`, so a session reads it with `CLAUDE.md`.',
+  '',
+];
 // An opening is a sentence, not a paragraph: looked for on this many lines.
 const OPENING_LINES = 8;
 
 function placesOf(root) {
-  return { memory: path.join(root, 'CLAUDE.md'), notes: path.join(root, NOTES_FOLDER) };
+  const notes = path.join(root, NOTES_FOLDER);
+  return { memory: path.join(root, 'CLAUDE.md'), notes, index: path.join(notes, INDEX) };
 }
 
 /** What stands between an entry's first `**` and the next one, on one line; null when it does not open in bold. */
@@ -79,10 +97,10 @@ function noteOf(name, text) {
   return { name, title, covers: lines[2].trim(), entries };
 }
 
-/** The notes of a folder, by file name; its README is not one. */
+/** The notes of a folder, by file name; its README is not one, and neither is the index made from them. */
 function notesIn(folder) {
   return fs.readdirSync(folder)
-    .filter((name) => name.endsWith('.md') && name !== README)
+    .filter((name) => name.endsWith('.md') && name !== README && name !== INDEX)
     .sort((a, b) => a.localeCompare(b, 'en'))
     .map((name) => noteOf(name, fs.readFileSync(path.join(folder, name), 'utf8')));
 }
@@ -91,7 +109,7 @@ function notesIn(folder) {
 function indexOf(notes) {
   const out = [];
   for (const note of notes) {
-    out.push(`### \`${note.name}\`: ${note.title}`, '', note.covers, '');
+    out.push(`## \`${note.name}\`: ${note.title}`, '', note.covers, '');
     for (const entry of note.entries) {
       out.push(`- ${entry.opening}`);
       for (const sub of entry.subs) out.push(`  - ${sub}`);
@@ -101,33 +119,27 @@ function indexOf(notes) {
   return out.join('\n');
 }
 
-/** The text with the index between its two marker lines. Throws when the markers are not there, each once and in order. */
-function withIndex(text, index) {
-  const lines = text.split('\n');
-  const starts = lines.flatMap((line, i) => (line === START ? [i] : []));
-  const ends = lines.flatMap((line, i) => (line === END ? [i] : []));
-  if (starts.length !== 1 || ends.length !== 1 || ends[0] < starts[0]) {
-    throw new Error('CLAUDE.md holds the two marker lines of the index, each once and in order');
-  }
-  return [...lines.slice(0, starts[0] + 1), '', index.trimEnd(), '', ...lines.slice(ends[0])].join('\n');
+/** The index's file as text: what it opens with, then the index. */
+function indexFile(notes) {
+  return `${[...HEAD, indexOf(notes).trimEnd()].join('\n')}\n`;
 }
 
-/** Writes the index of the notes under `root` in its CLAUDE.md, when it differs. */
+/** Writes the index of the notes under `root` in its file beside them, when it differs. */
 function write(root) {
   const places = placesOf(root);
   const notes = notesIn(places.notes);
-  const now = fs.readFileSync(places.memory, 'utf8');
-  const next = withIndex(now, indexOf(notes));
-  if (next !== now) fs.writeFileSync(places.memory, next);
+  const now = fs.existsSync(places.index) ? fs.readFileSync(places.index, 'utf8') : null;
+  const next = indexFile(notes);
+  if (next !== now) fs.writeFileSync(places.index, next);
   const entries = notes.reduce((sum, note) => sum + note.entries.length, 0);
   return { changed: next !== now, notes: notes.length, entries };
 }
 
 function main(root, out) {
   const done = write(root);
-  out.write(`CLAUDE.md: the index of ${done.notes} notes, ${done.entries} entries, ${done.changed ? 'written' : 'already up to date'}\n`);
+  out.write(`${IMPORT.slice(1)}: the index of ${done.notes} notes, ${done.entries} entries, ${done.changed ? 'written' : 'already up to date'}\n`);
 }
 
-module.exports = { START, END, NOTES_FOLDER, README, placesOf, openingOf, noteOf, notesIn, indexOf, withIndex, write, main };
+module.exports = { NOTES_FOLDER, README, INDEX, IMPORT, placesOf, openingOf, noteOf, notesIn, indexOf, indexFile, write, main };
 
 if (require.main === module) main(path.join(__dirname, '..', '..'), process.stdout);
