@@ -664,4 +664,28 @@ describe('the guide and the CI', () => {
     // A critical alert is mailed: the route the module writes sends it to the recipients.
     expect(read('Oscar_Server/src/utils/alertmanagerConfig.js')).toMatch(/- severity = "critical"\n\s+receiver: oscar-admins/);
   });
+
+  // #1776: the chart writes a CRD more than once, and its status can be empty
+  // again between the look that waits for it and `kubectl wait`, which then
+  // stops at once. The step tries the wait again, and fails by itself, saying
+  // why, when no try passed.
+  test('the CI\'s wait for the monitoring CRDs is tried again before the step fails', () => {
+    const step = workflow.jobs.k3s.steps.find(s => (s.name || '').startsWith('Monitoring as the guide installs it'));
+    expect(step).toBeDefined();
+    const lines = step.run.split('\n').map(l => l.trim());
+    const waits = lines.filter(l => l.includes('kubectl wait --for condition=established crd/servicemonitors.monitoring.coreos.com'));
+    // One place, and it is the condition of an `if`: under `set -e` a bare wait ends the step at its first refusal.
+    expect(waits).toHaveLength(1);
+    expect(waits[0].startsWith('if kubectl wait ')).toBe(true);
+    expect(waits[0]).toContain('crd/prometheusrules.monitoring.coreos.com');
+    expect(lines).toContain('set -euo pipefail');
+    const at = lines.indexOf(waits[0]);
+    // Inside a loop of several tries, with a pause before the next one.
+    const opened = lines.slice(0, at).reverse().find(l => l.startsWith('for ') || l === 'done');
+    expect(opened).toMatch(/^for _ in \$\(seq 1 [2-9]\); do$/);
+    expect(lines[at + 1]).toMatch(/^sleep \d+$/);
+    expect(lines[at + 2]).toBe('done');
+    // And the step says why it fails when no try passed.
+    expect(lines[at + 3]).toMatch(/^if \[ "\$established" != yes \]; then echo "::error::[^"]+"; exit 1; fi$/);
+  });
 });
