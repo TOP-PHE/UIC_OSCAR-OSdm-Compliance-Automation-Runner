@@ -65,7 +65,9 @@ alpha EUR / CHF, beta CHF / EUR, delta PLN / EUR, epsilon SEK / EUR, eta DKK / E
 same functions (#824). A trip specification names the carrier of each
 leg, so a copy rides its provider's own copy of that trip, naming the
 provider's carrier (#1022): trip 4 is trip 3604 for alpha, 3704 for beta,
-3904 for delta, 31004 for epsilon, 31104 for eta and 31204 for zeta. Search trips name no
+3904 for delta, 31004 for epsilon, 31104 for eta and 31204 for zeta. A leg of a through trip
+that a partner runs (#1643) names the partner in every copy: the partners are
+the same on every provider. Search trips name no
 carrier and are shared. It tests the same thing, the simulator answers it
 the same way in the shapes of its own version (#833), and a run shows the
 same result as its `_38` row, with the differences listed below. The
@@ -87,6 +89,7 @@ their own here.
 | 3.6 (`alpha`) | Every scenario with a return in one offer (`returnModel` COMBINED): `SIM_RETURN_COMBINED_1ADT`, `SIM_GROUP_WEEKEND_RETURN_1ADT_2CHD`, `SIM_SALE_DOCUMENTS_RETURN_1ADT`, `SIM_REFUND_COMBINED_RETURN_1ADT`, `SIM_REFUND_COMBINED_INBOUND_1ADT`, `SIM_REFUND_COMBINED_OVERRULE_TECHNICAL_FAILURE`, `SIM_REFUND_COMBINED_RECEIPT_1ADT`, `SIM_SALE_CARD_STUDENT_RETURN_1YTH`, `SIM_SALE_PRODUCT_ALL_DAY_RETURN_1ADT`, `SIM_VARIANT_ONE_FULFILLMENT_PER_REFUND_1ADT` | OSDM 3.6 has no `outboundTripIds`, `inboundDate` or `inboundTripCoverage` (3.7). |
 | 3.6 (`alpha`) | `SIM_OFFER_PROBE_PRODUCT_SELECTION_TAG` (any scenario with `productSelections`) | OSDM 3.6 has no `OfferSearchCriteria.productSelections` (3.7). |
 | 3.6 (`alpha`), 3.7 (`beta`) | `SIM_SALE_NAMED_COMPARTMENT_2ADT` (any scenario naming a compartment, `namedPlaceKind` COMPARTMENT) | `PlaceSelection.compartments` comes with 3.8. |
+| 3.6 (`alpha`), 3.7 (`beta`) | The six through-ticket scenarios (#1643: any scenario with `regulatoryConditions`, `throughTicketTags` or `coveredLegs`) | A through ticket is tested from OSDM 3.8, where `CIT_AJC` joins the regulatory conditions: the simulator answers one from that version. |
 | 3.9 (`delta`) | none | |
 | 3.10 (`epsilon`, #920) | none | 3.10 adds optional members only. |
 | 3.11 (`eta`, #1556) | none | 3.11 adds optional members and deprecations; its one change of shape, `BookedOffer.exchangedBookedOfferRefs` (a list from 3.11), is in no answer of the simulator. |
@@ -623,6 +626,18 @@ The replacement of a lost ticket or card (#1266, `nonTrip.replacements`, every p
 | `SIM_WRONG_NONTRIP_OTHER_PLACES_1ADT_38` | One adult on trip 50, between 0000044 and 0000040 (`nonTrip.variants.otherPlaces`). Deliberately wrong. | A route through 0000041 and 0000042, not the stop places asked. | No failed check: a WARNING “the regional validity names every stop place asked” at 01, 02, 05 and 07. |
 | `SIM_WRONG_NONTRIP_OTHER_CARRIER_1ADT_38` | One adult on trip 51, in zone `SIM-SOUTH` (`nonTrip.variants.otherCarrier`). Deliberately wrong. | A `Zone` of another carrier (`urn:x_osdm_simulator:carrier:other`). | No failed check: a WARNING “the regional validity names a zone of the carrier asked” at 01, 02, 05 and 07. |
 
+### Through tickets (#1643)
+
+One ticket for a journey of several trains, as OSDM already holds it: the regulatory conditions of an admission (`regulatoryConditions`), the through-ticket tags an offer carries and a booking sends back (`throughTicketTags`, `appliedThroughTicketTags`), and an offer that covers part of a trip (`tripCoverage`). Gamma's profile (`throughTickets`) sells a trip from station `0000011` under `EU_PRR` and one from station `0000012` with the tag `RESPLUS`, and names two partners of the simulator's network: the carrier Meridian, under an AJC agreement (`CIT_AJC`), and the urban carrier Citybus, with no agreement. A partner's leg is the partner's to sell: gamma offers its own legs only. Each scenario says what it expects (`regulatoryConditions`, `throughTicketTags`, `coveredLegs`), and gamma's reference Test Framework declares the three regimes and that the tags are sent back at booking. The proposal discussed in OSDM for through tickets across providers is not part of these scenarios.
+
+| Scenario | What it tests | What the simulator answers | Expected |
+|---|---|---|---|
+| `SIM_THROUGH_PRR_1ADT_38` | Trip 67: two gamma trains from station `0000011`, sold as one ticket under the EU passenger rights regulation. Every admission of the offer chosen states `EU_PRR`, the offer covers legs 1 and 2 of the trip, and every booked admission states `EU_PRR`. | Four offers covering both legs; each admission says `regulatoryConditions: ["EU_PRR"]`, in the offer and in the booking. | No failed check, no warning. |
+| `SIM_THROUGH_AJC_CHAIN_1ADT_38` | Trip 68: a gamma train from station `0000015`, then a Meridian train, a partner under an AJC agreement. The offer covers leg 1 of 2, and its admissions state `EU_PRR` and `CIT_AJC`. | Offers for gamma's own train only (`tripCoverage` names leg 1); each admission says `EU_PRR` and `CIT_AJC`, the agreement of the partner whose train follows. | No failed check, no warning. |
+| `SIM_THROUGH_PARTIAL_CHAIN_1ADT_38` | Trip 69: the same two trains, then a Citybus bus, a carrier with no agreement. The offer covers leg 1 of 3 under `EU_PRR` and `CIT_AJC`; the bus is outside any agreement and changes nothing in what the admissions state. | Offers for leg 1 only; each admission says `EU_PRR` and `CIT_AJC`. | No failed check, no warning. |
+| `SIM_THROUGH_TAG_RESPLUS_1ADT_38` | Trip 70: two gamma trains from station `0000012`, sold with a through-ticket tag. Every admission offered carries `RESPLUS` and the offer covers both legs; the booking request names the tags of the offer chosen in its offer selection (`sendThroughTicketTags`), and the booked offer says them and no other. | Each admission says `throughTicketTags: ["RESPLUS"]` and no regulatory condition; a booking that does not name the tag is refused; the booked offer says `appliedThroughTicketTags: ["RESPLUS"]`. | No failed check, no warning. |
+| `SIM_THROUGH_SECTIONS_1ADT_38` | Trip 71: three gamma trains from station `0000011`. The offer request asks the section from station `0000011` to station `0000014` (`requestedSections`): the offer covers legs 1 and 2, no leg outside the section asked, under `EU_PRR`. | Offers for the legs that lie in the section asked: `tripCoverage` names legs 1 and 2, priced and valid from the first to the last of them; the third train is not offered. | No failed check, no warning. |
+
 ### Deliberately wrong answers (#611)
 
 Each of these makes one validator family fail on purpose, so that its FAIL path runs. They are not in the data file's run list. The offer one uses the trip from station `0000098` (`variants.wrongOffersFrom`); the others a passenger list naming the variant.
@@ -644,6 +659,7 @@ Each of these makes one validator family fail on purpose, so that its FAIL path 
 | `SIM_WRONG_OFFER_OPTION_DECLARED_IGNORED_38` | Offer request options (#227) as `SIM_OFFER_OPTION_DISCOVERY_38`, the scenario declaring `offerSearchCriteria.flexibilities`, `passenger.residency`, `passenger.prmNeeds` and `embed` supported (`offerOptionDeclared`, #991). | As `SIM_OFFER_OPTION_DISCOVERY_38`: from `0000078` none of the four is taken (ignored silently, ignored and said, 501, 500). | Fails: "Offer request option <key> — declared in the Test Framework, taken by the provider", at 01 for `residency`, `prmNeeds` and `embed` (3 failed checks). The declared flexibility, answered in another flexibility without a word, is a WARNING (#1035). |
 | `SIM_WRONG_CURRENCY_DEFAULT_38` | No currency asked; the scenario expects EUR as the default (`expectedCurrency`). Deliberately wrong. | Offers in gamma's default, CZK. | One failed check at 01: the offers are not in the currency expected. |
 | `SIM_WRONG_CARD_RATE_38` | The 25 % card is declared as taking 30 % off (`percent: 30` on the passenger's card). Deliberately wrong. | The card applied: 25 % off. | One failed check at 01c: the price with the card is not 30 % below the price without it. |
+| `SIM_WRONG_THROUGH_TAGS_LOST_38` | Through ticket with a tag (#1643), as `SIM_THROUGH_TAG_RESPLUS_1ADT_38` on trip 70, with variant `wrong-through-tags-lost` (passenger list 43). | The booking is made with the tag sent back, and its booked offer does not say it (`appliedThroughTicketTags` left out). | One failed check at 02: "Through ticket: the booked offer says the through-ticket tags it was booked with (RESPLUS)". |
 
 ### Injected faults (#833)
 

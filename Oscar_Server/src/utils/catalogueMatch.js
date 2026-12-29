@@ -101,6 +101,10 @@ function needsToCheck(needs) {
   if (arr(needs.legClasses).length) out.push(`each leg must be sold in its class: ${needs.legClasses.join(', ')}`);
   if (needs.requestedInformation) out.push('the provider must ask for passenger details on the chosen trip');
   if (needs.reductionCards) out.push(CARDS_TO_CHECK);
+  // #1643: the simulator's journey over several carriers is not the provider's.
+  if (arr(needs.throughTicket).length) {
+    out.push(`the chosen journey must be one the provider sells as a through ticket (${needs.throughTicket.join(', ')}); the legs its offer must cover (coveredLegs) are kept on a journey of as many legs as the simulator's, and left out on another`);
+  }
   return out;
 }
 
@@ -185,16 +189,20 @@ function adaptReferenceScenario(scenario, needs, frameworkConfig) {
   } else if (out.desiredFlexibility) {
     out.desiredFlexibility = saleFlexibility(out.desiredFlexibility, framework);
   }
-  adaptFareScenario(out, framework, toCheck);
+  adaptFareScenario(out, framework, toCheck, n);
   return { scenario: out, toComplete, toCheck };
 }
 
 // #937: a fare scenario chooses a cluster the provider declares, and its
 // section is moved onto the chosen trip by the copy (fareSections.js).
-function adaptFareScenario(out, framework, toCheck) {
+// #1643: a through ticket asked by section is no fare: its section is moved
+// the same way, and what to check of it is said in its own words.
+function adaptFareScenario(out, framework, toCheck, needs) {
   if (out.desiredFareCluster) out.desiredFareCluster = fareClusterFor(out.desiredFareCluster, framework);
   if (Array.isArray(out.requestedSections) && out.requestedSections.length) {
-    toCheck.push('the provider must sell fares for the section asked on the chosen trip (requestedSections)');
+    toCheck.push(arr(needs.throughTicket).length
+      ? 'the provider must offer the section asked of the chosen journey, and no leg outside it (requestedSections)'
+      : 'the provider must sell fares for the section asked on the chosen trip (requestedSections)');
   }
 }
 

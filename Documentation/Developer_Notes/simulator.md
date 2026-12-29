@@ -488,7 +488,9 @@
     to the provider.
   - **A through trip is chosen by a leg's carrier or by the trip's stop place,
     and sold for the provider's own legs** (#1643, 0.93.0, profile
-    `throughTickets`, `src/osdm/throughTickets.js`). It is what OSDM already
+    `throughTickets`, `src/osdm/throughTickets.js`). Its scenarios, their
+    copies from 3.9 and the catalogue's five entries are in
+    `catalogue-and-test-data.md`. It is what OSDM already
     holds, read from 3.8 (`rulesOf()`: the key is in the seven profiles, as
     `config.test.js` wants, and alpha and beta answer nothing of it). A
     specified leg that names one of the profile's `partners` is run by it

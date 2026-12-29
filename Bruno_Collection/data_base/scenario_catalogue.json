@@ -1728,6 +1728,83 @@
           "directBooking"
         ]
       }
+    },
+    {
+      "code": "OTST_THROUGH_PRR_1ADT",
+      "source": "SIM_THROUGH_PRR_1ADT_38",
+      "checks": 262,
+      "purpose": "Through ticket of one carrier under the EU passenger rights regulation (#1643): one adult on a journey of two trains the provider sells as one ticket. Every admission of the offer chosen states the regulatory condition EU_PRR (regulatoryConditions) and the offer covers both legs of the trip (tripCoverage). Booked, passenger details updated, fulfilled; every booked admission states EU_PRR too.",
+      "capability": "sale.throughTicket",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "legs": 2,
+        "passengers": 1,
+        "throughTicket": [
+          "EU_PRR"
+        ]
+      }
+    },
+    {
+      "code": "OTST_THROUGH_AJC_CHAIN_1ADT",
+      "source": "SIM_THROUGH_AJC_CHAIN_1ADT_38",
+      "checks": 264,
+      "purpose": "Journey continued on a partner carrier under an AJC agreement (#1643): one adult on a journey of two trains, the provider's then a partner's. The provider offers its own train, leg 1 of 2 (tripCoverage), and every admission states the regulatory conditions EU_PRR and CIT_AJC; the partner's train is the partner's to sell. Booked, passenger details updated, fulfilled; the booked admissions state both conditions.",
+      "capability": "sale.throughTicket",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "legs": 2,
+        "passengers": 1,
+        "throughTicket": [
+          "EU_PRR",
+          "CIT_AJC"
+        ]
+      }
+    },
+    {
+      "code": "OTST_THROUGH_PARTIAL_CHAIN_1ADT",
+      "source": "SIM_THROUGH_PARTIAL_CHAIN_1ADT_38",
+      "checks": 265,
+      "purpose": "Journey of three legs, part of it outside any agreement (#1643): one adult on the provider's train, a partner's train under an AJC agreement, then an urban bus of a carrier with no agreement. The provider offers its own train, leg 1 of 3 (tripCoverage), under EU_PRR and CIT_AJC. Booked, passenger details updated, fulfilled; the booked admissions state both conditions.",
+      "capability": "sale.throughTicket",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "legs": 3,
+        "passengers": 1,
+        "throughTicket": [
+          "EU_PRR",
+          "CIT_AJC"
+        ]
+      }
+    },
+    {
+      "code": "OTST_THROUGH_TAG_RESPLUS_1ADT",
+      "source": "SIM_THROUGH_TAG_RESPLUS_1ADT_38",
+      "checks": 261,
+      "purpose": "Through ticket with a through-ticket tag (#1643): one adult on a journey of two trains. Every admission of the offer chosen carries the tag RESPLUS (throughTicketTags) and the offer covers both legs; the booking request sends the tags of the offer back in its offer selection (OfferSelection.throughTicketTags), and the booked offer says them and no other (appliedThroughTicketTags). Passenger details updated, fulfilled.",
+      "capability": "sale.throughTicket",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "legs": 2,
+        "passengers": 1,
+        "throughTicket": [
+          "RESPLUS"
+        ]
+      }
+    },
+    {
+      "code": "OTST_THROUGH_SECTIONS_1ADT",
+      "source": "SIM_THROUGH_SECTIONS_1ADT_38",
+      "checks": 264,
+      "purpose": "The offer of the sections asked (#1643): one adult on a journey of three trains; the offer request asks the section from the first stop place to the last but one (requestedSections), and the provider offers the first two legs only, under EU_PRR: the offer covers legs 1 and 2 and no leg outside the section asked (tripCoverage). Booked, passenger details updated, fulfilled.",
+      "capability": "sale.throughTicket",
+      "needs": {
+        "trip": "SPECIFICATION",
+        "legs": 3,
+        "passengers": 1,
+        "throughTicket": [
+          "EU_PRR"
+        ]
+      }
     }
   ]
 }

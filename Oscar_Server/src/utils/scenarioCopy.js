@@ -39,7 +39,7 @@ const {
 } = require('./frameworkGating');
 const TripApply = require('../../public/js/trip-apply');
 const { idAllocator } = require('./datafileOwnership');
-const { mappedSections } = require('./fareSections');
+const { mappedSections, tripStations } = require('./fareSections');
 
 const arr = v => (Array.isArray(v) ? v : []);
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -239,6 +239,14 @@ function moveSections(copy, fromTrip, toTrip) {
   if (Array.isArray(copy.requestedSections)) copy.requestedSections = mappedSections(copy.requestedSections, fromTrip, toTrip);
 }
 
+// #1643: the legs an offer must cover (`coveredLegs`) are counted on the
+// trip. They are kept on a trip of as many legs; on another they mean
+// nothing, and are left out: the check of the legs is then not made.
+function moveCoveredLegs(copy, fromTrip, toTrip) {
+  if (copy.coveredLegs == null) return;
+  if (tripStations(fromTrip).length !== tripStations(toTrip).length) delete copy.coveredLegs;
+}
+
 // #959: the trip a scenario's exchange block names, or null.
 function exchangeTripIdOf(sc) {
   const id = isObj(sc?.exchange) ? sc.exchange.tripRequirementId : null;
@@ -280,6 +288,7 @@ function copiedScenario(ctx, sc) {
   for (const k of Object.keys(copy)) if (k.startsWith('__')) delete copy[k];
   copy.tripRequirementId = tripId;
   moveSections(copy, tripEntry, findById(ctx.out.tripRequirements, tripId));
+  moveCoveredLegs(copy, tripEntry, findById(ctx.out.tripRequirements, tripId));
   if (!moveExchangeTrip(ctx, sc, copy)) return null;
 
   copyListEntries(ctx, sc, copy);

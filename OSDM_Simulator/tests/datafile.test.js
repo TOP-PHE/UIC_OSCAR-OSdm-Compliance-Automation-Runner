@@ -132,16 +132,25 @@ test('a copy asks its own provider for a train of its own carrier, never gamma\'
   const tripOf = new Map(fullDatafile.tripRequirements.map((t) => [t.id, t]));
   const carriersIn = (trip) => [trip.trip, ...(trip.legs || [])].map((leg) => leg?.operatorCode).filter(Boolean);
   let checked = 0;
+  // #1643: a leg of a through trip may name a partner of its provider's, the
+  // same carrier on every provider; a copy keeps it.
+  const partnerLegs = new Map();
   for (const scenario of fullDatafile.scenarios) {
-    const own = providers.get(scenario.osdmVersion).carrier.ref;
+    const provider = providers.get(scenario.osdmVersion);
+    const own = provider.carrier.ref;
+    const partners = new Set((provider.throughTickets?.partners || []).map((partner) => partner.ref));
     for (const id of [scenario.tripRequirementId, scenario.exchange?.tripRequirementId].filter((v) => v != null)) {
       for (const carrier of carriersIn(tripOf.get(id))) {
+        if (partners.has(carrier)) { partnerLegs.set(scenario.code, (partnerLegs.get(scenario.code) || 0) + 1); continue; }
         assert.equal(carrier, own, `${scenario.code}: trip ${id} names ${carrier}`);
         checked += 1;
       }
     }
   }
   assert.ok(checked > 200, `only ${checked} legs naming a carrier`);
+  // Only the two chains name a partner: one leg, and two with the bus, from 3.8 on.
+  const chains = ['38', '39', '310', '311', '312'].flatMap((suffix) => [[`SIM_THROUGH_AJC_CHAIN_1ADT_${suffix}`, 1], [`SIM_THROUGH_PARTIAL_CHAIN_1ADT_${suffix}`, 2]]);
+  assert.deepEqual([...partnerLegs].sort(), chains.sort());
   for (const version of Object.keys(VERSIONS)) assert.equal(carrierOf(VERSIONS[version].provider), providers.get(version).carrier.ref);
 });
 
@@ -353,6 +362,8 @@ test('the variants and the deliberately wrong answers: each named by a passenger
     SIM_WRONG_NONTRIP_TRIP_COVERAGE_1ADT_38: [],
     SIM_WRONG_NONTRIP_OTHER_PLACES_1ADT_38: [],
     SIM_WRONG_NONTRIP_OTHER_CARRIER_1ADT_38: [],
+    // #1643: the booked offer that loses its through-ticket tag, named by a passenger.
+    SIM_WRONG_THROUGH_TAGS_LOST_38: ['wrong-through-tags-lost'],
   };
   const found = Object.fromEntries(datafile.scenarios
     .filter((s) => s.code.startsWith('SIM_VARIANT_') || s.code.startsWith('SIM_WRONG_')).map((s) => [s.code, variantOf(s)]));
@@ -568,6 +579,72 @@ test('every trip of the data file is one the simulator answers, on every provide
       for (const flexibility of wanted) assert.ok(offered.has(flexibility), `${provider.key}: ${flexibility}`);
     }
   }
+});
+
+test('the through-ticket scenarios: each on a through trip of gamma, expecting what gamma answers; no copy before OSDM 3.8 (#1643)', () => {
+  const gamma = loadProviders(PROVIDERS_DIR).get('gamma');
+  const rules = gamma.throughTickets;
+  const partners = new Set(rules.partners.map((partner) => partner.ref));
+  const through = datafile.scenarios.filter((s) => s.regulatoryConditions != null || s.throughTicketTags != null || s.coveredLegs != null);
+  // Per scenario: the conditions and the tags it expects, the legs the offer covers, whether the tags are sent back.
+  assert.deepEqual(through.map((s) => [s.code, s.regulatoryConditions ?? null, s.throughTicketTags ?? null, s.coveredLegs, s.sendThroughTicketTags ?? null]), [
+    ['SIM_THROUGH_PRR_1ADT_38', ['EU_PRR'], null, [1, 2], null],
+    ['SIM_THROUGH_AJC_CHAIN_1ADT_38', ['EU_PRR', 'CIT_AJC'], null, [1], null],
+    ['SIM_THROUGH_PARTIAL_CHAIN_1ADT_38', ['EU_PRR', 'CIT_AJC'], null, [1], null],
+    ['SIM_THROUGH_TAG_RESPLUS_1ADT_38', null, [rules.tag], [1, 2], true],
+    ['SIM_THROUGH_SECTIONS_1ADT_38', ['EU_PRR'], null, [1, 2], null],
+    ['SIM_WRONG_THROUGH_TAGS_LOST_38', null, [rules.tag], [1, 2], true],
+  ]);
+  // The sections asked: the first two legs of three, from the first stop place of the trip to the last but one,
+  // which a copy onto another trip of three legs keeps as they are (fareSections.js on the server).
+  assert.deepEqual(through.filter((s) => s.requestedSections != null).map((s) => [s.code, s.requestedSections]),
+    [['SIM_THROUGH_SECTIONS_1ADT_38', [{ startPlace: rules.regulatedFrom, endPlace: 'urn:uic:stn:0000014' }]]]);
+  // The through trips of the file: from one of the two stop places of gamma's
+  // rules, or with a leg of a partner. These scenarios ride them, and no other.
+  const firstStop = (t) => (t.legs?.[0] || t.trip || {}).origin;
+  const throughTrips = datafile.tripRequirements
+    .filter((t) => [rules.regulatedFrom, rules.taggedFrom].includes(firstStop(t)) || (t.legs || []).some((leg) => partners.has(leg.operatorCode)))
+    .map((t) => t.id);
+  assert.deepEqual(throughTrips, [67, 68, 69, 70, 71]);
+  assert.deepEqual(datafile.scenarios.filter((s) => throughTrips.includes(s.tripRequirementId)).map((s) => s.code), through.map((s) => s.code));
+  assert.deepEqual(through.map((s) => s.tripRequirementId), [67, 68, 69, 70, 71, 70]);
+  // What gamma answers for each, asked as the collection asks (each leg names
+  // its carrier, the sections asked go with the request), is what it expects.
+  const ref = (stopPlaceRef) => ({ objectType: 'StopPlaceRef', stopPlaceRef });
+  for (const scenario of through) {
+    const requirement = datafile.tripRequirements.find((t) => t.id === scenario.tripRequirementId);
+    const request = { ...tripRequest(requirement), anonymousPassengerSpecifications: [{ externalRef: '00001', type: 'PERSON' }] };
+    request.tripSpecifications[0].legs.forEach((leg, i) => { leg.timedLeg.service.carriers = [{ ref: requirement.legs[i].operatorCode }]; });
+    if (scenario.requestedSections) request.requestedSections = scenario.requestedSections.map((section) => ({ startPlace: ref(section.startPlace), endPlace: ref(section.endPlace) }));
+    const { response } = buildOfferCollection(request, gamma, Date.parse('2026-11-02T09:00:00Z'));
+    const [trip] = response.trips;
+    assert.equal(trip.legs.length, requirement.legs.length, scenario.code);
+    assert.ok(response.offers.some((o) => o.offerSummary.overallFlexibility === scenario.desiredFlexibility), scenario.code);
+    const numbersOf = (coverage) => coverage.coveredLegIds.map((id) => trip.legs.findIndex((leg) => leg.id === id) + 1);
+    for (const offer of response.offers) {
+      assert.deepEqual(numbersOf(offer.tripCoverage), scenario.coveredLegs, scenario.code);
+      for (const part of offer.admissionOfferParts) {
+        assert.deepEqual([part.regulatoryConditions ?? null, part.throughTicketTags ?? null], [scenario.regulatoryConditions ?? null, scenario.throughTicketTags ?? null], scenario.code);
+      }
+    }
+  }
+  // The copies: from 3.9 to 3.12, none for 3.6 and 3.7, by the rule and not by name.
+  const codes = new Set(fullDatafile.scenarios.map((s) => s.code));
+  for (const scenario of through) {
+    for (const [version, { suffix }] of Object.entries(VERSIONS)) {
+      const before = ['3.6.0', '3.7.0'].includes(version);
+      assert.equal(codes.has(`${baseOf(scenario.code)}_${suffix}`), !before, `${scenario.code} for ${version}`);
+      assert.equal(reasonNotPossible(scenario, version) === null, !before);
+      if (before) assert.match(reasonNotPossible(scenario, version), /from OSDM 3\.8/);
+    }
+  }
+  for (const field of ['regulatoryConditions', 'throughTicketTags', 'coveredLegs']) {
+    assert.match(reasonNotPossible({ code: 'X_38', [field]: [] }, '3.7.0'), /#1643/, field);
+    assert.equal(reasonNotPossible({ code: 'X_38', [field]: [] }, '3.9.0'), null, field);
+  }
+  assert.equal(reasonNotPossible({ code: 'X_38' }, '3.6.0'), null);
+  // A member left null says nothing, as in the collection.
+  assert.equal(reasonNotPossible({ code: 'X_38', regulatoryConditions: null, throughTicketTags: null, coveredLegs: null }, '3.6.0'), null);
 });
 
 test('the class-per-leg scenario: gamma gives first class on the InterCity leg only, with a supplement (#600)', () => {

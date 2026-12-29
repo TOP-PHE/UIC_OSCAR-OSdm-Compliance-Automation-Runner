@@ -4,6 +4,18 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.763",
+      "date": "2026-12-29",
+      "server": "1.11.709",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Collection OTST_V2.0.303 and server 1.11.709 (#1643, layer 1, the scenarios' part): six scenarios of the simulator's data file sell a through ticket on five trips of gamma (one carrier under EU_PRR; a journey continued on a partner under an AJC agreement; the same with a bus outside any agreement; the tag RESPLUS sent back at booking; the sections asked of a journey of three trains; one deliberately wrong answer outside the run list), with their copies for delta, epsilon, eta and zeta and none for alpha and beta, a through ticket being tested from OSDM 3.8. Five reference scenarios in the catalogue (OTST_THROUGH_...), capability sale.throughTicket, copied once the Test Framework declares their regimes and the provider is on OSDM 3.8 or later.",
+        "A copy keeps the legs an offer must cover (coveredLegs) on a journey of as many legs and leaves them out on another; the copy report says that the chosen journey must be one the provider sells as a through ticket. The simulator's reference configurations from gamma to zeta declare the three regimes and the tags sent back at booking; alpha and beta do not change. No migration, no new setting. Listed without moving current_release."
+      ]
+    },
+    {
       "release": "2026.762",
       "date": "2026-12-29",
       "server": "1.11.708",

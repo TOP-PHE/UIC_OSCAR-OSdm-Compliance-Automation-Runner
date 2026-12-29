@@ -264,6 +264,12 @@
         "code": "SIM-PROMO-10"
       }
     ],
+    "throughTicketRegimes": [
+      "EU_PRR",
+      "CIT_AJC",
+      "RESPLUS"
+    ],
+    "throughTicketTagsAtBooking": true,
     "fares": {
       "clusters": [
         "FULL_FLEX",
@@ -1407,6 +1413,188 @@
     },
     {
       "id": 44,
+      "resource_type": "TRAIN",
+      "label": "Train 1113 0000011–0000013",
+      "data": {
+        "originURN": "urn:uic:stn:0000011",
+        "destinationURN": "urn:uic:stn:0000013",
+        "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+        "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+        "productCategoryName": "InterCity",
+        "productCategoryShortName": "IC",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "1113",
+            "departureTime": "08:00:00+01:00",
+            "arrivalTime": "09:00:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 45,
+      "resource_type": "TRAIN",
+      "label": "Train 1314 0000013–0000014",
+      "data": {
+        "originURN": "urn:uic:stn:0000013",
+        "destinationURN": "urn:uic:stn:0000014",
+        "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+        "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+        "productCategoryName": "Regional",
+        "productCategoryShortName": "R",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "1314",
+            "departureTime": "09:20:00+01:00",
+            "arrivalTime": "10:20:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 46,
+      "resource_type": "TRAIN",
+      "label": "Train 1516 0000015–0000016",
+      "data": {
+        "originURN": "urn:uic:stn:0000015",
+        "destinationURN": "urn:uic:stn:0000016",
+        "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+        "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+        "productCategoryName": "InterCity",
+        "productCategoryShortName": "IC",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "1516",
+            "departureTime": "08:00:00+01:00",
+            "arrivalTime": "09:00:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 47,
+      "resource_type": "TRAIN",
+      "label": "Train 1617 0000016–0000017",
+      "data": {
+        "originURN": "urn:uic:stn:0000016",
+        "destinationURN": "urn:uic:stn:0000017",
+        "operatorCode": "urn:x_osdm_simulator:carrier:meridian",
+        "productCategoryRef": "urn:x_osdm_simulator:product-category:RE",
+        "productCategoryName": "Regional Express",
+        "productCategoryShortName": "RE",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "1617",
+            "departureTime": "09:20:00+01:00",
+            "arrivalTime": "10:20:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 48,
+      "resource_type": "TRAIN",
+      "label": "Train 17 0000017–0000018",
+      "data": {
+        "originURN": "urn:uic:stn:0000017",
+        "destinationURN": "urn:uic:stn:0000018",
+        "operatorCode": "urn:x_osdm_simulator:carrier:citybus",
+        "productCategoryRef": "urn:x_osdm_simulator:product-category:BUS",
+        "productCategoryName": "Bus",
+        "productCategoryShortName": "BUS",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "17",
+            "departureTime": "10:40:00+01:00",
+            "arrivalTime": "11:00:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 49,
+      "resource_type": "TRAIN",
+      "label": "Train 1213 0000012–0000013",
+      "data": {
+        "originURN": "urn:uic:stn:0000012",
+        "destinationURN": "urn:uic:stn:0000013",
+        "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+        "productCategoryRef": "urn:x_osdm_simulator:product-category:IC",
+        "productCategoryName": "InterCity",
+        "productCategoryShortName": "IC",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "1213",
+            "departureTime": "08:00:00+01:00",
+            "arrivalTime": "09:00:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 50,
+      "resource_type": "TRAIN",
+      "label": "Train 1419 0000014–0000019",
+      "data": {
+        "originURN": "urn:uic:stn:0000014",
+        "destinationURN": "urn:uic:stn:0000019",
+        "operatorCode": "urn:x_osdm_simulator:carrier:delta",
+        "productCategoryRef": "urn:x_osdm_simulator:product-category:R",
+        "productCategoryName": "Regional",
+        "productCategoryShortName": "R",
+        "daysOfWeek": [],
+        "services": [
+          {
+            "vehicleNumber": "1419",
+            "departureTime": "10:40:00+01:00",
+            "arrivalTime": "11:40:00+01:00"
+          }
+        ],
+        "ticketTypes": [],
+        "travelClasses": [],
+        "serviceClasses": [],
+        "accommodations": [],
+        "ancillaries": []
+      }
+    },
+    {
+      "id": 51,
       "resource_type": "JOURNEY",
       "label": "Trip 3904: 0000001–0000002, 2 legs",
       "data": {
@@ -1423,7 +1611,7 @@
       }
     },
     {
-      "id": 45,
+      "id": 52,
       "resource_type": "JOURNEY",
       "label": "Trip 3905: 0000001–0000002, 2 legs",
       "data": {
@@ -1440,7 +1628,7 @@
       }
     },
     {
-      "id": 46,
+      "id": 53,
       "resource_type": "JOURNEY",
       "label": "Trip 3911: 0000095–0000002, 2 legs",
       "data": {
@@ -1457,7 +1645,7 @@
       }
     },
     {
-      "id": 47,
+      "id": 54,
       "resource_type": "JOURNEY",
       "label": "Trip 3924: 0000001–0000002, 2 legs",
       "data": {
@@ -1468,6 +1656,99 @@
           },
           {
             "trainResourceId": 23,
+            "serviceIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 55,
+      "resource_type": "JOURNEY",
+      "label": "Trip 3967: 0000011–0000014, 2 legs",
+      "data": {
+        "legs": [
+          {
+            "trainResourceId": 44,
+            "serviceIndex": 0
+          },
+          {
+            "trainResourceId": 45,
+            "serviceIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 56,
+      "resource_type": "JOURNEY",
+      "label": "Trip 3968: 0000015–0000017, 2 legs",
+      "data": {
+        "legs": [
+          {
+            "trainResourceId": 46,
+            "serviceIndex": 0
+          },
+          {
+            "trainResourceId": 47,
+            "serviceIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 57,
+      "resource_type": "JOURNEY",
+      "label": "Trip 3969: 0000015–0000018, 3 legs",
+      "data": {
+        "legs": [
+          {
+            "trainResourceId": 46,
+            "serviceIndex": 0
+          },
+          {
+            "trainResourceId": 47,
+            "serviceIndex": 0
+          },
+          {
+            "trainResourceId": 48,
+            "serviceIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 58,
+      "resource_type": "JOURNEY",
+      "label": "Trip 3970: 0000012–0000014, 2 legs",
+      "data": {
+        "legs": [
+          {
+            "trainResourceId": 49,
+            "serviceIndex": 0
+          },
+          {
+            "trainResourceId": 45,
+            "serviceIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 59,
+      "resource_type": "JOURNEY",
+      "label": "Trip 3971: 0000011–0000019, 3 legs",
+      "data": {
+        "legs": [
+          {
+            "trainResourceId": 44,
+            "serviceIndex": 0
+          },
+          {
+            "trainResourceId": 45,
+            "serviceIndex": 0
+          },
+          {
+            "trainResourceId": 50,
             "serviceIndex": 0
           }
         ]
@@ -1645,6 +1926,11 @@
     "SIM_FARE_NONTRIP_PLACES_1ADT_39",
     "SIM_NHF_EXPIRED_OFFER_CLOCK_BEHIND_39",
     "SIM_NHF_EXPIRED_BOOKING_CLOCK_BEHIND_39",
-    "SIM_NHF_EXPIRED_OFFER_CLOCK_AHEAD_39"
+    "SIM_NHF_EXPIRED_OFFER_CLOCK_AHEAD_39",
+    "SIM_THROUGH_PRR_1ADT_39",
+    "SIM_THROUGH_AJC_CHAIN_1ADT_39",
+    "SIM_THROUGH_PARTIAL_CHAIN_1ADT_39",
+    "SIM_THROUGH_TAG_RESPLUS_1ADT_39",
+    "SIM_THROUGH_SECTIONS_1ADT_39"
   ]
 }
