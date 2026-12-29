@@ -299,6 +299,18 @@ describe('writing the list', () => {
     expect(fs.readFileSync(notes.placesOf(root).index, 'utf8')).toBe(written);
   });
 
+  test('only "no file yet" is read as nothing: a place that cannot be read is an error, and nothing is written', () => {
+    // A folder where the file goes: reading it fails for another reason than its absence.
+    fs.mkdirSync(notes.placesOf(root).index);
+    const writes = jest.spyOn(fs, 'writeFileSync');
+    try {
+      expect(() => notes.write(root)).toThrow();
+      expect(writes).not.toHaveBeenCalled();
+    } finally {
+      writes.mockRestore();
+    }
+  });
+
   test('a new entry of a note changes the list', () => {
     notes.write(root);
     fs.appendFileSync(path.join(notes.placesOf(root).notes, 'b-area.md'), '- **A second rule of B**\n');

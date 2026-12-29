@@ -124,11 +124,21 @@ function indexFile(notes) {
   return `${[...HEAD, indexOf(notes).trimEnd()].join('\n')}\n`;
 }
 
+/** A file's text, or null when there is no such file yet. */
+function textOf(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
 /** Writes the index of the notes under `root` in its file beside them, when it differs. */
 function write(root) {
   const places = placesOf(root);
   const notes = notesIn(places.notes);
-  const now = fs.existsSync(places.index) ? fs.readFileSync(places.index, 'utf8') : null;
+  const now = textOf(places.index);
   const next = indexFile(notes);
   if (next !== now) fs.writeFileSync(places.index, next);
   const entries = notes.reduce((sum, note) => sum + note.entries.length, 0);
