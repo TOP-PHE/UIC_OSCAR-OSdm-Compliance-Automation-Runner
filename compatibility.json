@@ -4,6 +4,18 @@
   "current_release": "2026.763",
   "releases": [
     {
+      "release": "2026.765",
+      "date": "2026-12-29",
+      "server": "1.11.711",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.711 (#1771): an offer request options scenario that asks offers without a trip is no longer given the first product the Test Framework declares. Those products are sold for a trip; asked for one without a trip, a provider left the selection aside and said so, and the run failed the check \"declared in the Test Framework, taken by the provider\". The scenarios for a trip are given the product as before, and a scenario's own product is kept.",
+        "It showed on every simulator reference, whose run list holds two such scenarios, and on any provider that declares products and copied the two reference scenarios without a trip. No migration, no new setting, the collection and the simulator unchanged."
+      ]
+    },
+    {
       "release": "2026.763",
       "date": "2026-12-29",
       "server": "1.11.709",
