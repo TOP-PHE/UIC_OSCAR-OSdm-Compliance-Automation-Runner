@@ -26,6 +26,9 @@
  * means "every value" elsewhere in the framework, and the collection compares
  * nothing for it. The collection fails a declared option the provider refuses
  * or ignores (a finding draft, #735) and suggests declaring one it supports.
+ *
+ * A scenario asking offers without a trip (#1437) is not given the declared
+ * product (#1771): see `TRIP_PRODUCT_OPTIONS`.
  */
 
 const { declaredCards } = require('./reductionCards');
@@ -154,10 +157,38 @@ function declarationsOf(framework) {
   return { values, declared };
 }
 
+// #1771: the products a framework names by code (#887) are those sold for a
+// trip. A request without a trip (#1258) is answered with the products sold
+// without one, which the framework does not name: such a code is a value of
+// the scenario itself (#1266). So the first declared product is not what a
+// discovery without a trip selects, and the framework says nothing of that
+// option there: given it, a provider rightly answered that it left the
+// selection aside, and the run counted a declared option not taken.
+const TRIP_PRODUCT_OPTIONS = Object.freeze(['offerSearchCriteria.productSelections']);
+const withoutKeys = (object, keys) => Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));
+
+/** Whether the scenario asks its offers without a trip (its trip requirement is a NON_TRIP one). */
+function asksWithoutTrip(scenario, datafile) {
+  const { offerRequestFormOf, NON_TRIP_REQUEST_FORMS } = require('./frameworkGating');
+  return NON_TRIP_REQUEST_FORMS.includes(offerRequestFormOf(scenario, datafile));
+}
+
+/**
+ * What the framework gives each scenario of a data file, as a function of the
+ * scenario: its values and declarations for a trip, and the same but for the
+ * trip's product for a scenario asking offers without one (#1771).
+ */
+function frameworkGives(fw, datafile) {
+  const forTrip = declarationsOf(fw);
+  const withoutTrip = { values: withoutKeys(forTrip.values, TRIP_PRODUCT_OPTIONS), declared: withoutKeys(forTrip.declared, TRIP_PRODUCT_OPTIONS) };
+  return (scenario) => (asksWithoutTrip(scenario, datafile) ? withoutTrip : forTrip);
+}
+
 /**
  * The run's copy of a data file (changed in place): each scenario arming the
  * discovery gets the framework's ceiling, choice, values and declarations,
- * its own settings kept. Returns how many scenarios it changed.
+ * its own settings kept. A scenario asking offers without a trip gets them
+ * but for the declared product (#1771). Returns how many scenarios it changed.
  */
 function withOfferOptionDeclarations(datafile, framework) {
   if (!isObj(datafile) || !Array.isArray(datafile.scenarios)) return 0;
@@ -165,8 +196,9 @@ function withOfferOptionDeclarations(datafile, framework) {
   if (armed.length === 0) return 0;
   const fw = frameworkOf(framework) || {};
   const settings = isObj(fw.offerOptionDiscovery) ? fw.offerOptionDiscovery : {};
-  const { values, declared } = declarationsOf(fw);
+  const given = frameworkGives(fw, datafile);
   for (const scenario of armed) {
+    const { values, declared } = given(scenario);
     if (scenario.offerOptionMaxRequests == null && Number.isInteger(settings.maxRequests)) scenario.offerOptionMaxRequests = settings.maxRequests;
     if (!scenario.offerOptionInvalidValues && INVALID_VALUES.includes(settings.invalidValues)) scenario.offerOptionInvalidValues = settings.invalidValues;
     const own = isObj(scenario.offerOptionValues) ? scenario.offerOptionValues : {};
@@ -206,6 +238,6 @@ function withOfferOptionChecklist(framework, answers) {
 }
 
 module.exports = {
-  MIN_REQUESTS, MAX_REQUESTS, INVALID_VALUES, codesOf, offerOptionDiscoveryProblem, declarationsOf, withOfferOptionDeclarations,
+  MIN_REQUESTS, MAX_REQUESTS, INVALID_VALUES, TRIP_PRODUCT_OPTIONS, codesOf, offerOptionDiscoveryProblem, declarationsOf, withOfferOptionDeclarations,
   withOfferOptionChecklist,
 };

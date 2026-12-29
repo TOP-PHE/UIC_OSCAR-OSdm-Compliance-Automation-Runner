@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-29-offer-options-without-trip",
+    "date": "December 29, 2026",
+    "tag": "Bug Fix",
+    "title": "The offer request options scenarios without a trip no longer fail on the product selection",
+    "summary": "For Test Managers and testers who run the offer request options scenarios without a trip (by stop places or by zone): they failed one check on the product selection when the Test Framework declares products. That failure was OSCAR's, not the provider's, and is gone.",
+    "content": "This concerns the two offer request options scenarios without a trip: OTST_NONTRIP_OFFER_OPTION_DISCOVERY_PLACES and OTST_NONTRIP_OFFER_OPTION_DISCOVERY_ZONES, and the simulator scenarios of the same names.\n\nWhat you may have seen: when your Test Framework declares products (Tariff Flexibility, the provider's own products), these two scenarios ended FAILED on one check, \"Offer request option offerSearchCriteria.productSelections — declared in the Test Framework, taken by the provider\". Every company that follows a simulator reference saw it.\n\nWhy: OSCAR gave the scenario the first product your Test Framework declares, as it does for a trip. Those products are sold for a trip. Asked for one without a trip, the provider left the selection aside and said so, which is a correct answer, and OSCAR counted it as a declared parameter not taken.\n\nNow a scenario without a trip is not given that product. It tests the product selection as it does when no product is declared, and nothing fails on it. The scenario for a trip, OTST_OFFER_OPTION_DISCOVERY, is unchanged.\n\nNothing to do on your side. Run the two scenarios again to replace their failed result. If you opened a finding for that failure, you can close it as an OSCAR issue."
+  },
+  {
     "id": "2026-12-29-through-ticket-reference-scenarios",
     "date": "December 29, 2026",
     "tag": "Feature",
