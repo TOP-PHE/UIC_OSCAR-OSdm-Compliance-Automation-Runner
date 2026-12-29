@@ -173,7 +173,7 @@ Reference scenarios and how a copy is placed on a company's Test Data; a full co
 
 ### `ci-and-dependencies.md`: CI, GitHub settings and dependencies
 
-The required checks and the events that start a workflow; Dependabot, `overrides` and combined dependency pull requests; the pinned Bruno CLI and base image; SonarCloud's app and its type check; the move to Express 5; the scans of the Kubernetes set-up and of the images. Code: `.github/workflows/`, `Oscar_Server/bruno-cli/`, the `package.json` files.
+The required checks and the events that start a workflow; Dependabot, `overrides` and combined dependency pull requests; the pinned Bruno CLI and base image; SonarCloud's app and its type check; the move to Express 5; the scans of the Kubernetes set-up and of the images; how a change is written down for its release (`changes/`). Code: `.github/workflows/`, `Oscar_Server/bruno-cli/`, the `package.json` files, `Oscar_Server/scripts/assemble-changes.js`.
 
 - CI required checks
 - No workflow is started by `pull_request_target`; a run that fails at start-up shows nowhere on its pull request
@@ -204,6 +204,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   - Touching the fallback line re-opened a dormant CodeQL alert.
 - The Kubernetes set-up is scanned in CI
 - Trivy scans every image we publish and every image we pin
+- A pull request writes its change log text, its entry of the compatibility table and its news in one file of `changes/`, and a release places them; no pull request writes at the top of `CHANGELOG.md`, of `compatibility.json` or of the news index
 
 ### `collection-checks.md`: What the collection checks in a sale, a refund and an exchange
 
@@ -846,9 +847,8 @@ node ../Oscar_Server/node_modules/eslint/bin/eslint.js . --max-warnings 0
   `Oscar_Server/` change.
 - `Bruno_Collection/VERSION` — bump **only** when `Bruno_Collection/` files
   change.
-- `compatibility.json` — add a `releases[]` entry (server + collection pair,
-  `min_collection`/`max_collection`, human `notes[]`) and update
-  `current_release`.
+- `changes/<issue>-<words>.md` — the change log text, the `compatibility.json`
+  entry and the news, placed at a release (#1725; `changes/README.md`).
 - Pure CI/workflow-only changes (`.github/workflows/*.yml`) do **not** bump
   any of the three (established precedent, e.g. `695117a`, `a96aeb8`).
 - `OSDM_Simulator/` has its own `package.json` version and bumps none of the

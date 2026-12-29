@@ -1,6 +1,6 @@
 # CI, GitHub settings and dependencies
 
-The required checks and the events that start a workflow; Dependabot, `overrides` and combined dependency pull requests; the pinned Bruno CLI and base image; SonarCloud's app and its type check; the move to Express 5; the scans of the Kubernetes set-up and of the images. Code: `.github/workflows/`, `Oscar_Server/bruno-cli/`, the `package.json` files.
+The required checks and the events that start a workflow; Dependabot, `overrides` and combined dependency pull requests; the pinned Bruno CLI and base image; SonarCloud's app and its type check; the move to Express 5; the scans of the Kubernetes set-up and of the images; how a change is written down for its release (`changes/`). Code: `.github/workflows/`, `Oscar_Server/bruno-cli/`, the `package.json` files, `Oscar_Server/scripts/assemble-changes.js`.
 
 - **CI required checks**, eight, as the protection of `main` answered on
   2026-12-10 (the record is *OSCAR - GitHub and CI set-up*, § 2, with the
@@ -415,3 +415,59 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   read the chart's `_helpers.tpl`. Promtail got no image after 3.6.11
   (May 2026) while Loki went on: its entry ended when a Docker host's
   logs were read by Alloy, as on k3s (#1698).
+- **A pull request writes its change log text, its entry of the compatibility
+  table and its news in one file of `changes/`, and a release places them;
+  no pull request writes at the top of `CHANGELOG.md`, of
+  `compatibility.json` or of the news index** (#1725, 1.11.712; the
+  maintainer's decisions are on the issue). Before, every pull request wrote
+  at the top of those three files: two open together changed the same lines,
+  and the one merged second resolved them by hand. `changes/README.md` shows
+  the file and says how it is written.
+  - `Oscar_Server/scripts/assemble-changes.js` places each text where a hand
+    put it and removes the file: the change log text at the top of the first
+    heading of its name under `## [Unreleased]`, a section of its own (the
+    simulator's) above the first released one, the entry of the table above
+    the first release of a lower number, the news at the top of the index.
+    **It places text and rewrites none**, which is what makes it provable:
+    of the 400 merges before it, the 235 whose additions have a change's
+    shape were cut into files and placed again, and each gave the files of
+    its merge byte for byte, 86 of them but for one empty line the hand had
+    left after the entry. Do not make it sort, wrap or format a text. The
+    others are merges of an earlier way (`current_release` moved by each
+    pull request, a section per server version), not a shape it misses.
+  - The numbers are taken as before: the next server version and the next
+    release number, in `package.json`, its lockfile and the file of
+    `changes/`. Two pull requests that take the same ones no longer conflict
+    in a file, so `change-fragments.test.js` refuses it, naming the two
+    files: no release number twice, no server version with the same
+    collection twice, none the table already holds, and the newest entry
+    names the versions the repository is at. `main` asks a branch to be up
+    to date, so the pull request merged second meets the first one's file
+    and fails until it takes the next numbers. A change of the collection
+    alone keeps the server's version under a release number of its own
+    (2026.760 and 2026.761 did), which is why a server version alone may be
+    named twice.
+  - An entry of the table goes by its release number, not above everything:
+    a pull request that still wrote by hand, merged while a file waits, is
+    then placed around and the table stays newest first.
+  - Between two releases the three files hold released text, and the lines
+    written at their top before #1725, which stay. What needs a waiting
+    text earlier reads `changes/`: the kind and k3s jobs of
+    `ci-kubernetes.yml` run the command on their checkout before
+    `build-images.sh`, because `ci/smoke.sh` asks the server they start for
+    `compatibility_status: tested`; and
+    `OSDM_Simulator/scripts/release-notes.js`, run at the merge that changes
+    the simulator's version, reads a waiting section when the change log has
+    none. A new job that starts a server of the pull request and asks
+    whether its version is tested places the changes first: the test fails
+    on a job with `smoke.sh` that the two do not cover.
+  - `changes/**` is not a path of `ci-kubernetes.yml`: every pull request
+    has a file there, and the workflow is started by what it tests. The
+    script is one of its paths.
+  - The release's pull request runs the command first, then moves
+    `current_release` and writes its section and the collection's manifest
+    (`deployment.md`). The test places the waiting files in a copy at every
+    pull request, so a file that cannot be placed fails the pull request
+    that brings it.
+  - A news reaches the welcome page when its release is made; a service
+    notice that must show at once is still written in the index itself.

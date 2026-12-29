@@ -17,14 +17,23 @@
  * <version>", and in it the "### Simulator <version>" part, or else the
  * bullets that start with "**Simulator <version>**". Ends with status 1 when
  * no section names that version, so that the release workflow stops instead
- * of publishing empty notes. The file read is always the CHANGELOG: the
- * argument is only compared with its text.
+ * of publishing empty notes.
+ *
+ * A change writes its section in a file of `changes/`, as it will stand in
+ * the CHANGELOG, and a release places it there (#1725). The simulator is
+ * released at the merge of its own change, so when the CHANGELOG has no
+ * section yet, the changes that wait are read the same way. The files read
+ * are always those: the argument is only compared with their text.
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CHANGELOG = path.join(__dirname, '..', '..', 'CHANGELOG.md');
+const ROOT = path.join(__dirname, '..', '..');
+const CHANGELOG = 'CHANGELOG.md';
+const CHANGES = 'changes';
+const README = 'README.md';
+const BLOCKS = ['```json compatibility', '```json news'];
 const VERSION = /^\d+\.\d+\.\d+$/;
 
 // The release sections of the CHANGELOG, each as its lines.
@@ -88,14 +97,49 @@ function releaseNotes(text, version) {
   return null;
 }
 
+// A waiting change without its two blocks of JSON (its entry of the
+// compatibility table, its news): what is left is change log text.
+function withoutBlocks(text) {
+  const out = [];
+  let inBlock = false;
+  for (const line of text.split('\n')) {
+    if (inBlock) inBlock = line !== '```';
+    else if (BLOCKS.includes(line)) inBlock = true;
+    else out.push(line);
+  }
+  return out.join('\n');
+}
+
+// The texts a version's notes are looked for in, in turn: the CHANGELOG, then
+// each change that waits, by name. The folder's README is not a change.
+function textsOf(root) {
+  const folder = path.join(root, CHANGES);
+  const names = fs.existsSync(folder)
+    ? fs.readdirSync(folder).filter((name) => name.endsWith('.md') && name !== README).sort()
+    : [];
+  return [
+    fs.readFileSync(path.join(root, CHANGELOG), 'utf8'),
+    ...names.map((name) => withoutBlocks(fs.readFileSync(path.join(folder, name), 'utf8'))),
+  ];
+}
+
+/** The notes for one version in a repository, or null when neither its CHANGELOG nor a waiting change names it. */
+function repositoryNotes(root, version) {
+  for (const text of textsOf(root)) {
+    const notes = releaseNotes(text, version);
+    if (notes !== null) return notes;
+  }
+  return null;
+}
+
 if (require.main === module) {
   const version = process.argv[2];
-  const notes = releaseNotes(fs.readFileSync(CHANGELOG, 'utf8'), version);
+  const notes = repositoryNotes(ROOT, version);
   if (notes === null) {
-    console.error(`No CHANGELOG section names Simulator ${version}.`);
+    console.error(`No section of the CHANGELOG or of a waiting change names Simulator ${version}.`);
     process.exit(1);
   }
   process.stdout.write(notes);
 }
 
-module.exports = { releaseNotes };
+module.exports = { releaseNotes, repositoryNotes, withoutBlocks, ROOT };

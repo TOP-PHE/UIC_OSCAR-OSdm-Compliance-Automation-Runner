@@ -7,14 +7,16 @@
 
 'use strict';
 
-// #617: the notes of a simulator-<version> release, from the CHANGELOG.
+// #617: the notes of a simulator-<version> release, from the CHANGELOG, or
+// from a change that waits in `changes/` (#1725).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { releaseNotes } = require('../scripts/release-notes');
+const { releaseNotes, repositoryNotes, withoutBlocks, ROOT } = require('../scripts/release-notes');
 
 const CHANGELOG = [
   '# Changelog',
@@ -72,12 +74,85 @@ test('no section, or not a version: null', () => {
   assert.equal(releaseNotes(CHANGELOG.replace('Simulator 0.2.0.', 'Simulator 0.2.01.'), '0.2.0'), null);
 });
 
-test('the current version has notes in the repository CHANGELOG', () => {
+// A change as its pull request writes it: its texts under their headings, its
+// section, then its two blocks.
+const CHANGE = [
+  '### Changed',
+  '',
+  '- **Something of the collection** (#3).',
+  '',
+  '## [simulator-0.3.0] — 2026-10-13',
+  '',
+  'Issue #3. Simulator 0.3.0. It answers one thing more.',
+  '',
+  '### Simulator 0.3.0',
+  '',
+  '- The simulator answers one thing more.',
+  '',
+  '```json compatibility',
+  '{',
+  '  "release": "2026.3",',
+  '  "notes": [',
+  '    "Simulator 9.9.9. is not named by a block."',
+  '  ]',
+  '}',
+  '```',
+  '',
+  '```json news',
+  '{',
+  '  "id": "2026-10-13-one-thing-more"',
+  '}',
+  '```',
+  '',
+].join('\n');
+
+// A repository in a folder of its own: a CHANGELOG, and the changes given.
+function repository(t, changes) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'release-notes-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'CHANGELOG.md'), CHANGELOG);
+  if (changes) {
+    fs.mkdirSync(path.join(root, 'changes'));
+    for (const [name, text] of Object.entries(changes)) fs.writeFileSync(path.join(root, 'changes', name), text);
+  }
+  return root;
+}
+
+test('a waiting change is read without its two blocks, and nothing else of it is dropped', () => {
+  const kept = withoutBlocks(CHANGE);
+  assert.equal(kept, CHANGE.slice(0, CHANGE.indexOf('```json compatibility')) + '\n');
+  assert.equal(withoutBlocks(CHANGELOG), CHANGELOG);
+  // A code block of the text itself is text.
+  const sample = ['- An entry:', '', '```', 'a command', '```', ''].join('\n');
+  assert.equal(withoutBlocks(sample), sample);
+});
+
+test('the notes of a version are those of the CHANGELOG, or else of a change that waits', (t) => {
+  const expected = 'Issue #3. Simulator 0.3.0. It answers one thing more.\n\n- The simulator answers one thing more.\n';
+  // No folder of changes at all, then an empty one: the CHANGELOG alone.
+  assert.equal(repositoryNotes(repository(t), '0.3.0'), null);
+  assert.equal(repositoryNotes(repository(t, {}), '0.3.0'), null);
+  assert.equal(repositoryNotes(repository(t), '0.2.0'), releaseNotes(CHANGELOG, '0.2.0'));
+
+  const root = repository(t, { '1-other.md': '### Fixed\n\n- **Not the simulator.**\n', '3-one-thing-more.md': CHANGE });
+  assert.equal(repositoryNotes(root, '0.3.0'), expected);
+  // What a block says is no section: the version it names has no notes.
+  assert.equal(repositoryNotes(root, '9.9.9'), null);
+  // The CHANGELOG comes first: a released version is read there.
+  assert.equal(repositoryNotes(root, '0.2.0'), releaseNotes(CHANGELOG, '0.2.0'));
+});
+
+test('the folder\'s README is not a change, and neither is a file that is not Markdown', (t) => {
+  const root = repository(t, { 'README.md': CHANGE, 'notes.txt': CHANGE });
+  assert.equal(repositoryNotes(root, '0.3.0'), null);
+});
+
+test('the current version has notes in the repository: in its CHANGELOG, or in a change that waits', () => {
   const { version } = require('../package.json');
-  const text = fs.readFileSync(path.join(__dirname, '..', '..', 'CHANGELOG.md'), 'utf8');
-  const notes = releaseNotes(text, version);
-  assert.ok(notes, `CHANGELOG.md names no "Simulator ${version}."`);
+  const notes = repositoryNotes(ROOT, version);
+  assert.ok(notes, `neither CHANGELOG.md nor a change of changes/ names "Simulator ${version}."`);
   assert.ok(notes.startsWith('Issue #'), notes);
+  assert.ok(fs.existsSync(path.join(ROOT, 'CHANGELOG.md')));
 });
 
 test('run as a program: the notes on stdout, or status 1 and one line', () => {
@@ -88,5 +163,5 @@ test('run as a program: the notes on stdout, or status 1 and one line', () => {
   assert.match(ok.stdout, new RegExp(`Simulator ${version.replaceAll('.', '\\.')}\\.`));
   const missing = spawnSync(process.execPath, [script, '99.0.0'], { encoding: 'utf8' });
   assert.equal(missing.status, 1);
-  assert.equal(missing.stderr.trim(), 'No CHANGELOG section names Simulator 99.0.0.');
+  assert.equal(missing.stderr.trim(), 'No section of the CHANGELOG or of a waiting change names Simulator 99.0.0.');
 });

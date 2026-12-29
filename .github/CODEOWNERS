@@ -50,3 +50,6 @@
 /Documentation/                                @TOP-PHE
 /README.md                                     @TOP-PHE
 /CHANGELOG.md                                  @TOP-PHE
+# What each pull request writes for the change log, the compatibility matrix
+# and the news, placed in those files at a release (#1725).
+/changes/                                      @TOP-PHE

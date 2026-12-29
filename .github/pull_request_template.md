@@ -29,9 +29,8 @@ Copyright [2026] [International Union of Railways (UIC)]
 
 - [ ] Tests added or updated (Jest unit / integration where applicable)
 - [ ] `Oscar_Server/package.json` version bumped (server feature/fix only)
-- [ ] `compatibility.json` row added with the new release label (server feature/fix that ships to production)
-- [ ] `CHANGELOG.md` entry under `[Unreleased]` or under the matching `release-YYYY.MM` section
-- [ ] News entry added at the top of `Oscar_Server/public/news/index.json` (user-visible feature only)
+- [ ] One file added to `changes/` (`changes/README.md` shows one): the change log text under its heading, the `compatibility.json` entry with the new release label (a change that takes a version), the news (user-visible feature only). Nothing written by hand in `CHANGELOG.md`, `compatibility.json` or `Oscar_Server/public/news/index.json`
+- [ ] `node Oscar_Server/scripts/assemble-changes.js --check` finds nothing wrong with it
 - [ ] OpenAPI spec updated (`Oscar_Server/src/api/openapi.js`) for any new/changed endpoint
 - [ ] Documentation updated under `Documentation/` for any operator- or user-facing change
 - [ ] No secrets, tokens or `.env` values in this diff

@@ -502,6 +502,8 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     change of the collection that does not move `VERSION` fails there, and a
     release PR that moves `current_release` to a new collection fails until
     the script is run. Between two releases `main` reads `other_version`.
+    The release's pull request first places the changes that wait in
+    `changes/` (#1725; `ci-and-dependencies.md`).
   - **A line end is not hashed** (`hashOf()` reads CR LF as LF): a Windows
     checkout writes CR LF, and the manifest must be the same from either
     machine. The hashes are then the SHA-256 of the bytes git holds.

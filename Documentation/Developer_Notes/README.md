@@ -12,7 +12,7 @@ with its rule in bold, then says why it holds and, often, how it was found.
 |---|---|
 | [access-and-sessions.md](access-and-sessions.md) | Accounts, the sign-in and its pauses, two-factor authentication, sessions, the administrator's area, and the one rule for reading a run |
 | [catalogue-and-test-data.md](catalogue-and-test-data.md) | Reference scenarios and their copies, configurations, the checklist import, stop places, journeys, timetables and calendars |
-| [ci-and-dependencies.md](ci-and-dependencies.md) | Required checks, workflow events, Dependabot and overrides, the pinned Bruno CLI and base image, SonarCloud, image and manifest scans |
+| [ci-and-dependencies.md](ci-and-dependencies.md) | Required checks, workflow events, Dependabot and overrides, the pinned Bruno CLI and base image, SonarCloud, image and manifest scans, a change written in `changes/` for its release |
 | [collection-checks.md](collection-checks.md) | What the collection checks in a sale, a refund and an exchange, and what real providers' first runs taught |
 | [collection-library.md](collection-library.md) | What holds for every module of the collection's library: the look at an answer, trace context, masking, how modules reach each other |
 | [coverage-findings-and-ai.md](coverage-findings-and-ai.md) | Known deviations and findings, the AI analysis of results, the coverage report |
