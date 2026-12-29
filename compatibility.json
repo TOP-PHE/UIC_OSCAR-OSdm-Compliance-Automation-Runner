@@ -4,6 +4,18 @@
   "current_release": "2026.737",
   "releases": [
     {
+      "release": "2026.761",
+      "date": "2026-12-29",
+      "server": "1.11.707",
+      "collection": "OTST_V2.0.302",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "The Test Framework declares through tickets over several carriers (#1643, part D of layer 1): `throughTicketRegimes` (EU_PRR, CIT_AJC, RESPLUS; none by default) and `throughTicketTagsAtBooking`, in a section of Test Config's Test Framework. A scenario that expects a regulatory condition or a through-ticket tag whose regime is not declared runs with a warning; the run's copy of the data file sends the tags back at booking where the framework says so; the coverage report has a line per regime and the capability `sale.throughTicket`; the catalogue can name the regime a reference scenario needs.",
+        "The three writers of a framework refuse a value that is no regime, each in one sentence. The server reads a scenario's two lists as the collection does, and a test compares the two readings. No migration, no new setting; the collection does not change."
+      ]
+    },
+    {
       "release": "2026.760",
       "date": "2026-12-29",
       "server": "1.11.706",

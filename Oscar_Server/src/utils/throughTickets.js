@@ -28,9 +28,11 @@
  *     regime is a tag (`sendsThroughTicketTags()`); absent is false.
  *
  * A scenario says what it expects of the offer it books in
- * `regulatoryConditions` and `throughTicketTags` (lists of values), and may
- * say itself whether the tags are sent back (`sendThroughTicketTags`). The
- * collection reads them; here is what the server does with them: the golden
+ * `regulatoryConditions` and `throughTicketTags` (each a list of values, or
+ * its text: "a, b"), and may say itself whether the tags are sent back
+ * (`sendThroughTicketTags`). The collection reads them
+ * (library-bruno/throughTickets.js), and the server reads them the same way,
+ * which a test holds; here is what the server does with them: the golden
  * rule's warnings, the run's copy, and what a framework writer refuses.
  */
 
@@ -52,9 +54,22 @@ const throughTicketWords = (value) => THROUGH_TICKET_TEXT[value] || `naming ${va
 const MAX_ECHO = 40;
 const MAX_NAMED = 5;
 
+// What is read of a scenario's list, as the collection reads it: texts of
+// this length at most, and this many of them.
+const MAX_TEXT = 120;
+const MAX_VALUES = 8;
+
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-// The texts of a list, trimmed, each once, in the list's order.
-const texts = (list) => [...new Set((Array.isArray(list) ? list : []).filter((v) => typeof v === 'string' && v.trim() !== '').map((v) => v.trim()))];
+// A list a scenario gives as a list or as its text ("a, b").
+function listOrText(value) {
+  if (typeof value === 'string') return value.split(',');
+  return Array.isArray(value) ? value : [];
+}
+// The texts of such a list, trimmed, each once, in the list's order.
+function texts(value) {
+  const read = listOrText(value).filter((v) => typeof v === 'string').map((v) => v.trim()).filter((v) => v !== '' && v.length <= MAX_TEXT);
+  return [...new Set(read)].slice(0, MAX_VALUES);
+}
 
 /** True when the framework declares this regime. */
 const throughTicketDeclared = (framework, regime) => declaredThroughTicketRegimes(framework).includes(regime);
@@ -91,8 +106,8 @@ function withThroughTicketTags(datafile, framework) {
   if (!sendsThroughTicketTags(framework) || !Array.isArray(datafile?.scenarios)) return 0;
   let count = 0;
   for (const sc of datafile.scenarios) {
-    // Its own answer, yes or no, is kept.
-    if (throughTicketTagsOf(sc).length === 0 || sc.sendThroughTicketTags != null) continue;
+    // Its own answer, yes or no, is kept; an empty text is no answer.
+    if (throughTicketTagsOf(sc).length === 0 || (sc.sendThroughTicketTags != null && sc.sendThroughTicketTags !== '')) continue;
     sc.sendThroughTicketTags = true;
     count += 1;
   }

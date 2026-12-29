@@ -296,8 +296,12 @@ What a company's Test Framework declares and how that reaches a run: the golden 
     lists and the two readers are in `framework-rules.js`;
     `utils/throughTickets.js` exports them and holds the rest. A scenario
     says what it expects of the offer it books in `regulatoryConditions` and
-    `throughTicketTags` (the collection reads them), and may say itself
-    whether the tags are sent back (`sendThroughTicketTags`). **Each value
+    `throughTicketTags` (each a list, or its text "a, b"), and may say
+    itself whether the tags are sent back (`sendThroughTicketTags`). **The
+    server reads the two lists as the collection does**
+    (`library-bruno/throughTickets.js`: texts of 120 characters at most, the
+    first eight), and a test compares the two readings on the same
+    scenarios: a rule added to one is added to the other. **Each value
     expected that is no declared regime is a `throughTicket:<VALUE>`
     warning** (`undeclaredThroughTickets()`, asked at the end of
     `datafileScenarioWarnings()`), a value no framework can declare

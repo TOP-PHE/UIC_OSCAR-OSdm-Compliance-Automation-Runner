@@ -72,10 +72,32 @@ describe('#1643 what a scenario expects', () => {
     expect(T.expectsThroughTicket(sc)).toBe(true);
     // A value named in both lists counts once.
     expect(T.throughTicketValuesOf({ regulatoryConditions: ['A', 'B'], throughTicketTags: ['B', 'C'] })).toEqual(['A', 'B', 'C']);
+    // A list given as its text is the same list.
+    const asText = { regulatoryConditions: ' EU_PRR, CIT_AJC ,EU_PRR,, ', throughTicketTags: 'RESPLUS' };
+    expect([T.regulatoryConditionsOf(asText), T.throughTicketTagsOf(asText), T.expectsThroughTicket(asText)]).toEqual([['EU_PRR', 'CIT_AJC'], ['RESPLUS'], true]);
+    // A text of more than 120 characters is left out, and a list is read to its eighth value.
+    expect(T.regulatoryConditionsOf({ regulatoryConditions: ['x'.repeat(121), 'y'.repeat(120)] })).toEqual(['y'.repeat(120)]);
+    expect(T.throughTicketTagsOf({ throughTicketTags: Array.from({ length: 12 }, (_, i) => `T${i}`) })).toEqual(['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']);
+  });
+
+  test('the server reads a scenario\'s two lists as the collection does', () => {
+    const collection = require('../../../Bruno_Collection/library-bruno/throughTickets.js');
+    const scenarios = [
+      { regulatoryConditions: ['EU_PRR', 'CIT_AJC'], throughTicketTags: ['RESPLUS'] },
+      { regulatoryConditions: ' EU_PRR, CIT_AJC ,EU_PRR,, ', throughTicketTags: 'RESPLUS , X' },
+      { regulatoryConditions: [' EU_PRR ', 'CIV', 'EU_PRR', '', '  ', 7, null, ['CIT_AJC']], throughTicketTags: ['RESPLUS', 'RESPLUS ', { tag: 'X' }] },
+      { regulatoryConditions: ['x'.repeat(121), 'y'.repeat(120)], throughTicketTags: Array.from({ length: 12 }, (_, i) => `T${i}`) },
+      { regulatoryConditions: null, throughTicketTags: { 0: 'RESPLUS' } }, { regulatoryConditions: 7, throughTicketTags: true }, { regulatoryConditions: '', throughTicketTags: ' , ' },
+      { regulatoryConditions: ['EU_PRR'], coveredLegs: [1] }, { throughTicketTags: ['RESPLUS'] }, {},
+    ];
+    for (const sc of scenarios) {
+      const read = collection.expectationsOf(sc);
+      expect([sc, T.regulatoryConditionsOf(sc), T.throughTicketTagsOf(sc)]).toEqual([sc, read ? read.conditions : [], read ? read.tags : []]);
+    }
   });
 
   test('a scenario that names none, or is no scenario, expects nothing', () => {
-    for (const sc of [undefined, null, 'EU_PRR', 7, [], ['EU_PRR'], {}, { regulatoryConditions: 'EU_PRR', throughTicketTags: 'RESPLUS' }, { regulatoryConditions: [], throughTicketTags: [''] },
+    for (const sc of [undefined, null, 'EU_PRR', 7, [], ['EU_PRR'], {}, { regulatoryConditions: 7, throughTicketTags: true }, { regulatoryConditions: [], throughTicketTags: [''] }, { regulatoryConditions: ' , ', throughTicketTags: '' },
       { regulatoryConditions: null, throughTicketTags: { 0: 'RESPLUS' } }]) {
       expect([sc, T.regulatoryConditionsOf(sc), T.throughTicketTagsOf(sc), T.throughTicketValuesOf(sc), T.expectsThroughTicket(sc)]).toEqual([sc, [], [], [], false]);
     }
@@ -125,14 +147,15 @@ describe('#1643 the run\'s copy', () => {
     null,
     { code: 'F', throughTicketTags: ['RESPLUS'], sendThroughTicketTags: true },
     { code: 'G', throughTicketTags: ['  '] },
+    { code: 'H', throughTicketTags: 'RESPLUS', sendThroughTicketTags: '' },
   ];
   const sent = (df) => df.scenarios.map((s) => (s ? s.sendThroughTicketTags : 'none'));
 
   test('a scenario that expects a tag and says nothing itself sends the tags back, where the framework says so', () => {
     const df = { scenarios: scenarios() };
-    expect(T.withThroughTicketTags(df, { throughTicketRegimes: ['EU_PRR', 'RESPLUS'], throughTicketTagsAtBooking: true })).toBe(2);
-    // Its own answer wins (B, F); a condition is never sent back (D); no tag, nothing to send (E, G).
-    expect(sent(df)).toEqual([true, false, true, undefined, undefined, 'none', true, undefined]);
+    expect(T.withThroughTicketTags(df, { throughTicketRegimes: ['EU_PRR', 'RESPLUS'], throughTicketTagsAtBooking: true })).toBe(3);
+    // Its own answer wins (B, F); a condition is never sent back (D); no tag, nothing to send (E, G); an empty text is no answer (H).
+    expect(sent(df)).toEqual([true, false, true, undefined, undefined, 'none', true, undefined, true]);
     // A second pass finds nothing left to give.
     expect(T.withThroughTicketTags(df, { throughTicketRegimes: ['RESPLUS'], throughTicketTagsAtBooking: true })).toBe(0);
   });
