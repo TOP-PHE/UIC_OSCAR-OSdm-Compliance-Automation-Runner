@@ -823,6 +823,16 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     moment after the namespace, between kubectl's read and its create. It
     failed the k3s job twice in two days. `apply-runs.sh` and the CI's two
     steps apply a second time; the Kubernetes guide says to.
+    **The CI's wait for the monitoring CRDs is tried again** (#1776): a CRD
+    just made has no status, and `kubectl wait --for condition=established`
+    then stops at once with `.status.conditions accessor error`. The k3s
+    job's step first looks until both CRDs have conditions; the chart writes
+    a CRD more than once, so the status can be empty again between that look
+    and the wait (seen once, on #1773). The wait is the condition of an `if`
+    in a loop of five tries, and the step fails by itself, saying why, when
+    none passed (`kubernetes-monitoring.test.js`). A wait on something a
+    chart has just made is written that way, never as a bare command under
+    `set -e`.
   - **The probe of what a run pod reaches answers what its tries say once
     the pod is in the node's rules: those of the second half of its
     time.** A node takes a new pod's address into its rules a moment after
