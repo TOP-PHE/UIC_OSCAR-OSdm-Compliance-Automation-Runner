@@ -486,7 +486,7 @@ describe('#1643 the Test Framework page', () => {
     const hostile = lift('throughTicketsPanelHtml', {
       FW_THROUGH_TICKET_REGIMES: [['A"><b>', '<i>label</i>', '<script>hint</script>']], fwThroughTicketRegimes, fwSendsThroughTicketTags, fwDeclaresThroughTicketTag, esc,
     })({});
-    expect(hostile).not.toMatch(/<b>|<i>|<script>/);
+    for (const markup of ['<b>', '<i>', '<script>', '</script>']) expect(hostile).not.toContain(markup);
     expect(hostile).toContain('data-val="A&quot;&gt;&lt;b&gt;"');
   });
 
