@@ -73,6 +73,7 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
 
 - An administrator's sensitive action asks for a recent code
 - The administrators are told by e-mail of a sensitive administration action
+- Who is told of an account invited, deleted or given another role is `api/helpers/adminAccountNotices.js`; `routes/admin.js` keeps the routes and what they refuse
 - An audit line says where it comes from
 - An export writes its audit line through `api/helpers/exports.js`
 - The periodic review of the accounts is `utils/accountReview.js`, read by one route

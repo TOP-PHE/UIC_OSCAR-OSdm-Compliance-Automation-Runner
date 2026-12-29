@@ -4,9 +4,9 @@
   "current_release": "2026.737",
   "releases": [
     {
-      "release": "2026.761",
+      "release": "2026.762",
       "date": "2026-12-29",
-      "server": "1.11.707",
+      "server": "1.11.708",
       "collection": "OTST_V2.0.302",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
@@ -16,15 +16,26 @@
       ]
     },
     {
-      "release": "2026.760",
+      "release": "2026.761",
       "date": "2026-12-29",
-      "server": "1.11.706",
+      "server": "1.11.707",
       "collection": "OTST_V2.0.302",
       "min_collection": "OTST_V2.0.103",
       "max_collection": "OTST_V2.0.x",
       "notes": [
         "Collection OTST_V2.0.302 (#1643, layer 1, part B): a sale can say what it expects of a through ticket, on members OSDM already has, and the collection checks it at the offer and at the booking. Four optional scenario fields: regulatoryConditions (every admission offered and booked states each; a value outside OSDM's closed list for the version fails), throughTicketTags (every admission offered carries each; a tag outside OSDM's listed values is a warning), coveredLegs (the legs of the trip the offer covers, and none outside the sections asked) and sendThroughTicketTags (the booking request names the tags of the offer chosen in its selection, and the booked offer must say them). A scenario that names none is run and checked as before.",
-        "Server 1.11.706 unchanged. No migration, no setting, nothing to do on a server. Listed without moving current_release."
+        "Server 1.11.707 unchanged. No migration, no setting, nothing to do on a server. Listed without moving current_release."
+      ]
+    },
+    {
+      "release": "2026.760",
+      "date": "2026-12-29",
+      "server": "1.11.707",
+      "collection": "OTST_V2.0.301",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.707 (#1728, tenth and last piece): who is told of an account invited, deleted or given another role is api/helpers/adminAccountNotices.js. The thirteen functions of src/api/routes/admin.js that tell a company, its Test Managers, the owner of a platform account and the other administrators, with the set of a company's two roles, are a module of their own (225 lines), moved as they were; routes/admin.js is 1,415 lines (1,594 before) and takes four of the functions and the set from it. No notice, no recipient, no line of the log and no refusal changes. Assembled by a script from the old file's line ranges: its 11,348 tokens, comments included, are where they are now but 22 (the line that took the helpers' names, rewritten, and two blank lines); 146 are new, the module's head, its requires and its exports, and the line that takes them. The old and the new code, on the same accounts and the same calls (27 made as the routes make them, 6,000 drawn from a seed over 60 sets of accounts), do the same: what each answers or throws, 5,656 e-mails handed to the mailer, 297 lines of the log, 7,900 reads of the database. The cases reach every line of the new module. Of 187 faults put one at a time in the new code, the comparison sees 184 and the routes' tests the other three; two unchanged copies as a control, both the same. Collection unchanged."
       ]
     },
     {
