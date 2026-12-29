@@ -356,3 +356,156 @@ describe('the discovery settings read from a checklist', () => {
     expect(frameworkFromChecklist({}, { base })).toMatchObject(base);
   });
 });
+
+// ── #1771: a discovery without a trip is not given a product sold for a trip ──
+//
+// The products a framework names by code are those sold for a trip. Given the
+// first of them, a provider asked for offers without a trip left the selection
+// aside and said so, and the run counted a declared option not taken: the two
+// discoveries without a trip of every simulator reference failed one check.
+describe('a discovery without a trip is not given the declared product (#1771)', () => {
+  const fs = require('node:fs');
+  const PRODUCT = 'offerSearchCriteria.productSelections';
+  const framework = {
+    products: [{ code: 'TB', name: 'Train bound', flexibility: 'NON_FLEXIBLE' }, { code: 'FX', name: 'Flexible' }],
+    currencies: { sold: ['EUR'], default: 'EUR' },
+    offerCriteria: { flexibilities: ['SEMI_FLEXIBLE'] },
+    promotionCodes: [],
+  };
+  const TRIPS = [
+    { id: 1, tripType: 'SEARCH' },
+    { id: 2, tripType: 'SPECIFICATION' },
+    { id: 3, tripType: 'NON_TRIP', nonTrip: { by: 'PLACES' } },
+    { id: 4, tripType: 'NON_TRIP', nonTrip: { by: 'ZONES' } },
+    { id: 5, tripType: 'NON_TRIP', nonTrip: { by: 'NUTS' } },
+  ];
+  const discovery = (code, tripRequirementId, more = {}) => ({ code, offerOptionDiscovery: 'on', tripRequirementId, ...more });
+  const copyOf = (scenarios, fw = framework) => {
+    const datafile = { tripRequirements: structuredClone(TRIPS), scenarios };
+    d.withOfferOptionDeclarations(datafile, fw);
+    return Object.fromEntries(datafile.scenarios.map((s) => [s.code, s]));
+  };
+
+  test('the option is the product selection, and no other', () => {
+    expect([...d.TRIP_PRODUCT_OPTIONS]).toEqual([PRODUCT]);
+    expect(Object.isFrozen(d.TRIP_PRODUCT_OPTIONS)).toBe(true);
+  });
+
+  test('for a trip, by search, by specification or by trip id, the first declared product is given and declared, as before', () => {
+    const got = copyOf([discovery('SEARCH', 1), discovery('SPEC', 2), discovery('IDS', 1, { offersByTripIds: 'on' }), discovery('NONE', 99)]);
+    for (const code of ['SEARCH', 'SPEC', 'IDS', 'NONE']) {
+      expect([code, got[code].offerOptionValues[PRODUCT]]).toEqual([code, [{ productCode: 'TB' }]]);
+      expect([code, got[code].__offerOptionDeclared[PRODUCT]]).toEqual([code, true]);
+    }
+  });
+
+  test('without a trip (stop places, zones, NUTS codes) it is neither given nor declared, and the rest is', () => {
+    const got = copyOf([discovery('PLACES', 3), discovery('ZONES', 4), discovery('NUTS', 5), discovery('TRIP', 1)]);
+    for (const code of ['PLACES', 'ZONES', 'NUTS']) {
+      const scenario = got[code];
+      expect([code, PRODUCT in scenario.offerOptionValues, PRODUCT in scenario.__offerOptionDeclared]).toEqual([code, false, false]);
+      expect(scenario.offerOptionValues).toEqual({ 'offerSearchCriteria.currency': 'EUR', 'offerSearchCriteria.flexibilities': ['SEMI_FLEXIBLE'] });
+      expect(scenario.__offerOptionDeclared).toEqual({ 'offerSearchCriteria.currency': true, 'offerSearchCriteria.flexibilities': true, promotionCodes: false });
+    }
+    // The scenario for a trip, in the same file, is given the product: one scenario's copy is not another's.
+    expect(got.TRIP.offerOptionValues[PRODUCT]).toEqual([{ productCode: 'TB' }]);
+    expect(got.TRIP.__offerOptionDeclared[PRODUCT]).toBe(true);
+  });
+
+  test('a trip that asks offers by trip id stays without a trip when its requirement is one', () => {
+    const got = copyOf([discovery('BOTH', 3, { offersByTripIds: 'on' })]);
+    expect(PRODUCT in got.BOTH.offerOptionValues).toBe(false);
+  });
+
+  test('the scenario\'s own product, and its own word on the option, are kept', () => {
+    const own = { [PRODUCT]: [{ productCode: 'DAY_PASS' }] };
+    const got = copyOf([discovery('OWN', 3, { offerOptionValues: own, offerOptionDeclared: { [PRODUCT]: true } })]);
+    expect(got.OWN.offerOptionValues[PRODUCT]).toEqual([{ productCode: 'DAY_PASS' }]);
+    expect(got.OWN.offerOptionDeclared).toEqual({ [PRODUCT]: true });
+    expect(PRODUCT in got.OWN.__offerOptionDeclared).toBe(false);
+  });
+
+  test('a framework naming nothing but products leaves a scenario without a trip as it was', () => {
+    const got = copyOf([discovery('BARE', 3)], { products: [{ code: 'TB' }] });
+    expect(got.BARE).toEqual({ code: 'BARE', offerOptionDiscovery: 'on', tripRequirementId: 3, __offerOptionDeclared: {} });
+  });
+
+  test('what the framework declares is not changed: the coverage still reads the product as declared', () => {
+    const { values, declared } = d.declarationsOf(framework);
+    expect(values[PRODUCT]).toEqual([{ productCode: 'TB' }]);
+    expect(declared[PRODUCT]).toBe(true);
+  });
+
+  // The defect as it showed: every simulator reference runs two discoveries
+  // without a trip, and declares the simulator's trip products.
+  test('the simulator references: the discoveries without a trip get no product, the one for a trip gets the reference\'s first', () => {
+    const R = require('../../src/utils/referenceConfiguration');
+    const base = path.join(__dirname, '..', '..', '..', 'Bruno_Collection', 'data_base');
+    const whole = JSON.parse(fs.readFileSync(path.join(base, R.DATAFILE_NAME), 'utf8'));
+    const seen = { withoutTrip: 0, forTrip: 0 };
+    for (const provider of R.PROVIDERS) {
+      const reference = JSON.parse(fs.readFileSync(path.join(base, 'reference', `${R.referenceName(provider)}.json`), 'utf8'));
+      const datafile = R.providerPartOf(whole, reference.framework.osdmVersion);
+      const first = reference.framework.products[0].code;
+      d.withOfferOptionDeclarations(datafile, reference.framework);
+      const byId = new Map(datafile.tripRequirements.map((t) => [t.id, t]));
+      for (const scenario of datafile.scenarios.filter((s) => s.offerOptionDiscovery === 'on' && reference.scenariosToRun.includes(s.code))) {
+        const withoutTrip = byId.get(scenario.tripRequirementId)?.tripType === 'NON_TRIP';
+        const given = scenario.offerOptionValues?.[PRODUCT];
+        expect([scenario.code, given, scenario.__offerOptionDeclared[PRODUCT]])
+          .toEqual([scenario.code, withoutTrip ? undefined : [{ productCode: first }], withoutTrip ? undefined : true]);
+        seen[withoutTrip ? 'withoutTrip' : 'forTrip'] += 1;
+      }
+    }
+    expect(seen.withoutTrip).toBeGreaterThanOrEqual(2 * R.PROVIDERS.length);
+    expect(seen.forTrip).toBeGreaterThanOrEqual(R.PROVIDERS.length);
+  });
+
+  // The run itself, with the collection's own code: a provider that sells
+  // other products without a trip leaves a trip product aside and says so.
+  async function runWithoutTrip(scenario) {
+    const env = {
+      offerOptionDiscovery: 'true', osdmVersion: '3.8.0', api_base: 'https://x', access_token: 't', scenarioCode: 'S',
+      offerOptionInvalidValues: 'skip',
+      __offerOptionFull: JSON.stringify({
+        anonymousPassengerSpecifications: [{ externalRef: 'P1', type: 'PERSON' }],
+        nonTripSearchCriteria: { places: [{ objectType: 'StopPlaceRef', stopPlaceRef: 'urn:uic:stn:0000046' }, { objectType: 'StopPlaceRef', stopPlaceRef: 'urn:uic:stn:0000040' }] },
+      }),
+      offerOptionValues: JSON.stringify(scenario.offerOptionValues || {}),
+      offerOptionDeclared: JSON.stringify(scenario.__offerOptionDeclared || {}),
+    };
+    const checks = [];
+    const sent = [];
+    const offers = [{ offerId: 'O', products: [{ code: 'SINGLE_RIDE' }] }];
+    global.bru = {
+      getEnvVar: (k) => env[k],
+      setEnvVar: (k, v) => { env[k] = v; },
+      sendRequest: (req, cb) => {
+        const body = JSON.parse(req.data);
+        sent.push(body);
+        const selected = body.offerSearchCriteria?.productSelections;
+        cb(null, { status: 200, data: selected
+          ? { offers, problems: [{ code: 'PARAMETER_NOT_SUPPORTED', title: 'No product is sold for this selection without a trip: productSelections ignored.' }] }
+          : { offers } });
+      },
+    };
+    global.test = (name, fn) => { try { fn(); checks.push([name, 'pass']); } catch (e) { checks.push([name, e.message]); } };
+    global.validationLogger = () => {};
+    try {
+      expect(await o.runOptionDiscovery(200, { offers })).toBe(true);
+    } finally {
+      delete global.bru; delete global.test; delete global.validationLogger;
+    }
+    return { failed: checks.filter(([, r]) => r !== 'pass').map(([name]) => name), selections: sent.filter((b) => b.offerSearchCriteria?.productSelections).length };
+  }
+
+  test('the run: given the trip product as declared, it failed a check; as the copy is now, it asks no such product and fails nothing', async () => {
+    // As the run's copy was: the framework's first product, declared.
+    const before = await runWithoutTrip({ offerOptionValues: { [PRODUCT]: [{ productCode: 'TB' }] }, __offerOptionDeclared: { [PRODUCT]: true } });
+    expect(before.failed).toEqual([`🧭 Offer request option ${PRODUCT} — declared in the Test Framework, taken by the provider`]);
+    expect(before.selections).toBeGreaterThan(0);
+    // As it is now.
+    const now = await runWithoutTrip(copyOf([discovery('PLACES', 3)]).PLACES);
+    expect(now).toEqual({ failed: [], selections: 0 });
+  });
+});
