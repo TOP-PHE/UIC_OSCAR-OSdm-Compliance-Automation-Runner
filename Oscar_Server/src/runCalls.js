@@ -170,7 +170,9 @@ function withFrameworkWarnings(plaintext, companyId) {
     const rated = require('./utils/reductionCards').withCardRates(datafile, framework);
     // #227: and what the framework declares to the offer request options scenarios.
     const discovering = require('./utils/offerOptionDiscovery').withOfferOptionDeclarations(datafile, framework);
-    if (annotated + versioned + formed + skipped + probed + unmapped + rated + discovering === 0) return plaintext;
+    // #1643: and the through-ticket tags sent back at booking, where the framework says the provider wants them.
+    const tagged = require('./utils/throughTickets').withThroughTicketTags(datafile, framework);
+    if (annotated + versioned + formed + skipped + probed + unmapped + rated + discovering + tagged === 0) return plaintext;
     return Buffer.from(JSON.stringify(datafile), 'utf8');
   } catch (err) {
     log.warn({ errMsg: err.message, companyId }, 'run datafile: framework warnings not added');

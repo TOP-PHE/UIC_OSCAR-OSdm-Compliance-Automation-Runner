@@ -55,6 +55,7 @@ const { isOsdmVersion } = require('../../utils/osdmVersion');
 const { distributionModesProblem } = require('../../utils/distributionModes');
 const { fareDeclarationsProblem } = require('../../utils/fareDeclarations');
 const { directBookingProblem } = require('../../utils/directBooking');
+const { throughTicketProblem } = require('../../utils/throughTickets');
 const { offerOptionDiscoveryProblem } = require('../../utils/offerOptionDiscovery');
 const { traceContextProblem } = require('../../../public/js/trace-context');
 // #1625: the time zone in which the provider counts its days.
@@ -368,7 +369,8 @@ router.post('/checklists/:id/apply', limiter, guard, async (req, res) => {
   const modesProblem = distributionModesProblem(proposedFramework.distributionModes) || fareDeclarationsProblem(proposedFramework.fares)
     || offerOptionDiscoveryProblem(proposedFramework) || traceContextProblem(proposedFramework.traceContext)
     || frameworkTemplateProblem(proposedFramework) || frameworkCodesProblem(proposedFramework)
-    || directBookingProblem(proposedFramework.directBooking) || timeZoneProblem(proposedFramework.timeZone);
+    || directBookingProblem(proposedFramework.directBooking) || throughTicketProblem(proposedFramework)
+    || timeZoneProblem(proposedFramework.timeZone);
   if (modesProblem) return problem(res, 400, 'Bad Request', `${modesProblem} Nothing was changed.`);
   let testDataOutcome;
   try {

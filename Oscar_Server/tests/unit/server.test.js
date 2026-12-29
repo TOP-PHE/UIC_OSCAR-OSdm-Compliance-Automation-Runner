@@ -639,6 +639,45 @@ describe('GET /data/:filename', () => {
     }
   });
 
+  // #1643: and, where the framework says the tags of a through ticket are sent
+  // back at booking, that answer for the scenarios that expect a tag and say
+  // nothing themselves. It is the only thing this copy adds.
+  test('a run\'s copy tells the scenarios expecting a through-ticket tag to send the tags back, where the framework says so', async () => {
+    const { companyId, slug } = seedCompanyUser();
+    const { colEncrypt } = require('../../src/db/db');
+    const frameworkId = uuidv4();
+    // A seat map declared: without one, every copy marks the coach layouts as not declared (#1117).
+    const framework = {
+      osdmVersion: '3.8', salesFlows: ['SALE'], placeSelection: { seatMap: true, supportedModes: ['PLACE_SELECTION'] },
+      throughTicketRegimes: ['EU_PRR', 'RESPLUS'], throughTicketTagsAtBooking: true,
+    };
+    run('INSERT INTO test_frameworks (id, company_id, config) VALUES (?, ?, ?)', [frameworkId, companyId, colEncrypt(JSON.stringify(framework))]);
+    const scenarios = [
+      { code: 'A', osdmVersion: '3.8', throughTicketTags: ['RESPLUS'] },
+      { code: 'B', osdmVersion: '3.8', throughTicketTags: ['RESPLUS'], sendThroughTicketTags: false },
+      { code: 'C', osdmVersion: '3.8', regulatoryConditions: ['EU_PRR'] },
+    ];
+    const runId = uuidv4();
+    const secret = runSecrets.issue(runId, companyId);
+    fs.mkdirSync(DATAFILES_DIR, { recursive: true });
+    const filePath = path.join(DATAFILES_DIR, `${slug}-datafile.json`);
+    encryptToFile(Buffer.from(JSON.stringify({ scenarios })), filePath);
+    const forRun = () => request(app).get(`/data/${slug}-datafile.json`).set('X-OSCAR-Run-Id', runId).set('X-OSCAR-Run-Secret', secret);
+    try {
+      const copy = (await forRun()).body;
+      expect(copy.scenarios.map((s) => s.sendThroughTicketTags)).toEqual([true, false, undefined]);
+      // Nothing else of the scenarios differs from the stored file.
+      expect(copy.scenarios.map(({ sendThroughTicketTags, ...rest }) => rest)).toEqual(scenarios.map(({ sendThroughTicketTags, ...rest }) => rest));
+      // With the switch off, nothing is to be added: the run gets the stored file as it is.
+      run('UPDATE test_frameworks SET config = ?, updated_at = ? WHERE id = ?',
+        [colEncrypt(JSON.stringify({ ...framework, throughTicketTagsAtBooking: false })), '2027-01-01 00:00:00', frameworkId]);
+      expect((await forRun()).body.scenarios).toEqual(scenarios);
+    } finally {
+      runSecrets.revoke(runId);
+      fs.rmSync(filePath, { force: true });
+    }
+  });
+
   // #793: and the framework's form for a mandatory reservation without a seat choice.
   test('a run\'s copy gives the framework\'s mandatory reservation form to the scenarios naming none', async () => {
     const { companyId, slug } = seedCompanyUser();

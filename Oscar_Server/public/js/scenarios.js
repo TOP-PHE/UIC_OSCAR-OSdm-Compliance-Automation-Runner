@@ -426,6 +426,92 @@ function clickDirectBookingForm(action, el) {
   return true;
 }
 
+// #1643: one ticket sold over several carriers (a through ticket). A regime
+// is declared only when ticked: none by default. Each text says what the
+// regime is and the OSDM member an admission names it in.
+const FW_THROUGH_TICKET_REGIMES = fwListWithTexts(OscarFrameworkRules.THROUGH_TICKET_REGIMES, {
+  EU_PRR: ['⚖️ European passenger rights (EU_PRR)', 'The European regulation on rail passengers\' rights covers the whole journey as one contract: an admission names EU_PRR in regulatoryConditions'],
+  CIT_AJC: ['🤝 Journey continuation (CIT_AJC)', 'The carriers\' Agreement on Journey Continuation (CIT): a passenger who misses a connection goes on with a later train. An admission names CIT_AJC in regulatoryConditions, from OSDM 3.8'],
+  RESPLUS: ['🏷️ Resplus (RESPLUS)', 'The through ticket of the Swedish regulation: an admission names RESPLUS in throughTicketTags, the list of tags an offer holds'],
+});
+
+// #1643: the regimes a framework declares, none when it lists none.
+function fwThroughTicketRegimes(fw) {
+  return OscarFrameworkRules.declaredThroughTicketRegimes(fw);
+}
+
+// #1643: true when the tags offered are sent back at booking: the switch is on and a regime ticked is a tag.
+function fwSendsThroughTicketTags(fw) {
+  return OscarFrameworkRules.sendsThroughTicketTags(fw);
+}
+
+// #1643: true when a regime ticked is a through-ticket tag: only then is the switch read.
+function fwDeclaresThroughTicketTag(fw) {
+  return fwThroughTicketRegimes(fw).some(regime => OscarFrameworkRules.THROUGH_TICKET_TAGS.includes(regime));
+}
+
+// #1643: the regimes after a click on one, in order (none is allowed).
+function toggledThroughTicketRegimes(fw, regime) {
+  const list = fwThroughTicketRegimes(fw);
+  const next = list.includes(regime) ? list.filter(r => r !== regime) : [...list, regime];
+  return FW_THROUGH_TICKET_REGIMES.map(([r]) => r).filter(r => next.includes(r));
+}
+
+// #1643: the framework editor's Through tickets section.
+function throughTicketsPanelHtml(fw) {
+  const regimes = fwThroughTicketRegimes(fw);
+  const options = FW_THROUGH_TICKET_REGIMES.map(([regime, label, hint]) => `
+        <div class="aftersales-opt${regimes.includes(regime) ? ' selected' : ''}" data-action="fw-through-ticket-regime" data-val="${esc(regime)}">
+          <div class="aftersales-opt-label">${esc(label)}</div>
+          <div class="aftersales-opt-desc">${esc(hint)}</div>
+        </div>`).join('');
+  return `
+  <div class="fw-section">
+    <div class="fw-section-head" data-action="fw-toggle">🎟️ Through tickets<span class="fw-toggle-icon">▶</span></div>
+    <div class="fw-section-body">
+      <div style="font-size:12px;color:#546e7a;margin-bottom:8px">One ticket sold for a journey over several carriers. Tick the regimes the provider sells such tickets under. A scenario that expects a regulatory condition or a through-ticket tag of the offer it books runs with a warning when its regime is not ticked, and a reference scenario that needs it is not copied from the scenario catalogue. Nothing ticked: the provider sells no through ticket.</div>
+      <div class="aftersales-options">${options}</div>
+      <label class="fw-subsection-label" for="fw-through-ticket-tags" style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;margin-top:10px">
+        <input type="checkbox" id="fw-through-ticket-tags" data-action="fw-through-ticket-tags"${fwSendsThroughTicketTags(fw) ? ' checked' : ''}${fwDeclaresThroughTicketTag(fw) ? '' : ' disabled'}>
+        The through-ticket tags offered are sent back in the booking request
+      </label>
+      <div style="margin:4px 0 0 24px;font-size:11px;color:#78909c">Only with a regime that is a tag (RESPLUS): a regulatory condition is never sent back. Ticked: a scenario that expects a tag sends the tags of the offer it books in the booking request (throughTicketTags of the offer selected), unless the scenario says otherwise. Unticked: the booking request names no tag. Unticking the last tag regime unticks this too.</div>
+    </div>
+  </div>`;
+}
+
+// #1643: the section as the framework now is: the regimes ticked, and the
+// switch, which can be set only while a regime ticked is a tag.
+function refreshThroughTicketsPanel(fw) {
+  const regimes = fwThroughTicketRegimes(fw);
+  for (const opt of document.querySelectorAll('[data-action="fw-through-ticket-regime"]')) {
+    opt.classList.toggle('selected', regimes.includes(opt.dataset.val));
+  }
+  const box = document.getElementById('fw-through-ticket-tags');
+  if (!box) return;
+  box.disabled = !fwDeclaresThroughTicketTag(fw);
+  box.checked = fwSendsThroughTicketTags(fw);
+}
+
+// #1643: a click on a regime. The list is kept only while it names one; the
+// switch is read only with a tag regime, so its key goes with the last one.
+function fwToggleThroughTicketRegime(regime) {
+  const fw = wizData.framework;
+  const next = toggledThroughTicketRegimes(fw, regime);
+  if (next.length > 0) fw.throughTicketRegimes = next;
+  else delete fw.throughTicketRegimes;
+  if (!fwDeclaresThroughTicketTag(fw)) delete fw.throughTicketTagsAtBooking;
+  refreshThroughTicketsPanel(fw);
+}
+
+// #1643: the switch. Kept only when on, and only with a tag regime ticked.
+function fwSetThroughTicketTagsAtBooking(on) {
+  const fw = wizData.framework;
+  if (on === true && fwDeclaresThroughTicketTag(fw)) fw.throughTicketTagsAtBooking = true;
+  else delete fw.throughTicketTagsAtBooking;
+  refreshThroughTicketsPanel(fw);
+}
+
 // #936: a click on a distribution mode, tried before the table of click
 // actions like clickFwList(). True when the click was this one.
 function clickDistributionMode(action, el) {

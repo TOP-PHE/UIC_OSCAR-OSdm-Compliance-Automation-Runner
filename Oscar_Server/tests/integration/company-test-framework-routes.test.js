@@ -179,6 +179,36 @@ describe('test-framework — PUT create/update + GET', () => {
     expect((await put(undefined)).status).toBe(200);
   });
 
+  // #1643: the regimes of a through ticket over several carriers, and whether the tags are sent back at booking.
+  test('400 for through-ticket regimes that are not a list of regimes, or a switch that is no boolean; good ones are stored', async () => {
+    const put = (extra) => request(app).put('/v1/company/test-framework')
+      .set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`)
+      .send({ config: { profile: 'OTST', salesFlows: ['sale'], _salesFlowsMigratedAt: '2026-01-01T00:00:00.000Z', ...extra } });
+    const stored = async () => (await request(app).get('/v1/company/test-framework').set('Authorization', `Bearer ${makeToken('test_manager', tmId)}`)).body.config;
+    const before = await stored();
+    const refused = async (extra, sentence) => {
+      const res = await put(extra);
+      expect([extra, res.status, res.body.detail]).toEqual([extra, 400, sentence]);
+    };
+    await refused({ throughTicketRegimes: 'EU_PRR' }, 'throughTicketRegimes must be a list of regimes (EU_PRR, CIT_AJC, RESPLUS).');
+    await refused({ throughTicketRegimes: ['EU_PRR', 'CIV'] }, 'throughTicketRegimes: CIV is not a through-ticket regime (EU_PRR, CIT_AJC, RESPLUS).');
+    await refused({ throughTicketRegimes: ['RESPLUS', 'RESPLUS'] }, 'throughTicketRegimes names a regime twice.');
+    await refused({ throughTicketRegimes: ['RESPLUS'], throughTicketTagsAtBooking: 'yes' }, 'throughTicketTagsAtBooking must be true or false.');
+    // A value with markup in it is answered as JSON text, cut short.
+    const long = await put({ throughTicketRegimes: [`<b>${'x'.repeat(200)}`] });
+    expect(long.status).toBe(400);
+    expect(long.body.detail.length).toBeLessThan(140);
+    // Nothing of a refused framework is stored.
+    expect(await stored()).toEqual(before);
+
+    expect((await put({ throughTicketRegimes: ['RESPLUS', 'EU_PRR'], throughTicketTagsAtBooking: true })).status).toBe(200);
+    expect(await stored()).toMatchObject({ throughTicketRegimes: ['RESPLUS', 'EU_PRR'], throughTicketTagsAtBooking: true });
+    expect((await put({ throughTicketRegimes: [] })).status).toBe(200);
+    expect((await put({})).status).toBe(200);
+    const after = await stored();
+    expect([Object.hasOwn(after, 'throughTicketRegimes'), Object.hasOwn(after, 'throughTicketTagsAtBooking')]).toEqual([false, false]);
+  });
+
   // #937: what a fare provider sells; a typo is refused, not read as "not declared".
   test('400 for fare declarations OSCAR does not know; known ones pass', async () => {
     const put = (fares) => request(app).put('/v1/company/test-framework')

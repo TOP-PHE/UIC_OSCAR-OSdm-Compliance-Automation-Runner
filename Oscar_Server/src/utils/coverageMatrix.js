@@ -43,6 +43,7 @@ const { currenciesOf } = require('./currencies');
 const { declarationsOf } = require('./offerOptionDiscovery');
 const { TRIP_SEARCH_PARAMETER_TEXT } = require('./tripSearchParameters');
 const { declaredDirectBookingForms, DIRECT_BOOKING_TEXT } = require('./directBooking');
+const { declaredThroughTicketRegimes, throughTicketWords } = require('./throughTickets');
 const {
   declaredFunctions, functionsOf, scenarioEntry, withDefaultCurrency, notDeclaredOf, frameworkOf, stateOf,
   SALES_FLOW_TEXT, OPTION_TEXT, FARE_TEXT,
@@ -92,6 +93,8 @@ const FAMILIES = {
   fare: { group: 'Fares', label: (k) => FARE_TEXT[k] || k, listed: fareFlagsOf },
   // #1524: an OSDM proposal, declared only when listed.
   directBooking: { group: 'Direct booking', label: (f) => `Direct booking ${DIRECT_BOOKING_TEXT[f] || words(f)}`, listed: declaredDirectBookingForms },
+  // #1643: one ticket over several carriers, declared only when listed. A value no framework can declare keeps its own name.
+  throughTicket: { group: 'Through tickets', label: (r) => `Through ticket ${throughTicketWords(r)}`, listed: declaredThroughTicketRegimes },
   limit: { group: 'Limits', label: (k) => LIMIT_TEXT[k] || k,
     listed: (fw) => declaredFunctions(fw).filter((f) => f.id.startsWith('limit:')).map((f) => f.id.slice(6)) },
 };
@@ -176,6 +179,7 @@ function providerRefusalsOf(lines) {
 const WARNING_PREFIXES = [
   ['currency:', 'currency:'], ['placeSelectionBy:', 'placeSelection:'], ['offerRequestBy:', 'offerRequestForm:'],
   ['tripParameter:', 'tripParameter:'], ['distributionMode:', 'distribution:'], ['directBooking:', 'directBooking:'],
+  ['throughTicket:', 'throughTicket:'],
 ];
 const STEP_WARNINGS = new Set(['passengerUpdate', 'passengerUpdateScope', 'purchaserAfterBooking']);
 function warnedElements(warnings, ids) {

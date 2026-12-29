@@ -1,8 +1,9 @@
 /* global OscarTripApply, OscarProviderTimeZone, oscarToast */  // defined in other public/ files
 /* global changeCurrencies, changeFareAge, changeMandatoryReservationForm, clickDirectBookingForm,
-   clickDistributionMode, clickFarePanel, esc, fwNewOfferCombinationSeed, fwSupportsIrops, fwToggleOfferRequestForm,
-   fwToggleOfferSearchOption, fwTogglePartialScope, fwTogglePlaceSelectionFlow, fwToggleTripSearchParameter,
-   loadDatafile, markDirty, overruleCodeChoices, refreshAllSections, scenarioTitle, state, toggleSection, user */  // scenarios.js, loaded before this file by the page
+   clickDistributionMode, clickFarePanel, esc, fwNewOfferCombinationSeed, fwSetThroughTicketTagsAtBooking,
+   fwSupportsIrops, fwToggleOfferRequestForm, fwToggleOfferSearchOption, fwTogglePartialScope,
+   fwTogglePlaceSelectionFlow, fwToggleThroughTicketRegime, fwToggleTripSearchParameter, loadDatafile, markDirty,
+   overruleCodeChoices, refreshAllSections, scenarioTitle, state, toggleSection, user */  // scenarios.js, loaded before this file by the page
 /* global changeScenarioSearch, clickScenarioSearch, closeConfigPanels, deleteAllScenarios, deleteAllTestData,
    deleteDatafile, deleteFramework, deleteScenario, handleFileUpload, inputScenarioSearch, openScenarioCreator,
    renderWizardStep1InSection, renderWizardStep2InSection, restorePreviousDatafile, runConfigurationImport,
@@ -509,6 +510,7 @@ const CLICK_ACTIONS = {
   'fw-offer-combinations-new-seed': clickFwOfferCombinationsNewSeed,
   'fw-place-selection-flow': (el) => { fwTogglePlaceSelectionFlow(el, el.dataset.val); saveFrameworkDebounced(); },
   'fw-return-model': (el) => { fwToggleSimplePill(el, 'returnModels', el.dataset.val); refreshReturnVersionNote(); saveFrameworkDebounced(); },
+  'fw-through-ticket-regime': (el) => { fwToggleThroughTicketRegime(el.dataset.val); saveFrameworkDebounced(); },
   'fw-remove-ancillary': (el) => { fwRemoveAncillary(el.dataset.val); },
   'fw-add-ancillary': () => { fwAddCustomAncillary(); },
   // ── Pill toggle (simple self-toggle) ──────────────────────────────────────
@@ -1088,6 +1090,7 @@ const CHANGE_ACTIONS = {
   'fw-toggle-flow': (el) => { fwToggleFlow(el.dataset.key, el.checked); saveFrameworkDebounced(); },
   'fw-toggle-mode': (el) => { fwToggleMode(el.dataset.mode, el.checked); saveFrameworkDebounced(); },
   'fw-toggle-seatmap': (el) => { fwToggleSeatMap(el.checked); saveFrameworkDebounced(); },
+  'fw-through-ticket-tags': (el) => { fwSetThroughTicketTagsAtBooking(el.checked); saveFrameworkDebounced(); },
   'fw-sales-horizon': changeFwSalesHorizon,
   'fw-time-zone': changeFwTimeZone,
   'fw-max-pax': changeFwMaxPax,

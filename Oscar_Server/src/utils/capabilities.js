@@ -29,6 +29,7 @@ const {
   offerRequestFormOf, placeSelectionFlowOf, scenarioReturnModel, scenarioOfferCriteria, NON_TRIP_REQUEST_FORMS,
 } = require('./frameworkGating');
 const { isDirectBooking } = require('./directBooking');
+const { expectsThroughTicket } = require('./throughTickets');
 const { tripSearchParametersOf } = require('./tripSearchParameters');
 const { distributionModesOf } = require('./distributionModes');
 
@@ -73,6 +74,8 @@ const CAPABILITIES = Object.freeze([
   { id: 'sale.replacement', group: 'Sale', label: 'Replacement of a lost ticket or card', stage: 'sale' },
   // #1524: a booking made without an offer asked first (OSDM proposal #1621).
   { id: 'sale.direct', group: 'Sale', label: 'Direct booking, without an offer asked first (OSDM proposal #1621)', stage: 'sale' },
+  // #1643: one ticket over several carriers, sold under a regulatory condition or a through-ticket tag.
+  { id: 'sale.throughTicket', group: 'Sale', label: 'Through ticket over several carriers (regulatory conditions, through-ticket tags)', stage: 'sale' },
   { id: 'passengers.ages', group: 'Passengers', label: 'Passenger type from the age', stage: 'offer' },
   { id: 'passengers.names', group: 'Passengers', label: 'Accented and long names', stage: 'sale' },
   { id: 'passengers.update', group: 'Passengers', label: 'Passenger details updated after the booking', goal: ['03. PATCH Multi Passenger'] },
@@ -262,6 +265,8 @@ const SALE_RULES = [
   [(s) => isDirectBooking(s), 'sale.direct'],
   [(s) => armed(s.idempotencyCheck), 'sale.idempotency'],
   [(s) => armed(s.confirmAgainProbe) || armed(s.emptyPassengersExpectRejection), 'sale'],
+  // #1643: a sale that expects a regulatory condition or a through-ticket tag is for the through ticket, whatever its trip and seats.
+  [(s) => expectsThroughTicket(s), 'sale.throughTicket'],
   [(s) => reservationCapability(s) !== null, (s) => reservationCapability(s)],
   [(s, df) => text(s.expectedProduct) && scenarioOfferCriteria(s, df)?.offerMode === 'COLLECTIVE', 'sale.groupTariff'],
   [(s) => armed(s.expectedProductAbsent), 'sale.groupTariff'],
@@ -357,6 +362,8 @@ const FEATURE_RULES = [
   (s, df) => (isFareScenario(s, df) && !isDirectBooking(s) ? ['fares.offers'] : []),
   // #1524: the refund of a direct booking proves the direct booking at its sale.
   (s) => (isDirectBooking(s) ? ['sale.direct'] : []),
+  // #1643: so does any scenario that expects a regulatory condition or a tag of the offer it books.
+  (s) => (expectsThroughTicket(s) ? ['sale.throughTicket'] : []),
 ];
 
 function traitsOf(scenario, datafile) {

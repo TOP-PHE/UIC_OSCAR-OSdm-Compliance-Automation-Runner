@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-29-through-tickets-test-framework",
+    "date": "December 29, 2026",
+    "tag": "Feature",
+    "title": "The Test Framework can declare through tickets over several carriers",
+    "summary": "For Test Managers: a new section of the Test Framework, Through tickets, says under which regimes your provider sells one ticket for a journey over several carriers (EU_PRR, CIT_AJC, RESPLUS). Nothing is ticked by default, and nothing changes for a provider that sells none.",
+    "content": "This concerns Test Managers whose provider sells through tickets: one ticket, one contract of carriage, for a journey over several carriers. Everyone else has nothing to do.\n\nOSDM says under which regime an admission is a through ticket in two places. Its regulatory conditions name EU_PRR, the European regulation on rail passengers' rights, or CIT_AJC, the carriers' Agreement on Journey Continuation (from OSDM 3.8). Its through-ticket tags name RESPLUS, the tag of the Swedish regulation.\n\nIn Test Config, Test Framework, open Through tickets and tick the regimes your provider sells such tickets under. Nothing is ticked by default. With a regime that is a tag, a box under the regimes says whether your provider wants the tags it offered sent back in the booking request.\n\nWhat the declaration does today: a scenario that expects a regulatory condition or a tag whose regime is not ticked runs with a warning; the coverage report has a line for each regime ticked and shows the others as not declared; and the capability Through ticket over several carriers is in scope once a regime is ticked.\n\nA scenario of your data file says what it expects of the offer it books in optional fields (regulatoryConditions, throughTicketTags, coveredLegs, sendThroughTicketTags), and a run checks them on the offer and on the booking since collection OTST_V2.0.302. The scenario editor has no field for them yet. The reference scenarios that sell a through ticket on the simulator come with the next update (issue #1643).\n\nThe Tester User Guide, section 3.1, describes the section."
+  },
+  {
     "id": "2026-12-28-checklist-corrected",
     "date": "December 28, 2026",
     "tag": "Improvement",

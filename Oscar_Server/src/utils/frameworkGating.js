@@ -385,6 +385,8 @@ function datafileScenarioWarnings(sc, framework, datafile) {
   for (const mode of require('./distributionModes').undeclaredDistributionModes(sc, framework, datafile)) {
     warnings.push(`distributionMode:${mode}`);
   }
+  // #1643: a regulatory condition or a through-ticket tag expected that is no regime the framework declares.
+  warnings.push(...require('./throughTickets').undeclaredThroughTickets(sc, framework));
   return warnings;
 }
 
@@ -395,7 +397,8 @@ function datafileScenarioWarnings(sc, framework, datafile) {
  * one whose place selection flow is not declared `placeSelectionBy:<flow>` (#766),
  * one per offer search option value not declared `offerOption:<key>=<value>` (#780),
  * one per trip search parameter not declared `tripParameter:<NAME>` (#780 PR B),
- * one per distribution mode not declared `distributionMode:<MODE>` (#936).
+ * one per distribution mode not declared `distributionMode:<MODE>` (#936),
+ * one per regulatory condition or through-ticket tag expected that is no declared regime `throughTicket:<VALUE>` (#1643).
  * Removes the field when there are no warnings (avoids stale annotations
  * surviving a framework change).
  *

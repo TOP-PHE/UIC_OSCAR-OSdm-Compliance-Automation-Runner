@@ -30,6 +30,7 @@ const { isOsdmVersion } = require('../../utils/osdmVersion');
 const { distributionModesProblem } = require('../../utils/distributionModes');
 const { fareDeclarationsProblem } = require('../../utils/fareDeclarations');
 const { directBookingProblem } = require('../../utils/directBooking');
+const { throughTicketProblem } = require('../../utils/throughTickets');
 const { offerOptionDiscoveryProblem } = require('../../utils/offerOptionDiscovery');
 const { traceContextProblem } = require('../../../public/js/trace-context');
 // #1625: the time zone in which the provider counts its days.
@@ -138,7 +139,8 @@ router.put('/test-framework', (req, res) => {
   const modesProblem = distributionModesProblem(configPayload.distributionModes) || fareDeclarationsProblem(configPayload.fares)
     || offerOptionDiscoveryProblem(configPayload) || traceContextProblem(configPayload.traceContext)
     || frameworkTemplateProblem(configPayload) || frameworkCodesProblem(configPayload)
-    || directBookingProblem(configPayload.directBooking) || timeZoneProblem(configPayload.timeZone);
+    || directBookingProblem(configPayload.directBooking) || throughTicketProblem(configPayload)
+    || timeZoneProblem(configPayload.timeZone);
   if (modesProblem) return res.status(400).json({ status: 400, title: 'Bad Request', detail: modesProblem });
   const configJson = colEncrypt(JSON.stringify(configPayload));
   const existing = get('SELECT id FROM test_frameworks WHERE company_id = ?', [targetCompanyId]);
