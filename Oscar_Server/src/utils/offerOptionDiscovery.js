@@ -36,7 +36,8 @@ const MIN_REQUESTS = 3;
 const MAX_REQUESTS = 200;
 const INVALID_VALUES = ['random', 'skip'];
 const MAX_CODES = 20;
-const ARMED = new Set(['on', 'true', 'yes', true]);
+// #1775: a switch of a scenario is on as the run reads it, one rule for all.
+const { isArmedValue } = require('../../public/js/framework-rules.js');
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -160,7 +161,7 @@ function declarationsOf(framework) {
  */
 function withOfferOptionDeclarations(datafile, framework) {
   if (!isObj(datafile) || !Array.isArray(datafile.scenarios)) return 0;
-  const armed = datafile.scenarios.filter((s) => isObj(s) && ARMED.has(s.offerOptionDiscovery));
+  const armed = datafile.scenarios.filter((s) => isObj(s) && isArmedValue(s.offerOptionDiscovery));
   if (armed.length === 0) return 0;
   const fw = frameworkOf(framework) || {};
   const settings = isObj(fw.offerOptionDiscovery) ? fw.offerOptionDiscovery : {};

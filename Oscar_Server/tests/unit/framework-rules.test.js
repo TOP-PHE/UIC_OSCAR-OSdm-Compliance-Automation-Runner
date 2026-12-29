@@ -43,7 +43,7 @@ const page = pageScript('scenarios').replaceAll('\r\n', '\n');
 // The server module that exports each name, as it did when it defined it.
 const SERVER = {
   frameworkGating: ['RETURN_MODELS', 'PARTIAL_REFUND_SCOPES', 'TRIP_REQUEST_FORMS', 'NON_TRIP_REQUEST_FORMS', 'OFFER_REQUEST_FORMS', 'PLACE_SELECTION_FLOWS', 'OFFER_SEARCH_OPTIONS',
-    'partialRefundScopeDeclared', 'offerRequestFormDeclared', 'offerSearchOptionDeclared', 'placeSelectionFlowDeclared', 'scenarioReturnModel'],
+    'partialRefundScopeDeclared', 'offerRequestFormDeclared', 'offerSearchOptionDeclared', 'placeSelectionFlowDeclared', 'scenarioReturnModel', 'ARMED_WORDS', 'isArmedValue'],
   distributionModes: ['DISTRIBUTION_MODES', 'declaredDistributionModes'],
   directBooking: ['DIRECT_BOOKING_FORMS', 'declaredDirectBookingForms'],
   fareDeclarations: ['FARE_CLUSTERS', 'COMBINATION_MODELS', 'FARE_RESERVATIONS', 'FARE_SALES_FLOWS', 'MAX_FREE_UNDER_AGE'],
@@ -324,5 +324,99 @@ describe('what the file says, spelled out', () => {
     for (const no of ['', '3', '3.', '.8', '3.8.', '3..8', '123.4', '3.123', '3.8.1234', '3.8.0.1', '3x8', '3.8x0', 'a.b', 'v3.8', '3.8 ', ' 3.8', '3.8\n', '3,8', '-3.8', '3.-8']) {
       expect([no, rules.OSDM_VERSION.test(no)]).toEqual([no, false]);
     }
+  });
+});
+
+// ── #1775: one rule for a switch of a scenario that is on ─────────────────────
+//
+// A switch of a scenario was read as "on" by the collection, by seven modules
+// of the server and by Test Config, in five ways (with or without `1`, with
+// or without the word yes, in any letter case or only as written). The run is
+// what acts on a switch, so its reading is the rule: `isArmedValue()` of the
+// shared file, which the server and the page now call.
+describe('a switch of a scenario is on by one rule (#1775)', () => {
+  const vm = require('node:vm');
+  const { isArmedValue, ARMED_WORDS } = require('../../public/js/framework-rules.js');
+  const REPO_ROOT = path.join(__dirname, '..', '..', '..');
+  const textOf = (rel) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
+
+  // The collection's own reader, lifted from its file as it is written.
+  const parser = textOf('Bruno_Collection/library-bruno/scenarioParser.js');
+  const start = parser.indexOf('function flagOn(value) {');
+  const flagOn = vm.runInNewContext(`(${parser.slice(start, parser.indexOf('\n}\n', start) + 2)})`);
+
+  test('true, and the words true, on and yes in any letter case', () => {
+    expect([...ARMED_WORDS]).toEqual(['true', 'on', 'yes']);
+    for (const v of [true, 'true', 'on', 'yes', 'TRUE', 'On', 'YES']) expect([v, isArmedValue(v)]).toEqual([v, true]);
+    for (const v of [false, 'false', 'off', 'no', '', ' on', 'on ', 1, '1', 0, 2, null, undefined, {}, [], ['off']]) {
+      expect([v, isArmedValue(v)]).toEqual([v, false]);
+    }
+  });
+
+  test('it is the rule the run goes by: the collection\'s flagOn answers the same for every value', () => {
+    expect(start).toBeGreaterThan(-1);
+    const words = ['true', 'on', 'yes', 'TRUE', 'On', 'yEs', 'false', 'off', 'no', '1', '0', '', ' on', 'on ', 'null', 'undefined', 'ja', 'oui', 'onn', 'tru'];
+    const values = [true, false, 0, 1, 2, -1, 1.5, null, undefined, {}, [], ['on'], ['on', 'on'], { on: true }, ...words];
+    for (const v of values) expect([v, isArmedValue(v)]).toEqual([v, flagOn(v)]);
+    // And on values drawn from the pieces a switch is written with.
+    const pieces = ['o', 'n', 'N', 'O', 't', 'r', 'u', 'e', 'y', 's', 'E', 'S', ' ', '1', '0', 'f'];
+    let seed = 1775;
+    const next = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed; };
+    for (let i = 0; i < 3000; i += 1) {
+      let word = '';
+      for (let n = next() % 5; n > 0; n -= 1) word += pieces[next() % pieces.length];
+      expect([word, isArmedValue(word)]).toEqual([word, flagOn(word)]);
+    }
+  });
+
+  test('the expiry tests of the collection read their switches the same way', () => {
+    expect(textOf('Bruno_Collection/library-bruno/expiredFlow.js'))
+      .toContain("const armed = raw === true || ['true', 'on', 'yes'].includes(String(raw).toLowerCase());");
+  });
+
+  test('the server\'s readers and the page\'s are the shared function', () => {
+    expect(require('../../src/utils/capabilities').armed).toBe(isArmedValue);
+    for (const rel of ['src/utils/frameworkGating.js', 'src/utils/capabilities.js', 'src/utils/frameworkCoverage.js', 'src/utils/catalogueMatch.js',
+      'src/utils/offerOptionDiscovery.js', 'src/utils/scenarioCatalogue.js', 'src/utils/fareDeclarations.js', 'src/utils/referenceConfiguration.js', 'src/worker/runner.js']) {
+      const source = textOf(`Oscar_Server/${rel}`);
+      expect([rel, source.includes('isArmedValue') && source.includes("require('../../public/js/framework-rules.js')")]).toEqual([rel, true]);
+    }
+    expect(textOf('Oscar_Server/public/js/scenarios.js')).toContain('function isArmed(v) {\n  return OscarFrameworkRules.isArmedValue(v);\n}');
+  });
+
+  test('what the server says of a switch follows the rule: the word in capitals is on, the number 1 is not', () => {
+    const { gatingRules, isScenarioArmedForField } = require('../../src/utils/frameworkGating');
+    const byLeg = gatingRules().find((r) => r.field === 'partialRefundByLeg');
+    expect(isScenarioArmedForField({ scenarioType: 'REFUND', partialRefundByLeg: 'ON' }, byLeg)).toBe(true);
+    expect(isScenarioArmedForField({ scenarioType: 'REFUND', partialRefundByLeg: 1 }, byLeg)).toBe(false);
+    const { partialRefundScopesOf } = require('../../src/utils/scenarioCatalogue');
+    if (typeof partialRefundScopesOf === 'function') {
+      expect(partialRefundScopesOf({ partialRefundByLeg: 'On' })).toEqual(partialRefundScopesOf({ partialRefundByLeg: 'on' }));
+    }
+  });
+
+  // One rule stays one only while nobody writes a second: no module of the
+  // server and no page script lists the spellings itself.
+  test('no module of the server and no page script keeps a list of spellings of its own', () => {
+    const SHARED = 'public/js/framework-rules.js';
+    // The train filter of a trip's search criteria is not a switch of a
+    // scenario: the collection reads it with trainFilterOn(). Left as it is.
+    const LEFT = new Set(['src/utils/tripSearchParameters.js']);
+    const SERVER = path.join(REPO_ROOT, 'Oscar_Server');
+    const own = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(path.join(SERVER, dir), { withFileTypes: true })) {
+        const rel = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) { walk(rel); continue; }
+        if (!rel.endsWith('.js') || rel === SHARED || LEFT.has(rel)) continue;
+        fs.readFileSync(path.join(SERVER, rel), 'utf8').split('\n').forEach((line, i) => {
+          const plain = line.replaceAll('"', "'");
+          if (plain.includes("'on'") && plain.includes("'true'")) own.push(`${rel}:${i + 1}`);
+        });
+      }
+    };
+    walk('src');
+    walk('public/js');
+    expect(own).toEqual([]);
   });
 });

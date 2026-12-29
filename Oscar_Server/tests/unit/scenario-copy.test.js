@@ -42,7 +42,7 @@ function source() {
         purchaserListId: 1, requestedFulfillmentOptionsListId: 1, created_by: 'tm@d.example', shared: true,
         __featureNotDeclaredWarnings: ['x'] },
       { code: 'S2', scenarioType: 'REFUND', osdmVersion: '3.4', tripRequirementId: 1, passengersListId: 1,
-        requestedFulfillmentOptionsListId: 2, partialRefundByLeg: [1], created_by: 'tm@d.example' },
+        requestedFulfillmentOptionsListId: 2, partialRefundByLeg: 'on', created_by: 'tm@d.example' },
       { code: 'S3', scenarioType: 'SALE', tripRequirementId: 2, passengersListId: 1, requestedFulfillmentOptionsListId: 1 },
     ],
     tripRequirements: [

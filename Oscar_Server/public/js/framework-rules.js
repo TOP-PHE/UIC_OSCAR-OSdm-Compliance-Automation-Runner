@@ -215,6 +215,18 @@
       && declaredThroughTicketRegimes(framework).some((r) => THROUGH_TICKET_TAGS.includes(r));
   }
 
+  // ── A switch of a scenario (#1775) ────────────────────────────────────────────
+
+  // A switch of a scenario (`partialRefundByLeg`, `offersByTripIds`, a probe
+  // that expects a refusal…) is on when it is `true`, or the word true, on or
+  // yes in any letter case. This is the rule the run goes by (`flagOn()` of
+  // library-bruno/scenarioParser.js, held to this function by a test): the
+  // server and Test Config say a switch is on exactly when the run acts on it.
+  const ARMED_WORDS = Object.freeze(['true', 'on', 'yes']);
+  function isArmedValue(value) {
+    return value === true || ARMED_WORDS.includes(String(value).toLowerCase());
+  }
+
   const api = Object.freeze({
     RETURN_MODELS,
     PARTIAL_REFUND_SCOPES,
@@ -246,6 +258,8 @@
     THROUGH_TICKET_TAGS,
     declaredThroughTicketRegimes,
     sendsThroughTicketTags,
+    ARMED_WORDS,
+    isArmedValue,
   });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.OscarFrameworkRules = api;

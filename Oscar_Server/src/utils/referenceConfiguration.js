@@ -372,8 +372,9 @@ function providerPartOf(datafile, osdmVersion) {
 // version, but the ones that fail on purpose, and (#1449) #1444's probe of
 // fares without a trip when the framework declares them sold so.
 const failsOnPurpose = code => /^SIM_(WRONG|FAULT)_/.test(code);
-const ARMED_FLAG = new Set([true, 'true', 'on']);
-const probesWhatIsDeclared = (s, framework) => ARMED_FLAG.has(s.nonTripFaresExpectRejection) && framework?.fares?.nonTrip === true;
+// #1775: a switch of a scenario is on as the run reads it, one rule for all.
+const { isArmedValue } = require('../../public/js/framework-rules.js');
+const probesWhatIsDeclared = (s, framework) => isArmedValue(s.nonTripFaresExpectRejection) && framework?.fares?.nonTrip === true;
 function runListFor(datafile, osdmVersion, framework = null) {
   return (Array.isArray(datafile?.scenarios) ? datafile.scenarios : [])
     .filter(s => s && s.osdmVersion === osdmVersion && !failsOnPurpose(String(s.code)) && !probesWhatIsDeclared(s, framework))
