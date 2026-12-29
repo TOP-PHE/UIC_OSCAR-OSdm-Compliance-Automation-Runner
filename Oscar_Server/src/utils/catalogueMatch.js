@@ -33,7 +33,8 @@ const { fareClusterFor, freeUnderAgeOf } = require('./fareDeclarations');
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const ARMED = new Set(['on', 'true', 'yes', true]);
+// #1775: a switch of a scenario is on as the run reads it, one rule for all.
+const { isArmedValue } = require('../../public/js/framework-rules.js');
 
 // The overrule codes OSDM lists (the ones the editor offers, #596).
 const OVERRULE_CODES = [
@@ -55,7 +56,7 @@ function frameworkOf(config) {
 // is none to take.
 function overruleFor(scenario, framework) {
   const declared = arr(framework.iropsCodes?.refund).filter((c) => typeof c === 'string' && c !== '');
-  if (ARMED.has(scenario.overruleCodeExpectRejection)) {
+  if (isArmedValue(scenario.overruleCodeExpectRejection)) {
     return OVERRULE_CODES.find((c) => !declared.includes(c)) || null;
   }
   return declared.includes(scenario.overruleCode) ? scenario.overruleCode : (declared[0] || null);
@@ -275,7 +276,7 @@ function adaptCatalogueDatafile(catalogueFile, entries, frameworkConfig) {
     // #937: the fares the provider gives on the chosen trip decide the model.
     if (entry.combinationModel) toCheck.push(`the provider's fares on the chosen trip must be combined by ${entry.combinationModel}`);
     // #759: the trip id comes from the provider's own trip search.
-    if (entry.tripAs === 'TRIP_IDS' || (!entry.tripAs && ARMED.has(scenario.offersByTripIds))) {
+    if (entry.tripAs === 'TRIP_IDS' || (!entry.tripAs && isArmedValue(scenario.offersByTripIds))) {
       toCheck.push('the provider\'s POST /trips-collection must list a trip for the chosen train\'s stations and time');
     }
     // #709: a provider without the passenger update gets none.

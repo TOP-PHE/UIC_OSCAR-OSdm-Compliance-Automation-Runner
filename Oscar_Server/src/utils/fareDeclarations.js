@@ -136,13 +136,14 @@ function fareDeclarationsProblem(value) {
   return null;
 }
 
-const ARMED = new Set([true, 'true', 'on']);
+// #1775: a switch of a scenario is on as the run reads it, one rule for all.
+const { isArmedValue } = require('../../public/js/framework-rules.js');
 
 // #1449: what a fare scenario without a trip needs: fares sold so, or, for
 // #1444's probe, not declared.
 function nonTripRequirement(scenario, nonTrip) {
   if (!nonTrip) return {};
-  return ARMED.has(scenario?.nonTripFaresExpectRejection) ? { nonTripRefused: true } : { nonTrip: true };
+  return isArmedValue(scenario?.nonTripFaresExpectRejection) ? { nonTripRefused: true } : { nonTrip: true };
 }
 
 /**

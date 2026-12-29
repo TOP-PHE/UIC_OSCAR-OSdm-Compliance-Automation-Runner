@@ -37,6 +37,7 @@ const { randomUUID: uuidv4 } = require('node:crypto');
 const { get, run: dbRun, decrypt, colEncrypt, colDecrypt, getConfig } = require('../db/db');
 const { storeReportFile } = require('../utils/reportFile');
 const { storedFrameworkObject } = require('../utils/storedFramework');
+const { isArmedValue } = require('../../public/js/framework-rules.js');
 const {
   readRunFile, writeRunFile, removeRunFile, listRunFolder, makeRunFolder,
   copyIntoRunFolder, copyFileIntoRunFolder,
@@ -349,7 +350,7 @@ async function computeEffectiveRunTimeoutMs(datafilePath, scenarioOverride) {
       const armedInScenario = [];
       for (const timer of EXPIRED_FLOW_TIMERS) {
         const flagVal = timer.flag ? s[timer.flag] : true;
-        const isOn = flagVal === true || (typeof flagVal === 'string' && ['true', 'on', 'yes'].includes(flagVal.toLowerCase()));
+        const isOn = isArmedValue(flagVal);   // #1775: as the run reads it
         if (!isOn) continue;
         const m = Number(s[timer.wait]);
         if (timer.flag) armedTimers++;

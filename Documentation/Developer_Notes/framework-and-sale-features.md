@@ -691,11 +691,23 @@ What a company's Test Framework declares and how that reaches a run: the golden 
   for no other". It keeps what a fare list absent means (`FW_FARE_LISTS`), and
   its own copies of the lists it could change (`[...list]`). The server keeps
   its sentences about a value (`OFFER_REQUEST_TEXT`, `PLACE_SELECTION_TEXT`,
-  `DISTRIBUTION_MODE_TEXT`): they are no rule. Three readings of the page are
-  not the server's and were left alone: `isArmed()` (#1775),
-  `fwUndeclaredArmedCount()`, which is a count of its own beside the server's
+  `DISTRIBUTION_MODE_TEXT`): they are no rule. Two readings of the page are
+  not the server's and were left alone: `fwUndeclaredArmedCount()`, which is a count of its own beside the server's
   `scenarioWarnings()`, and `isOsdmVersionText()`, which trims before it reads
   the shared pattern.
+  **A switch of a scenario is on by one rule, `isArmedValue()` of that
+  file** (#1775, 1.11.710): `true`, and the words true, on and yes in any
+  letter case. It is the rule the run goes by (`flagOn()` of
+  `library-bruno/scenarioParser.js`, lifted from its file by
+  `framework-rules.test.js` and compared on drawn values), so the server and
+  Test Config say a switch is on exactly when the run acts on it. Until then
+  nine files of the server and the page read a switch in five ways (with or
+  without `1`, with or without yes, in any letter case or as written). **A
+  new reader of a scenario's switch calls `isArmedValue()`**: the same test
+  refuses a line of `src/` or `public/js/` that lists the spellings. The
+  train filter of a trip's search criteria is no switch of a scenario: the
+  collection reads it with `trainFilterOn()` (true only) and
+  `tripSearchParameters.js` keeps its own list, left as it is.
   **A test that needs a table of the page** reads it with
   `tests/helpers/page-constant.js`: `pageConstant(name)` runs the page's own
   statement with the real file, `pageTableTexts(name)` gives the values the

@@ -43,8 +43,8 @@ const { declaredThroughTicketRegimes, throughTicketValuesOf, throughTicketWords 
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const ARMED = new Set(['on', 'true', 'yes', '1', true, 1]);
-const armed = (v) => ARMED.has(typeof v === 'string' ? v.toLowerCase() : v);
+// #1775: a switch of a scenario is on as the run reads it, one rule for all.
+const { isArmedValue: armed } = require('../../public/js/framework-rules.js');
 const strings = (list) => [...new Set(arr(list).filter((v) => typeof v === 'string' && v.trim() !== '').map((v) => v.trim()))];
 function frameworkOf(fw) {
   if (isObj(fw?.config)) return fw.config;
