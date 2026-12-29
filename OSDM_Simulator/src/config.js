@@ -638,10 +638,8 @@ function checkPartner(partner, ownRef) {
   if (partner.mode) out.mode = partner.mode;
   return out;
 }
-function checkThroughTickets(raw, bad) {
-  const value = raw.throughTickets;
-  if (value === undefined) return {};
-  if (!value || typeof value !== 'object') throw bad('throughTickets');
+// The two stop places a through trip is chosen by: each a text, and not the same one.
+function throughPlacesOf(value, bad) {
   const out = {};
   for (const key of ['regulatedFrom', 'taggedFrom']) {
     if (value[key] === undefined) continue;
@@ -649,18 +647,29 @@ function checkThroughTickets(raw, bad) {
     out[key] = value[key];
   }
   if (out.regulatedFrom !== undefined && out.regulatedFrom === out.taggedFrom) throw bad('throughTickets');
-  // The tag goes with its stop place: one is not given without the other.
-  if ((value.tag === undefined) !== (out.taggedFrom === undefined)) throw bad('throughTickets');
-  if (value.tag !== undefined) {
-    if (!isText(value.tag, 1, 40) || !/^[A-Z0-9_]+$/.test(value.tag)) throw bad('throughTickets');
-    out.tag = value.tag;
-  }
-  if (value.partners !== undefined) {
-    if (!Array.isArray(value.partners) || value.partners.length < 1 || value.partners.length > 4) throw bad('throughTickets');
-    const partners = value.partners.map((partner) => checkPartner(partner, raw.carrier.ref));
-    if (partners.includes(null) || new Set(partners.map((p) => p.ref)).size !== partners.length) throw bad('throughTickets');
-    out.partners = partners;
-  }
+  return out;
+}
+// The tag goes with its stop place: one is not given without the other.
+function throughTagOf(value, taggedFrom, bad) {
+  if ((value.tag === undefined) !== (taggedFrom === undefined)) throw bad('throughTickets');
+  if (value.tag === undefined) return {};
+  if (!isText(value.tag, 1, 40) || !/^[A-Z0-9_]+$/.test(value.tag)) throw bad('throughTickets');
+  return { tag: value.tag };
+}
+// One to four partners, each named once.
+function throughPartnersOf(value, ownCarrier, bad) {
+  if (value.partners === undefined) return {};
+  if (!Array.isArray(value.partners) || value.partners.length < 1 || value.partners.length > 4) throw bad('throughTickets');
+  const partners = value.partners.map((partner) => checkPartner(partner, ownCarrier));
+  if (partners.includes(null) || new Set(partners.map((p) => p.ref)).size !== partners.length) throw bad('throughTickets');
+  return { partners };
+}
+function checkThroughTickets(raw, bad) {
+  const value = raw.throughTickets;
+  if (value === undefined) return {};
+  if (!value || typeof value !== 'object') throw bad('throughTickets');
+  const places = throughPlacesOf(value, bad);
+  const out = { ...places, ...throughTagOf(value, places.taggedFrom, bad), ...throughPartnersOf(value, raw.carrier.ref, bad) };
   if (Object.keys(out).length === 0) throw bad('throughTickets');
   return { throughTickets: out };
 }

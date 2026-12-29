@@ -92,8 +92,9 @@ function legsInSections(trip, sections) {
   const inside = new Set();
   for (const { startPlace, endPlace } of sections) {
     const first = trip.legs.findIndex((leg) => startOf(leg) === startPlace.stopPlaceRef);
-    const last = first < 0 ? -1 : trip.legs.findIndex((leg, i) => i >= first && endOf(leg) === endPlace.stopPlaceRef);
-    for (let i = first; first >= 0 && i <= last; i += 1) inside.add(trip.legs[i]);
+    if (first < 0) continue;
+    const last = trip.legs.findIndex((leg, i) => i >= first && endOf(leg) === endPlace.stopPlaceRef);
+    for (let i = first; i <= last; i += 1) inside.add(trip.legs[i]);
   }
   return inside;
 }
