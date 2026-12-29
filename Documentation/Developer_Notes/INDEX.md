@@ -148,7 +148,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   - The release's pull request runs the command first
   - A news reaches the welcome page when its release is made
 - The list of the notes' entries is `Documentation/Developer_Notes/INDEX.md`, written by the script; `CLAUDE.md` names it on one line that starts with `@`, and holds no part of it
-  - A session loads the file with `CLAUDE.md`, at its start.
+  - A session is given the file with `CLAUDE.md`, at its start.
   - The line is the path from the folder of `CLAUDE.md`, with forward slashes, on a line of its own outside a block of code
   - An `@` of `CLAUDE.md` or of the index stands in a code span
   - `CLAUDE.md` holds 400 lines

@@ -482,9 +482,17 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   list). `node Oscar_Server/scripts/developer-notes-index.js` now writes the
   file whole; the list is the one that stood in `CLAUDE.md`, a part per note
   under `##`.
-  - **A session loads the file with `CLAUDE.md`, at its start.** Claude
-    Code's documentation says so of a line that starts with `@` (*How Claude
-    remembers your project*, on importing files).
+  - **A session is given the file with `CLAUDE.md`, at its start.** Seen on
+    2026-12-29, before the list moved: a cloud session started on the branch
+    had the whole file in what it was given (its first line, its last three
+    and lines of its middle, quoted before any tool call), under the same
+    words as `CLAUDE.md` ("project instructions, checked into the
+    codebase"), and so had a subagent it started. Claude Code's
+    documentation says the same of the command-line program at its launch.
+    Not tried: the desktop app and the command-line program on a person's
+    machine, and a long session after its context was summed up. In a
+    session, `/memory` lists the files it was given: that is where to look
+    when in doubt.
   - **The line is the path from the folder of `CLAUDE.md`, with forward
     slashes, on a line of its own outside a block of code**:
     `@Documentation/Developer_Notes/INDEX.md`. The test holds it there, as
