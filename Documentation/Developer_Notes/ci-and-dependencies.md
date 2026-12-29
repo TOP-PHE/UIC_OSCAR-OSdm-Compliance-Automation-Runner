@@ -463,6 +463,13 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     none. A new job that starts a server of the pull request and asks
     whether its version is tested places the changes first: the test fails
     on a job with `smoke.sh` that the two do not cover.
+  - **A server started from a checkout between two releases says
+    *Untested combination*.** It reads the table as it is: its version's
+    entry waits in `changes/`, so its banner and `/health` say so, where
+    they named the entry's release. A release's commit holds every entry,
+    and a released server says *Tested* as before. The same goes for images
+    built by hand from a branch: `ci/smoke.sh` passes on them once the
+    command has run in that checkout, which is then not one to commit from.
   - **The folder `changes/` is not a path of `ci-kubernetes.yml`**: every pull request
     has a file there, and the workflow is started by what it tests. The
     script is one of its paths.

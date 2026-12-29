@@ -144,6 +144,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   - The numbers are taken as before, and a test refuses the same ones twice
   - An entry of the table goes by its release number
   - What needs a waiting text before its release reads `changes/`.
+  - A server started from a checkout between two releases says *Untested combination*.
   - The folder `changes/` is not a path of `ci-kubernetes.yml`
   - The release's pull request runs the command first
   - A news reaches the welcome page when its release is made
