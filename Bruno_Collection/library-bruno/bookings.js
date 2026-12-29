@@ -880,6 +880,8 @@ function postCreateBookingResponse(selectedOffer, jsonData, expectedBookedOffers
   checkConfirmationDeadline(booking, expectedBookedOffersStatus);
   feedBookingRequestedInformation(booking);
   keepFirstBookedOffer(booking);
+  // #1643: what the scenario expects of a through ticket, on the booking just made.
+  if (isCreateBookingStep()) require('./throughTickets.js').checkBooking(booking);
   const { prov, mini } = checkBookingPrices(booking, selectedOffer, expectedBookedOffersStatus);
 
   // #1300: OFFER_PART_PRICE_CHANGE is said by the answer of 02 and kept for

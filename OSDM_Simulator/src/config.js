@@ -103,6 +103,7 @@ function checkProvider(key, raw) {
     checkVariants(raw.variants, bad),
     checkPersonChecks(raw.personChecks, bad),
     checkTicketing(raw.ticketing, bad),
+    checkThroughTickets(raw, bad),
     checkSalesHorizon(raw.salesHorizon, bad),
     checkAgeTariffs(raw.ageTariffs, bad),
     checkRequestOptions(raw.requestOptions, bad),
@@ -616,6 +617,61 @@ function checkTicketing(value, bad) {
   }
   if (Object.keys(out).length === 0 || out.perPassengerFrom === out.perLegFrom) throw bad('ticketing');
   return { ticketing: out };
+}
+
+// #1643: through tickets, as OSDM already holds them. `partners`: carriers of
+// the simulator's network that are not this provider, each with the regulatory
+// condition of its agreement with it, if any, and a mode of its own, if any; a
+// specified leg that names one is run by it and not sold by this provider.
+// `regulatedFrom`: a trip from there is sold under EU_PRR. `taggedFrom` and
+// `tag`: the admissions of a trip from there carry the tag, and a booking
+// sends it back. Absent: every leg is this provider's, and no admission
+// carries a regulatory condition or a tag.
+const REGULATORY_CONDITIONS = new Set(['CIV', 'MD', 'EU_PRR', 'CIT_AJC']);
+const PARTNER_MODES = new Set(['TRAIN', 'BUS']);
+function checkPartner(partner, ownRef) {
+  if (!partner || typeof partner !== 'object' || !isText(partner.ref, 1, 80) || !isText(partner.name, 1, 80) || partner.ref === ownRef) return null;
+  if (partner.agreement !== undefined && !REGULATORY_CONDITIONS.has(partner.agreement)) return null;
+  if (partner.mode !== undefined && !PARTNER_MODES.has(partner.mode)) return null;
+  const out = { ref: partner.ref, name: partner.name };
+  if (partner.agreement) out.agreement = partner.agreement;
+  if (partner.mode) out.mode = partner.mode;
+  return out;
+}
+// The two stop places a through trip is chosen by: each a text, and not the same one.
+function throughPlacesOf(value, bad) {
+  const out = {};
+  for (const key of ['regulatedFrom', 'taggedFrom']) {
+    if (value[key] === undefined) continue;
+    if (!isText(value[key], 1, 120)) throw bad('throughTickets');
+    out[key] = value[key];
+  }
+  if (out.regulatedFrom !== undefined && out.regulatedFrom === out.taggedFrom) throw bad('throughTickets');
+  return out;
+}
+// The tag goes with its stop place: one is not given without the other.
+function throughTagOf(value, taggedFrom, bad) {
+  if ((value.tag === undefined) !== (taggedFrom === undefined)) throw bad('throughTickets');
+  if (value.tag === undefined) return {};
+  if (!isText(value.tag, 1, 40) || !/^[A-Z0-9_]+$/.test(value.tag)) throw bad('throughTickets');
+  return { tag: value.tag };
+}
+// One to four partners, each named once.
+function throughPartnersOf(value, ownCarrier, bad) {
+  if (value.partners === undefined) return {};
+  if (!Array.isArray(value.partners) || value.partners.length < 1 || value.partners.length > 4) throw bad('throughTickets');
+  const partners = value.partners.map((partner) => checkPartner(partner, ownCarrier));
+  if (partners.includes(null) || new Set(partners.map((p) => p.ref)).size !== partners.length) throw bad('throughTickets');
+  return { partners };
+}
+function checkThroughTickets(raw, bad) {
+  const value = raw.throughTickets;
+  if (value === undefined) return {};
+  if (!value || typeof value !== 'object') throw bad('throughTickets');
+  const places = throughPlacesOf(value, bad);
+  const out = { ...places, ...throughTagOf(value, places.taggedFrom, bad), ...throughPartnersOf(value, raw.carrier.ref, bad) };
+  if (Object.keys(out).length === 0) throw bad('throughTickets');
+  return { throughTickets: out };
 }
 
 // #603: the media of the documents issued on confirmation (PDF_A4 merged for

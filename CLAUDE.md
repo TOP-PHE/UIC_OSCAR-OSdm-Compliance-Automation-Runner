@@ -271,6 +271,7 @@ The rules of the checks in `Bruno_Collection/library-bruno/`, feature by feature
 - Names are compared after the update, and an empty passenger list is a probe
 - A scenario can name its own departure day, and the sales horizon is declared
 - A passenger can be given an age on the day of travel
+- A through ticket is checked where the scenario says what it expects, on the members OSDM already has; its tags go back in the booking only when the scenario says so
 - What a real provider's catalogue run taught
 
 ### `collection-library.md`: How the collection's library is written
@@ -693,6 +694,7 @@ The size of a body, the reading of another system's answer, the rate limit a rea
   - The replay is the before/after check for `library-bruno/`
   - A load test of OSCAR needs the simulator's limits raised
   - Tickets per passenger or per leg are chosen by the trip's stop place
+  - A through trip is chosen by a leg's carrier or by the trip's stop place, and sold for the provider's own legs
   - A semi-flexible part states its conditions
   - What one caller may take of it is bounded
   - Its version is visible and released on its own

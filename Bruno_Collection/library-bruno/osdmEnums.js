@@ -10,6 +10,8 @@
  * Importing from here prevents that class of drift from coming back.
  */
 
+const { atLeast } = require('./osdmVersion.js');
+
 // OSDM PassengerType values. The type is an `x-extensible-enum` in every
 // version: the spec says "Values from the Passenger Type Code List … Listed
 // values here are examples" (3.8 PassengerType and ActualPassengerType). So a
@@ -34,6 +36,22 @@ const OSDM_PASSENGER_TYPES = [
 // 3.12 (#613 F3): a value outside it is a failure.
 const OSDM_FULFILLMENT_STATUSES = ['AVAILABLE', 'ON_HOLD', 'CONFIRMED', 'FULFILLED', 'CHECKEDIN',
   'CANCELLED', 'RELEASED', 'REFUNDED', 'EXCHANGED', 'EXPIRED'];
+
+// OSDM RegulatoryCondition values (#1643). A closed `enum`: CIV, MD and EU_PRR
+// from OSDM 3.4, and CIT_AJC from 3.8. A value outside the list of the
+// version read is a failure.
+const OSDM_REGULATORY_CONDITIONS = ['CIV', 'MD', 'EU_PRR'];
+const OSDM_REGULATORY_CONDITIONS_38 = [...OSDM_REGULATORY_CONDITIONS, 'CIT_AJC'];
+
+/** The RegulatoryCondition values of an OSDM version. */
+function regulatoryConditionsOf(osdmVersion) {
+  return atLeast(osdmVersion, '3.8.0') ? OSDM_REGULATORY_CONDITIONS_38 : OSDM_REGULATORY_CONDITIONS;
+}
+
+// OSDM ThroughTicketTag values (#1643): an `x-extensible-enum` whose one listed
+// value is RESPLUS, the same from OSDM 3.4 to 3.12. A value outside it is a
+// WARNING, never a failure.
+const OSDM_THROUGH_TICKET_TAGS = ['RESPLUS'];
 
 // Grades a value of an extensible OSDM code list (#613 F4). Pure.
 //   ok    — the value is a non-empty string (the only hard rule the spec sets)
@@ -62,6 +80,8 @@ function checkExtensibleCode({ test, expect, log }, label, value, listed, codeLi
 module.exports = {
   OSDM_PASSENGER_TYPES,
   OSDM_FULFILLMENT_STATUSES,
+  OSDM_THROUGH_TICKET_TAGS,
+  regulatoryConditionsOf,
   classifyExtensibleCode,
   checkExtensibleCode,
 };

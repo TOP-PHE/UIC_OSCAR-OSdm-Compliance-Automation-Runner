@@ -732,6 +732,35 @@ The rules of the checks in `Bruno_Collection/library-bruno/`, feature by feature
   passenger an `updateDateOfBirth`: step 03 would change the age it was
   priced at. The simulator's age bands (`ageTariffs`) cover station `0000093`
   only, like its sales horizon.
+- **A through ticket is checked where the scenario says what it expects, on
+  the members OSDM already has; its tags go back in the booking only when the
+  scenario says so** (#1643 layer 1, OTST_V2.0.302). `throughTickets.js`, a
+  module of its own. Three scenario fields say what is expected, each a list
+  or its text ("a, b"); a sale that names none has the checks it had.
+  `regulatoryConditions`: every admission of the offer chosen at 01, and
+  every booked admission at 02, states each value; a value outside
+  `RegulatoryCondition` of the run's version is a FAIL, the list being closed
+  (`CIV`, `MD`, `EU_PRR`, and `CIT_AJC` from 3.8: `regulatoryConditionsOf()`
+  in `osdmEnums.js`). `throughTicketTags`: every admission offered carries
+  each; a tag that is not a non-empty text is a FAIL, one outside OSDM's
+  listed values (`RESPLUS`) a WARNING, `ThroughTicketTag` being extensible.
+  `coveredLegs`: the timed legs of the trip the offer covers, counted from 1,
+  read from `tripCoverage.coveredLegIds` of the offer and of its admissions
+  against the trip of the answer; with `requestedSections`, no leg covered
+  lies outside the sections asked. A fourth, `sendThroughTicketTags`, sends
+  the tags back: the tags of the offer chosen are kept under its offer id
+  (`__throughTicketTags`, written by `keepOfferedTags()` alone; 01b keeps the
+  inbound offer's), `requestsBuilder.js` adds them to that offer's selection
+  (`OfferSelection.throughTicketTags`), and 02 holds
+  `BookedOffer.appliedThroughTicketTags` to the tags sent, both ways. The
+  run's copy of the data file takes that switch from the Test Framework; a
+  scenario run without the server says it itself. A value the framework does
+  not declare is the annotation `throughTicket:<VALUE>`, whose sentence is
+  `notDeclaredWarning()`. A stop place of a leg is a `StopPlaceRef` object
+  and a section's place may be its text: both are read through `refOf()`
+  before `sameStopPlace()`. Checked at 01 and 02 only. Left out until OSDM
+  decides: the stored booking and after-sales, the registration of a booking
+  made elsewhere, and the tags per passenger of OSDM#1354.
 - **What a real provider's catalogue run taught** (#709, 1.11.269 /
   OTST_V2.0.151). `passengerUpdate: false` in the Test Framework (Passenger
   Types; absent = yes) turns `patchPassengers` off in every catalogue copy:

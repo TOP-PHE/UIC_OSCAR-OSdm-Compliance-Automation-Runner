@@ -54,6 +54,9 @@
  *   wrong-exchange-amount   amountToBePaid one cent off its identity
  *   wrong-exchange-keeps-trip the exchange offers are for the booking's own
  *                           trip, whatever trip the request asks for (#959)
+ *   wrong-through-tags-lost the booked offer of a trip sold with a
+ *                           through-ticket tag does not say the tag it was
+ *                           booked with (appliedThroughTicketTags) (#1643)
  *   fare-not-in-fulfillment the fare fulfilment leaves the last fare out of
  *                           its bookingParts (and, from 3.11, of its
  *                           billingReferences) (#906)
@@ -68,7 +71,7 @@
  *                           booked without distributionMode, so in product
  *                           mode (#255)
  *
- * The five "wrong-" variants and the five "fare-" ones are deliberately wrong: each must make a check of
+ * The six "wrong-" variants and the five "fare-" ones are deliberately wrong: each must make a check of
  * the collection fail. The offers of a trip from `variants.wrongOffersFrom`
  * are wrong too (minimalPrice one cent off), for the offer validators.
  */
@@ -76,7 +79,7 @@
 const PREFIX = 'simvariant-';
 const NAMES = new Set([
   'per-passenger', 'reordered', 'minimal', 'main-passenger-only', 'main-names-only', 'ignores-place-preferences', 'gives-other-place', 'ignores-reference-place', 'refuses-bare-place-selection', 'one-fulfillment-per-refund-request', 'booking-without-fulfillments', 'booking-without-trip', 'booking-price-change',
-  'wrong-booking-price', 'wrong-fulfillment-status', 'wrong-refund-amount', 'wrong-exchange-amount', 'wrong-exchange-keeps-trip',
+  'wrong-booking-price', 'wrong-fulfillment-status', 'wrong-refund-amount', 'wrong-exchange-amount', 'wrong-exchange-keeps-trip', 'wrong-through-tags-lost',
   'fare-not-in-fulfillment', 'fare-fulfillment-document', 'fare-wrong-combining-fee', 'fare-ignores-refund-fee', 'fare-reservation-product-mode',
 ]);
 
@@ -115,6 +118,7 @@ function shapeNewBooking(booking) {
     }
   }
   if (has(booking, 'wrong-booking-price')) booking.provisionalPrice.amount += 1;
+  if (has(booking, 'wrong-through-tags-lost')) for (const bookedOffer of booking.bookedOffers) delete bookedOffer.appliedThroughTicketTags;
   if (has(booking, 'booking-price-change')) changePrices(booking);
   shapePassengers(booking);
 }
