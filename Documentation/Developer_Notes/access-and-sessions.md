@@ -52,6 +52,35 @@ How an account is made, signs in and keeps its session; two-factor authenticatio
   `auditLog()`**, and gets its row in `admin-action-notices.test.js` and in
   the Server Admin Guide, 13.11. The command-line factor reset sends nothing
   (it opens the database alone).
+- **Who is told of an account invited, deleted or given another role is
+  `api/helpers/adminAccountNotices.js`; `routes/admin.js` keeps the routes
+  and what they refuse** (#1728, 1.11.707). The thirteen functions that tell
+  a company, its Test Managers, the owner of a platform account and the
+  other administrators (`tellCompany()` to `tellOfRoleChange()`, 179 lines)
+  moved as they were, with `COMPANY_ROLES`, the set of a company's two
+  roles, which the routes read from there. The routes call four of them
+  (`platformInvitedNotice()`, `namedTestManagerNotice()`,
+  `tellOfRoleChange()`, `tellOfDeletion()`); the module exports those and
+  the set, nothing else. **A new notice about an account is written there**,
+  and exported only when a route calls it; what a sensitive action tells the
+  administrators stays `adminNotices.js`, which the module requires. Neither
+  requires a route. **A send that fails there is logged under `admin`**, the
+  name these lines had (`admin-account-notices-module.test.js`, which also
+  fails when a notice is written again in `admin.js`).
+  **How the move was proved** (scratch files): each side is a process that
+  loads one tree's `routes/admin.js` with the mailer, the log and the reads
+  of the database recorded, one clock, and the private functions within
+  reach (a line added to the file as it is loaded: nothing is exported for
+  it). 27 calls made as the routes make them and 6,000 drawn from a seed
+  over 60 sets of accounts (roles of before, accounts invited or on hold, a
+  company that is gone, a mailer that refuses, throws or refuses late, a
+  request without an address, OSCAR with and without an address of its own)
+  do the same on both sides: what each answers or throws, 5,656 e-mails, the
+  lines of the log, 7,900 reads. A row dated by the database's own clock is
+  given its date by the seed, or two runs of the same code differ. No line
+  of the module is left unreached (V8's coverage); of 187 faults, one at a
+  time with two unchanged copies, the comparison sees 184, and the routes'
+  tests the three in the line `admin.js` keeps for its own routes.
 - **An audit line says where it comes from** (#1656, 1.11.658).
   `utils/requestOrigin.js` (no module of the server loaded: the command-line
   tools use it): `originOf(req)` is the address the trusted proxy saw
