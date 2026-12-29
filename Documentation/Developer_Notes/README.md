@@ -30,17 +30,19 @@ with its rule in bold, then says why it holds and, often, how it was found.
 | [tests-and-code-quality.md](tests-and-code-quality.md) | The lint and its limits, lessons for writing tests, the method of the code-smell clean-ups |
 
 The rules that hold whatever the area (versions and releases, running the
-tests, the key files) are in [`CLAUDE.md`](../../CLAUDE.md) at the root, which
-also lists the opening of every entry of every note.
+tests, the key files) are in [`CLAUDE.md`](../../CLAUDE.md) at the root.
+[`INDEX.md`](INDEX.md) lists the opening of every entry of every note; it is
+written from the notes, never by hand, and `CLAUDE.md` names it on a line
+that starts with `@`, so a Claude Code session reads it with `CLAUDE.md`.
 
 ## Adding to a note
 
 - A new rule, decision or lesson is an entry of its own in its area's note: a
   list item at the start of a line, which opens with the rule in bold.
 - Then run `node Oscar_Server/scripts/developer-notes-index.js`. It writes the
-  list of entries in `CLAUDE.md` (§ 2), which a Claude Code session reads when
-  it starts; `Oscar_Server/tests/unit/developer-notes.test.js` fails until
-  the list is what the notes give.
+  list of entries in `INDEX.md`, which a Claude Code session reads when it
+  starts; `Oscar_Server/tests/unit/developer-notes.test.js` fails until the
+  list is what the notes give.
 - A new note is a file of this folder: a `# title`, an empty line, one line
   saying what the note covers, an empty line, then its entries. It gets its
   row in the table above.
