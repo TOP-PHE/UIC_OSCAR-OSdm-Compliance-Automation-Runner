@@ -177,8 +177,8 @@ test('with requested sections, the provider offers the legs of the sections aske
 });
 
 test('sections that hold no leg the provider sells give no offer', () => {
-  // A section that is not on the trip, one that runs against it, and one that holds the partner's leg only.
-  for (const sections of [[section(STN(7), STN(8))], [section(STN(3), STN(2))], [section(RULES.regulatedFrom, STN(9))]]) {
+  // A section that is not on the trip, one that runs against it, one that ends off it, and one that starts off it.
+  for (const sections of [[section(STN(7), STN(8))], [section(STN(3), STN(2))], [section(RULES.regulatedFrom, STN(9))], [section(STN(7), STN(3))]]) {
     assert.deepEqual(offered(specified(ownThree(), { requestedSections: sections })).response.offers, [], JSON.stringify(sections));
   }
   assert.deepEqual(offered(specified(chain(), { requestedSections: [section(STN(2), STN(3))] })).response.offers, []);
