@@ -1,8 +1,31 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.763",
+  "current_release": "2026.767",
   "releases": [
+    {
+      "release": "2026.767",
+      "date": "2026-12-29",
+      "server": "1.11.713",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.713 (#1725, second piece): the list of the developer notes' entries is a file of its own, Documentation/Developer_Notes/INDEX.md, written by node Oscar_Server/scripts/developer-notes-index.js; CLAUDE.md names it on a line that starts with @ and no longer holds it. Nothing the server runs changes. Collection unchanged."
+      ]
+    },
+    {
+      "release": "2026.766",
+      "date": "2026-12-29",
+      "server": "1.11.712",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.712 (#1725, first piece): a pull request writes its change log text, its entry of this table and its news in one file of changes/, where it used to write at the top of CHANGELOG.md, of this file and of the news index. node Oscar_Server/scripts/assemble-changes.js places every waiting text where a hand used to put it and removes the files; the pull request of a release runs it first. Collection unchanged.",
+        "The numbers are taken as before, and a test refuses two waiting changes that take the same release number, or the same server version with the same collection. The kind and k3s CI jobs place the waiting entries before they build the images, and the simulator's release notes are read from a waiting change when the change log has no section yet. The three files are read as before."
+      ]
+    },
     {
       "release": "2026.765",
       "date": "2026-12-29",

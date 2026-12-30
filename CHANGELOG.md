@@ -401,6 +401,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The list of the developer notes' entries is a file of its own, `Documentation/Developer_Notes/INDEX.md`, and `CLAUDE.md` names it on a line that starts with `@`** (#1725, second piece; server 1.11.713, listed as 2026.767 without moving `current_release`; collection unchanged).
+  - **Before:** the list stood in `CLAUDE.md`, between two marker lines: 683 of its 999 lines. A pull request that added a rule to a note changed `CLAUDE.md` too, and the file was held to 1,000 lines that the list alone came to fill.
+  - **Now** `node Oscar_Server/scripts/developer-notes-index.js` writes `Documentation/Developer_Notes/INDEX.md` whole, from the notes: the same list, a part per note. `CLAUDE.md` is 319 lines and names the file on the last line of its section 2, `@Documentation/Developer_Notes/INDEX.md`: a session loads the file such a line names together with `CLAUDE.md`.
+  - **`developer-notes.test.js`** reads the new file: the list is what the notes give; `CLAUDE.md` names it once, on a line of its own, outside a block of code, and holds no part of it; no other `@` of `CLAUDE.md` or of the list stands outside a code span, where it would name a file to load. `CLAUDE.md` is held to 400 lines, where it was held to 1,000 with its list.
+  - **Not changed:** the notes, how an entry is written, and the command to run after adding one.
+  - **What to do:** nothing. A branch that added a rule to a note runs the command again when it takes `main`; a conflict in `INDEX.md` is answered the same way.
+- **A pull request writes its change log text, its entry of the compatibility table and its news in one file of its own, in `changes/`** (#1725, first piece; server 1.11.712, listed as 2026.766 without moving `current_release`; collection unchanged). This entry is the first written that way.
+  - **Before:** every pull request wrote at the top of `CHANGELOG.md`, of `compatibility.json` and, for some, of `Oscar_Server/public/news/index.json`. Two pull requests open together changed the same lines, and the one merged second had those files to resolve by hand.
+  - **Now** a pull request adds one Markdown file to `changes/`, named after its issue: its change log text under the `###` heading it belongs to, its entry of the table in a block that opens with `json compatibility`, its news in a block that opens with `json news`, each written exactly as it stands in its file today. `changes/README.md` shows one.
+  - **At a release**, `node Oscar_Server/scripts/assemble-changes.js` places every waiting text where a hand used to put it and removes the files: the change log text at the top of its heading under `## [Unreleased]`, a section of its own (the simulator's) above the first released one, the entry in `releases[]` above the first release of a lower number, the news at the top of the index. It places text and rewrites none. The release's pull request runs it first, then moves `current_release` and writes its section and the collection's manifest, as before.
+  - **The numbers are taken as before:** a pull request takes the next server version and the next release number. Since nothing conflicts any more when two take the same ones, `change-fragments.test.js` refuses it, by the names of the two files: no release number twice, no server version with the same collection twice (a change of the collection alone keeps the server's version, under a number of its own), none that the table already holds, and the newest entry names the versions the repository is at. The same test places the waiting changes in a copy at every pull request, so a change that cannot be placed fails its own pull request, not the release.
+  - **Two readers need a waiting text before the release, and read it in `changes/`.** The kind and k3s jobs of `ci-kubernetes.yml` run the command on their checkout before they build the images, so that the server they start finds its own version in the table (`ci/smoke.sh` asks for `tested`); a change of the script starts that workflow. `OSDM_Simulator/scripts/release-notes.js`, run at the merge that changes the simulator's version, reads the section of a waiting change when the change log has none yet.
+  - **Not changed:** the three files as they are read (their layout, the order of the table, `current_release`), the lines already under `## [Unreleased]`, the tags and the images a merge and a release make, and `build-images.sh`. A pull request that still writes in the three files by hand is placed around: an entry of the table goes by its release number, not above everything.
+  - **What to do:** in an open pull request, move what it wrote at the top of the three files to a file of `changes/` when it next takes `main`; `node Oscar_Server/scripts/assemble-changes.js --check` says whether the file can be placed. Between two releases, a server started from a checkout of `main` or of a branch says *Untested combination* in its banner and in `/health`, where it named its entry's release: the entry waits in `changes/`. A released server says *Tested* as before. Its welcome page shows a news once the release is made, where it showed it from the merge.
 - **Who is told of an account invited, deleted or given another role is `api/helpers/adminAccountNotices.js`** (#1728, tenth and last piece; server 1.11.707, listed as 2026.760 without moving `current_release`; collection unchanged).
   - **Before:** `src/api/routes/admin.js` was 1,594 lines. Among the administrator's routes it held the thirteen functions that tell a company, its Test Managers, the owner of a platform account and the other administrators when an account is invited, deleted or given another role, beside `api/helpers/adminNotices.js`, which tells the administrators of a sensitive action.
   - **Now** those functions are `src/api/helpers/adminAccountNotices.js` (225 lines), moved as they were, with `COMPANY_ROLES`, the set of a company's two roles. `routes/admin.js` is 1,415 lines: it takes the four functions its routes call (`platformInvitedNotice()`, `namedTestManagerNotice()`, `tellOfRoleChange()`, `tellOfDeletion()`) and the set from the new module, which exports nothing else.
@@ -2333,6 +2347,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [server-1.11.713] / [collection-OTST_V2.0.303] — 2026-12-30
+
+Release 2026.767 (`current_release`). Servers 1.11.710 to 1.11.713, listed as 2026.764 to 2026.767, are released with it. The collection stays OTST_V2.0.303 and the simulator 0.93.0.
+
+**Release 2026.767 (`current_release`)**, with everything merged since 2026.763:
+- Server 1.11.710 (2026.764, PR #1795, issue #1775): a switch of a scenario is on by one rule, the run's, for the server and for Test Config: `true`, or the words true, on and yes in any letter case. The server no longer reads the number 1 as on, which the run never did; a data file made with Test Config holds `on` and `off` only and reads as before.
+- Server 1.11.711 (2026.765, PR #1796, issue #1771): an offer request options scenario without a trip is no longer given a product sold for a trip. The two simulator scenarios of that kind no longer fail a check under a simulator's reference configuration.
+- Servers 1.11.712 and 1.11.713 (2026.766 and 2026.767, PRs #1797 and #1798, issue #1725): tooling, no behaviour of the server changes.
+  - A pull request writes its change log text, its entry of the compatibility table and its news in one file of `changes/`, and a release places them. This release is the first made that way: `node Oscar_Server/scripts/assemble-changes.js` placed the two files that waited, and `changes/` holds its README alone again.
+  - The list of the developer notes' entries is `Documentation/Developer_Notes/INDEX.md`, named by a line of `CLAUDE.md` that starts with `@`. A session started in a checkout of `main` on the maintainer's computer was given the list at its start (tried on 29 December 2026, without a tool call).
+- Without version: the CI's wait for the monitoring CRDs is tried again before the k3s job fails (PR #1794, issue #1776).
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before merging this pull request:** nothing. No *Release · auto-tag on merge* run waited when this was written (30 December 2026, 07:45 UTC), and this pull request changes no workflow file.
+- **Tags:** `server-v1.11.710` to `server-v1.11.713` are made.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.767`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The image carries the collection OTST_V2.0.303, the one of release 2026.763: the manifest was written again by `scripts/generate-collection-manifest.js` and did not change.
+- **At the start:** no migration and no new setting.
+- **On the Docker host:** nothing to do by hand. No deployment file changed since 2026.763: the daily check, nginx, Loki and Alloy stay as they are.
+- **After it, on the production server, once:** *Admin → Server Config*: the card of what runs must read server 1.11.713 and release 2026.767. The mail code did not change: no test e-mail is needed for this release.
+- **The simulator** stays on 0.93.0. Nothing to approve for it.
+- **The cluster images** of the release are published by the tag's own workflow.
+- **On a cluster, when it moves to this release:** apply the release's runs' namespace before OSCAR's pods, as at every release. Nothing else.
+- **For the users:** one news entry: the offer request options scenarios without a trip no longer fail on the product selection. A company that follows a simulator's reference configuration has nothing to update: the correction is in the copy of the data file a run is given.
+- **The Tester User Guide:** its opening note names this release. Its PDF is still the guide of 15 December 2026: it is not made again here.
 
 ---
 
