@@ -11,7 +11,7 @@
 ## Table of contents
 
 1. [Concepts & roles](#1-concepts--roles)
-2. [One‑time setup](#2-one-time-setup)
+2. [One‑time setup](#2-onetime-setup)
    - 2.1 Several providers in one company (distributors)
    - 2.2 Downloading and uploading the data file
    - 2.3 API keys (Test Managers)
@@ -121,7 +121,7 @@ Do these once before your first run.
    tester of the company: only a **Test Manager** can change it. As a tester
    you see it read‑only, and saving the page saves your own credentials only.
    If the address is wrong, ask your Test Manager to correct it.
-   **🔌 Test my credentials for <name>** (next to the Save button, #872)
+   **🔌 Test my credentials for \<name>** (next to the Save button, #872)
    checks what is saved, before any run: OSCAR gets a token the way a run
    does, then asks the provider's `GET /versions` with it. The result shows
    under the button: whether a token was obtained (and how long it lives), or
@@ -153,7 +153,7 @@ Framework, test resources, findings, runs and reports.
   one for each provider you may use, and a table at the top that says, for
   each, whether the endpoint, your credentials and the test data are set. Open
   a section, enter the credentials that provider gave you, and save it with
-  its own button (*Save configuration for <provider>*). Each section is saved
+  its own button (*Save configuration for \<provider>*). Each section is saved
   on its own: saving one never changes another, and credentials entered for a
   provider are used only for runs on that provider. A section with text you
   have not saved is marked *not saved*. **Working on** only decides which
@@ -1114,6 +1114,7 @@ on each scenario:
    booking** (one or both).
 
 **In the scenario (here):**
+
 3. Turn on the **Place selection** sales‑flow action (§4.5).
 4. Pick **one** mode from the **Seat‑selection mode** picker — it shows
    **exactly** the option(s) you ticked in step 2, nothing else.
@@ -1784,7 +1785,7 @@ trends, the suggested findings and the AI analysis read the result, so they
 count the same before and after.
 
 Once the detail of a run is gone, its page says *The detail of this run is
-no longer kept (removed on <date>)* above its assertions; the Dashboard
+no longer kept (removed on \<date>)* above its assertions; the Dashboard
 shows *removed* in the Reports column; the Report Builder says that the
 requests, responses and log of that run are no longer kept; a batch's ZIP
 file holds the reports of the runs that still have theirs; and such a run
@@ -2169,7 +2170,7 @@ shown. A company whose shared reports were all withdrawn leaves the list.
 | Saving or uploading answers **… in systemInfoParameters, "…" is not a system information parameter** | That section of the data file holds the two ids the System Info requests read, `coachId` and `productId`, each empty (`null`), a number or plain text. Each of its keys becomes a variable of every run, so no other name may stand there. | Remove the key named from the file. A key the file already held is ignored by the runs, with one WARNING line in the run log. |
 | API Config answers **The OSDM API endpoint contains "{{"** | The endpoint is an address. The test engine would replace `{{…}}` with the value of a variable in every request. | Enter the address itself. |
 | API Config answers **… is under the administration address of the OSDM simulator registered on this server** (or a run fails at once with it) | From 1.11.641 that address is not an OSDM endpoint nor a token URL: OSCAR's administrators alone use it. | Enter the address of one of the simulator's providers: the simulator's address followed by the provider's name (for a token URL, then `/token`). |
-| API Config answers **The token URL is on another address than the one the saved client ID and client secret were entered for** (or **… were entered while there was no token URL**) | Saved OAuth2 credentials are entered for one token address (its scheme, host and port) and are sent only there (#1647). A save that moves the token URL to another address has to carry them again. | Enter the client ID and the client secret again in the same save (and the extra credential when the message names it), or use **🗑 Clear my credentials for <name>** first, then enter the new ones. Another path on the same address asks nothing. |
+| API Config answers **The token URL is on another address than the one the saved client ID and client secret were entered for** (or **… were entered while there was no token URL**) | Saved OAuth2 credentials are entered for one token address (its scheme, host and port) and are sent only there (#1647). A save that moves the token URL to another address has to carry them again. | Enter the client ID and the client secret again in the same save (and the extra credential when the message names it), or use **🗑 Clear my credentials for \<name>** first, then enter the new ones. Another path on the same address asks nothing. |
 | API Config answers **client_id contains "{{"** (or another credential field) | A credential is text. The test engine would replace `{{…}}` with one of its own values in every request (#1467). | Enter the value without them. Only the custom token request keeps placeholders such as `{{client_id}}`, which OSCAR fills in itself. |
 | A run fails at once with **This run was not started: your requestor (API Config) contains "{{"** (or your subscription key, your extra credential) | The same, in a value saved before this rule existed. | Open API Config and save the value again without them. |
 | A run fails with **The access token contains "{{"** | The token your token endpoint answered, or the one typed in API Config, holds them. It is not sent. | Correct the token in API Config, or have the token endpoint corrected. |
