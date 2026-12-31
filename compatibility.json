@@ -1,8 +1,19 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.767",
+  "current_release": "2026.768",
   "releases": [
+    {
+      "release": "2026.768",
+      "date": "2026-12-31",
+      "server": "1.11.714",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.714 (#1806): the Bruno CLI's tree takes js-yaml 4.3.3 and ws 8.23.4 (floors ^4.3.3 and ^8.23.2), the first versions without the advisories the image scan reported on 31 December 2026, and minimatch 11.0.31; the server's development packages take minimatch 11.0.31. No server code changes. Collection unchanged."
+      ]
+    },
     {
       "release": "2026.767",
       "date": "2026-12-29",
