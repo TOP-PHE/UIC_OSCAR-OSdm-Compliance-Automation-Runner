@@ -171,15 +171,29 @@ describe.each(TREES)('the overrides of $name', ({ dir }) => {
  * @usebruno/converters ask for js-yaml 4.3.2, @usebruno/requests for ws
  * 8.21.3. A run loads both packages: the proof is the replay of the 3.8
  * scenarios, which gives the same recordings with the two trees.
+ *
+ * rimraf 6.1.7 (#1810): the first version that asks for a glob with every
+ * fix of the advisories on glob 9.2.0 to 15.0.13 (`glob` `^15.0.19`; rimraf
+ * 6.1.4, the floor of #1501, asks `^14.0.3`, under which the newest glob is
+ * 14.0.9). Two Google libraries declare rimraf and no file requires it, and
+ * no run loads glob: the proof is the replay of the 3.8 scenarios with a
+ * tree from which the packages that differ are removed. The floor is on
+ * rimraf, the package that asks, and the test below holds what it is for.
  */
 describe('the floors of the Bruno CLI\'s tree that are fixes', () => {
   const dir = path.join(SERVER, 'bruno-cli');
   const pkg = json(dir, 'package.json');
   const { packages } = json(dir, 'package-lock.json');
-  const FIXES = { axios: [1, 22, 0], 'js-yaml': [4, 3, 3], ws: [8, 23, 2] };
+  const FIXES = { axios: [1, 22, 0], 'js-yaml': [4, 3, 3], ws: [8, 23, 2], rimraf: [6, 1, 7] };
 
   test.each(Object.entries(FIXES))('the lockfile holds no %s below its fix, and the override is a floor at or above it', (name, floor) => {
     expectFloor(pkg, packages, name, floor);
+  });
+
+  test('the lockfile holds no glob below 15.0.14, the first version with every fix', () => {
+    const held = named(packages, 'glob').map(([key, entry]) => [key, entry.version]);
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.filter(([, version]) => !atLeast(version, [15, 0, 14]))).toEqual([]);
   });
 });
 
