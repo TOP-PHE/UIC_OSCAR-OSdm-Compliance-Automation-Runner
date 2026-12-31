@@ -123,6 +123,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
   - `parse5` ^8.1.1 and `css-what` ^8.1.0 there are ES modules only, and a script cannot require them
   - `domutils` ^4.1.0 is a third such floor, and `axios` ^1.21.0 a plain one
   - `js-yaml` ^4.3.3 and `ws` ^8.23.2 are two more plain floors, and a run loads both
+  - `rimraf` ^6.1.7 there is for `glob` 15, and a Dependabot title can name a version its lockfile does not hold
   - `--ignore-scripts`
   - Both `FROM` lines carry a digest.
   - A new Node major is one pull request that moves every place naming it
