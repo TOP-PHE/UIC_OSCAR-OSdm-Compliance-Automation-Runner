@@ -10,7 +10,7 @@
     "axios": "^1.22.0",
     "form-data": "^4.0.6",
     "@faker-js/faker": "^10.5.0",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^4.3.3",
     "csv-parse": "^7.0.3",
     "uuid": "^11.1.1",
     "yaml": "^2.8.3",
@@ -19,7 +19,7 @@
     "follow-redirects": "^1.16.2",
     "rimraf": "^6.1.4",
     "cross-spawn": "^7.1.2",
-    "ws": "^8.23.0",
+    "ws": "^8.23.2",
     "parse5": "^8.1.1",
     "css-what": "^8.1.0",
     "domutils": "^4.1.0"

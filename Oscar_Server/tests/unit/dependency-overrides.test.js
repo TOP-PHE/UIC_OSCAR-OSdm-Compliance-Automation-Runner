@@ -158,18 +158,25 @@ describe.each(TREES)('the overrides of $name', ({ dir }) => {
 });
 
 /**
- * A floor of the Bruno CLI's tree that is a fix and nothing else (#1675,
- * #1691): axios 1.22.0, the first version without the advisory on
+ * The floors of the Bruno CLI's tree that are fixes and nothing else.
+ *
+ * axios 1.22.0 (#1675, #1691): the first version without the advisory on
  * allowAbsoluteUrls. @usebruno/cli 4.4.0 asks for 1.21.0 itself: the override
  * takes it one minor above, which the replay of the 3.8 scenarios allows
  * (the same recordings with the two trees). To be read again when the CLI
  * moves.
+ *
+ * js-yaml 4.3.3 and ws 8.23.2 (#1806): the first versions without the
+ * advisories the image scan reported on 31 December 2026. @usebruno/cli and
+ * @usebruno/converters ask for js-yaml 4.3.2, @usebruno/requests for ws
+ * 8.21.3. A run loads both packages: the proof is the replay of the 3.8
+ * scenarios, which gives the same recordings with the two trees.
  */
 describe('the floors of the Bruno CLI\'s tree that are fixes', () => {
   const dir = path.join(SERVER, 'bruno-cli');
   const pkg = json(dir, 'package.json');
   const { packages } = json(dir, 'package-lock.json');
-  const FIXES = { axios: [1, 22, 0] };
+  const FIXES = { axios: [1, 22, 0], 'js-yaml': [4, 3, 3], ws: [8, 23, 2] };
 
   test.each(Object.entries(FIXES))('the lockfile holds no %s below its fix, and the override is a floor at or above it', (name, floor) => {
     expectFloor(pkg, packages, name, floor);
