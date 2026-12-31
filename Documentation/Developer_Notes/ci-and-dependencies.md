@@ -173,6 +173,32 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     simulator, each from a tree of its own (the collection writes its
     reports beside itself), with `SIM_TRUSTED_ADDRESSES=127.0.0.1,::1`:
     46 minutes for the 224 scenarios in chunks of 28.
+  - **`js-yaml` ^4.3.3 and `ws` ^8.23.2 are two more plain floors, and a
+    run loads both** (#1806, 1.11.714). The required image scan turned red
+    on every pull request on 31 December 2026, a documentation one first:
+    the advisories were new, the tree was the one that had passed the
+    evening before. **An advisory on a package of the tree is corrected in
+    a pull request of its own, from `main`**, never in the pull request
+    that showed it; the others take `main` in once it is merged. The floors
+    stand over `@usebruno/cli` and `@usebruno/converters` (js-yaml 4.3.2)
+    and `@usebruno/requests` (ws 8.21.3). On the lockfile as it was, `npm
+    install --package-lock-only --ignore-scripts` changed the two entries
+    and nothing else, each to the newest version of its range (js-yaml
+    4.3.3, ws 8.23.4): read `npm view <package> time` first, for the day
+    each was published. **The proof by deleting the packages that differ
+    does not hold for a package the runs load**: V8 compiled 25 files of
+    `js-yaml` and 14 of `ws` in the 230 `_38` runs, and none of
+    `minimatch`, `brace-expansion`, `glob` or `rimraf` (Dependabot's
+    `minimatch` 11.0.31 is in the same pull request). So the proof is the
+    two trees by file hash (every difference in those packages and in
+    `@isaacs/nonrecursive-glob-match`) and the replay with both: the same
+    recordings, byte for byte (67,027 checks, 74 failed as the scenarios
+    expect), and the same 1,238 files compiled. **One recording after the
+    other on one simulator takes 42 to 49 minutes a side** on a developer's
+    machine, 12 of them in the eight scenarios of expiry, which wait a
+    minute or more each. `npm audit` of the tree went from six high to
+    none; the two moderate left are `glob` 14.0.6 and the `rimraf` above
+    it, which no run loads and whose fix is in glob 15.
   - **`--ignore-scripts`**: the one install script in the tree today is
     protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
     `hasInstallScript` to the lockfile, read that script before deciding;
