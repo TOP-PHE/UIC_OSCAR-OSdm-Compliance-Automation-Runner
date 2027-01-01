@@ -448,6 +448,8 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - Never put a part of it where a session is opened
   - The host's part.
   - A promotion's session is told apart by its key, sends no e-mail, and there is no setting for it.
+  - A key's line is read as it was when the session was opened, in files read whole.
+  - The lines of a pass are chosen by the whole opening of sshd's line (`ACCEPTED_LINE`, the form of `ACCEPTED_RE`), then counted.
   - The server's part is `utils/hostSessions.js`, read for the metrics and by nothing else
   - A refused attempt sends no e-mail, neither one nor a series: the daily check carries a figure.
   - A gauge without a label always has a value

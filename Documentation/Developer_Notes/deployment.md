@@ -507,11 +507,29 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     there is no setting for it.** The fingerprint sshd wrote is looked for
     among the account's authorized keys, in the files sshd names for that
     account (`sshd -T -C user=<account>`). It is a promotion's only when
-    every line that holds the key gives it the one deploy command and, beside
-    it, options that narrow a session; a session signed in with a certificate
-    is a person's; whatever is not read that way is a person's. Such
-    sessions are listed by `show` and counted by the daily check, in one
-    line of the card.
+    every line that holds the key gives it the one deploy command, closes
+    forwarding (`restrict` or `no-port-forwarding`: a session that forwards a
+    port runs no command) and, beside them, holds options that narrow a
+    session; a session signed in with a certificate is a person's; whatever
+    is not read that way is a person's. Such sessions are listed by `show`
+    and counted by the daily check, in one line of the card.
+  - **A key's line is read as it was when the session was opened, in files
+    read whole.** The pass reads the file up to a minute after the session
+    was opened: so the file system is asked when the file was last changed
+    (`stat -c %Z`, the change time the file system itself keeps), and a
+    promotion's key counts only for a session opened after that instant,
+    the very second left out. The file is opened once:
+    what is read and what is asked are of the same open file, and it is
+    asked once the file is read. A file is read to `MAX_KEYS_BYTES`, an
+    account's files to `MAX_KEYS_LINES`: where they hold more, or the file
+    system says no instant, no key of the account is a promotion's. The
+    doubt always goes to an e-mail. The tests' stand-in machine has a `stat`
+    that answers "an hour ago", since its files are written a moment before
+    the pass; one test removes it and runs on the file system itself.
+  - **The lines of a pass are chosen by the whole opening of sshd's line
+    (`ACCEPTED_LINE`, the form of `ACCEPTED_RE`), then counted.** A pass
+    reads `MAX_A_PASS` sessions, the latest; a line that only holds the
+    words is not among them. Never cut a list before it is read strictly.
   - **The server's part is `utils/hostSessions.js`, read for the metrics and
     by nothing else**: no route serves a session. One series a session
     (`oscar_host_ssh_session_opened`, its six labels are the session), and

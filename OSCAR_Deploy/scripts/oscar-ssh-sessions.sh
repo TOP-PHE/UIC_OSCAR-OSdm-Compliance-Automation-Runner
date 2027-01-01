@@ -22,9 +22,11 @@
 #
 # A session of a promotion is told apart by its key: the account's
 # authorized-keys file gives that key one command, the installed deploy
-# script, and nothing that widens the session. Such a session is listed by
-# `show` and counted by the daily host check; it sends no e-mail. A key that
-# is not read that way is a person's.
+# script, closes forwarding, and holds nothing that widens the session. The
+# file is read whole, and has not changed since the session was opened: a
+# key's line says what a session may do when the session opens, not later.
+# Such a session is listed by `show` and counted by the daily host check; it
+# sends no e-mail. A key that is not read that way is a person's.
 #
 #   install    this script's copy in /usr/local/sbin, the timer, a first pass
 #   remove     all of it, and the file the server reads
@@ -67,6 +69,11 @@ MAX_KEPT=2000
 FIRST_PASS=-15min
 # A pass reads this many accepted sessions at most, the latest.
 MAX_A_PASS=200
+# An authorized-keys file is read this far, and the files of an account this
+# many lines in all: one that holds more is not read whole, and no key of
+# that account is then read as a promotion's.
+MAX_KEYS_BYTES=262144
+MAX_KEYS_LINES=500
 # `check`: with no pass for this long, the reading is not in service.
 LATE_S=600
 # How long a pass waits for its turn: the timer's leaves at once, the first
@@ -109,6 +116,9 @@ MAX_BLOB=12000
 # A line of the journal as `journalctl -o short-unix` prints it, that sshd
 # wrote for a session it accepted; then what that line says.
 ACCEPTED_RE='^([0-9]{9,11})\.[0-9]{1,9} [^ ]+ sshd(-session)?\[[0-9]{1,10}\]: Accepted (.*)$'
+# The opening of such a line, for grep: the lines of a pass are counted once
+# they are read as sshd's own, so that no other line takes the place of one.
+ACCEPTED_LINE='^[0-9]{9,11}\.[0-9]{1,9} [^ ]+ sshd(-session)?\[[0-9]{1,10}\]: Accepted '
 SAID_RE='^([^ ]{1,40}) for ([^ ]{1,64}) from ([^ ]{1,64}) port ([0-9]{1,5}) ssh2(: ([^ ]{1,40}) ([^ ]{1,60})( .*)?)?$'
 
 # ── Where things are ────────────────────────────────────────────────
@@ -173,11 +183,12 @@ key_line() {
 }
 
 # Whether the options of a line hold a key to the deploy command: that
-# command, once, and beside it only options that narrow a session. They are
-# cut at the commas outside a quoted text; an option's name is read without
-# regard to case, as sshd reads it.
+# command, once, forwarding closed (`restrict` or `no-port-forwarding`: a
+# session that forwards a port runs no command), and beside them only options
+# that narrow a session. They are cut at the commas outside a quoted text; an
+# option's name is read without regard to case, as sshd reads it.
 deploy_options() {
-  local options="$1" i n ch quoted=0 one="" commands=0
+  local options="$1" i n ch quoted=0 one="" commands=0 closed=0
   n=${#options}
   [ "$n" -gt 0 ] || return 1
   for ((i = 0; i <= n; i++)); do
@@ -189,13 +200,14 @@ deploy_options() {
       command=*)
         [ "${one#*=}" = "\"$DEPLOY_COMMAND\"" ] || return 1
         commands=$((commands + 1)) ;;
-      restrict|no-agent-forwarding|no-port-forwarding|no-pty|no-user-rc|no-x11-forwarding) ;;
+      restrict|no-port-forwarding) closed=1 ;;
+      no-agent-forwarding|no-pty|no-user-rc|no-x11-forwarding) ;;
       from=\"*\"|expiry-time=\"*\") ;;
       *) return 1 ;;
     esac
     one=""
   done
-  [ "$quoted" = 0 ] && [ "$commands" = 1 ]
+  [ "$quoted" = 0 ] && [ "$commands" = 1 ] && [ "$closed" = 1 ]
 }
 
 # The authorized-keys files of an account, one a line: where sshd says it
@@ -216,28 +228,43 @@ keys_files() {
 }
 
 # The key a session of that account was opened with: K_KIND is "promotion"
-# when every line that holds the key gives it the deploy command alone, else
-# "person"; K_NAME is the comment of the first such line, or "-".
+# when every line that holds the key gives it the deploy command alone and
+# the account's files were read whole, else "person"; K_NAME is the comment
+# of the first such line, or "-". K_SETTLED is the instant the files read
+# were last changed, as the file system says it: session_of takes the key as
+# a promotion's only for a session opened after it. A file is opened once:
+# what is read and what is asked of the file system are of the same file,
+# and the file system is asked once the file is read.
 key_of() {
-  local account="$1" wanted="$2" files file text seen=0 held=0 deploy=0 known
-  K_KIND=person; K_NAME="-"
+  local account="$1" wanted="$2" files file text seen=0 held=0 deploy=0 whole=1 known said changed size
+  K_KIND=person; K_NAME="-"; K_SETTLED=0
   known="${KIND_OF["$account $wanted"]:-}"
-  if [ -n "$known" ]; then K_KIND="${known%% *}"; K_NAME="${known#* }"; return 0; fi
+  if [ -n "$known" ]; then read -r K_KIND K_SETTLED K_NAME <<< "$known"; return 0; fi
   files=$(keys_files "$account") || return 0
   while IFS= read -r file; do
     [ -f "$file" ] && [ -r "$file" ] || continue
-    while IFS= read -r text || [ -n "$text" ]; do
-      seen=$((seen + 1))
-      [ "$seen" -le 500 ] || break
-      key_line "$text" || continue
-      fingerprint_of "$L_BLOB" && [ "$F_PRINT" = "$wanted" ] || continue
-      held=$((held + 1))
-      if [ "$held" = 1 ] && [[ "$L_COMMENT" =~ $KEY_NAME_RE ]]; then K_NAME="$L_COMMENT"; fi
-      if deploy_options "$L_OPTIONS"; then deploy=$((deploy + 1)); fi
-    done < "$file"
+    said=""
+    {
+      while IFS= read -r text || [ -n "$text" ]; do
+        seen=$((seen + 1))
+        if [ "$seen" -gt "$MAX_KEYS_LINES" ]; then whole=0; break; fi
+        key_line "$text" || continue
+        fingerprint_of "$L_BLOB" && [ "$F_PRINT" = "$wanted" ] || continue
+        held=$((held + 1))
+        if [ "$held" = 1 ] && [[ "$L_COMMENT" =~ $KEY_NAME_RE ]]; then K_NAME="$L_COMMENT"; fi
+        if deploy_options "$L_OPTIONS"; then deploy=$((deploy + 1)); fi
+      done < <(head -c "$MAX_KEYS_BYTES" <&8)
+      said=$(stat -c '%Z %s' - <&8 2>/dev/null) || said=""
+    } 8< "$file"
+    read -r changed size _ <<< "$said"
+    if [[ "$changed" =~ $EPOCH_RE ]] && [[ "$size" =~ ^[0-9]{1,15}$ ]] && [ "$size" -le "$MAX_KEYS_BYTES" ]; then
+      if [ "$changed" -gt "$K_SETTLED" ]; then K_SETTLED="$changed"; fi
+    else
+      whole=0
+    fi
   done <<< "$files"
-  if [ "$held" -gt 0 ] && [ "$deploy" = "$held" ]; then K_KIND=promotion; fi
-  KIND_OF["$account $wanted"]="$K_KIND $K_NAME"
+  if [ "$held" -gt 0 ] && [ "$deploy" = "$held" ] && [ "$whole" = 1 ]; then K_KIND=promotion; fi
+  KIND_OF["$account $wanted"]="$K_KIND $K_SETTLED $K_NAME"
 }
 
 # ── The journal ─────────────────────────────────────────────────────
@@ -272,7 +299,12 @@ session_of() {
     port="$m_port"
     if [[ "$m_form" =~ $KEY_FORM_RE ]] && [[ "$m_print" =~ $FINGERPRINT_RE ]]; then form="$m_form"; print="$m_print"; fi
   fi
-  if [ "$method" = publickey ] && [ "$print" != "-" ] && [ "$account" != unread ]; then key_of "$account" "$print"; fi
+  if [ "$method" = publickey ] && [ "$print" != "-" ] && [ "$account" != unread ]; then
+    key_of "$account" "$print"
+    # What a key's line says counts for a session opened after the file was
+    # last changed: a line changed since says nothing of that session.
+    if [ "$K_KIND" = promotion ] && [ "$K_SETTLED" -ge "$opened" ]; then K_KIND=person; fi
+  fi
   # A certificate is accepted for what signed it, not for a line of the key's
   # own: its session is never read as a promotion's.
   case "$form" in *-CERT) K_KIND=person ;; esac
@@ -328,7 +360,7 @@ pass() {
     entry="${entry%"${entry##*[![:space:]]}"}"
     [[ "$entry" =~ $ACCEPTED_RE ]] || continue
     session_of "${BASH_REMATCH[1]}" "${BASH_REMATCH[3]}" "$now"
-  done < <(grep -E ' sshd(-session)?\[[0-9]+\]: Accepted ' "$WORK/journal" | tail -n "$MAX_A_PASS") > "$WORK/new"
+  done < <(grep -E "$ACCEPTED_LINE" "$WORK/journal" | tail -n "$MAX_A_PASS") > "$WORK/new"
   { whole_lines "$STATE/sessions"; cat "$WORK/new"; } \
     | awk -v now="$now" -v kept="$KEPT_S" 'now - $1 <= kept && !seen[$1 " " $3 " " $7 " " $8]++' \
     | sort -s -n -k1,1 | tail -n "$MAX_KEPT" > "$WORK/sessions"
@@ -424,7 +456,7 @@ show() {
 install_all() {
   local tool read_now
   need_root
-  for tool in journalctl systemctl docker flock sshd getent sha256sum base64; do have "$tool" || fail "$tool is needed and is not on this host"; done
+  for tool in journalctl systemctl docker flock sshd getent sha256sum base64 stat head; do have "$tool" || fail "$tool is needed and is not on this host"; done
   data_dir > /dev/null || fail "the server's data folder was not found (is the container $CONT there? else set OSCAR_DATA_DIR in $SETTINGS)"
   # Run from its own installed copy, there is nothing to copy.
   if ! cmp -s "$0" "$SBIN/$NAME"; then install -m 755 "$0" "$SBIN/$NAME" || fail "the copy in $SBIN could not be written"; fi

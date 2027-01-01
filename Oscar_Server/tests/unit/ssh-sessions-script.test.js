@@ -118,6 +118,13 @@ describe('oscar-ssh-sessions.sh, as written', () => {
     expect(code.match(/--cursor-file="\$place"/g)).toHaveLength(2);
     // Only what sshd says it accepted is a session.
     expect(text).toMatch(/^ACCEPTED_RE='\^\(\[0-9\]\{9,11\}\)\\\.\[0-9\]\{1,9\} \[\^ \]\+ sshd\(-session\)\?\\\[\[0-9\]\{1,10\}\\\]: Accepted \(\.\*\)\$'$/m);
+    // The lines of a pass are chosen by that same opening, before they are counted: the two are one form.
+    const whole = text.match(/^ACCEPTED_RE='(.*)'$/m)[1];
+    const opening = text.match(/^ACCEPTED_LINE='(.*)'$/m)[1];
+    expect(opening).toBe(whole.replace('^([0-9]{9,11})', '^[0-9]{9,11}').replace(/\(\.\*\)\$$/, ''));
+    expect(opening.startsWith('^')).toBe(true);
+    expect(code.match(/\bgrep -E [^\n|]*/g).map((l) => l.trim())).toEqual(['grep -E "$ACCEPTED_LINE" "$WORK/journal"']);
+    expect(code).toContain('grep -E "$ACCEPTED_LINE" "$WORK/journal" | tail -n "$MAX_A_PASS")');
   });
 
   test('docker is asked to read only: where the server\'s data folder is', () => {
@@ -143,8 +150,14 @@ describe('oscar-ssh-sessions.sh, as written', () => {
     expect([...new Set(targets)].sort()).toEqual(['"$STATE/last"', '"$STATE/lock"', '"$UNITS/$NAME.service"', '"$UNITS/$NAME.timer"', '"$WORK/new"', '"$WORK/result"', '"$WORK/sessions"', '"$out"', '/dev/null']);
     expect(code).not.toMatch(/>>/);
     for (const word of [/\bsed -i\b/, /\bchown\b/, /\btee\b/, /^\s*sudo\b/m, /\bapt(-get)?\b/, /\bdd\b/, /\btruncate\b/]) expect([String(word), word.test(code)]).toEqual([String(word), false]);
-    // An authorized-keys file is opened for reading, through a name the loop gives.
-    expect(code).toContain('done < "$file"');
+    // An authorized-keys file is opened once, for reading, through a name the loop gives: it is read to a
+    // size, and the file system is asked of that same open file once it is read.
+    expect(code.match(/8< "\$file"/g)).toHaveLength(1);
+    expect(code).toContain('done < <(head -c "$MAX_KEYS_BYTES" <&8)\n      said=$(stat -c \'%Z %s\' - <&8 2>/dev/null) || said=""\n    } 8< "$file"');
+    expect(code).not.toMatch(/done < "\$file"/);
+    expect(calls.match(/\bstat\b[^\n]*/g)).toHaveLength(1);
+    // An installation looks for the two tools of that reading, with the others.
+    expect(code).toContain('for tool in journalctl systemctl docker flock sshd getent sha256sum base64 stat head;');
     expect(code).not.toMatch(/authorized_keys[^\n]*>/);
   });
 
@@ -238,6 +251,18 @@ case "$*" in
   *) echo "sshd stub: $*" >> "$STUB_DIR/unexpected.log"; exit 1 ;;
 esac
 `;
+// The file system, asked when an authorized-keys file was last changed and how long it is. On a host the
+// file is older than the sessions the journal holds; here it is written by the test, a moment before the
+// pass. So: an hour ago, unless a test says when (the file "keys-changed"). The length is the real one,
+// asked of the real tool (the next \`stat\` of the path) for the very file the script holds open. A test
+// that removes this stand-in runs the script on what the file system itself says.
+const STAT_STUB = `#!/usr/bin/env bash
+[ "$*" = "-c %Z %s -" ] || { echo "stat stub: $*" >> "$STUB_DIR/unexpected.log"; exit 1; }
+[ "\${STAT_FAILS:-0}" = 1 ] && exit 1
+size=$(PATH="\${PATH#*:}" stat -c %s -) || exit 1
+if [ -f "$STUB_DIR/keys-changed" ]; then read -r changed < "$STUB_DIR/keys-changed"; else changed=$(( $(date +%s) - 3600 )); fi
+printf '%s %s\\n' "$changed" "$size"
+`;
 const GETENT_STUB = `#!/usr/bin/env bash
 printf '%s\\n' "getent $*" >> "$STUB_DIR/commands.log"
 [ "$1" = passwd ] && [ $# = 2 ] || { echo "getent stub: $*" >> "$STUB_DIR/unexpected.log"; exit 1; }
@@ -308,6 +333,7 @@ describe('oscar-ssh-sessions.sh, run', () => {
     put(path.join(bin, 'systemctl'), SYSTEMCTL_STUB);
     put(path.join(bin, 'sshd'), SSHD_STUB);
     put(path.join(bin, 'getent'), GETENT_STUB);
+    put(path.join(bin, 'stat'), STAT_STUB);
     put(path.join(bin, 'journalctl'), JOURNALCTL_STUB);
     for (const name of fs.readdirSync(bin)) fs.chmodSync(path.join(bin, name), 0o755);
   });
@@ -497,47 +523,51 @@ describe('oscar-ssh-sessions.sh, run', () => {
     const cases = [
       // The line the set-up guide writes, and its other spellings.
       [DEPLOY_OPTIONS, 'promotion'],
-      [command, 'promotion'],
+      [`${command},no-port-forwarding`, 'promotion'],
       [`${command},restrict`, 'promotion'],
       [`restrict,${command}`, 'promotion'],
       [`NO-PTY,${command},No-Port-Forwarding,no-user-rc`, 'promotion'],
       [`${command},restrict,from="192.0.2.0/24,198.51.100.7"`, 'promotion'],
       [`${command},restrict,expiry-time="20300101"`, 'promotion'],
       [`COMMAND="${DEPLOY}",restrict`, 'promotion'],
+      // The command with forwarding left open: a session that forwards a port runs no command.
+      [command, 'person'],
+      [`${command},no-pty,no-agent-forwarding,no-X11-forwarding,no-user-rc`, 'person'],
+      [`${command},from="192.0.2.7",expiry-time="20300101"`, 'person'],
       // No command, another command, or the command and more.
       ['', 'person'],
       ['restrict', 'person'],
       ['no-pty,no-port-forwarding', 'person'],
-      ['command="/bin/bash"', 'person'],
-      [`command="${DEPLOY} --now"`, 'person'],
-      [`command="${DEPLOY}; /bin/sh"`, 'person'],
-      [`command=" ${DEPLOY}"`, 'person'],
-      [`command="/usr/local/sbin/../sbin/oscar-refresh-collection"`, 'person'],
-      [`command=${DEPLOY}`, 'person'],
+      ['command="/bin/bash",restrict', 'person'],
+      [`command="${DEPLOY} --now",restrict`, 'person'],
+      [`command="${DEPLOY}; /bin/sh",restrict`, 'person'],
+      [`command=" ${DEPLOY}",restrict`, 'person'],
+      [`command="/usr/local/sbin/../sbin/oscar-refresh-collection",restrict`, 'person'],
+      [`command=${DEPLOY},restrict`, 'person'],
       [`command="/usr/local/sbin/osdm-simulator-update",restrict`, 'person'],
-      [`${command},command="/bin/sh"`, 'person'],
-      [`${command},${command}`, 'person'],
-      [`command="/bin/sh",${command}`, 'person'],
+      [`${command},restrict,command="/bin/sh"`, 'person'],
+      [`${command},restrict,${command}`, 'person'],
+      [`command="/bin/sh",restrict,${command}`, 'person'],
       // What widens a session, or is not known to narrow one.
-      [`${command},pty`, 'person'],
+      [`${command},restrict,pty`, 'person'],
       [`${command},restrict,port-forwarding`, 'person'],
       [`${command},restrict,agent-forwarding`, 'person'],
       [`${command},restrict,X11-forwarding`, 'person'],
       [`${command},restrict,user-rc`, 'person'],
-      [`${command},environment="PATH=/tmp"`, 'person'],
-      [`${command},permitopen="192.0.2.1:22"`, 'person'],
-      [`${command},tunnel="1"`, 'person'],
-      [`${command},cert-authority`, 'person'],
-      [`${command},principals="ubuntu"`, 'person'],
-      [`${command},something-new`, 'person'],
-      [`${command},`, 'person'],
+      [`${command},restrict,environment="PATH=/tmp"`, 'person'],
+      [`${command},restrict,permitopen="192.0.2.1:22"`, 'person'],
+      [`${command},restrict,tunnel="1"`, 'person'],
+      [`${command},restrict,cert-authority`, 'person'],
+      [`${command},restrict,principals="ubuntu"`, 'person'],
+      [`${command},restrict,something-new`, 'person'],
+      [`${command},restrict,`, 'person'],
       // A quoted text holds a quote written with a backslash, as sshd reads it: one option, which narrows.
-      [`${command},from="192.0.2.7\\",pty,x"`, 'promotion'],
-      [`,${command}`, 'person'],
+      [`${command},restrict,from="192.0.2.7\\",pty,x"`, 'promotion'],
+      [`,${command},restrict`, 'person'],
       // A quoted text that hides the rest.
-      [`command="${DEPLOY}\\",pty"`, 'person'],
-      [`from="192.0.2.7",environment="X=${command}"`, 'person'],
-      [`environment="X=1 ${command}"`, 'person'],
+      [`command="${DEPLOY}\\",pty",restrict`, 'person'],
+      [`restrict,from="192.0.2.7",environment="X=${command}"`, 'person'],
+      [`restrict,environment="X=1 ${command}"`, 'person'],
     ];
     const keys = cases.map(() => key());
     authorized('ubuntu', cases.map(([options], i) => keyLine(keys[i], { options, comment: `k${i}` })));
@@ -566,6 +596,87 @@ describe('oscar-ssh-sessions.sh, run', () => {
     pass();
     expect(kinds()).toEqual(['promotion', 'person', 'person']);
     expect(result().sessions.map((s) => [s.key, s.key_name])).toEqual([[mixed.said, 'deploy'], [second.said, '']]);
+  });
+
+  // A key's line says what a session may do when the session opens. The file system says when the file
+  // that holds it was last changed: here the stand-in answers what the test gives it.
+  bashTest('a key is a promotion\'s only for a session opened after its file was last changed', () => {
+    const at = nowS() - 100;
+    stubFile('keys-changed', `${at}\n`);
+    journal(accepted(promotion, { at: at - 1, port: 50001 }), accepted(promotion, { at, port: 50002 }), accepted(promotion, { at: at + 1, port: 50003 }));
+    pass();
+    // Opened before the change, or in its very second: a person's, with its e-mail. Opened after it: a promotion's.
+    expect(kinds()).toEqual(['person', 'person', 'promotion']);
+    expect(result().sessions).toEqual([
+      told(promotion, { opened_at: instant(at - 1), key_name: 'github-actions-oscar-deploy' }),
+      told(promotion, { opened_at: instant(at), key_name: 'github-actions-oscar-deploy' }),
+    ]);
+    // What the file system says is no instant, or it says nothing: no promotion.
+    for (const [said, extraEnv] of [['soon', {}], ['12', {}], ['-5', {}], ['', {}], [String(nowS() - 7200), { STAT_FAILS: '1' }]]) {
+      fs.rmSync(path.join(state), { recursive: true });
+      stubFile('keys-changed', `${said}\n`);
+      journal(accepted(promotion, { at: nowS() - 30 }));
+      pass(extraEnv);
+      expect([said, extraEnv, kinds()]).toEqual([said, extraEnv, ['person']]);
+    }
+    expect(log('unexpected.log')).toEqual([]);
+  });
+
+  // The same on what the file system itself says, without the stand-in.
+  bashTest('the file system is asked of the very file that was read: a line written after a session was opened says nothing of that session', async () => {
+    fs.rmSync(path.join(root, 'bin', 'stat'));
+    const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+    // The account's file is a moment old: a session opened two seconds later is after its last change.
+    await wait(2100);
+    journal(accepted(promotion, { at: nowS(), port: 50001 }));
+    pass();
+    expect(kinds()).toEqual(['promotion']);
+    // A person's session; then its key is given the deploy command, before the pass reads the journal.
+    more(accepted(person, { at: nowS(), port: 50002 }));
+    authorized('ubuntu', [keyLine(person, { options: DEPLOY_OPTIONS, comment: 'me@laptop' }), keyLine(promotion, { options: DEPLOY_OPTIONS, comment: 'github-actions-oscar-deploy' })]);
+    pass();
+    expect(kinds()).toEqual(['promotion', 'person']);
+    expect(result().sessions).toEqual([told(person, { key_name: 'me@laptop' })]);
+    // Once the file is older than a session, its lines are what that session was opened with.
+    await wait(2100);
+    more(accepted(person, { at: nowS(), port: 50003 }));
+    pass();
+    expect(kinds()).toEqual(['promotion', 'person', 'promotion']);
+    expect(result().sessions).toHaveLength(1);
+    // The latest change among the files sshd reads for the account counts: here the second, which does not hold the key.
+    more(accepted(person, { at: nowS(), port: 50004 }));
+    authorized('ubuntu', [keyLine(other, { comment: 'elsewhere' })], '.ssh/authorized_keys2');
+    pass();
+    expect(kinds()).toEqual(['promotion', 'person', 'promotion', 'person']);
+    expect(result().sessions).toHaveLength(2);
+    expect(log('unexpected.log')).toEqual([]);
+  });
+
+  bashTest('an authorized-keys file is read to a size, and an account\'s files to a number of lines: where they hold more, no key of the account is a promotion\'s', () => {
+    const maxBytes = Number(text.match(/^MAX_KEYS_BYTES=(\d+)$/m)[1]);
+    const maxLines = Number(text.match(/^MAX_KEYS_LINES=(\d+)$/m)[1]);
+    expect([maxBytes, maxLines]).toEqual([262144, 500]);
+    const keys = { long: key(), fits: key(), wide: key(), edge: key(), two: key() };
+    for (const name of Object.keys(keys)) account(name);
+    const deployLine = (k) => keyLine(k, { options: DEPLOY_OPTIONS, comment: 'deploy' });
+    const comments = (n) => Array.from({ length: n }, (_, i) => `# line ${i}`);
+    // One line more than is read, and exactly as many.
+    authorized('long', [deployLine(keys.long), ...comments(maxLines)]);
+    authorized('fits', [deployLine(keys.fits), ...comments(maxLines - 1)]);
+    // One byte more than is read, and exactly as many.
+    const padded = (k, bytes) => [deployLine(k), `# ${'x'.repeat(bytes - Buffer.byteLength(deployLine(k)) - 4)}`];
+    authorized('wide', padded(keys.wide, maxBytes + 1));
+    authorized('edge', padded(keys.edge, maxBytes));
+    expect([fs.statSync(path.join(homes, 'wide', '.ssh', 'authorized_keys')).size, fs.statSync(path.join(homes, 'edge', '.ssh', 'authorized_keys')).size]).toEqual([maxBytes + 1, maxBytes]);
+    // The lines are counted over the files of the account.
+    authorized('two', [deployLine(keys.two), ...comments(maxLines - 1)]);
+    authorized('two', ['# one more'], '.ssh/authorized_keys2');
+    journal(...Object.entries(keys).map(([name, k], i) => accepted(k, { at: nowS() - 60 + i, account: name })));
+    pass();
+    expect(Object.keys(keys).map((name, i) => [name, kinds()[i]])).toEqual([['long', 'person'], ['fits', 'promotion'], ['wide', 'person'], ['edge', 'promotion'], ['two', 'person']]);
+    // A session of a key that is not vouched for is told, with its key's name.
+    expect(result().sessions.map((s) => [s.account, s.key_name])).toEqual([['long', 'deploy'], ['wide', 'deploy'], ['two', 'deploy']]);
+    expect(log('unexpected.log')).toEqual([]);
   });
 
   bashTest('a key that is in no file of the account, or an account whose files cannot be read, is a person\'s, without a name', () => {
@@ -669,6 +780,22 @@ describe('oscar-ssh-sessions.sh, run', () => {
     expect(r.out).toBe('');
     expect(result().sessions).toEqual([]);
     expect(listed()).toEqual([]);
+  });
+
+  bashTest('the sessions of a pass are counted among the lines sshd wrote for a session it accepted: no other line takes the place of one', () => {
+    const most = Number(text.match(/^MAX_A_PASS=(\d+)$/m)[1]);
+    const at = nowS() - 60;
+    // One session, then more lines than a pass reads, each of which holds the words of an accepted session and is none.
+    journal(accepted(person, { at }), ...Array.from({ length: most + 60 }, (_, i) => entry(`Invalid user a sshd[7]: Accepted publickey for root from 203.0.113.9 port ${i + 1} ssh2 from 203.0.113.9 port ${41000 + i}`, { at: at + 1 })));
+    const r = pass();
+    expect(r.out).toBe(`${NAME}: 1 session(s) read in the journal: 1 of a person, 0 of a promotion\n`);
+    expect(result().sessions).toEqual([told(person, { opened_at: instant(at), key_name: 'me@laptop' })]);
+    // The latest sessions of a pass that holds more than it reads: as many as that, each one sshd's own.
+    fs.rmSync(path.join(state), { recursive: true });
+    journal(...Array.from({ length: most + 5 }, (_, i) => accepted(person, { at: at + i % 50, port: 42000 + i })));
+    pass();
+    expect(listed()).toHaveLength(most);
+    expect(listed().map((l) => Number(l[7])).sort((a, b) => a - b)[0]).toBe(42005);
   });
 
   bashTest('a session sshd accepted is told whatever its line holds: what has not the form of a member is written "unread"', () => {

@@ -226,10 +226,12 @@ deploy key without `command=`.
 On the OSCAR host the sessions of this key are told apart from a person's
 (3.7): they send no e-mail, and are listed and counted as a promotion's. A
 key is read as the deploy key when every line that holds it in the account's
-authorized keys gives it that one command, and beside it only options that
-narrow a session (`restrict` and the `no-…` options above, `from=`,
-`expiry-time=`). With anything else on its line, each of its sessions is
-told as a person's.
+authorized keys gives it that one command, closes forwarding (`restrict` or
+`no-port-forwarding`), and holds beside them only options that narrow a
+session (the other `no-…` options above, `from=`, `expiry-time=`). With
+anything else on its line, or without forwarding closed, each of its sessions
+is told as a person's. The line counts as it was when the session was opened:
+a session opened before the file was last changed is told as a person's too.
 
 ### 3.7 Each session opened is told by e-mail (#1818)
 
