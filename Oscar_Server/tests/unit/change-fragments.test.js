@@ -409,6 +409,88 @@ const TWO = {
   'README.md': 'How a change is written.\n',
 };
 
+// ── The year of a release number (#1815) ─────────────────────────────────────
+
+describe('the year of a release number', () => {
+  const matrix = JSON.parse(TABLE);
+  const on = (date, release, server) => ({ ...entry(release, server), date });
+  const dated = (name, release, server, date) => change(name, { compatibility: on(date, release, server) });
+  // The small table once the year 2027 has begun.
+  const begun = { releases: [on('2027-01-04', '2027.001', '1.0.2'), ...matrix.releases] };
+  const at = (server) => ({ server, collection: 'X.1' });
+
+  test('the first release dated in a new year is 001 of that year, and the next ones follow it', () => {
+    expect(tool.numberProblems([dated('a.md', '2027.001', '1.0.2', '2027-01-04')], matrix, at('1.0.2'))).toEqual([]);
+    const two = [dated('a.md', '2027.001', '1.0.2', '2027-01-04'), dated('b.md', '2027.002', '1.0.3', '2027-01-05')];
+    expect(tool.numberProblems(two, matrix, at('1.0.3'))).toEqual([]);
+    expect(tool.numberProblems([dated('b.md', '2027.002', '1.0.3', '2027-01-05')], begun, at('1.0.3'))).toEqual([]);
+  });
+
+  test('a number of another year than its date is refused: the series of the year before does not go on', () => {
+    expect(tool.numberProblems([dated('a.md', '2026.10', '1.0.2', '2027-01-04')], matrix, at('1.0.2'))).toEqual([
+      'a.md: release 2026.10 is dated 2027-01-04: a release number opens with the year of its date, 2027',
+    ]);
+    expect(tool.numberProblems([dated('a.md', '2027.001', '1.0.2', '2026-12-31')], matrix, at('1.0.2'))).toEqual([
+      'a.md: release 2027.001 is dated 2026-12-31: a release number opens with the year of its date, 2026',
+    ]);
+  });
+
+  test('a new year starts at 001: the count of the year before is not carried into it', () => {
+    expect(tool.numberProblems([dated('a.md', '2027.10', '1.0.2', '2027-01-04')], matrix, at('1.0.2'))).toEqual([
+      'a.md: release 2027.10 is the first dated 2027: the first release of a year is 2027.001',
+    ]);
+    // Said once, of the lowest of the year.
+    const two = [dated('a.md', '2027.010', '1.0.2', '2027-01-04'), dated('b.md', '2027.011', '1.0.3', '2027-01-05')];
+    expect(tool.numberProblems(two, matrix, at('1.0.3'))).toEqual([
+      'a.md: release 2027.010 is the first dated 2027: the first release of a year is 2027.001',
+    ]);
+    // Once the table holds the year, its count is the pull requests' to take, as before.
+    expect(tool.numberProblems([dated('b.md', '2027.010', '1.0.3', '2027-01-05')], begun, at('1.0.3'))).toEqual([]);
+  });
+
+  test('a number keeps the zeros of the first of its year', () => {
+    expect(tool.numberProblems([dated('a.md', '2027.1', '1.0.2', '2027-01-04')], matrix, at('1.0.2'))).toEqual([
+      'a.md: release 2027.1 is written 2027.001: a number keeps the zeros of the first of its year, 2027.001',
+    ]);
+    expect(tool.numberProblems([dated('b.md', '2027.2', '1.0.3', '2027-01-05')], begun, at('1.0.3'))).toEqual([
+      'b.md: release 2027.2 is written 2027.002: a number keeps the zeros of the first of its year, 2027.001',
+    ]);
+    expect(tool.numberProblems([dated('b.md', '2027.0002', '1.0.3', '2027-01-05')], begun, at('1.0.3'))).toEqual([
+      'b.md: release 2027.0002 is written 2027.002: a number keeps the zeros of the first of its year, 2027.001',
+    ]);
+    // Past 999 a number takes the digits it needs.
+    expect(tool.numberProblems([dated('b.md', '2027.1000', '1.0.3', '2027-12-30')], begun, at('1.0.3'))).toEqual([]);
+    // The small table's year began without a zero (2026.8): 2026.10 is written as it is.
+    expect(tool.numberProblems([dated('a.md', '2026.10', '1.0.2', '2026-10-12')], matrix, at('1.0.2'))).toEqual([]);
+  });
+
+  test('an entry the table holds is not read again: the last of a year may be dated in the next', () => {
+    const held = { releases: [on('2027-01-01', '2026.10', '1.0.2'), ...matrix.releases] };
+    expect(tool.numberProblems([dated('a.md', '2027.001', '1.0.3', '2027-01-04')], held, at('1.0.3'))).toEqual([]);
+  });
+
+  test('the command says it by the file\'s name, and places nothing', () => {
+    const root = repository({ server: '1.0.2', changes: { '10-a-change.md': changeText({ compatibility: on('2027-01-04', '2026.10', '1.0.2') }) } });
+    const before = filesOf(root);
+    const out = output();
+    expect(tool.main(root, [], out)).toBe(1);
+    expect(out.lines).toEqual(['10-a-change.md: release 2026.10 is dated 2027-01-04: a release number opens with the year of its date, 2027\n']);
+    expect(filesOf(root)).toEqual(before);
+    expect(waitingIn(root)).toEqual(['10-a-change.md']);
+  });
+
+  test('this repository\'s table: a year that follows another began at 001', () => {
+    const { releases } = JSON.parse(read('compatibility.json'));
+    const years = [...new Set(releases.map((listed) => listed.release.slice(0, 4)))].sort();
+    expect(years[0]).toBe('2026');
+    for (const year of years.slice(1)) {
+      const numbers = releases.map((listed) => listed.release).filter((release) => release.startsWith(`${year}.`));
+      expect(numbers).toContain(`${year}.001`);
+      expect(numbers.filter((release) => !/^[0-9]{4}\.[0-9]{3,}$/.test(release))).toEqual([]);
+    }
+  });
+});
+
 describe('the command, on a repository', () => {
   test('it places every waiting change in the three files, removes it, and leaves the README', () => {
     const root = repository({ server: '1.0.3', changes: TWO });

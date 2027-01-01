@@ -317,15 +317,58 @@ function heldAlready(name, entry, released) {
   return out;
 }
 
+const yearOf = (release) => release.slice(0, 4);
+/** The lowest release number of a year among entries; undefined when none is of that year. */
+const firstOf = (year, entries) => entries.map((listed) => listed.release)
+  .filter((release) => yearOf(release) === year).sort(byRelease)[0];
+/** A release written with as many digits after its dot as a model has: zeros in front. */
+const writtenAs = (model, release) => `${yearOf(release)}.${String(releaseNumber(release)[1]).padStart(model.length - 5, '0')}`;
+
+/**
+ * What is wrong with the year of a waiting change's release number, in words;
+ * null when nothing is. `released` is what the table holds, `entries` that
+ * and the entries that wait.
+ */
+function yearFault(entry, released, entries) {
+  const year = entry.date.slice(0, 4);
+  if (yearOf(entry.release) !== year) return `is dated ${entry.date}: a release number opens with the year of its date, ${year}`;
+  const begun = firstOf(year, released);
+  const lowest = firstOf(year, entries);
+  if (!begun && entry.release === lowest && releaseNumber(lowest)[1] !== 1) {
+    return `is the first dated ${year}: the first release of a year is ${year}.001`;
+  }
+  const model = begun || `${year}.001`;
+  const written = writtenAs(model, entry.release);
+  return written === entry.release ? null : `is written ${written}: a number keeps the zeros of the first of its year, ${model}`;
+}
+
+/**
+ * What is wrong with the year of the numbers the waiting changes take, in
+ * words (#1815, the maintainer's decision of 1 January 2027). A release
+ * number is a year, a dot and the count of that year's releases: it opens
+ * with the year of its entry's date, the first of a year the table does not
+ * hold yet is 001 (after 2026.770 comes 2027.001), and a number is written
+ * as the first of its year is, with the same zeros in front. Only the changes
+ * that wait are read: 2026.770, dated 1 January 2027, is the last of the
+ * series of 2026, and stays.
+ */
+function yearProblems(waiting, released) {
+  const entries = [...released, ...waiting.map((fragment) => fragment.compatibility.entry)];
+  return waiting.flatMap(({ name, compatibility: { entry } }) => {
+    const fault = yearFault(entry, released, entries);
+    return fault ? [`${name}: release ${entry.release} ${fault}`] : [];
+  });
+}
+
 /**
  * What is wrong with the numbers the waiting changes take, in words. A change
  * takes its release number and its versions as it always did; two changes
  * that take the same ones no longer conflict in a file, so this says it:
  * no release number twice, no server version with the same collection twice
  * (a change of the collection alone keeps the server's version), and the
- * newest entry names the versions the repository is at. `matrix` is the
- * compatibility table as it is, `now` the server's version and the
- * collection's.
+ * newest entry names the versions the repository is at; then what
+ * `yearProblems` says of a number's year. `matrix` is the compatibility
+ * table as it is, `now` the server's version and the collection's.
  */
 function numberProblems(fragments, matrix, now) {
   const waiting = fragments.filter((fragment) => fragment.compatibility);
@@ -333,6 +376,7 @@ function numberProblems(fragments, matrix, now) {
     ...saidTwice(waiting, (entry) => `release ${entry.release}`, 'release number'),
     ...saidTwice(waiting, pairOf, 'version'),
     ...waiting.flatMap((fragment) => heldAlready(fragment.name, fragment.compatibility.entry, matrix.releases)),
+    ...yearProblems(waiting, matrix.releases),
   ];
   const entries = [...matrix.releases, ...waiting.map((fragment) => fragment.compatibility.entry)];
   if (entries.length === 0) return out;
