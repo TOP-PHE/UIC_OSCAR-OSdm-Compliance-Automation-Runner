@@ -2172,6 +2172,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The server's own lockfile takes `glob` 15.0.20, and `npm audit` of it reports nothing, development packages included** (#1812; server 1.11.716, listed as 2026.770 without moving `current_release`; collection unchanged).
+  - **Before:** `Oscar_Server/package-lock.json` held `glob` 14.0.6, on which GitHub lists four advisories (three MODERATE, one LOW), all fixed by glob 15.0.14. It is a development package there: Jest asks for it, no file of `src/` loads it, and the images are built without development packages (`npm ci --omit=dev`), so no installed server held it. `npm audit` of the lockfile reported 17 findings of MODERATE severity, glob and every package of Jest above it, and none without the development packages.
+  - **Now** the override `glob` of `Oscar_Server/package.json` is `^15.0.14`, the first version with every fix, and the lockfile holds `glob` 15.0.20 and `path-scurry` 4.1.8, the tarballs the Bruno CLI's tree took in #1810. glob 15 asks for no `minipass` and its `path-scurry` for no `lru-cache`: both leave the lockfile. Four entries change and no other.
+  - **Why an override:** Jest 30.5.2 asks for glob `^13` and test-exclude 7 for `^10`, so no update of theirs brings glob 15, and Dependabot answers that it cannot propose one. The override was `^14` since #1501, for minimatch 11.
+  - **Resolved without the versions of the last two days** (`npm install --package-lock-only --before=2026-12-31T00:00:00Z`): a plain resolution took a glob published nine hours earlier.
+  - **`dependency-overrides.test.js`** holds the new floor and that the server's lockfile holds no `glob` below 15.0.14; `Documentation/Developer_Notes/ci-and-dependencies.md` says what the change taught.
+  - **Proof, the calls Jest makes:** Jest calls glob in three places, each as `glob.sync(pattern, { windowsPathsNoEscape: true })`: a coverage threshold keyed by a pattern, `projects` given as a pattern, and the files named beside a module that is not found. That call, with glob 14.0.6 and with 15.0.20 on fourteen patterns over this repository, gives the same 1,256 paths; glob 15 gives them in another order. A project of three test files that goes through the three places, run by the two Jest installs, gives the same tests found, the same coverage report and the same answer with a threshold met and with one missed. The one difference is the order in which Jest's message for a module that is not found names the files beside it.
+  - **Proof, the whole suite with its coverage**, as the CI runs it, with the lockfile of `main` and with the new one on the same commit (a developer's Windows machine): 517 test files and 12,725 tests with either, and a coverage report that names the same 447 files with the same 112,416 lines. The tests that fail on that machine and pass in CI fail with either (13, in four files); four more failed in one of the two whole runs only and pass alone with either. The CI's job *Lint, audit, test* is the run on Linux.
+  - **Not changed:** the override `test-exclude` → `minimatch`, and the Bruno CLI's tree. Both overrides go when Jest asks for these versions itself.
+  - **What to do:** nothing. No image and no installed server changes; a developer's checkout takes the new packages at its next `npm ci`.
+- **The Bruno CLI's tree takes `rimraf` 6.1.7 and with it `glob` 15.0.20, and `npm audit` of the tree reports nothing** (#1810; server 1.11.715, listed as 2026.769 without moving `current_release`; collection unchanged).
+  - **Before:** the tree held `glob` 14.0.6, asked for by `rimraf` 6.1.4 alone, a floor of `Oscar_Server/bruno-cli/package.json` since #1501. `npm audit` of the tree reported two findings of MODERATE severity, on `glob` and on the `rimraf` above it. The required image scan fails on HIGH and CRITICAL: it passed, and nothing was blocked.
+  - **Now** the floor of `rimraf` is `^6.1.7`, the first version that asks for a glob with every fix (`glob` `^15.0.19`), and the lockfile holds `rimraf` 6.1.7, `glob` 15.0.20 and `path-scurry` 4.1.8. glob 15 asks for no `minipass` and its `path-scurry` for no `lru-cache`: both leave the tree, which goes from 505 packages to 503. The floor is on the package that asks for glob, as #1501 found.
+  - **In the place of Dependabot's #1808.** Its title names glob 15.0.20, but `rimraf` 6.1.4 asks for `glob` `^14.0.3`: its lockfile takes 14.0.9, which leaves the advisories whose fix is in glob 15 alone, and `npm audit` at the same two findings.
+  - **`dependency-overrides.test.js`** holds the new floor beside those of `axios`, `js-yaml` and `ws`, and that the tree holds no `glob` below 15.0.14; `Documentation/Developer_Notes/ci-and-dependencies.md` says what the change taught.
+  - **Proof, the two trees by file hash:** installed from the lockfile of `main` and from the new one (`npm ci --ignore-scripts`), they differ in `glob`, `rimraf` and `path-scurry` and in the two packages that leave (`minipass`, and the `lru-cache` under `path-scurry`), and nowhere else (25,284 files against 25,185). `bru --version` answers 4.4.0 with either.
+  - **Proof, the replay:** no run loads `glob` or `rimraf` (V8 compiled none of their files in the replay of #1806), so the 230 scenarios of OSDM 3.8 were replayed on the simulator with a copy of the new tree from which `glob`, `rimraf` and `path-scurry` are removed. The recording is the same, byte for byte, as the one of the tree of `main` made the same day with the same collection and simulator: 67,027 checks, 74 failed in the 42 scenarios whose answers are wrong on purpose, none that did not run; and V8 compiled the same 1,238 files of the tree, in 181 packages.
+  - **Not changed:** the server's own lockfile, where `glob` 14 is a development package under Jest (the `overrides` of #1501). Jest does not ask for glob 15 yet, and that change needs the whole suite as its proof: a change of its own.
+  - **What to do:** nothing. An installed server takes the new tree with its release's image.
 - **The Bruno CLI's tree takes the fixed versions of `js-yaml` and `ws`, and the image scan passes again** (#1806; server 1.11.714, listed as 2026.768 without moving `current_release`; collection unchanged).
   - **Before:** from 31 December 2026 the required check *Container image scan (Trivy)* failed on every pull request. Advisories of HIGH severity had been published for two packages the three images hold in `/opt/bruno-cli`: `js-yaml` 4.3.2 (CVE-2026-162278) and `ws` 8.23.1 (CVE-2026-162252, CVE-2026-162253). The tree was the one of the day before, when the scan passed: the advisories were new, not the tree.
   - **Now** `Oscar_Server/bruno-cli/package.json` floors `js-yaml` at `^4.3.3` and `ws` at `^8.23.2`, the first versions without them, and the lockfile holds `js-yaml` 4.3.3 and `ws` 8.23.4. `@usebruno/cli` 4.4.0 and `@usebruno/converters` ask for `js-yaml` 4.3.2 and `@usebruno/requests` for `ws` 8.21.3: the floors stand over them, as the other floors of that file do.
@@ -2386,6 +2405,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [server-1.11.716] / [collection-OTST_V2.0.303] — 2027-01-01
+
+Release 2026.770 (`current_release`). Servers 1.11.715 and 1.11.716, listed as 2026.769 and 2026.770, are released with it. The collection stays OTST_V2.0.303 and the simulator 0.93.0.
+
+**Release 2026.770 (`current_release`)**, with everything merged since 2026.768:
+- Server 1.11.715 (2026.769, PR #1811, issue #1810): the Bruno CLI's tree, the engine of every run, takes `rimraf` 6.1.7 and with it `glob` 15.0.20, and `npm audit` of the tree reports nothing. No run loads these packages: the 230 scenarios of OSDM 3.8, replayed on a simulator with a tree from which they are removed, give the recording of the tree of before, byte for byte (67,027 checks). It took the place of Dependabot's #1808.
+- Server 1.11.716 (2026.770, PR #1813, issue #1812): the server's own lockfile takes `glob` 15.0.20 too, a development package the test runner asks for, which no image holds. `npm audit` reports nothing with the development packages, and the repository has no open Dependabot alert.
+
+No code of the server changes in either. Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before merging this pull request:** approve the *Release · auto-tag on merge* run that waits since the merge of #1813 (1 January 2027, 11:00 UTC), if it still waits. It tags `server-v1.11.716`, which this pull request's own run does not. This pull request changes no workflow file.
+- **Tags:** `server-v1.11.715` is made; `server-v1.11.716` is made by the run above.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run. It tags `release-2026.770`. Do not let it wait: a later merge would cancel it.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The image carries the collection OTST_V2.0.303, the one of release 2026.763: the manifest was written again by `scripts/generate-collection-manifest.js` and did not change.
+- **At the start:** no migration and no new setting.
+- **On the Docker host:** nothing to do by hand. No deployment file changed since 2026.768: the daily check, nginx, Loki and Alloy stay as they are.
+- **After it, on the production server, once:** *Admin → Server Config*: the card of what runs must read server 1.11.716 and release 2026.770. The mail code did not change: no test e-mail is needed for this release.
+- **The runs, with the new tree:** the workflow *Production smoke · OSCAR API* follows the promotion by itself and runs three simulator scenarios through production, from the sign-in to the results. Read its result: it is the proof, on the production image, of what the replay showed on a developer's machine.
+- **The simulator** stays on 0.93.0. Nothing to approve for it.
+- **The cluster images** of the release are published by the tag's own workflow.
+- **On a cluster, when it moves to this release:** apply the release's runs' namespace before OSCAR's pods, as at every release. Nothing else.
+- **For the users:** no news entry. Nothing a user sees changes.
+- **The Tester User Guide:** its opening note names this release. Its PDF is the one made for release 2026.767: the PDF's own opening note still reads 2026.767, and the rest of its text is the guide's. It is not made again here.
+- **The release's number** goes on in the series of 2026 (2026.769, then 2026.770), though the release is made on 1 January 2027: both entries were taken in that series, and nothing says what a new year does to the number. What the next one is called is the maintainer's to say.
 
 ---
 
