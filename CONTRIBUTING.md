@@ -189,7 +189,8 @@ matrix. Maintainers tag releases:
 - `server-vX.Y.Z` — the server's version (an image tagged with that
   version; production changes only with a release tag)
 - `release-YYYY.NNN` — a server and a collection tested together, named by
-  `current_release` in `compatibility.json`
+  `current_release` in `compatibility.json`; `NNN` counts the releases of
+  the year `YYYY`, from `001`
 - `simulator-X.Y.Z` — the simulator's version
 
 A workflow sees a version move on `main` (`Oscar_Server/package.json`,
@@ -211,6 +212,12 @@ It takes the next server version and the next release number as before
 (`Oscar_Server/package.json`, its lockfile, its file of `changes/`). When
 another pull request took the same ones and was merged first, `npm test`
 says so by the names of the two files, and the second takes the next.
+
+A release number opens with the year of its entry's `date`, and the first
+release dated in a new year is `001` of that year: after `2026.770` comes
+`2027.001`, then `2027.002`. `npm test` refuses a number of another year
+than its date, a new year that starts elsewhere, and a number written
+without its zeros (`2027.2`).
 
 ```bash
 node Oscar_Server/scripts/assemble-changes.js --check

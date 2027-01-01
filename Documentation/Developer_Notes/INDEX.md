@@ -145,6 +145,7 @@ The required checks and the events that start a workflow; Dependabot, `overrides
 - A pull request writes its change log text, its entry of the compatibility table and its news in one file of `changes/`, and a release places them; no pull request writes at the top of `CHANGELOG.md`, of `compatibility.json` or of the news index
   - `assemble-changes.js` places text and rewrites none.
   - The numbers are taken as before, and a test refuses the same ones twice
+  - A release number opens with the year of its date, and a year's first release is 001
   - An entry of the table goes by its release number
   - What needs a waiting text before its release reads `changes/`.
   - A server started from a checkout between two releases says *Untested combination*.

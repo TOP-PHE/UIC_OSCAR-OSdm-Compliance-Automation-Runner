@@ -66,6 +66,15 @@ server version with the same collection twice, and the newest entry names the
 versions the repository is at. The pull request merged second takes the next
 numbers, in those three places.
 
+A release number is a year, a dot and the count of that year's releases:
+`2027.001`, then `2027.002`. It opens with the year of its entry's `date`,
+the first one dated in a new year is `001`, and a number keeps the zeros of
+the first of its year (#1815, the maintainer's decision of 1 January 2027;
+2026.770, dated that day, is the last of the series of 2026). The same test
+refuses, by the file's name, a number of another year than its date, a new
+year that starts elsewhere than at `001`, and a number written without its
+zeros (`2027.2`).
+
 ```bash
 node Oscar_Server/scripts/assemble-changes.js --check
 ```

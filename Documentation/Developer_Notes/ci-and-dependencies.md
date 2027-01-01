@@ -540,6 +540,23 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     alone keeps the server's version under a release number of its own
     (2026.760 and 2026.761 did), which is why a server version alone may be
     named twice.
+  - **A release number opens with the year of its date, and a year's first
+    release is 001** (#1815, 1.11.717; the maintainer's decision of
+    1 January 2027): after 2026.770 comes 2027.001, then 2027.002. Until
+    then every number was of the series of 2026 and nothing said what a new
+    year does to it: a pull request that took 2026.771 passed every check.
+    `yearProblems()` of `assemble-changes.js` reads the changes that wait
+    and refuses three things, by the file's name: a number of another year
+    than its entry's `date`, a new year whose lowest number is not 001, and
+    a number written without the zeros of the first of its year (`2027.2`:
+    the table is compared as text, and would hold it beside `2027.002`). It
+    reads no entry the table holds: 2026.770 is dated 1 January 2027 and
+    stays the last of its series. The year is the one of the entry's date,
+    not of the merge or of the release: a pull request dated in December
+    and merged in January keeps its number. Nothing else needed a change:
+    the workflows and the deployment's scripts read a release as four
+    digits, a dot and one to six digits, and order the tags as versions
+    (tried on a copy of `main` with a change that took 2027.001).
   - **An entry of the table goes by its release number**, not above everything:
     a pull request that still wrote by hand, merged while a file waits, is
     then placed around and the table stays newest first.
