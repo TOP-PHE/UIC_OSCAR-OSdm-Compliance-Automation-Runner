@@ -1,8 +1,30 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.768",
+  "current_release": "2026.770",
   "releases": [
+    {
+      "release": "2026.770",
+      "date": "2027-01-01",
+      "server": "1.11.716",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.716 (#1812): the server's own lockfile takes glob 15.0.20 and path-scurry 4.1.8 (override glob ^15.0.14); minipass and the lru-cache under path-scurry leave it, and npm audit reports nothing with the development packages. glob is a development package there, in no image. No server code changes. Collection unchanged."
+      ]
+    },
+    {
+      "release": "2026.769",
+      "date": "2026-12-31",
+      "server": "1.11.715",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.715 (#1810): the Bruno CLI's tree takes rimraf 6.1.7 (floor ^6.1.7) and with it glob 15.0.20 and path-scurry 4.1.8; minipass and the lru-cache under path-scurry leave the tree, and npm audit of the tree reports nothing. No run loads these packages. No server code changes. Collection unchanged."
+      ]
+    },
     {
       "release": "2026.768",
       "date": "2026-12-31",
