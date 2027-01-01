@@ -1,6 +1,6 @@
 {
   "name": "oscar-server",
-  "version": "1.11.715",
+  "version": "1.11.716",
   "description": "OSCAR — OSDM Conformance Automation Runner Server",
   "main": "src/server.js",
   "engines": {
@@ -78,7 +78,7 @@
   "overrides": {
     "js-yaml": "$js-yaml",
     "@babel/core": "^7.29.6",
-    "glob": "^14.0.6",
+    "glob": "^15.0.14",
     "test-exclude": {
       "minimatch": "^11.0.9"
     }

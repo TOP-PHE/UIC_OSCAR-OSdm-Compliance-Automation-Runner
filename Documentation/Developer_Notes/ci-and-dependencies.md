@@ -228,10 +228,42 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     `.about.json` names them): copied as `replay/before.json` beside its
     `.about.json`, it leaves one recording to make, 46 minutes.
     `dependency-overrides.test.js` holds the floor and "no glob below
-    15.0.14" in that tree. **The server's own lockfile still holds glob
-    14**, a development package under a Jest that asks `^13` (the
-    overrides of #1501): a glob 15 there needs the whole suite as its
-    proof, and is a change of its own.
+    15.0.14" in that tree. The server's own lockfile, where glob is a
+    development package under Jest, took glob 15 in a change of its own:
+    the entry below.
+  - **`glob` ^15.0.14 in the server is the same fix for its own lockfile,
+    and its proof is the three calls Jest makes** (#1812, 1.11.716). There
+    glob is a development package, in no image (`npm ci --omit=dev`):
+    Jest 30.5.2 asks for the series 13 and test-exclude 7 for the series
+    10, so the override decides, `^14` since #1501. No Dependabot pull
+    request can propose 15 there: its job ends on
+    `security_update_not_possible`, which shows as a failed *Dependabot*
+    run on the commit of `main` and is no check of ours. The lockfile
+    now holds `glob` 15.0.20 and `path-scurry` 4.1.8, the tarballs of
+    the Bruno CLI's tree; `minipass` and the `lru-cache` under
+    `path-scurry` leave it, and `npm audit` with the development
+    packages goes from 17 findings (glob, then every package of Jest
+    above it) to none. **Resolve with `--before=<a day>` when the newest
+    versions are of the last hours**: a plain `npm install
+    --package-lock-only` took a glob published nine hours earlier and two
+    packages of the evening before; `--before=2026-12-31T00:00:00Z` gave
+    the versions the other tree had proved. **Jest calls glob in three
+    places, each as `glob.sync(pattern, { windowsPathsNoEscape: true
+    })`**: a coverage threshold keyed by a pattern (`@jest/reporters`;
+    the key `global` goes through it too, as a path that matches
+    nothing), `projects` given as a pattern (`jest-config`; this
+    repository has none), and the files named beside a module that is not
+    found (`jest-runtime`). glob 15 no longer has the stream functions,
+    which none of the three uses. **The proof, with the two versions:**
+    that call on fourteen patterns over this repository (the same 1,256
+    paths; glob 15 gives them in another order); a project of three test
+    files that goes through the three places, run by each Jest install
+    (the same tests found, the same coverage report, the same answer
+    with a threshold met and with one missed; the files named beside a
+    missing module are the same, in another order); then the whole suite
+    with its coverage, as the CI runs it. `dependency-overrides.test.js`
+    holds the floor and "no glob below 15.0.14" in the server's lockfile
+    too. The overrides go when Jest asks for these versions itself.
   - **`--ignore-scripts`**: the one install script in the tree today is
     protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
     `hasInstallScript` to the lockfile, read that script before deciding;
