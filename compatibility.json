@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2027.002",
+  "current_release": "2027.003",
   "releases": [
+    {
+      "release": "2027.003",
+      "date": "2027-01-02",
+      "server": "1.11.718",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "No server, collection or simulator change: the release of what 2027.002 holds, whose tag was not made. The run that tags a release was refused for 2027.002, a workflow file having changed on main while the run waited for its approval (#1822); no tag release-2027.002 exists and nothing was promoted under that number. The image is built from the code of 2027.002; since then main took one change of the CI's k3s job (#1822: a workflow, a test, a line of the k3s guide and a developer note).",
+        "To install on a Docker host after the promotion, as the entry of 2027.002 says: oscar-ssh-sessions.sh install, oscar-host-check-schedule.sh install, then a reload of Prometheus's rules (Server Admin Guide, 13.25)."
+      ]
+    },
     {
       "release": "2027.002",
       "date": "2027-01-01",

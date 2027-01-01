@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The CI's k3s job waits until k3s has registered its Node before it waits for the Node to be ready** (#1822; a workflow, a test, a line of the k3s guide and a developer note: no version).
+  - **Before:** the step *Install k3s as the guide does* of the job *k3s on one machine* ran `kubectl wait node --all --for=condition=Ready --timeout=180s` right after k3s's install. k3s answers before its kubelet has registered the machine, and `kubectl wait --all` waits for a condition of the objects there are: with no Node yet it ends at once with `error: no matching resources found`, and its three minutes are never used. The job failed that way once, on #1820, a pull request that changes a shell script, its test and documents: the error came 6 seconds after k3s's start, and 16 ms before k3s's journal says the Node was registered. The same run, started again, passed.
+  - **Now** the step first looks every 2 seconds, 90 times at most, until `kubectl get nodes -o name` prints a line, and only then runs the wait, which is unchanged. The look reads what is listed, never kubectl's status: `kubectl get` of an empty list ends 0. The step fails by itself, with a line that says why, when no Node came within three minutes.
+  - **The same shape elsewhere, looked at and left as it is.** The race needs an object that something else makes later, and a command that ends at once when it is not there:
+    - in `ci-kubernetes.yml`, the `rollout status` of Traefik already comes after a loop that looks for its Deployment, and the monitoring step already looks for its CRDs and workloads first (#1776); the `rollout status` lines of `deployment/oscar` and `deployment/oscar-dispatcher` each follow the `kubectl apply -k` or `kubectl set env` that stored the Deployment, which is there when that command returns; the second `kubectl wait node --all`, in the step that converts k3s to etcd, follows a restart of a k3s that holds its Node from before;
+    - the wait for the CRD `middlewares.traefik.io` names its object and runs after Traefik's rollout (45 to 51 seconds after k3s's start in three runs read, and answered at once each time). That k3s always makes that CRD before Traefik's Deployment is not established; it is left, and a failure there would be #1776's case;
+    - `OSCAR_Deploy/kubernetes/ci/*.sh` hold no `kubectl wait` and no `rollout status`: they look in loops with an end. `oscar-data.sh` waits for a pod it has just applied itself, and for a Deployment it has just scaled.
+  - **The guide** (`OSCAR - k3s on one VPS.md`) gives no `kubectl wait` after the install: it asks `sudo kubectl get nodes` by hand, a minute or two later. Its table of what to expect now says what *No resources found* means there. Its two waits for the Node, in section 9, follow a restart and are left.
+  - **Nothing of OSCAR changes:** the step is the CI's own, and the job is not a required check.
+  - **Run here**, with no cluster: the kubectl of the runner (1.37.3) and the one of the pinned k3s (1.36.6), each checked against its published checksum, against a stand-in API server. The step of before, with a Node that comes 3 seconds late: the error of #1820, exit 1 after about 50 ms, with each kubectl. The new lines: a Node that comes after 5 seconds and is ready after 9 (passed after 9 seconds), a Node there from the start, a server that refuses its first 5 seconds, a Node without a status at first, and no Node at all (the step's own error line and exit 1 after three minutes, and no `no matching resources found`). Each case gave the same with the two versions.
+  - **Tests:** `k3s-node-wait.test.js` (8) reads the step from the workflow and runs its own lines with stand-ins for `kubectl` and `sleep`: a Node at the first look, a late one, a server that refuses at first, a Node at the last look allowed, none at all; it holds the wait to its line, and the guide to having no such wait after the install. Six of the eight fail on the step of before. `npm run check` passes.
+  - **Not verified:** the step on a real k3s, which this machine cannot run: the job's run on the pull request shows it, for a Node that registers in its usual time. A Node that registers late cannot be asked for there.
 - **An offer request options scenario without a trip is no longer given a product sold for a trip** (#1771; server 1.11.711, listed as 2026.765 without moving `current_release`; collection and simulator unchanged).
   - **What was seen:** under a simulator reference, the two scenarios `SIM_NONTRIP_OFFER_OPTION_DISCOVERY_PLACES_*` and `_ZONES_*` ended FAILED on one check, "Offer request option offerSearchCriteria.productSelections — declared in the Test Framework, taken by the provider", where the guide says "No failed check". Run alone with the collection, they passed.
   - **Why:** the run's copy gives such a scenario the values the Test Framework declares, and for the product selection the first declared product. The products a framework names by code (#887) are those sold for a trip. A request without a trip (#1258) is answered with the products sold without one, which the framework does not name: their code is a value of the scenario itself (#1266). So the provider was asked for a trip product without a trip, rightly left the selection aside and said so, and the run counted a declared option not taken. It was OSCAR's request that was wrong, not the answer.
@@ -2445,7 +2457,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [release-2027.003] — 2027-01-02
+
+Release 2027.003 (`current_release`). The server stays at 1.11.718, the collection at OTST_V2.0.303 and the simulator at 0.93.0: it is the release of what 2027.002 holds, whose tag was not made.
+
+**Why a release of the same code.** The run that tags a release was refused for 2027.002: a workflow file changed on `main` (#1822) while the run waited for its approval, and the release's app does not tag a commit whose workflows are not those of `main`. No tag `release-2027.002` exists and nothing was promoted under that number. A release is tagged at the merge of the pull request that moves `current_release`: this one moves it, on `main` as it is. 2027.002 stays in the table as an entry without a tag, like 2027.001.
+
+**Release 2027.003 (`current_release`)**, with everything merged since 2026.770:
+- Server 1.11.717 (2027.001, PR #1816, issue #1815): a release number opens with the year of its date, and a year's first release is 001. Tooling only.
+- The Tester User Guide's PDF (PR #1819, issue #1817; documentation, no version) follows the guide of release 2026.770.
+- Server 1.11.718 (2027.002, PR #1820, issue #1818): on a Docker host, each session opened over SSH is told by e-mail to the recipients of the alerts; the session of a promotion, told apart by the deploy key, sends none. The daily host check gets two lines, `sessions` and `fail2ban`, and the card *This host* of the Admin Dashboard shows the attempts fail2ban refused and the addresses it banned. **The release does not install it:** the host's steps are below.
+- Without version (PR #1822): the CI's job *k3s on one machine* waits until k3s has registered its Node before it waits for the Node to be ready. Nothing of OSCAR changes.
+
+Their entries are under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before merging this pull request:** no *Release · auto-tag on merge* run may wait, and none does.
+- **From this merge to the end of its tag run:** merge nothing that changes a file of `.github/workflows/`. It is what refused the tag of 2027.002.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run, at once. It tags `release-2027.003`. No server tag is made: the version did not move, and `server-v1.11.718` exists.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The image carries the collection OTST_V2.0.303, the one of release 2026.763: the manifest was written again by `scripts/generate-collection-manifest.js` and did not change.
+- **At the start:** no migration and no new setting. The server writes Alertmanager's file and has it read again, as at every start, now with the route of the sessions' e-mails: Alertmanager needs nothing by hand.
+- **On the Docker host, by hand, once, after the promotion** (*OSCAR - Server Admin Guide*, 13.25, which gives the look to take first):
+  - `sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-ssh-sessions.sh install`: the timer that reads the sessions. Until it is run, nothing is read and no e-mail is sent.
+  - `sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install`: the daily check of this release, with its two new lines.
+  - `docker exec oscar-prometheus kill -HUP 1`: Prometheus reads the rules of the release.
+  - The proof: open one more session from another terminal. Its e-mail, `[OSCAR] SSH session opened: <account> from <address>`, follows within about three minutes; `sudo /usr/local/sbin/oscar-ssh-sessions show` lists the session as `person`, and `sudo /usr/local/sbin/oscar-host-check` prints eleven lines, `sessions` and `fail2ban` at `ok`.
+- **The deploy key's line on the host.** A promotion's session sends no e-mail only where the key's line is the one of *OSCAR - Server Hardening*, 3.6: the one deploy command, with `no-port-forwarding` or `restrict` among its options. With another line, each promotion and each refresh of the collection sends an e-mail *SSH session opened* until the line is the guide's; after the next promotion, `show` says `promotion` or `person`.
+- **After it, on the production server, once:** *Admin → Server Config*: the card of what runs must read server 1.11.718 and release 2027.003. *Admin Dashboard*, card *This host*: the lines *SSH sessions told* and *fail2ban*, and the figures, once the host's steps are done and the daily check has run. The mailer did not change: no test e-mail is needed, and the session's own e-mail proves the chain of the alerts.
+- **The runs:** the workflow *Production smoke · OSCAR API* follows the promotion by itself and runs three simulator scenarios through production, from the sign-in to the results. Read its result.
+- **The simulator** stays on 0.93.0. Nothing to approve for it. Its host has no such reading: *OSCAR - OSDM Simulator* gives the commands that read its sessions by hand.
+- **The cluster images** of the release are published by the tag's own workflow.
+- **On a cluster, when it moves to this release:** apply the release's runs' namespace before OSCAR's pods, as at every release. The rules of a cluster do not take the group `oscar.host-sessions`: the nodes are their operator's.
+- **For the users:** no news entry. Nothing a tester or a Test Manager sees changes.
+- **The Tester User Guide:** its opening note names this release. Its PDF is the one made for release 2026.770 (#1817). It is not made again here.
+
+---
+
 ## [server-1.11.718] / [collection-OTST_V2.0.303] — 2027-01-01
+
+*The tag of this release was not made: its tag run was refused (see 2027.003, above). What it holds is released as 2027.003.*
 
 Release 2027.002 (`current_release`), the first release of the series of 2027. Servers 1.11.717 and 1.11.718, listed as 2027.001 and 2027.002, are released with it. The collection stays OTST_V2.0.303 and the simulator 0.93.0.
 
