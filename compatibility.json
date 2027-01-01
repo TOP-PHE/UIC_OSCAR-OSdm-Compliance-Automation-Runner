@@ -1,8 +1,30 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2026.770",
+  "current_release": "2027.002",
   "releases": [
+    {
+      "release": "2027.002",
+      "date": "2027-01-01",
+      "server": "1.11.718",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.718 (#1818): on a Docker host, each session opened over SSH is told by e-mail. A timer installed by oscar-ssh-sessions.sh reads the journal for the sessions sshd accepted, the server reads the file it leaves (utils/hostSessions.js), and the rule OscarHostSshSessionOpened with a route of its own makes one e-mail a session; nothing is placed where a session is opened, and a promotion's session, told apart by its key, sends none. The daily host check (result format 3) gets the lines sessions and fail2ban and a figure a day of attempts refused and addresses banned, shown on the Admin Dashboard and given to Prometheus by three gauges. To install on the host after the release: oscar-ssh-sessions.sh install, oscar-host-check-schedule.sh install, then a reload of Prometheus's rules. Collection unchanged."
+      ]
+    },
+    {
+      "release": "2027.001",
+      "date": "2027-01-01",
+      "server": "1.11.717",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "Server 1.11.717 (#1815): tooling only. A release number opens with the year of its entry's date, and a year's first release is 001: assemble-changes.js --check refuses a waiting change whose number is of another year than its date, that starts a new year elsewhere than at 001, or that is written without its zeros. This entry is the first of 2027. No server code changes. Collection unchanged."
+      ]
+    },
     {
       "release": "2026.770",
       "date": "2027-01-01",
