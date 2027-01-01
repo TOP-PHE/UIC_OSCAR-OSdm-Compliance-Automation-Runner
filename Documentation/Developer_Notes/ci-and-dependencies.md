@@ -199,6 +199,39 @@ The required checks and the events that start a workflow; Dependabot, `overrides
     minute or more each. `npm audit` of the tree went from six high to
     none; the two moderate left are `glob` 14.0.6 and the `rimraf` above
     it, which no run loads and whose fix is in glob 15.
+  - **`rimraf` ^6.1.7 there is for `glob` 15, and a Dependabot title can
+    name a version its lockfile does not hold** (#1810, 1.11.715). The fix
+    of every advisory on glob 9.2.0 to 15.0.13 is in glob 15, which
+    `rimraf` asks for from 6.1.5 on; 6.1.7 asks `^15.0.19`, a glob with
+    all of them. The floor is on the package that asks, as #1501 found,
+    and the lockfile then holds `rimraf` 6.1.7, `glob` 15.0.20 and
+    `path-scurry` 4.1.8: glob 15 asks for no `minipass` and its
+    `path-scurry` for no `lru-cache`, so both leave the tree, and `npm
+    audit` of the tree reports nothing. **Dependabot's pull request for a
+    package another one asks for takes the newest version that package
+    allows, whatever its title says**: #1808 was titled "glob from 14.0.6
+    to 15.0.20" and its lockfile held 14.0.9, under `rimraf` 6.1.4
+    (`^14.0.3`), which left the advisories fixed in 15 alone and `npm
+    audit` at the same two findings. Read the lockfile's diff and `npm
+    audit` of its tree, not the title; the repository's alerts give each
+    advisory's first fixed version (`gh api
+    repos/<owner>/<repo>/dependabot/alerts`). **The proof is the one of
+    #1501**, since no run loads these packages: the two trees by file
+    hash (every difference in `glob`, `rimraf` and `path-scurry`, and in
+    `minipass` and the `lru-cache` under `path-scurry`, which are gone),
+    then the 230 `_38` scenarios replayed with a copy of the new tree from
+    which `glob`, `rimraf` and `path-scurry` are removed. Its recording is
+    byte for byte the one of the tree of `main` (67,027 checks, 74 failed
+    as the scenarios expect), and V8 compiled the same 1,238 files in 181
+    packages. **A recording of the tree of `main` already made that day,
+    with the same collection and simulator, can be the first side** (its
+    `.about.json` names them): copied as `replay/before.json` beside its
+    `.about.json`, it leaves one recording to make, 46 minutes.
+    `dependency-overrides.test.js` holds the floor and "no glob below
+    15.0.14" in that tree. **The server's own lockfile still holds glob
+    14**, a development package under a Jest that asks `^13` (the
+    overrides of #1501): a glob 15 there needs the whole suite as its
+    proof, and is a change of its own.
   - **`--ignore-scripts`**: the one install script in the tree today is
     protobufjs's postinstall, a warning printer. When a Bruno upgrade adds a
     `hasInstallScript` to the lockfile, read that script before deciding;
