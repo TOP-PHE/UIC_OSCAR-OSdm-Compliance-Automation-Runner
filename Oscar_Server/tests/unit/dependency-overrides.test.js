@@ -198,6 +198,28 @@ describe('the floors of the Bruno CLI\'s tree that are fixes', () => {
 });
 
 /**
+ * The floor of the server's own tree that is a fix (#1812).
+ *
+ * glob 15.0.14 is the first version with every fix of the advisories on glob
+ * 9.2.0 to 15.0.13. In the server glob is a development package: Jest 30.5.2
+ * asks for the series 13 and test-exclude 7 for the series 10, so the
+ * override is what decides; it was `^14` since #1501, for minimatch 11.
+ * Jest calls `glob.sync(pattern, { windowsPathsNoEscape: true })` in three
+ * places: a coverage threshold keyed by a pattern, `projects` given as a
+ * pattern, and the files named beside a module that is not found. The proof
+ * is those three calls with the two versions, then the whole suite with its
+ * coverage report.
+ */
+describe('the floor of the server\'s own tree that is a fix', () => {
+  const pkg = json(SERVER, 'package.json');
+  const { packages } = json(SERVER, 'package-lock.json');
+
+  test('the lockfile holds no glob below 15.0.14, and the override is a floor at or above it', () => {
+    expectFloor(pkg, packages, 'glob', [15, 0, 14]);
+  });
+});
+
+/**
  * Three floors of the Bruno CLI's tree are versions published as ES modules
  * only (#1651, #1675): parse5 from 8, css-what from 8 and domutils from 4
  * have no CommonJS build, and
