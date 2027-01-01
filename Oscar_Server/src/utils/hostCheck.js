@@ -15,10 +15,12 @@
  * (`OSCAR_Deploy/scripts/oscar-host-check.sh`) compares what runs with what
  * the release published and writes `data/host-check.json`: one line per
  * thing looked at, each a state, words of fixed lists, names of containers
- * and scripts, and a count. This module reads that file and answers only
- * what it knows, each member checked, so nothing else the file might hold
- * reaches the page or a metric. There is no write path: no route starts the
- * check or changes what it looks at.
+ * and scripts, and a count; and (#1818) what the check counted since its
+ * pass before: the attempts to sign in over SSH that fail2ban refused, the
+ * addresses it banned, the sessions opened. This module reads that file and
+ * answers only what it knows, each member checked, so nothing else the file
+ * might hold reaches the page or a metric. There is no write path: no route
+ * starts the check or changes what it looks at.
  *
  * The script's lines and words are pinned to the lists below by
  * `host-check-script.test.js`: change both or neither.
@@ -34,7 +36,7 @@ const STALE_AFTER_S = 2 * 86400;
 // A result dated later than this after now is not a result of this machine's clock.
 const AHEAD_S = 3600;
 
-const LINES = Object.freeze(['image', 'checkout', 'scripts', 'containers', 'proxy', 'ssh', 'firewall', 'alerting', 'destinations']);
+const LINES = Object.freeze(['image', 'checkout', 'scripts', 'containers', 'proxy', 'ssh', 'firewall', 'alerting', 'destinations', 'sessions', 'fail2ban']);
 const STATES = Object.freeze(['ok', 'differs', 'unknown', 'skipped']);
 // What a line can say, by line.
 const CODES = Object.freeze({
@@ -47,7 +49,10 @@ const CODES = Object.freeze({
   firewall: ['firewall_not_read', 'firewall_inactive', 'incoming_not_denied'],
   alerting: ['not_installed', 'alerting_file_not_read', 'not_written_by_oscar', 'not_writable_by_oscar'],
   // #1685: where the runs' container connects to (oscar-run-destinations.sh). Its count is of destinations, never an address.
-  destinations: ['noting_not_installed', 'destinations_not_read', 'network_not_read', 'ipv6_not_noted', 'network_changed', 'known_not_read', 'nothing_noted', 'unknown_destination']
+  destinations: ['noting_not_installed', 'destinations_not_read', 'network_not_read', 'ipv6_not_noted', 'network_changed', 'known_not_read', 'nothing_noted', 'unknown_destination'],
+  // #1818: the sessions opened over SSH are read and told (oscar-ssh-sessions.sh); fail2ban answers for its jail "sshd".
+  sessions: ['telling_not_installed', 'timer_not_active', 'sshd_not_logging', 'no_pass_lately', 'result_not_written', 'journal_not_read', 'sessions_not_read', 'no_alertmanager'],
+  fail2ban: ['fail2ban_not_installed', 'fail2ban_not_running', 'no_sshd_jail', 'fail2ban_not_read']
 });
 // What any line can say: left out by the host's own setting, missing from the
 // result, or a line of a later check than the one installed on the host.
@@ -57,7 +62,11 @@ const ANY_LINE = Object.freeze(['by_setting', 'not_reported', 'older_check']);
 // said so, and not counted as a line that could not be read: the line
 // `scripts` of that check's next pass says the installed check is not the
 // checkout's.
-const LINE_SINCE_FORMAT = Object.freeze({ destinations: 2 });
+const LINE_SINCE_FORMAT = Object.freeze({ destinations: 2, sessions: 3, fail2ban: 3 });
+// The lines that name nothing (#1818): what they look at is told by
+// addresses, and the script gives them a word and a count only. No name is
+// kept for them, whatever the file holds: an address reads as a name.
+const NAMELESS = Object.freeze(['destinations', 'sessions', 'fail2ban']);
 // The words the server keeps for a line: its own and those of any line.
 const KNOWN = Object.freeze(Object.fromEntries(LINES.map((id) => [id, new Set([...CODES[id], ...ANY_LINE])])));
 
@@ -79,6 +88,22 @@ const once = (list) => [...new Set(list)];
 /** The format a result says it is: 1 when it says none, or one that is no whole number from 1. */
 const formatOf = (raw) => (Number.isSafeInteger(raw.format) && raw.format >= 1 ? raw.format : 1);
 
+// A count of the day is a whole number from 0, and no larger than this.
+const MAX_COUNT = 1e9;
+const countOf = (v) => (Number.isSafeInteger(v) && v >= 0 && v <= MAX_COUNT ? v : null);
+
+/**
+ * #1818: what the check counted since its pass before, `names` the two
+ * numbers it gives. Both numbers or nothing; `since` is the instant they are
+ * counted from, null when the check could not tell it.
+ */
+function countedOf(entry, names) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const [first, second] = names.map((name) => countOf(entry[name]));
+  if (first === null || second === null) return null;
+  return { since: instant(entry.since), [names[0]]: first, [names[1]]: second };
+}
+
 /** One line of the result as the page gets it; a line the result lacks says so. */
 function lineOf(id, entry, format = 1) {
   if (!entry && format < (LINE_SINCE_FORMAT[id] || 1)) return { id, state: 'skipped', codes: ['older_check'], names: [], count: null };
@@ -87,7 +112,7 @@ function lineOf(id, entry, format = 1) {
     id,
     state: STATES.includes(entry.state) ? entry.state : 'unknown',
     codes: once(textsOf(entry.codes).filter((code) => KNOWN[id].has(code))),
-    names: once(textsOf(entry.names).filter((name) => NAME.test(name))).slice(0, MAX_NAMES),
+    names: NAMELESS.includes(id) ? [] : once(textsOf(entry.names).filter((name) => NAME.test(name))).slice(0, MAX_NAMES),
     count: Number.isSafeInteger(entry.count) && entry.count >= 0 ? entry.count : null
   };
 }
@@ -116,7 +141,10 @@ function viewOf(raw, now = new Date()) {
     stale: seconds > STALE_AFTER_S || seconds < -AHEAD_S,
     release: typeof raw.release === 'string' && RELEASE.test(raw.release) ? raw.release : null,
     lines,
-    counts
+    counts,
+    // #1818: numbers and instants, never an address.
+    ssh_attempts: countedOf(raw.ssh_attempts, ['refused', 'banned']),
+    ssh_sessions: countedOf(raw.ssh_sessions, ['persons', 'promotions'])
   };
 }
 
@@ -145,8 +173,9 @@ function unknownDestinationsOf(view) {
 
 /**
  * What the metrics say of a view: whether a result is there, when the check
- * last ran (0 when none can be told: no result, or one dated after now), and
- * how many lines are in each state.
+ * last ran (0 when none can be told: no result, or one dated after now), how
+ * many lines are in each state, and what it counted of the attempts to sign
+ * in over SSH.
  */
 function measuresOf(view) {
   const reported = view.state === 'reported';
@@ -155,8 +184,10 @@ function measuresOf(view) {
     reported: reported ? 1 : 0,
     lastRun: reported && !ahead ? Math.floor(Date.parse(view.checked_at) / 1000) : 0,
     lines: Object.fromEntries(STATES.map((state) => [state, reported ? view.counts[state] : 0])),
-    unknownDestinations: reported ? unknownDestinationsOf(view) : 0
+    unknownDestinations: reported ? unknownDestinationsOf(view) : 0,
+    // #1818: null while the check has not counted them.
+    sshAttempts: (reported && view.ssh_attempts) || null
   };
 }
 
-module.exports = { statusPath, viewOf, readHostCheck, measuresOf, unknownDestinationsOf, LINES, STATES, CODES, ANY_LINE, LINE_SINCE_FORMAT, MAX_BYTES, STALE_AFTER_S };
+module.exports = { statusPath, viewOf, readHostCheck, measuresOf, unknownDestinationsOf, LINES, STATES, CODES, ANY_LINE, LINE_SINCE_FORMAT, NAMELESS, MAX_BYTES, STALE_AFTER_S };

@@ -10,7 +10,9 @@
 /**
  * host-check.test.js — #1670: what the server reads of the daily check of a
  * Docker host (utils/hostCheck.js), and the metrics made of it. The file is
- * the host's: the server answers only what it knows of it.
+ * the host's: the server answers only what it knows of it. Since #1818 the
+ * result also says what the check counted since its pass before: numbers and
+ * instants.
  */
 
 const fs = require('node:fs');
@@ -22,17 +24,19 @@ const metrics = require('../../src/utils/metrics');
 const NOW = new Date('2026-12-23T06:00:00Z');
 const okLine = (id) => ({ id, state: 'ok', codes: [], names: [], count: null });
 const published = (over = {}) => ({
-  format: 2, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708',
+  format: 3, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708',
   lines: H.LINES.map(okLine), ...over,
 });
 const lineOf = (view, id) => view.lines.find((line) => line.id === id);
 
 describe('viewOf(): a result as the script writes it', () => {
-  test('a host as published: nine lines, all ok, in the order of LINES', () => {
+  test('a host as published: eleven lines, all ok, in the order of LINES', () => {
     const view = H.viewOf(published(), NOW);
+    expect(H.LINES).toEqual(['image', 'checkout', 'scripts', 'containers', 'proxy', 'ssh', 'firewall', 'alerting', 'destinations', 'sessions', 'fail2ban']);
     expect(view).toEqual({
       state: 'reported', checked_at: '2026-12-23T05:10:00Z', age_seconds: 3000, stale: false, release: 'release-2026.708',
       lines: H.LINES.map(okLine), counts: { ok: H.LINES.length, differs: 0, unknown: 0, skipped: 0 },
+      ssh_attempts: null, ssh_sessions: null,
     });
   });
 
@@ -45,7 +49,7 @@ describe('viewOf(): a result as the script writes it', () => {
     const view = H.viewOf(published({ lines }), NOW);
     expect(lineOf(view, 'checkout')).toEqual(lines[1]);
     expect(lineOf(view, 'containers')).toEqual(lines[3]);
-    expect(view.counts).toEqual({ ok: 5, differs: 2, unknown: 1, skipped: 1 });
+    expect(view.counts).toEqual({ ok: H.LINES.length - 4, differs: 2, unknown: 1, skipped: 1 });
   });
 
   test('every word the lists hold is kept for its line, and only for its line', () => {
@@ -79,31 +83,56 @@ describe('viewOf(): what the file may hold besides', () => {
   test('a line the result lacks is said: it is not taken for a line as published', () => {
     const view = H.viewOf(published({ lines: H.LINES.filter((id) => id !== 'ssh').map(okLine) }), NOW);
     expect(lineOf(view, 'ssh')).toEqual({ id: 'ssh', state: 'unknown', codes: ['not_reported'], names: [], count: null });
-    expect(view.counts).toEqual({ ok: 8, differs: 0, unknown: 1, skipped: 0 });
+    expect(view.counts).toEqual({ ok: H.LINES.length - 1, differs: 0, unknown: 1, skipped: 0 });
   });
 
-  // #1685: the check installed before this server has no line `destinations`. Its
-  // result says its format: the line is told as one of a later check, and is
-  // not counted as a line that could not be read (an alert at every release).
-  test('a result of the check installed before (format 1) lacks the line of a later check: said so, left out, not "could not be read"', () => {
-    const before = H.LINES.filter((id) => id !== 'destinations').map(okLine);
-    for (const format of [1, undefined, null, 0, -3, '2', 1.5, true]) {
-      const view = H.viewOf(published({ format, lines: before }), NOW);
-      expect([format, lineOf(view, 'destinations')]).toEqual([format, { id: 'destinations', state: 'skipped', codes: ['older_check'], names: [], count: null }]);
-      expect([format, view.counts]).toEqual([format, { ok: 8, differs: 0, unknown: 0, skipped: 1 }]);
-    }
-    expect(H.LINE_SINCE_FORMAT).toEqual({ destinations: 2 });
+  // #1685, #1818: the check installed before this server lacks the lines of a
+  // later check. Its result says its format: such a line is told as one of a
+  // later check, and is not counted as a line that could not be read (an
+  // alert at every release).
+  const LATER = ['destinations', 'sessions', 'fail2ban'];
+  const older = { id: null, state: 'skipped', codes: ['older_check'], names: [], count: null };
+  const missing = { id: null, state: 'unknown', codes: ['not_reported'], names: [], count: null };
+  const saidOf = (view) => Object.fromEntries(LATER.map((id) => [id, lineOf(view, id)]));
+  const each = (line) => Object.fromEntries(LATER.map((id) => [id, { ...line, id }]));
+
+  test('each later line says the format of the check it came with', () => {
+    expect(H.LINE_SINCE_FORMAT).toEqual({ destinations: 2, sessions: 3, fail2ban: 3 });
+    expect(Object.keys(H.LINE_SINCE_FORMAT)).toEqual(LATER);
     expect(H.ANY_LINE).toContain('older_check');
   });
 
-  test('a result of today\'s check (format 2 or later) that lacks that line is not excused; neither is an earlier line in any format', () => {
-    const before = H.LINES.filter((id) => id !== 'destinations').map(okLine);
-    for (const format of [2, 3, 40]) {
-      expect([format, lineOf(H.viewOf(published({ format, lines: before }), NOW), 'destinations')]).toEqual([format, { id: 'destinations', state: 'unknown', codes: ['not_reported'], names: [], count: null }]);
+  test('a result of the first check (format 1) lacks the lines of a later check: said so, left out, not "could not be read"', () => {
+    const before = H.LINES.filter((id) => !LATER.includes(id)).map(okLine);
+    for (const format of [1, undefined, null, 0, -3, '2', 1.5, true]) {
+      const view = H.viewOf(published({ format, lines: before }), NOW);
+      expect([format, saidOf(view)]).toEqual([format, each(older)]);
+      expect([format, view.counts]).toEqual([format, { ok: 8, differs: 0, unknown: 0, skipped: 3 }]);
+    }
+  });
+
+  test('a result of the check of #1685 (format 2) has its own line and lacks the two of #1818', () => {
+    const before = H.LINES.filter((id) => !['sessions', 'fail2ban'].includes(id)).map(okLine);
+    const view = H.viewOf(published({ format: 2, lines: before }), NOW);
+    expect(saidOf(view)).toEqual({ ...each(older), destinations: okLine('destinations') });
+    expect(view.counts).toEqual({ ok: 9, differs: 0, unknown: 0, skipped: 2 });
+    // Its own line, when it lacks it, is not excused.
+    const without = H.viewOf(published({ format: 2, lines: before.filter((line) => line.id !== 'destinations') }), NOW);
+    expect(saidOf(without)).toEqual({ ...each(older), destinations: { ...missing, id: 'destinations' } });
+    // A check of before #1818 counted nothing of the attempts or the sessions.
+    expect([view.ssh_attempts, view.ssh_sessions]).toEqual([null, null]);
+  });
+
+  test('a result of today\'s check (format 3 or later) that lacks a line is not excused; neither is an earlier line in any format', () => {
+    const before = H.LINES.filter((id) => !LATER.includes(id)).map(okLine);
+    for (const format of [3, 4, 40]) {
+      const view = H.viewOf(published({ format, lines: before }), NOW);
+      expect([format, saidOf(view)]).toEqual([format, each(missing)]);
+      expect([format, view.counts]).toEqual([format, { ok: 8, differs: 0, unknown: 3, skipped: 0 }]);
     }
     const noSsh = H.viewOf(published({ format: 1, lines: before.filter((line) => line.id !== 'ssh') }), NOW);
     expect(lineOf(noSsh, 'ssh')).toMatchObject({ state: 'unknown', codes: ['not_reported'] });
-    expect(noSsh.counts).toEqual({ ok: 7, differs: 0, unknown: 1, skipped: 1 });
+    expect(noSsh.counts).toEqual({ ok: 7, differs: 0, unknown: 1, skipped: 3 });
   });
 
   test('a line a format 1 result does hold is read as it is', () => {
@@ -173,6 +202,74 @@ describe('viewOf(): what the file may hold besides', () => {
   });
 });
 
+describe('viewOf(): what the check counted since its pass before (#1818)', () => {
+  const attempts = { since: '2026-12-22T05:10:00Z', refused: 214, banned: 9 };
+  const sessions = { since: '2026-12-22T05:10:00Z', persons: 2, promotions: 1 };
+  const counted = (over) => H.viewOf(published({ ssh_attempts: attempts, ssh_sessions: sessions, ...over }), NOW);
+
+  test('the attempts refused and the addresses banned, the sessions of a person and of a promotion, each since an instant', () => {
+    const view = counted();
+    expect(view.ssh_attempts).toEqual(attempts);
+    expect(view.ssh_sessions).toEqual(sessions);
+    expect(counted({ ssh_attempts: { since: '2026-12-22T05:10:00Z', refused: 0, banned: 0 } }).ssh_attempts).toEqual({ since: '2026-12-22T05:10:00Z', refused: 0, banned: 0 });
+  });
+
+  test('fail2ban\'s totals, which the script keeps for its next pass, and anything else beside the numbers, do not reach the answer', () => {
+    const view = counted({
+      fail2ban_totals: { started: 1797000000, failed: 999, banned: 88 },
+      ssh_attempts: { ...attempts, addresses: ['203.0.113.9'], last: '203.0.113.9' },
+      ssh_sessions: { ...sessions, accounts: ['root'], keys: ['SHA256:x'], from: '198.51.100.7' },
+    });
+    expect(view).not.toHaveProperty('fail2ban_totals');
+    expect(view.ssh_attempts).toEqual(attempts);
+    expect(view.ssh_sessions).toEqual(sessions);
+    const text = JSON.stringify(view);
+    for (const word of ['203.0.113.9', '198.51.100.7', 'root', 'SHA256', '999', '1797000000']) expect([word, text.includes(word)]).toEqual([word, false]);
+  });
+
+  test('an instant the check could not tell is null, and the numbers are kept: they are then counted from fail2ban\'s own start', () => {
+    for (const since of [null, undefined, 'yesterday', 1797000000, '2026-13-45T00:00:00Z', '<b>x</b>']) {
+      expect([since, counted({ ssh_attempts: { ...attempts, since } }).ssh_attempts]).toEqual([since, { since: null, refused: 214, banned: 9 }]);
+    }
+  });
+
+  test('both numbers, whole and from 0, or nothing: a number is never made up', () => {
+    const bad = [-1, 1.5, '3', null, undefined, Number.MAX_SAFE_INTEGER + 1, 1e9 + 1, {}, [], true, Number.NaN];
+    for (const value of bad) {
+      expect([value, counted({ ssh_attempts: { ...attempts, refused: value } }).ssh_attempts]).toEqual([value, null]);
+      expect([value, counted({ ssh_attempts: { ...attempts, banned: value } }).ssh_attempts]).toEqual([value, null]);
+      expect([value, counted({ ssh_sessions: { ...sessions, persons: value } }).ssh_sessions]).toEqual([value, null]);
+      expect([value, counted({ ssh_sessions: { ...sessions, promotions: value } }).ssh_sessions]).toEqual([value, null]);
+    }
+    expect(counted({ ssh_attempts: { ...attempts, refused: 1e9 } }).ssh_attempts.refused).toBe(1e9);
+    for (const entry of [null, undefined, 'none', 7, [], [attempts], {}]) {
+      expect([JSON.stringify(entry), counted({ ssh_attempts: entry, ssh_sessions: entry })]).toMatchObject([JSON.stringify(entry), { ssh_attempts: null, ssh_sessions: null }]);
+    }
+  });
+
+  test('the two are read apart: one that is missing does not take the other away', () => {
+    expect(counted({ ssh_attempts: null })).toMatchObject({ ssh_attempts: null, ssh_sessions: sessions });
+    expect(counted({ ssh_sessions: null })).toMatchObject({ ssh_attempts: attempts, ssh_sessions: null });
+    // The numbers of one are not read under the names of the other.
+    expect(counted({ ssh_attempts: sessions, ssh_sessions: attempts })).toMatchObject({ ssh_attempts: null, ssh_sessions: null });
+  });
+
+  test('the words of the two lines name no address, no account and no key', () => {
+    for (const code of [...H.CODES.sessions, ...H.CODES.fail2ban]) expect(code).toMatch(/^[a-z0-9_]+$/);
+    const lines = H.LINES.map(okLine).map((line) => (line.id === 'fail2ban' ? { ...line, state: 'differs', codes: ['no_sshd_jail', '203.0.113.9'], names: ['203.0.113.9'], count: 3 } : line));
+    expect(lineOf(H.viewOf(published({ lines }), NOW), 'fail2ban')).toEqual({ id: 'fail2ban', state: 'differs', codes: ['no_sshd_jail'], names: [], count: 3 });
+  });
+
+  test('a line that looks at addresses keeps no name: an address reads as one', () => {
+    expect(H.NAMELESS).toEqual(['destinations', 'sessions', 'fail2ban']);
+    const names = ['203.0.113.9', 'oscar', '2001-db8--7', 'root'];
+    for (const id of H.LINES) {
+      const lines = H.LINES.map(okLine).map((line) => (line.id === id ? { ...line, state: 'differs', names } : line));
+      expect([id, lineOf(H.viewOf(published({ lines }), NOW), id).names]).toEqual([id, H.NAMELESS.includes(id) ? [] : names]);
+    }
+  });
+});
+
 // The rule a name is held to, as the answer shows it.
 function NAME_OF(name) {
   const lines = H.LINES.map(okLine).map((line) => (line.id === 'scripts' ? { ...line, names: [name] } : line));
@@ -225,7 +322,7 @@ describe('readHostCheck(): the file', () => {
 describe('measuresOf(): what the metrics say', () => {
   test('no result, or an unreadable one: nothing reported, no last run, no line', () => {
     for (const view of [{ state: 'none' }, { state: 'unreadable' }]) {
-      expect(H.measuresOf(view)).toEqual({ reported: 0, lastRun: 0, lines: { ok: 0, differs: 0, unknown: 0, skipped: 0 }, unknownDestinations: 0 });
+      expect(H.measuresOf(view)).toEqual({ reported: 0, lastRun: 0, lines: { ok: 0, differs: 0, unknown: 0, skipped: 0 }, unknownDestinations: 0, sshAttempts: null });
     }
   });
   test('a result: when it ran, and its lines by state', () => {
@@ -233,10 +330,18 @@ describe('measuresOf(): what the metrics say', () => {
     lines[5] = { id: 'ssh', state: 'differs', codes: ['passwords_accepted'], names: [], count: null };
     lines[7] = { id: 'alerting', state: 'skipped', codes: ['not_installed'], names: [], count: null };
     expect(H.measuresOf(H.viewOf(published({ lines }), NOW))).toEqual({
-      reported: 1, lastRun: Date.parse('2026-12-23T05:10:00Z') / 1000, lines: { ok: 7, differs: 1, unknown: 0, skipped: 1 }, unknownDestinations: 0,
+      reported: 1, lastRun: Date.parse('2026-12-23T05:10:00Z') / 1000, lines: { ok: H.LINES.length - 2, differs: 1, unknown: 0, skipped: 1 }, unknownDestinations: 0, sshAttempts: null,
     });
     lines[8] = { id: 'destinations', state: 'differs', codes: ['unknown_destination'], names: [], count: 4 };
-    expect(H.measuresOf(H.viewOf(published({ lines }), NOW))).toMatchObject({ lines: { ok: 6, differs: 2, unknown: 0, skipped: 1 }, unknownDestinations: 4 });
+    expect(H.measuresOf(H.viewOf(published({ lines }), NOW))).toMatchObject({ lines: { ok: H.LINES.length - 3, differs: 2, unknown: 0, skipped: 1 }, unknownDestinations: 4 });
+  });
+  test('#1818: what the check counted of the attempts, when it counted them', () => {
+    const attempts = { since: '2026-12-22T05:10:00Z', refused: 214, banned: 9 };
+    expect(H.measuresOf(H.viewOf(published({ ssh_attempts: attempts }), NOW)).sshAttempts).toEqual(attempts);
+    expect(H.measuresOf(H.viewOf(published({ ssh_attempts: { ...attempts, refused: -1 } }), NOW)).sshAttempts).toBeNull();
+    expect(H.measuresOf(H.viewOf(published(), NOW)).sshAttempts).toBeNull();
+    // The sessions are no measure of the check: the server reads them from the file of their own.
+    expect(H.measuresOf(H.viewOf(published({ ssh_sessions: { since: null, persons: 1, promotions: 1 } }), NOW))).not.toHaveProperty('sshSessions');
   });
   test('a stale result keeps the time it ran; one dated after now has none', () => {
     expect(H.measuresOf(H.viewOf(published({ checked_at: '2026-12-01T05:10:00Z' }), NOW)).lastRun).toBe(Date.parse('2026-12-01T05:10:00Z') / 1000);
@@ -274,7 +379,7 @@ describe('the metrics, read at each scrape', () => {
     fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify(published({ checked_at: checkedAt, lines })));
     expect(await scraped()).toEqual({
       oscar_host_check_reported: 1, oscar_host_check_last_run_timestamp_seconds: Date.parse(checkedAt) / 1000,
-      'oscar_host_check_lines{state="ok"}': 7, 'oscar_host_check_lines{state="differs"}': 1,
+      'oscar_host_check_lines{state="ok"}': H.LINES.length - 2, 'oscar_host_check_lines{state="differs"}': 1,
       'oscar_host_check_lines{state="unknown"}': 1, 'oscar_host_check_lines{state="skipped"}': 0,
     });
     // #1685: the number of destinations OSCAR does not know, and 0 for any other result.
@@ -294,5 +399,37 @@ describe('the metrics, read at each scrape', () => {
   });
   test('the states of the metric are the module\'s', () => {
     expect(metrics.HOST_CHECK_STATES).toBe(H.STATES);
+  });
+
+  // #1818: two gauges of numbers and a third that says whether they are a count.
+  test('the attempts refused and the addresses banned: the check\'s numbers while it counted them; otherwise 0, said not to be a count', async () => {
+    const attempts = async () => Object.fromEntries((await metrics.register.metrics()).split('\n')
+      .filter((l) => /^oscar_host_ssh_(attempts_counted|attempts_refused|addresses_banned)\b/.test(l)).map((l) => l.split(' ')).map(([name, value]) => [name.replace('oscar_host_ssh_', ''), Number(value)]));
+    const checkedAt = new Date(Date.now() - 600e3).toISOString().slice(0, 19) + 'Z';
+    const write = (over) => fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify(published({ checked_at: checkedAt, ...over })));
+    const NONE = { attempts_counted: 0, attempts_refused: 0, addresses_banned: 0 };
+    expect(await attempts()).toEqual(NONE);
+    write({ ssh_attempts: { since: checkedAt, refused: 214, banned: 9 } });
+    expect(await attempts()).toEqual({ attempts_counted: 1, attempts_refused: 214, addresses_banned: 9 });
+    // A day with no attempt is a count too.
+    write({ ssh_attempts: { since: null, refused: 0, banned: 0 } });
+    expect(await attempts()).toEqual({ attempts_counted: 1, attempts_refused: 0, addresses_banned: 0 });
+    // fail2ban not read at the next check: the numbers of the day before are not kept.
+    write({ ssh_attempts: { since: checkedAt, refused: 3, banned: 1 } });
+    expect(await attempts()).toEqual({ attempts_counted: 1, attempts_refused: 3, addresses_banned: 1 });
+    write({ ssh_attempts: null });
+    expect(await attempts()).toEqual(NONE);
+    write({ ssh_attempts: { since: checkedAt, refused: 3, banned: -1 } });
+    expect(await attempts()).toEqual(NONE);
+    fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, '{ not json');
+    expect(await attempts()).toEqual(NONE);
+    fs.rmSync(process.env.OSCAR_HOST_CHECK_PATH);
+    expect(await attempts()).toEqual(NONE);
+    // The three carry no label: a number each, nothing that names a caller.
+    const text = await metrics.register.metrics();
+    for (const name of ['attempts_counted', 'attempts_refused', 'addresses_banned']) {
+      expect(text).toMatch(new RegExp(`^# TYPE oscar_host_ssh_${name} gauge$`, 'm'));
+      expect(text).not.toMatch(new RegExp(`^oscar_host_ssh_${name}\\{`, 'm'));
+    }
   });
 });

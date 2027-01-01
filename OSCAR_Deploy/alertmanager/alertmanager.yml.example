@@ -51,6 +51,16 @@ route:
       receiver: oscar-admins
       active_time_intervals: ['oscar-weekly-test']
       repeat_interval: 2h
+    # A session opened over SSH on this host (#1818): one e-mail a session,
+    # each a group of its own, and no second one: nothing is sent when the
+    # alert ends, and the repeat interval is longer than it lasts (the rule
+    # OscarHostSshSessionOpened holds an alert about six hours).
+    - matchers:
+        - alertname = "OscarHostSshSessionOpened"
+      receiver: oscar-admins-sessions
+      group_by: ['alertname', 'account', 'key', 'from', 'opened']
+      group_wait: 10s
+      repeat_interval: 48h
     - matchers:
         - severity = "critical"
       receiver: oscar-admins
@@ -67,6 +77,14 @@ receivers:
         send_resolved: true   # also email when an alert clears
         headers:
           Subject: '[OSCAR {{ .Status | toUpper }}] {{ .GroupLabels.alertname }}'
+  # The sessions opened over SSH: the same recipients, and nothing when the
+  # alert ends.
+  - name: oscar-admins-sessions
+    email_configs:
+      - to: 'oscar-admins@uic.org'
+        send_resolved: false
+        headers:
+          Subject: '[OSCAR] SSH session opened: {{ .GroupLabels.account }} from {{ .GroupLabels.from }}'
 
 # ── Inhibitions ──────────────────────────────────────────────────────────────
 # When OSCAR is down (critical), suppress the dependent warning alerts

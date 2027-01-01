@@ -479,6 +479,106 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     files is expected (`resolvers()`). **On production it asks from the
     host**, and no line of port 53 is noted (seen 2026-12-24, Docker 29,
     systemd-resolved; #1691): never write that a resolver line must show.
+- **On a Docker host a timer reads in the journal the sessions sshd accepted,
+  and each one a person opened ends in one e-mail; nothing of it is where a
+  session is opened** (#1818, 1.11.718). Opt-in:
+  `OSCAR_Deploy/scripts/oscar-ssh-sessions.sh install`, never a release's
+  doing. The way is the one the daily check has: a file the host writes, the
+  server reads it, a gauge, a rule, Alertmanager. No second sender on the
+  host.
+  - **Never put a part of it where a session is opened**: no PAM module, no
+    line of `sshd_config`, no program a login starts. The hosts accept keys
+    only, so a fault there is a host nobody reaches. The script reads, within
+    a minute, the line sshd wrote by itself
+    (`journalctl _UID=0 _COMM=sshd _COMM=sshd-session`: the writer as the
+    journal notes it, never a word of the line). `ssh-sessions-script.test.js`
+    reads the script for any file of sshd or of PAM; the CI job compares
+    `/etc/ssh`, `/etc/pam.d` and `sshd -T` before and after, and opens a
+    session with the reading broken on purpose.
+  - **The host's part.** The place in the journal, and a list of 30 days, are
+    root's in `/var/lib/oscar-ssh-sessions`; `data/ssh-sessions.json` holds
+    the sessions of a person for six hours from the pass that read them, the
+    last 50. A pass writes the list, then the result, and the place in the
+    journal last: lines read twice are one session, lines passed over would
+    be none. A value goes on only in the form `hostSessions.js` has for it
+    (`FORMS`, pinned to the script by a test), else it is written `unread`:
+    the session is told all the same, never dropped.
+  - **A promotion's session is told apart by its key, sends no e-mail, and
+    there is no setting for it.** The fingerprint sshd wrote is looked for
+    among the account's authorized keys, in the files sshd names for that
+    account (`sshd -T -C user=<account>`). It is a promotion's only when
+    every line that holds the key gives it the one deploy command, closes
+    forwarding (`restrict` or `no-port-forwarding`: a session that forwards a
+    port runs no command) and, beside them, holds options that narrow a
+    session; a session signed in with a certificate is a person's; whatever
+    is not read that way is a person's. Such sessions are listed by `show`
+    and counted by the daily check, in one line of the card.
+  - **A key's line is read as it was when the session was opened, in files
+    read whole.** The pass reads the file up to a minute after the session
+    was opened: so the file system is asked when the file was last changed
+    (`stat -c %Z`, the change time the file system itself keeps), and a
+    promotion's key counts only for a session opened after that instant,
+    the very second left out. The file is opened once:
+    what is read and what is asked are of the same open file, and it is
+    asked once the file is read. A file is read to `MAX_KEYS_BYTES`, an
+    account's files to `MAX_KEYS_LINES`: where they hold more, or the file
+    system says no instant, no key of the account is a promotion's. The
+    doubt always goes to an e-mail. The tests' stand-in machine has a `stat`
+    that answers "an hour ago", since its files are written a moment before
+    the pass; one test removes it and runs on the file system itself.
+  - **The lines of a pass are chosen by the whole opening of sshd's line
+    (`ACCEPTED_LINE`, the form of `ACCEPTED_RE`), then counted.** A pass
+    reads `MAX_A_PASS` sessions, the latest; a line that only holds the
+    words is not among them. Never cut a list before it is read strictly.
+  - **The server's part is `utils/hostSessions.js`, read for the metrics and
+    by nothing else**: no route serves a session. One series a session
+    (`oscar_host_ssh_session_opened`, its six labels are the session), and
+    the rule is that series itself:
+    `last_over_time(…[15m]) == 1`, so that a server that restarts or a scrape
+    that fails does not end the alert and start it again, each start being an
+    e-mail. Its route (`SSH_SESSION` in `alertmanagerConfig.js`) makes each
+    session a group, sends nothing at the alert's end, and repeats after
+    48 h: longer than the six hours and a quarter the alert lasts, shorter
+    than the five days Alertmanager remembers what it sent.
+    `OscarHostSshSessionsNotRead` says that the file is no longer written.
+    The group `oscar.host-sessions` is in `DOCKER_HOST_GROUPS`; a cluster
+    takes none of it. `host-sessions-alerts.test.js` holds the rules, their
+    promtool cases, the route, the CI script and the guides together.
+  - **A refused attempt sends no e-mail, neither one nor a series: the daily
+    check carries a figure.** Its lines `sessions` and `fail2ban` came with
+    format 3 (`LINE_SINCE_FORMAT`). The figure is the difference of the totals
+    of fail2ban's `sshd` jail with those the result before kept
+    (`fail2ban_totals`), while fail2ban is the same process; after a restart
+    of fail2ban, its totals since that start. Three gauges give it to
+    Prometheus, and no rule reads them: a test holds that.
+  - **A gauge without a label always has a value**, so 0 reads as a count:
+    "not counted" is a gauge of its own (`oscar_host_ssh_attempts_counted`).
+    **A label without a value is no label** for Prometheus: a session signed
+    in without a key has neither `key` nor `key_name` in what promtool
+    expects, and the rule's words say `{{ if $labels.key }}`.
+  - **In bash, a large count in an expression of `[[ =~ ]]` is slow**:
+    `{16,12000}` cost a third of a second at each match, and a pass of 36
+    sessions lasted ten minutes. A length is compared apart
+    (`${#text}`). What a pass works out is kept for the pass in associative
+    arrays, by a function that sets a variable: no `$( )` for each line of
+    each file.
+  - **The first pass of an installation waits for its turn** (`flock -w`):
+    `enable --now` starts the timer's own pass, which holds the lock, and a
+    pass that left at once had the installation say that no session was
+    found.
+  - **sshd set below `LogLevel INFO` writes no line for a session it
+    accepts**: `check` reads `sshd -T` and says `sshd_not_logging`.
+  - **The proof is the CI job *Docker host*** (`kubernetes/ci/host-sessions.sh`):
+    sshd, the journal, systemd's timer, fail2ban and the daily check are the
+    runner's own, then `session-mail.js` gives the file to the server's
+    metrics, Prometheus and Alertmanager of the pinned images, and a stand-in
+    mail server. The refused attempts come from a network namespace:
+    fail2ban leaves the machine's own addresses out of its count. A session
+    of that check is opened a second after the one before: two sessions of
+    one account from one address in the same second are one series.
+  - **The simulator's host and a cluster have none of it**: that host has no
+    Alertmanager and no OSCAR server (its guide gives the commands that read
+    its sessions by hand), and a cluster's nodes are its operator's.
 - **At each run the server compares the collection it copies with the
   manifest its release published; it tells, it refuses nothing** (#1671,
   1.11.665). `src/utils/collection-manifest.sha256` (the collection's version

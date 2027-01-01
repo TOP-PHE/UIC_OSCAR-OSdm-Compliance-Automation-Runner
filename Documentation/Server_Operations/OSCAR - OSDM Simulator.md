@@ -57,6 +57,22 @@ Before anything is installed, set the host up as
 key only and no root login, a firewall, fail2ban and security updates. Its
 section 2 is the checklist to run once the simulator is up.
 
+**Sessions opened over SSH on this host send no e-mail (#1818).** On OSCAR's
+host each session is told by e-mail through the server, Prometheus and
+Alertmanager (*OSCAR - Server Admin Guide*, 13.25). This host has none of the
+three, and no sender of e-mail is installed on it for that: it is left so.
+What it has is the settings above and its own journal. Who signed in, and
+what fail2ban refused, read by hand:
+
+```bash
+sudo journalctl _UID=0 _COMM=sshd _COMM=sshd-session --since '30 days ago' --no-pager -o short-iso | grep ' Accepted '
+sudo fail2ban-client status sshd
+```
+
+Every address of the first list must be yours or the update's (the deploy
+key of section 7, *Automatic update*). The daily check of OSCAR's host and
+its card of the Admin Dashboard are about OSCAR's host only.
+
 As root on the simulator host. Do not run `umask 077` first: the container runs
 as an unprivileged user and has to read the checkout.
 

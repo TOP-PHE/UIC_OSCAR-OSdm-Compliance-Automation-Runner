@@ -444,6 +444,20 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - The host's part
   - It is the daily check's ninth line
   - Tests run the script on a stand-in machine
+- On a Docker host a timer reads in the journal the sessions sshd accepted, and each one a person opened ends in one e-mail; nothing of it is where a session is opened
+  - Never put a part of it where a session is opened
+  - The host's part.
+  - A promotion's session is told apart by its key, sends no e-mail, and there is no setting for it.
+  - A key's line is read as it was when the session was opened, in files read whole.
+  - The lines of a pass are chosen by the whole opening of sshd's line (`ACCEPTED_LINE`, the form of `ACCEPTED_RE`), then counted.
+  - The server's part is `utils/hostSessions.js`, read for the metrics and by nothing else
+  - A refused attempt sends no e-mail, neither one nor a series: the daily check carries a figure.
+  - A gauge without a label always has a value
+  - In bash, a large count in an expression of `[[ =~ ]]` is slow
+  - The first pass of an installation waits for its turn
+  - sshd set below `LogLevel INFO` writes no line for a session it accepts
+  - The proof is the CI job *Docker host
+  - The simulator's host and a cluster have none of it
 - At each run the server compares the collection it copies with the manifest its release published; it tells, it refuses nothing
   - The manifest is written by the release's pull request, not by each change of the collection
   - A line end is not hashed

@@ -39,7 +39,10 @@ const yaml = require(require.resolve('js-yaml', { paths: [path.join(DEPLOY, '../
 // oscar.run-destinations (#1685) reads a number that check counts, on a host
 // whose runs have a container of their own: a cluster's runs are pods, whose
 // network a policy already bounds.
-const DOCKER_HOST_GROUPS = Object.freeze(['oscar.alert-chain', 'oscar.host-check', 'oscar.run-destinations']);
+// oscar.host-sessions (#1818) reads what a Docker host's own script found in
+// that host's journal of the sessions opened over SSH: the nodes of a cluster
+// are their operator's, and nothing of OSCAR reads their journal.
+const DOCKER_HOST_GROUPS = Object.freeze(['oscar.alert-chain', 'oscar.host-check', 'oscar.run-destinations', 'oscar.host-sessions']);
 
 const HEADER = `# Copyright [2026] [International Union of Railways (UIC)]
 #
@@ -53,7 +56,8 @@ const HEADER = `# Copyright [2026] [International Union of Railways (UIC)]
 # alert rules, one PrometheusRule per file, their groups as they are, but for
 # the groups that are a Docker host's only: ${DOCKER_HOST_GROUPS.join(', ')}.
 # On a cluster the kube-prometheus-stack chart has its own rules for the alert
-# chain, and its own Watchdog; and a cluster has no daily check of a host.
+# chain, and its own Watchdog; a cluster has no daily check of a host, and
+# its nodes are their operator's.
 `;
 
 // The groups of a rule file that a cluster takes.

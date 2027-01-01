@@ -103,6 +103,23 @@ const WEEKLY_TEST = Object.freeze({
   repeat:   '2h',
 });
 
+// A session opened over SSH on a Docker host (#1818). The rule
+// OscarHostSshSessionOpened of OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml
+// holds one alert a session, for as long as the server tells it (six hours,
+// hostSessions.js). Its route makes each session a group of its own, so one
+// e-mail says one session, a few seconds after the alert; its receiver sends
+// nothing when the alert ends; and its repeat interval is longer than the
+// alert lasts, and shorter than what Alertmanager remembers it sent
+// (--data.retention, five days unless set): one e-mail, no second one.
+const SSH_SESSION = Object.freeze({
+  alert:    'OscarHostSshSessionOpened',
+  receiver: 'oscar-admins-sessions',
+  groupBy:  Object.freeze(['alertname', 'account', 'key', 'from', 'opened']),
+  wait:     '10s',
+  repeat:   '48h',
+  subject:  '[OSCAR] SSH session opened: {{ .GroupLabels.account }} from {{ .GroupLabels.from }}',
+});
+
 const KUBERNETES_TEXT = 'On Kubernetes, Alertmanager\'s configuration is a Secret, and OSCAR has no right on the cluster (on purpose): nothing was written. '
   + 'Make the Secret from these values on the machine, as root, with the commands below (guide "OSCAR - k3s on one VPS", section 8a, step 1). '
   + 'Alertmanager reads it again within a minute.';
@@ -225,6 +242,15 @@ route:
       receiver: oscar-admins
       active_time_intervals: ['${WEEKLY_TEST.interval}']
       repeat_interval: ${WEEKLY_TEST.repeat}
+    # A session opened over SSH on a Docker host (#1818): one e-mail a
+    # session, each a group of its own, and no second one: nothing is sent
+    # when the alert ends, and the repeat interval is longer than it lasts.
+    - matchers:
+        - alertname = "${SSH_SESSION.alert}"
+      receiver: ${SSH_SESSION.receiver}
+      group_by: [${SSH_SESSION.groupBy.map((label) => `'${label}'`).join(', ')}]
+      group_wait: ${SSH_SESSION.wait}
+      repeat_interval: ${SSH_SESSION.repeat}
     - matchers:
         - severity = "info"
       receiver: 'null'
@@ -241,6 +267,12 @@ receivers:
         send_resolved: true
         headers:
           Subject: '[OSCAR {{ .Status | toUpper }}] {{ .GroupLabels.alertname }}'
+  - name: ${SSH_SESSION.receiver}
+    email_configs:
+      - to: ${yq(recipientsList)}
+        send_resolved: false
+        headers:
+          Subject: '${SSH_SESSION.subject}'
 
 inhibit_rules:
   - source_matchers:
@@ -541,6 +573,7 @@ module.exports = {
   KUBERNETES_COMMANDS,
   KUBERNETES_TEXT,
   WEEKLY_TEST,
+  SSH_SESSION,
   MIN_ALERTMANAGER,
   // Tests only: what the last write or reload gave is forgotten.
   _forgetOutcome() { lastOutcome = null; },

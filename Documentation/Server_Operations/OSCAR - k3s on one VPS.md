@@ -1122,7 +1122,11 @@ What differs from the VPS:
   for it, `oscar.alert-chain`, is not installed here. Nor is
   `oscar.host-check`, the group of the daily check of a Docker host
   (*Server Admin Guide*, 13.15), nor `oscar.run-destinations`, which reads
-  one of that check's lines (13.19): a cluster has no such check. Prometheus reads
+  one of that check's lines (13.19), nor `oscar.host-sessions`, the e-mail for
+  each session opened over SSH on a Docker host (13.25): a cluster has no
+  such check, and the script that reads the sessions is not installed on this
+  machine. Its sessions are read by hand, as on the simulator's host
+  (*OSCAR - Server Hardening*, 3.7). Prometheus reads
   Loki's own figures (job `loki`). Alloy, which a Docker host's Prometheus
   reads, shows its figures to its own pod only here: the chart's
   `KubePodNotReady` and `KubePodCrashLooping` watch its pod. These alerts

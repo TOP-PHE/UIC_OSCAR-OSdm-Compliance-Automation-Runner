@@ -1,0 +1,287 @@
+# Copyright [2027] [International Union of Railways (UIC)]
+# Licensed under the Apache License, Version 2.0
+#
+# Unit tests of the alert rules on the sessions opened over SSH on a Docker
+# host (#1818), for Prometheus's own tool:
+#   promtool test rules OSCAR_Deploy/prometheus/tests/host-sessions.test.yml
+# OSCAR_Deploy/kubernetes/ci/alert-rules.sh runs it in CI with the others of
+# this folder, with the Prometheus image docker-compose.metrics.yml pins. The
+# rules are those of ../alerts/oscar-alerts.yml, group oscar.host-sessions:
+# for each, a case in which it fires and cases in which it does not.
+#
+# promtool compares an alert's labels and annotations whole: the annotations
+# here are the rules' own, with the labels of the session in the places the
+# rule names them (Oscar_Server/tests/unit/host-sessions-alerts.test.js fails
+# when they differ). An alert of a session carries the session: every label
+# of its series. A label without a value is no label: a session signed in
+# without a key has neither `key` nor `key_name`.
+#
+# The addresses are of the ranges reserved for documents, and the key is no
+# key.
+
+rule_files:
+  - ../alerts/oscar-alerts.yml
+
+evaluation_interval: 30s
+
+tests:
+  - name: "the journal is read and no session was opened: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_host_ssh_sessions_reported{job="oscar-server", instance="oscar:3001"}'
+        values: '1x60'
+      - series: 'oscar_host_ssh_sessions_last_read_timestamp_seconds{job="oscar-server", instance="oscar:3001"}'
+        values: '0+60x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OscarHostSshSessionOpened
+      - eval_time: 30m
+        alertname: OscarHostSshSessionsNotRead
+
+  - name: "a session a person opened: one alert that carries the session, from the first evaluation, for as long as the server tells it and a quarter of an hour more"
+    interval: 1m
+    input_series:
+      - series: 'oscar_host_ssh_session_opened{job="oscar-server", instance="oscar:3001", account="ubuntu", method="publickey", key="ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", key_name="laptop", from="192.0.2.7", opened="2027-01-01T10:00:00Z"}'
+        values: '_x5 1x360'
+    alert_rule_test:
+      - eval_time: 4m30s
+        alertname: OscarHostSshSessionOpened
+      - eval_time: 5m
+        alertname: OscarHostSshSessionOpened
+        exp_alerts:
+          - exp_labels:
+              severity: notice
+              job: oscar-server
+              instance: "oscar:3001"
+              account: ubuntu
+              method: publickey
+              key: "ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              key_name: "laptop"
+              from: "192.0.2.7"
+              opened: "2027-01-01T10:00:00Z"
+            exp_annotations:
+              summary: "A session was opened over SSH on the host: ubuntu from 192.0.2.7"
+              description: "sshd accepted a session on the machine that runs OSCAR. Account: ubuntu. Signed in by: publickey. Key: ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, named laptop in the account's authorized keys. From: 192.0.2.7. Opened at: 2027-01-01T10:00:00Z (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+      - eval_time: 366m
+        alertname: OscarHostSshSessionOpened
+        exp_alerts:
+          - exp_labels:
+              severity: notice
+              job: oscar-server
+              instance: "oscar:3001"
+              account: ubuntu
+              method: publickey
+              key: "ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              key_name: "laptop"
+              from: "192.0.2.7"
+              opened: "2027-01-01T10:00:00Z"
+            exp_annotations:
+              summary: "A session was opened over SSH on the host: ubuntu from 192.0.2.7"
+              description: "sshd accepted a session on the machine that runs OSCAR. Account: ubuntu. Signed in by: publickey. Key: ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, named laptop in the account's authorized keys. From: 192.0.2.7. Opened at: 2027-01-01T10:00:00Z (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+      - eval_time: 379m30s
+        alertname: OscarHostSshSessionOpened
+        exp_alerts:
+          - exp_labels:
+              severity: notice
+              job: oscar-server
+              instance: "oscar:3001"
+              account: ubuntu
+              method: publickey
+              key: "ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              key_name: "laptop"
+              from: "192.0.2.7"
+              opened: "2027-01-01T10:00:00Z"
+            exp_annotations:
+              summary: "A session was opened over SSH on the host: ubuntu from 192.0.2.7"
+              description: "sshd accepted a session on the machine that runs OSCAR. Account: ubuntu. Signed in by: publickey. Key: ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, named laptop in the account's authorized keys. From: 192.0.2.7. Opened at: 2027-01-01T10:00:00Z (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+      - eval_time: 380m
+        alertname: OscarHostSshSessionOpened
+
+  - name: "a server that restarts, a scrape that fails: the alert of a session stays the one alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_host_ssh_session_opened{job="oscar-server", instance="oscar:3001", account="ubuntu", method="publickey", key="ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", key_name="laptop", from="192.0.2.7", opened="2027-01-01T10:00:00Z"}'
+        values: '1x10 stale _x8 1x10'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: OscarHostSshSessionOpened
+        exp_alerts:
+          - exp_labels:
+              severity: notice
+              job: oscar-server
+              instance: "oscar:3001"
+              account: ubuntu
+              method: publickey
+              key: "ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              key_name: "laptop"
+              from: "192.0.2.7"
+              opened: "2027-01-01T10:00:00Z"
+            exp_annotations:
+              summary: "A session was opened over SSH on the host: ubuntu from 192.0.2.7"
+              description: "sshd accepted a session on the machine that runs OSCAR. Account: ubuntu. Signed in by: publickey. Key: ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, named laptop in the account's authorized keys. From: 192.0.2.7. Opened at: 2027-01-01T10:00:00Z (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+      - eval_time: 15m
+        alertname: OscarHostSshSessionOpened
+        exp_alerts:
+          - exp_labels:
+              severity: notice
+              job: oscar-server
+              instance: "oscar:3001"
+              account: ubuntu
+              method: publickey
+              key: "ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              key_name: "laptop"
+              from: "192.0.2.7"
+              opened: "2027-01-01T10:00:00Z"
+            exp_annotations:
+              summary: "A session was opened over SSH on the host: ubuntu from 192.0.2.7"
+              description: "sshd accepted a session on the machine that runs OSCAR. Account: ubuntu. Signed in by: publickey. Key: ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, named laptop in the account's authorized keys. From: 192.0.2.7. Opened at: 2027-01-01T10:00:00Z (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+      - eval_time: 19m30s
+        alertname: OscarHostSshSessionOpened
+        exp_alerts:
+          - exp_labels:
+              severity: notice
+              job: oscar-server
+              instance: "oscar:3001"
+              account: ubuntu
+              method: publickey
+              key: "ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              key_name: "laptop"
+              from: "192.0.2.7"
+              opened: "2027-01-01T10:00:00Z"
+            exp_annotations:
+              summary: "A session was opened over SSH on the host: ubuntu from 192.0.2.7"
+              description: "sshd accepted a session on the machine that runs OSCAR. Account: ubuntu. Signed in by: publickey. Key: ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, named laptop in the account's authorized keys. From: 192.0.2.7. Opened at: 2027-01-01T10:00:00Z (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+      - eval_time: 22m
+        alertname: OscarHostSshSessionOpened
+        exp_alerts:
+          - exp_labels:
+              severity: notice
+              job: oscar-server
+              instance: "oscar:3001"
+              account: ubuntu
+              method: publickey
+              key: "ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              key_name: "laptop"
+              from: "192.0.2.7"
+              opened: "2027-01-01T10:00:00Z"
+            exp_annotations:
+              summary: "A session was opened over SSH on the host: ubuntu from 192.0.2.7"
+              description: "sshd accepted a session on the machine that runs OSCAR. Account: ubuntu. Signed in by: publickey. Key: ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, named laptop in the account's authorized keys. From: 192.0.2.7. Opened at: 2027-01-01T10:00:00Z (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+
+  - name: "two sessions are two alerts; a session signed in without a key says so"
+    interval: 1m
+    input_series:
+      - series: 'oscar_host_ssh_session_opened{job="oscar-server", instance="oscar:3001", account="ubuntu", method="publickey", key="ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", key_name="laptop", from="2001:db8::7", opened="2027-01-01T10:02:00Z"}'
+        values: '1x30'
+      - series: 'oscar_host_ssh_session_opened{job="oscar-server", instance="oscar:3001", account="admin", method="password", key="", key_name="", from="192.0.2.9", opened="2027-01-01T11:00:00Z"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OscarHostSshSessionOpened
+        exp_alerts:
+          - exp_labels:
+              severity: notice
+              job: oscar-server
+              instance: "oscar:3001"
+              account: ubuntu
+              method: publickey
+              key: "ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              key_name: "laptop"
+              from: "2001:db8::7"
+              opened: "2027-01-01T10:02:00Z"
+            exp_annotations:
+              summary: "A session was opened over SSH on the host: ubuntu from 2001:db8::7"
+              description: "sshd accepted a session on the machine that runs OSCAR. Account: ubuntu. Signed in by: publickey. Key: ED25519 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, named laptop in the account's authorized keys. From: 2001:db8::7. Opened at: 2027-01-01T10:02:00Z (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+          - exp_labels:
+              severity: notice
+              job: oscar-server
+              instance: "oscar:3001"
+              account: admin
+              method: password
+              from: "192.0.2.9"
+              opened: "2027-01-01T11:00:00Z"
+            exp_annotations:
+              summary: "A session was opened over SSH on the host: admin from 192.0.2.9"
+              description: "sshd accepted a session on the machine that runs OSCAR. Account: admin. Signed in by: password. Key: none. From: 192.0.2.9. Opened at: 2027-01-01T11:00:00Z (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+
+  - name: "the file is there and is no longer written: the alert comes twenty minutes after the last reading, and goes with the next one"
+    interval: 1m
+    input_series:
+      - series: 'oscar_host_ssh_sessions_reported{job="oscar-server", instance="oscar:3001"}'
+        values: '1x90'
+      - series: 'oscar_host_ssh_sessions_last_read_timestamp_seconds{job="oscar-server", instance="oscar:3001"}'
+        values: '0+60x10 600x49 3600+60x30'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: OscarHostSshSessionsNotRead
+      - eval_time: 32m
+        alertname: OscarHostSshSessionsNotRead
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "The sessions opened over SSH on the host are no longer read"
+              description: "A script of the host reads its journal every minute for the sessions opened over SSH and leaves what it read where the server reads it. Its file has not been written for a quarter of an hour: its timer is stopped, the journal could not be read, or the data folder could not be written. Until it runs again no e-mail says that a session was opened. On the host: systemctl status oscar-ssh-sessions.timer, then journalctl -t oscar-ssh-sessions."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+      - eval_time: 59m
+        alertname: OscarHostSshSessionsNotRead
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "The sessions opened over SSH on the host are no longer read"
+              description: "A script of the host reads its journal every minute for the sessions opened over SSH and leaves what it read where the server reads it. Its file has not been written for a quarter of an hour: its timer is stopped, the journal could not be read, or the data folder could not be written. Until it runs again no e-mail says that a session was opened. On the host: systemctl status oscar-ssh-sessions.timer, then journalctl -t oscar-ssh-sessions."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+      - eval_time: 62m
+        alertname: OscarHostSshSessionsNotRead
+
+  - name: "a file dated after now is not a reading: the alert comes"
+    interval: 1m
+    input_series:
+      - series: 'oscar_host_ssh_sessions_reported{job="oscar-server", instance="oscar:3001"}'
+        values: '1x4000'
+      - series: 'oscar_host_ssh_sessions_last_read_timestamp_seconds{job="oscar-server", instance="oscar:3001"}'
+        values: '0x4000'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OscarHostSshSessionsNotRead
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "The sessions opened over SSH on the host are no longer read"
+              description: "A script of the host reads its journal every minute for the sessions opened over SSH and leaves what it read where the server reads it. Its file has not been written for a quarter of an hour: its timer is stopped, the journal could not be read, or the data folder could not be written. Until it runs again no e-mail says that a session was opened. On the host: systemctl status oscar-ssh-sessions.timer, then journalctl -t oscar-ssh-sessions."
+              runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+
+  - name: "no file, the reading is not installed on this host: nothing fires here (the daily check's line says it)"
+    interval: 1m
+    input_series:
+      - series: 'oscar_host_ssh_sessions_reported{job="oscar-server", instance="oscar:3001"}'
+        values: '0x120'
+      - series: 'oscar_host_ssh_sessions_last_read_timestamp_seconds{job="oscar-server", instance="oscar:3001"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: OscarHostSshSessionsNotRead
+      - eval_time: 90m
+        alertname: OscarHostSshSessionOpened
+
+  - name: "a server that is not read says nothing: no series, no alert"
+    interval: 1m
+    input_series:
+      - series: 'up{job="oscar-server", instance="oscar:3001"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OscarHostSshSessionsNotRead
+      - eval_time: 30m
+        alertname: OscarHostSshSessionOpened

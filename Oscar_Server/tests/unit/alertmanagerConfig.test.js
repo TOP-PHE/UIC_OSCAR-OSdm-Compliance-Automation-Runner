@@ -98,10 +98,11 @@ describe('renderConfig — happy path', () => {
   test('joins recipients with comma in a single to: field (not multiple entries)', () => {
     const yaml = am.renderConfig();
     expect(yaml).toContain("'admin1@example.org, admin2@example.org'");
-    // Exactly one `- to:` line (the recipient list is comma-joined, not
-    // multiple list items)
-    const toLines = yaml.match(/^\s*- to:/gm) || [];
-    expect(toLines).toHaveLength(1);
+    // Exactly one `- to:` line a receiver that sends (the recipient list is
+    // comma-joined, not multiple list items): the alerts' and, since #1818,
+    // the one of the sessions opened over SSH, to the same recipients.
+    const toLines = yaml.match(/^\s*- to:.*$/gm) || [];
+    expect(toLines.map((line) => line.trim())).toEqual(["- to: 'admin1@example.org, admin2@example.org'", "- to: 'admin1@example.org, admin2@example.org'"]);
   });
 
   test('repeat_interval honors ALERT_REPEAT_CRITICAL and ALERT_REPEAT_WARNING', () => {
@@ -268,7 +269,7 @@ describe('renderConfig — happy path', () => {
     const jsYaml = require('js-yaml');
     const cfg = jsYaml.load(am.renderConfig());
     const routes = cfg.route.routes;
-    expect(routes).toHaveLength(4);
+    expect(routes).toHaveLength(5);
     expect(routes[0]).toEqual({ matchers: ['alertname = "InfoInhibitor"'], receiver: 'null' });
     expect(routes[1]).toEqual({
       matchers: ['alertname =~ "OscarAlertingHeartbeat|Watchdog"'],
@@ -276,8 +277,16 @@ describe('renderConfig — happy path', () => {
       active_time_intervals: ['oscar-weekly-test'],
       repeat_interval: '2h',
     });
-    expect(routes[2]).toEqual({ matchers: ['severity = "info"'], receiver: 'null' });
-    expect(routes[3]).toEqual({ matchers: ['severity = "critical"'], receiver: 'oscar-admins', repeat_interval: '1h' });
+    // #1818: a session opened over SSH, before the routes by severity.
+    expect(routes[2]).toEqual({
+      matchers: ['alertname = "OscarHostSshSessionOpened"'],
+      receiver: 'oscar-admins-sessions',
+      group_by: ['alertname', 'account', 'key', 'from', 'opened'],
+      group_wait: '10s',
+      repeat_interval: '48h',
+    });
+    expect(routes[3]).toEqual({ matchers: ['severity = "info"'], receiver: 'null' });
+    expect(routes[4]).toEqual({ matchers: ['severity = "critical"'], receiver: 'oscar-admins', repeat_interval: '1h' });
     expect(cfg.time_intervals).toEqual([{
       name: 'oscar-weekly-test',
       time_intervals: [{ weekdays: ['monday'], times: [{ start_time: '08:00', end_time: '09:00' }] }],
@@ -286,9 +295,9 @@ describe('renderConfig — happy path', () => {
     expect(cfg.route.receiver).toBe('oscar-admins');
     // The recipients and the repeat intervals of the alerts are as before.
     expect(cfg.route.repeat_interval).toBe('4h');
-    expect(cfg.receivers.map(r => r.name)).toEqual(['null', 'oscar-admins']);
+    expect(cfg.receivers.map(r => r.name)).toEqual(['null', 'oscar-admins', 'oscar-admins-sessions']);
     const example = jsYaml.load(fs.readFileSync(path.join(__dirname, '../../../OSCAR_Deploy/kubernetes/monitoring/alertmanager.yaml.example'), 'utf8'));
-    expect(routes.slice(0, 3)).toEqual(example.route.routes.slice(0, 3));
+    expect(routes.slice(0, 4)).toEqual(example.route.routes.slice(0, 4));
     expect(cfg.time_intervals).toEqual(example.time_intervals);
     expect(cfg.inhibit_rules).toEqual(example.inhibit_rules);
   });
@@ -303,12 +312,57 @@ describe('renderConfig — happy path', () => {
     expect(weekly.active_time_intervals).toEqual([am.WEEKLY_TEST.interval]);
     expect(weekly.repeat_interval).toBe(am.WEEKLY_TEST.repeat);
     expect(cfg.route.repeat_interval).toBe('12h');
-    expect(cfg.route.routes[3].repeat_interval).toBe('30m');
+    expect(cfg.route.routes.find(r => r.matchers[0] === 'severity = "critical"').repeat_interval).toBe('30m');
     expect(am.WEEKLY_TEST).toEqual({
       interval: 'oscar-weekly-test', alerts: ['OscarAlertingHeartbeat', 'Watchdog'],
       weekday: 'monday', start: '08:00', end: '09:00', repeat: '2h',
     });
     expect(Object.isFrozen(am.WEEKLY_TEST)).toBe(true);
+  });
+
+  // #1818: one e-mail a session opened over SSH, and no second one.
+  test('the route of a session opened over SSH follows SSH_SESSION, whatever the repeat intervals of Server Config', () => {
+    const jsYaml = require('js-yaml');
+    setConfig('ALERT_REPEAT_CRITICAL', '30m');
+    setConfig('ALERT_REPEAT_WARNING',  '12h');
+    const cfg = jsYaml.load(am.renderConfig());
+    const route = cfg.route.routes.find(r => r.receiver === am.SSH_SESSION.receiver);
+    expect(route).toEqual({
+      matchers: [`alertname = "${am.SSH_SESSION.alert}"`], receiver: am.SSH_SESSION.receiver,
+      group_by: [...am.SSH_SESSION.groupBy], group_wait: am.SSH_SESSION.wait, repeat_interval: am.SSH_SESSION.repeat,
+    });
+    expect(am.SSH_SESSION).toEqual({
+      alert: 'OscarHostSshSessionOpened', receiver: 'oscar-admins-sessions',
+      groupBy: ['alertname', 'account', 'key', 'from', 'opened'], wait: '10s', repeat: '48h',
+      subject: '[OSCAR] SSH session opened: {{ .GroupLabels.account }} from {{ .GroupLabels.from }}',
+    });
+    expect(Object.isFrozen(am.SSH_SESSION)).toBe(true);
+    expect(Object.isFrozen(am.SSH_SESSION.groupBy)).toBe(true);
+    // Before the routes by severity: a session is never held back with the
+    // alerts of its severity, nor sent to the receiver that sends nothing.
+    const order = cfg.route.routes.map(r => r.matchers[0]);
+    expect(order.indexOf(`alertname = "${am.SSH_SESSION.alert}"`)).toBeLessThan(order.indexOf('severity = "info"'));
+    // What the subject names are labels the route groups by: a label it does
+    // not group by has no value there.
+    for (const [, label] of am.SSH_SESSION.subject.matchAll(/\.GroupLabels\.([a-z_]+)/g)) expect(am.SSH_SESSION.groupBy).toContain(label);
+  });
+
+  test('its receiver sends to the alert recipients, once: nothing when the alert ends', () => {
+    const jsYaml = require('js-yaml');
+    const cfg = jsYaml.load(am.renderConfig());
+    const alerts = cfg.receivers.find(r => r.name === 'oscar-admins');
+    const sessions = cfg.receivers.find(r => r.name === am.SSH_SESSION.receiver);
+    expect(sessions.email_configs).toEqual([{
+      to: 'admin1@example.org, admin2@example.org', send_resolved: false, headers: { Subject: am.SSH_SESSION.subject },
+    }]);
+    expect(sessions.email_configs[0].to).toBe(alerts.email_configs[0].to);
+    expect(alerts.email_configs[0].send_resolved).toBe(true);
+    // The repeat interval is longer than an alert of a session lasts (six
+    // hours told by the server and a quarter of an hour kept by the rule),
+    // and shorter than the five days Alertmanager remembers what it sent.
+    const hours = Number(am.SSH_SESSION.repeat.replace(/h$/, ''));
+    expect(hours).toBeGreaterThan(require('../../src/utils/hostSessions').TOLD_FOR_S / 3600 + 1);
+    expect(hours).toBeLessThan(120);
   });
 });
 

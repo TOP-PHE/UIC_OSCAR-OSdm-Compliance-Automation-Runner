@@ -63,6 +63,14 @@ user.
 **Audit:** every `sudo` command is logged to `/var/log/auth.log`. Once a
 quarter, logs are reviewed for unexpected activity.
 
+**Every session is told (#1818).** On a Docker host where the reading is
+installed, each session opened over SSH ends in an e-mail to the recipients
+of the alerts: the account, the key by its fingerprint and its name, the
+address and the time. The sessions of a Tier A operator too: an e-mail for a
+session nobody opened is seen only if every session has one. The sessions of
+a promotion, told apart by the deploy key, send none and are counted
+(*OSCAR - Server Admin Guide*, 13.25). A session nobody opened: § 5.6.
+
 ### 2.2 Tier B — Platform Administrator (OSCAR admin UI)
 
 Holds the `administrator` role in OSCAR's user table. Can manage users,
@@ -415,6 +423,38 @@ If any of the four long-lived secrets is suspected leaked:
 - SMTP key → SEV-2, rotate in Brevo + write the new key in the server's
   environment (§ 3.4)
 
+### 5.6 A session on the host that nobody opened (#1818)
+
+An e-mail *SSH session opened* (*OSCAR - Server Admin Guide*, 13.25) that
+no Tier A operator answers for is **SEV-1** until it is explained: whoever
+holds a session of an account that can use `sudo` or Docker can read what
+the machine holds.
+
+1. **Ask first** — the other Tier A operator, by the incident channel
+   (§ 5.2). Most such e-mails end here.
+2. **Look, and keep what you see** — on the host:
+   `sudo /usr/local/sbin/oscar-ssh-sessions show`, `who`, `last -n 20`, and
+   the journal of that time. Copy them to read-only storage (§ 6.3) before
+   anything is changed.
+3. **Close the way in** — take the key's line out of the account's
+   authorized keys, then end the session. The e-mail gives the key's
+   fingerprint and the name its line has.
+4. **Read what changed** — run the daily check of the host by hand
+   (*Server Admin Guide*, 13.15): its lines `checkout`, `scripts`,
+   `containers`, `ssh` and `firewall` say what is no longer as the release
+   published it. Read the audit log of OSCAR for the same hours.
+5. **Treat what the machine holds as read** — `ENCRYPTION_KEY` (§ 3.2),
+   `JWT_SECRET` (§ 3.3), the SMTP key (§ 3.4), the deploy key
+   (*OSCAR - Server Hardening*, 3.6) and the backups' key (§ 4.3): replace
+   each. Where the session had root and what it did cannot be told, it is
+   the *host compromise* of § 5.4: a new machine.
+6. **Communicate** as in § 5.4, step 5.
+
+Refused attempts are not incidents and send no e-mail: fail2ban's `sshd`
+jail answers them, the daily check says that it is in service, and the
+Admin Dashboard shows how many were refused and how many addresses were
+banned since the check's pass before.
+
 ---
 
 ## 6. Audit and Compliance
@@ -426,6 +466,10 @@ If any of the four long-lived secrets is suspected leaked:
   admin-config change
 - **Host system log** (`/var/log/auth.log`, `journalctl`) — every SSH
   connection, every `sudo` command
+- **Sessions opened over SSH** (#1818; `sudo /usr/local/sbin/oscar-ssh-sessions show` on a
+  Docker host where the reading is installed) — each session sshd accepted
+  in the last 30 days, a person's or a promotion's; a person's is also sent
+  by e-mail as it is read
 - **Container logs** (Loki since v1.7, sent by Alloy since #1698) — OSCAR stdout /
   stderr, all dependent containers, indefinite retention by default
 - **Deployments** (`journalctl -t oscar-deploy`) — every checkout move and
@@ -437,6 +481,8 @@ If any of the four long-lived secrets is suspected leaked:
 |---|---|---|
 | Weekly | Open issues + open security alerts on the repo | Primary Tier A |
 | Monthly | OSCAR admin and certifier user list (revoke inactive) | Primary Tier A |
+| As received | The e-mail of each session opened over SSH on the host (§ 2.1): is it one of ours? | Both Tier A |
+| Weekly | Admin Dashboard, card *This host*: the lines `sessions` and `fail2ban`, and the attempts refused | Primary Tier A |
 | Quarterly | Host `auth.log` for unexpected sessions / sudo | Primary Tier A |
 | Quarterly | Backup integrity (decrypt + restore to test VPS) | Primary Tier A |
 | Half-yearly | Tier B admin list + this policy itself | UIC IT contact |
@@ -686,6 +732,7 @@ When something happens, which doc to open first:
 |---|---|---|
 | 2026-05-15 | Initial issue. Captures policy state after issue #60 Phases 1–3 land. Worked example from same-day v19 migration outage included. | Patrick Heuguet |
 | 2026-10-18 | § 7.1 outbound calls to company-chosen addresses (accepted SSRF findings, points for the penetration test) and § 7.2 what the AI analysis sends. | Patrick Heuguet |
+| 2027-01-01 | § 2.1 every session opened over SSH on the host is told by e-mail; § 5.6 a session nobody opened; § 6.1 and § 6.2 the list of sessions and its reviews (#1818). | Maintainer |
 
 This policy is reviewed half-yearly (§ 6.2). Substantive changes are
 recorded above with rationale.

@@ -171,7 +171,7 @@ describe('no script of the repository keeps something of its own in a variable b
   test('the daily check of a host names its lines CHECK_LINES, and reads LINES nowhere', () => {
     const text = fs.readFileSync(path.join(REPO_ROOT, 'OSCAR_Deploy', 'scripts', 'oscar-host-check.sh'), 'utf8');
     const code = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-    expect(code).toMatch(/^CHECK_LINES="[a-z ]+"$/m);
+    expect(code).toMatch(/^CHECK_LINES="[a-z0-9 ]+"$/m);
     expect(code).not.toMatch(/(?<![A-Za-z_])LINES(?![A-Za-z_])/);
     expect(code).not.toMatch(/(?<![A-Za-z_])COLUMNS(?![A-Za-z_])/);
   });

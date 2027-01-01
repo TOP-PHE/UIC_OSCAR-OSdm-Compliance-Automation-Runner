@@ -388,8 +388,40 @@ describe('the weekly test e-mail (the configuration the server writes for Alertm
     expect(config.receivers.find((r) => r.name === 'null')).toEqual({ name: 'null' });
   });
 
+  // #1818: a session opened over SSH is told once, by a route and a receiver of its own.
+  test('a session opened over SSH has its own route, at any hour, and is mailed once; the alert on its reading is mailed like any alert', () => {
+    const session = [...ruleFile.groups].flatMap((g) => g.rules).find((r) => r.alert === am.SSH_SESSION.alert);
+    expect(session.labels).toEqual({ severity: 'notice' });
+    const labels = { alertname: session.alert, ...session.labels, account: 'ubuntu', from: '192.0.2.7', opened: '2027-01-01T10:00:00Z' };
+    expect(routeOf(config, labels)).toEqual({ receiver: 'oscar-admins-sessions', repeat: '48h', active: [], muted: [] });
+    // Whatever severity it carries: its name alone decides.
+    for (const severity of ['info', 'critical', 'warning', 'none']) {
+      expect([severity, routeOf(config, { ...labels, severity }).receiver]).toEqual([severity, 'oscar-admins-sessions']);
+    }
+    // Its name alone: a longer name is another alert.
+    expect(routeOf(config, { alertname: 'OscarHostSshSessionsNotRead', severity: 'warning' })).toEqual({ receiver: 'oscar-admins', repeat: '4h', active: [], muted: [] });
+    expect(routeOf(config, { alertname: `${session.alert}Twice`, severity: 'notice' }).receiver).toBe('oscar-admins');
+    // One group a session: every label the route groups by is one the rule's series carries, and together they name one session.
+    const route = config.route.routes.find((r) => r.receiver === 'oscar-admins-sessions');
+    const metrics = require('../../src/utils/metrics');
+    for (const label of route.group_by.filter((l) => l !== 'alertname')) expect(metrics.HOST_SESSION_LABELS).toContain(label);
+    expect(route.group_by).toEqual(expect.arrayContaining(['account', 'from', 'opened']));
+    // The receiver sends to the same recipients, and nothing when the alert ends.
+    const receiver = config.receivers.find((r) => r.name === 'oscar-admins-sessions');
+    expect(receiver.email_configs).toHaveLength(1);
+    expect(receiver.email_configs[0]).toMatchObject({ to: 'admin1@example.org, admin2@example.org', send_resolved: false });
+    // No inhibition names it: no other alert holds its e-mail back.
+    for (const rule of config.inhibit_rules) expect(JSON.stringify(rule)).not.toContain('notice');
+    // Mailed again only after longer than the alert lasts, and within what Alertmanager remembers (120 h).
+    const lasts = require('../../src/utils/hostSessions').TOLD_FOR_S + 15 * 60;
+    expect(seconds(route.repeat_interval)).toBeGreaterThan(lasts);
+    expect(seconds(route.repeat_interval)).toBeLessThan(120 * 3600);
+    expect(session.expr).toContain('[15m]');
+    expect(session.for).toBeUndefined();
+  });
+
   test('every other alert goes where it went, at any hour: critical each hour, the others every four', () => {
-    const everyRule = [...ruleFile.groups, ...simulatorRules.groups].flatMap((g) => g.rules).filter((r) => r.alert && r.alert !== HEARTBEAT);
+    const everyRule = [...ruleFile.groups, ...simulatorRules.groups].flatMap((g) => g.rules).filter((r) => r.alert && r.alert !== HEARTBEAT && r.alert !== am.SSH_SESSION.alert);
     expect(everyRule.length).toBeGreaterThan(20);
     for (const rule of everyRule) {
       const route = routeOf(config, { alertname: rule.alert, ...rule.labels });
@@ -446,7 +478,7 @@ describe('the rules\' unit tests for Prometheus\'s own tool (prometheus/tests)',
     const named = path.resolve(path.dirname(path.join(REPO_ROOT, UNIT_TESTS)), unitTests.rule_files[0]);
     expect(named).toBe(path.join(REPO_ROOT, RULES_FILE));
     expect(Object.keys(unitTests).sort()).toEqual(['evaluation_interval', 'rule_files', 'tests']);
-    expect(fs.readdirSync(path.join(REPO_ROOT, 'OSCAR_Deploy/prometheus/tests'))).toEqual(['alert-chain.test.yml', 'audit-trail.test.yml', 'collection-check.test.yml', 'host-check.test.yml', 'run-destinations.test.yml', 'runner-memory.test.yml', 'simulator-journal.test.yml']);
+    expect(fs.readdirSync(path.join(REPO_ROOT, 'OSCAR_Deploy/prometheus/tests'))).toEqual(['alert-chain.test.yml', 'audit-trail.test.yml', 'collection-check.test.yml', 'host-check.test.yml', 'host-sessions.test.yml', 'run-destinations.test.yml', 'runner-memory.test.yml', 'simulator-journal.test.yml']);
   });
 
   test('every alert has a case in which it fires, with the rule\'s own labels and words', () => {
@@ -611,6 +643,9 @@ describe('on the tools themselves, in CI (ci/alert-rules.sh)', () => {
       'goes_to null \'severity="info"\' alertname=KubeQuotaAlmostFull severity=info',
       'goes_to oscar-admins \'severity="critical"\' alertname=OscarServerDown severity=critical',
       'goes_to oscar-admins \'default-route  receiver: oscar-admins\' alertname=OscarLokiDown severity=warning',
+      // #1818
+      `goes_to ${am.SSH_SESSION.receiver} 'alertname="${am.SSH_SESSION.alert}"' alertname=${am.SSH_SESSION.alert} severity=notice account=ubuntu from=192.0.2.7`,
+      'goes_to oscar-admins \'default-route  receiver: oscar-admins\' alertname=OscarHostSshSessionsNotRead severity=warning',
     ]);
   });
 

@@ -119,7 +119,15 @@ describe('the chart (kube-prometheus-stack, by k3s\'s Helm controller)', () => {
     expect(example.route.routes[0]).toEqual({ matchers: ['alertname = "InfoInhibitor"'], receiver: 'null' });
     expect(example.route.routes[1]).toMatchObject({ matchers: ['alertname =~ "OscarAlertingHeartbeat|Watchdog"'], receiver: vps.route.receiver });
     expect(example.time_intervals).toEqual(vps.time_intervals);
-    expect(example.receivers.map(r => r.name)).toEqual(['null', vps.route.receiver]);
+    // #1818: the route and the receiver of a session opened over SSH on a
+    // Docker host are in both examples, as in the file the server renders for
+    // either. A cluster has no rule that gives such an alert: the route
+    // matches nothing there.
+    expect(example.receivers.map(r => r.name)).toEqual(['null', vps.route.receiver, 'oscar-admins-sessions']);
+    const ofSessions = (file) => file.route.routes.filter(r => r.receiver === 'oscar-admins-sessions');
+    expect(ofSessions(example)).toHaveLength(1);
+    expect(ofSessions(example)).toEqual(ofSessions(vps));
+    expect(example.route.routes[2].matchers).toEqual(['alertname = "OscarHostSshSessionOpened"']);
   });
 
   test('the machine\'s exporter, on the host\'s network, answers Prometheus\'s account only', () => {
@@ -438,7 +446,9 @@ describe('what OSCAR adds (monitoring/oscar)', () => {
     // nothing there, and its heartbeat would be a second weekly e-mail.
     // #1670: so is the group of the daily check of a host. A cluster has no
     // such check: there "the check has not run" would fire for ever.
-    expect(generator.DOCKER_HOST_GROUPS).toEqual(['oscar.alert-chain', 'oscar.host-check', 'oscar.run-destinations']);
+    // #1818: and the group of the sessions opened over SSH on the host. A
+    // cluster's nodes are its operator's: nothing of OSCAR's reads them.
+    expect(generator.DOCKER_HOST_GROUPS).toEqual(['oscar.alert-chain', 'oscar.host-check', 'oscar.run-destinations', 'oscar.host-sessions']);
     const vpsGroups = yaml.load(read('OSCAR_Deploy/prometheus/alerts/oscar-alerts.yml')).groups.map(g => g.name);
     for (const name of generator.DOCKER_HOST_GROUPS) expect(vpsGroups).toContain(name);
     const clusterGroupNames = rules.flatMap(r => r.spec.groups.map(g => g.name));
