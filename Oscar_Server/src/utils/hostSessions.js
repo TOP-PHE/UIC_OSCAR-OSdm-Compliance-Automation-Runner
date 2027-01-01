@@ -43,7 +43,7 @@ const AHEAD_S = 3600;
 
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const FORMS = Object.freeze({
-  account:  /^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$/,
+  account:  /^\w[\w.@-]{0,63}$/,
   method:   /^[a-z][a-z/-]{0,39}$/,
   key:      /^[A-Z0-9-]{2,40} SHA256:[A-Za-z0-9+/]{43}$/,
   key_name: /^[A-Za-z0-9][A-Za-z0-9@._+-]{0,63}$/,

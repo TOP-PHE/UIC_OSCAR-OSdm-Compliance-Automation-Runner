@@ -114,14 +114,12 @@ function hcCounted(view) {
   if (attempts) {
     notes.push('Attempts to sign in over SSH that fail2ban refused, and addresses it banned, since '
       + (attempts.since ? drWhen(attempts.since) : 'fail2ban was last started') + '.');
-    items.push(['SSH attempts refused', String(attempts.refused), '']);
-    items.push(['Addresses banned', String(attempts.banned), '']);
+    items.push(['SSH attempts refused', String(attempts.refused), ''], ['Addresses banned', String(attempts.banned), '']);
   }
   if (sessions) {
     notes.push('Sessions opened over SSH since ' + (sessions.since ? drWhen(sessions.since) : 'the check before')
       + ': each session of a person sent an e-mail to the alert recipients, a session of a promotion sends none.');
-    items.push(['SSH sessions of a person', String(sessions.persons), '']);
-    items.push(['SSH sessions of a promotion', String(sessions.promotions), '']);
+    items.push(['SSH sessions of a person', String(sessions.persons), ''], ['SSH sessions of a promotion', String(sessions.promotions), '']);
   }
   return { notes: notes, items: items };
 }

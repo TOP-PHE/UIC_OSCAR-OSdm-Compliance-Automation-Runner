@@ -454,7 +454,8 @@ describe('oscar-ssh-sessions.sh, run', () => {
     expect(log('unexpected.log')).toEqual([]);
     // Whatever the files of the shell that starts it are made with.
     fs.rmSync(resultFile());
-    const strict = spawnSync('bash', ['-c', 'umask 077 && exec bash "$0" pass', sh(SCRIPT)], { encoding: 'utf8', env: envOf() });
+    put(path.join(root, 'strict.sh'), 'umask 077\nexec bash "$1" pass\n');
+    const strict = spawnSync('bash', [sh(path.join(root, 'strict.sh')), sh(SCRIPT)], { encoding: 'utf8', env: envOf() });
     expect([strict.status, strict.stderr]).toEqual([0, '']);
     if (process.platform !== 'win32') expect(fs.statSync(resultFile()).mode & 0o777).toBe(0o644);
   });
