@@ -497,6 +497,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - Each of the pods' resolvers must answer the machine
   - On one machine k3s elects no leader
   - The nodes' own addresses are closed to the run pods by `apply-runs.sh`, not by `runs/` alone
+  - `kubectl wait --all` waits for the objects there are: with none it ends at once, so what something else has just started is looked for first
   - The probe of what a run pod reaches answers what its tries say once the pod is in the node's rules: those of the second half of its time.
   - Pod mode holds about one run per vCPU
   - The k3s overlay has kept run pods on; the base and the other overlays leave them off

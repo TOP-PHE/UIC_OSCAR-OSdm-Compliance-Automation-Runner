@@ -609,6 +609,17 @@ jobs:
           mkdir -p ~/.kube
           sudo cp /etc/rancher/k3s/k3s.yaml ~/.kube/config
           sudo chown "$(id -u):$(id -g)" ~/.kube/config
+          # k3s answers before its kubelet has registered the machine, and
+          # `kubectl wait --all` waits for the objects there are: with no Node
+          # yet it ends at once with "no matching resources found", and its
+          # three minutes are never used (seen on #1820). The Node is waited
+          # for first; the step fails by itself, saying why, when none came.
+          registered=no
+          for _ in $(seq 1 90); do
+            if [ -n "$(kubectl get nodes -o name 2> /dev/null)" ]; then registered=yes; break; fi
+            sleep 2
+          done
+          if [ "$registered" != yes ]; then echo "::error::k3s registered no Node within three minutes of its start."; exit 1; fi
           kubectl wait node --all --for=condition=Ready --timeout=180s
           docker save local/oscar:ci local/oscar-run:ci | sudo k3s ctr images import -
           # k3s installs its Traefik itself (a Helm job), with our values.

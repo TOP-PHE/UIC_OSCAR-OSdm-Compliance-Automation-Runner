@@ -935,6 +935,47 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     none passed (`kubernetes-monitoring.test.js`). A wait on something a
     chart has just made is written that way, never as a bare command under
     `set -e`.
+  - **`kubectl wait --all` waits for the objects there are: with none it
+    ends at once, so what something else has just started is looked for
+    first** (seen on #1820, 2027-01-01). The k3s job's install step ran
+    `kubectl wait node --all --for=condition=Ready --timeout=180s` right
+    after k3s's install. k3s answers before its kubelet has registered the
+    machine: the list of Nodes was empty, and kubectl ended with `error: no
+    matching resources found`, exit 1, 16 ms before the Node was made. The
+    time given is for a condition of objects that exist: it was never used.
+    The step had passed every run until then; no log says by how much.
+    The step now looks until `kubectl get nodes -o name` prints a line (90
+    looks, 2 s apart), fails by itself, saying why, when none came, and only
+    then waits for the condition. **The look reads what is listed, never
+    kubectl's status**: `kubectl get` of an empty list ends 0.
+    What is not that case, and was left: a `rollout status`, or a wait on a
+    named object, right after the `kubectl apply`, `create` or `set env`
+    that stored the object (it is there when that command returns, and
+    `rollout status` waits while the change has not been seen: "Waiting for
+    deployment spec update to be observed"); and the wait for the Node after
+    a restart of k3s (the conversion to etcd in the CI, the guide's section
+    9), where the Node is in the datastore from before. The case is an
+    object made later by something else (k3s's kubelet, a Helm job, an
+    operator): for Traefik's Deployment and the monitoring's workloads the
+    job already looked first. Not established: that k3s always makes
+    Traefik's CRDs before its Deployment. The wait for
+    `middlewares.traefik.io` runs after Traefik's rollout (45 to 51 s after
+    k3s's start in three runs, answered at once); if it fails one day, it is
+    #1776's case.
+    `k3s-node-wait.test.js` runs the step's own lines with stand-ins for
+    kubectl and sleep, and fails on the step of before. **A real kubectl is
+    tried without a cluster**: the binary of `dl.k8s.io`, checked against
+    its published `.sha256`, and an API server of a few lines of Node that
+    answers `/api`, `/apis`, `/api/v1` and the list and the watch of one
+    kind. kubectl 1.36 and 1.37 watch with `sendInitialEvents=true` and wait
+    for the bookmark that ends the list (annotation
+    `k8s.io/initial-events-end`): a stand-in that sends none leaves `kubectl
+    wait` waiting. Tried so, with the runner's kubectl (1.37.3) and the
+    pinned k3s's (1.36.6): the step of before (the error of #1820, after
+    about 50 ms), then the new lines with a Node that comes late, a server
+    that refuses at first, and no Node at all (the step's own error line
+    after three minutes). The guide asks `get nodes` by hand after the
+    install: its table says what *No resources found* means there.
   - **The probe of what a run pod reaches answers what its tries say once
     the pod is in the node's rules: those of the second half of its
     time.** A node takes a new pod's address into its rules a moment after
