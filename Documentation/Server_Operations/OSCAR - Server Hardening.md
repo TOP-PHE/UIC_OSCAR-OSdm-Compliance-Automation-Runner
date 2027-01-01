@@ -55,7 +55,11 @@ getent group sudo docker
 
 # Brute-force protection and security updates
 systemctl is-active fail2ban                       # active
+sudo fail2ban-client status sshd                   # the jail "sshd", with its counts
 cat /etc/apt/apt.conf.d/20auto-upgrades            # both values "1"
+
+# OSCAR host: each session opened over SSH is told by e-mail (3.7)
+systemctl is-active oscar-ssh-sessions.timer       # active
 
 # Containers that can reach the Docker socket (each is root on the host):
 # none since #1434
@@ -78,6 +82,17 @@ blocks nothing. Install it once, then the daily check again:
 
 ```bash
 sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-run-destinations.sh install
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
+```
+
+On the OSCAR host, each session opened over SSH can end in an e-mail to the
+recipients of the alerts, and the same daily check then says that this
+telling and fail2ban's `sshd` jail are in service (3.7; *Server Admin Guide*,
+13.25). Nothing of it is where a session is opened. Install it once, then
+the daily check again:
+
+```bash
+sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-ssh-sessions.sh install
 sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh install
 ```
 
@@ -172,6 +187,18 @@ sudo dpkg-reconfigure -plow unattended-upgrades    # answer Yes
 fail2ban's default `sshd` jail is enough once passwords are off: it keeps the
 logs readable and slows down scanning.
 
+On the OSCAR host the daily check says each morning that fail2ban is in
+service with that jail (its line `fail2ban`), and carries a figure: the
+attempts the jail counted as failed and the addresses it banned since the
+pass before. The Admin Dashboard shows it on the card *This host*. A refused
+attempt sends no e-mail, neither one nor a series of them: on a machine that
+answers on port 22 they come all day (*Server Admin Guide*, 13.25). What the
+jail holds now, on either host:
+
+```bash
+sudo fail2ban-client status sshd
+```
+
 ### 3.6 Deploy keys
 
 Each host has one deploy key, used by a GitHub workflow, and pinned in
@@ -195,6 +222,61 @@ the same `install -m 0755 -o root -g root …` line. The OSCAR script logs a
 The deploy account is in the `docker` group, which is root in practice: the
 pinned command is what keeps the key from being a root shell. Never add a
 deploy key without `command=`.
+
+On the OSCAR host the sessions of this key are told apart from a person's
+(3.7): they send no e-mail, and are listed and counted as a promotion's. A
+key is read as the deploy key when every line that holds it in the account's
+authorized keys gives it that one command, and beside it only options that
+narrow a session (`restrict` and the `no-…` options above, `from=`,
+`expiry-time=`). With anything else on its line, each of its sessions is
+told as a person's.
+
+### 3.7 Each session opened is told by e-mail (#1818)
+
+On the OSCAR host, a session opened over SSH ends in an e-mail to the
+recipients of the alerts: the account, the key by its fingerprint and the
+name its line has, the address it came from, and when. Your own sessions
+too. The machine reads, every minute, the lines sshd writes in its journal
+when it accepts a session; the server, a rule of Prometheus and Alertmanager
+send the e-mail, as for any alert.
+
+**A login never depends on it.** Nothing is added to sshd's or PAM's files
+and no program is started by a login: with the reading stopped or broken, a
+session opens as before and its e-mail is what is missing. The daily check
+then says so (its line `sessions`), and the alert
+`OscarHostSshSessionsNotRead` within twenty minutes.
+
+Look first (reads only), then install; each line can be run again:
+
+```bash
+OSCAR_DIR=/opt/OSCAR
+systemctl is-active oscar-ssh-sessions.timer
+sudo sshd -T | grep -i '^loglevel '                # INFO, sshd's default
+sudo "$OSCAR_DIR/OSCAR_Deploy/scripts/oscar-ssh-sessions.sh" install
+sudo "$OSCAR_DIR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh" install
+docker exec oscar-prometheus kill -HUP 1
+sudo /usr/local/sbin/oscar-ssh-sessions show
+```
+
+The last line lists the sessions read, the one you are in among them, each
+as a person's or a promotion's. *Server Admin Guide*, 13.25, has what the
+e-mail says, what each word of the check's line means, and what to do with
+an e-mail for a session nobody opened.
+
+**The simulator's host has no such e-mail.** It runs neither an OSCAR server
+nor an Alertmanager, and a second sender of e-mail is not installed on a
+host for this. What that host has is the settings of this page (keys only,
+the firewall, fail2ban) and its journal, read by hand with the lines of 3.1
+and:
+
+```bash
+sudo journalctl _UID=0 _COMM=sshd _COMM=sshd-session --since '30 days ago' --no-pager -o short-iso | grep ' Accepted '
+sudo fail2ban-client status sshd
+```
+
+**On a cluster** the nodes are the cluster operator's: who opens a session
+on a node, and who is told, is that operator's to set up
+(*OSCAR - Kubernetes and OpenShift Deployment Guide*).
 
 ## 4. What the compose files already do
 

@@ -52,6 +52,15 @@ route:
       receiver: oscar-admins
       active_time_intervals: ['oscar-weekly-test']
       repeat_interval: 2h
+    # A session opened over SSH on a Docker host (#1818). No rule of a
+    # cluster makes this alert (the nodes are the operator's): the route is
+    # here because the file is the one the server writes, route for route.
+    - matchers:
+        - alertname = "OscarHostSshSessionOpened"
+      receiver: oscar-admins-sessions
+      group_by: ['alertname', 'account', 'key', 'from', 'opened']
+      group_wait: 10s
+      repeat_interval: 48h
     # "info" alerts of the chart (a quota nearly full, CPU throttling) are seen
     # in Grafana, not mailed.
     - matchers:
@@ -70,6 +79,12 @@ receivers:
         send_resolved: true
         headers:
           Subject: '[OSCAR {{ .Status | toUpper }}] {{ .GroupLabels.alertname }}'
+  - name: oscar-admins-sessions
+    email_configs:
+      - to: 'oscar-admins@example.org'
+        send_resolved: false
+        headers:
+          Subject: '[OSCAR] SSH session opened: {{ .GroupLabels.account }} from {{ .GroupLabels.from }}'
 
 inhibit_rules:
   - source_matchers:

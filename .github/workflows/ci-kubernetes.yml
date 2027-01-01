@@ -51,6 +51,14 @@ on:
       - 'OSCAR_Deploy/alloy/**'
       - 'OSCAR_Deploy/scripts/oscar-autoheal*.sh'
       - 'Oscar_Server/src/api/routes/auth.js'
+      # The sessions opened over SSH on the host (job docker-host, #1818):
+      # the script that reads them, the daily check that says it is in
+      # service, and what the server reads and gives Prometheus.
+      - 'OSCAR_Deploy/scripts/oscar-ssh-sessions.sh'
+      - 'OSCAR_Deploy/scripts/oscar-host-check*.sh'
+      - 'Oscar_Server/src/utils/hostSessions.js'
+      - 'Oscar_Server/src/utils/hostCheck.js'
+      - 'Oscar_Server/src/utils/metrics.js'
       # The alert e-mail (ci/alert-mail.js, step 4 of ci/alert-rules.sh): the
       # file the server renders for Alertmanager, the mailer it is compared
       # with, and the stand-in mail server both send to.
@@ -91,6 +99,14 @@ on:
       - 'OSCAR_Deploy/alloy/**'
       - 'OSCAR_Deploy/scripts/oscar-autoheal*.sh'
       - 'Oscar_Server/src/api/routes/auth.js'
+      # The sessions opened over SSH on the host (job docker-host, #1818):
+      # the script that reads them, the daily check that says it is in
+      # service, and what the server reads and gives Prometheus.
+      - 'OSCAR_Deploy/scripts/oscar-ssh-sessions.sh'
+      - 'OSCAR_Deploy/scripts/oscar-host-check*.sh'
+      - 'Oscar_Server/src/utils/hostSessions.js'
+      - 'Oscar_Server/src/utils/hostCheck.js'
+      - 'Oscar_Server/src/utils/metrics.js'
       # The alert e-mail (ci/alert-mail.js, step 4 of ci/alert-rules.sh): the
       # file the server renders for Alertmanager, the mailer it is compared
       # with, and the stand-in mail server both send to.
@@ -1163,7 +1179,7 @@ jobs:
   docker-host:
     name: Docker host (the VPS's restarts and logs, no Docker socket in a container)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       # A small image with a shell, by digest, from Google's mirror of Docker
       # Hub (Docker Hub limits shared addresses).
@@ -1366,6 +1382,24 @@ jobs:
           stored=$(held "{container=\"oscar-loki\"} |= \"$noise\"")
           echo "Loki holds $kept lines of its own container, $stored of them about a refused deletion"
           test "$stored" -eq 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # What the server reads of the host, and the metrics it gives
+      # Prometheus, are the server's own code: its packages, and nothing of
+      # theirs is run at the installation.
+      - name: The server's packages
+        working-directory: Oscar_Server
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      # #1818: sshd, the journal, systemd's timer, fail2ban, Prometheus and
+      # Alertmanager are the real ones; the mail server is a stand-in on the
+      # loopback address, and nothing leaves the runner.
+      - name: A session opened over SSH ends in one e-mail, and a login does not depend on it (#1818)
+        run: bash OSCAR_Deploy/kubernetes/ci/host-sessions.sh
 
   kubescape:
     name: Kubescape and Trivy (manifests, Dockerfiles)

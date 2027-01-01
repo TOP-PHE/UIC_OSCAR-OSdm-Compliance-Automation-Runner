@@ -237,7 +237,11 @@ goes_to null 'severity="info"' alertname=KubeQuotaAlmostFull severity=info
 goes_to oscar-admins 'severity="critical"' alertname=OscarServerDown severity=critical
 goes_to oscar-admins 'severity="critical"' alertname=OscarAlertmanagerDown severity=critical
 goes_to oscar-admins 'default-route  receiver: oscar-admins' alertname=OscarLokiDown severity=warning
-echo "OK: amtool takes the configuration; the weekly test alert has its own route to the administrators"
+# #1818: a session opened over SSH has a route and a receiver of its own; the
+# alert that says the sessions are no longer read is mailed like any alert.
+goes_to oscar-admins-sessions 'alertname="OscarHostSshSessionOpened"' alertname=OscarHostSshSessionOpened severity=notice account=ubuntu from=192.0.2.7
+goes_to oscar-admins 'default-route  receiver: oscar-admins' alertname=OscarHostSshSessionsNotRead severity=warning
+echo "OK: amtool takes the configuration; the weekly test alert and a session opened over SSH have each a route of their own to the administrators"
 
 # ── 3. The services themselves ───────────────────────────────────────────────
 step "3. Alertmanager, Loki and Alloy as the compose file starts them, and Prometheus on prometheus.yml"

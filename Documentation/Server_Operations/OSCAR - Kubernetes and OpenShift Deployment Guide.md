@@ -773,6 +773,15 @@ Details to know:
 - Admin → Alerting's *Apply* writes an Alertmanager file on the VPS
   (`ALERTMANAGER_CONFIG_PATH`); on a cluster configure Alertmanager as your
   cluster does (on k3s: the Secret `oscar-alertmanager`).
+- The daily check of the host, and the e-mail for each session opened over
+  SSH (*OSCAR - Server Admin Guide*, 13.15 and 13.25; #1818): both are a
+  Docker host's, made of a script of that host and a file the server reads
+  beside its database. On a cluster the nodes are the cluster operator's:
+  who may open a session on a node, who is told of one, and what refuses
+  repeated attempts there are set up with the operator's own means. The
+  rules of the cluster hold neither group (`oscar.host-check`,
+  `oscar.host-sessions`), and the Admin Dashboard does not show the card
+  *This host*.
 
 ## 12. Troubleshooting
 

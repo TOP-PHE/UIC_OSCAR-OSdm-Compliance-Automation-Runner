@@ -486,3 +486,46 @@ groups:
           summary: "The runs' container connected to a destination OSCAR does not know"
           description: "On this host the kernel notes where the runs' container opens connections to, and the daily check of the host compares them with what OSCAR knows. In the last two days that container connected to at least one destination that is neither an endpoint or a token address a company registered, nor an endpoint a run of the last three days was sent to, nor a resolver of this host. A run reaches its provider and nothing else: look at it today. On the host, 'sudo oscar-run-destinations show' lists the destinations noted and marks those NOT KNOWN. The alert goes with the first daily check that finds none: two days after the last connection, or once the destination was looked into and taken out with 'oscar-run-destinations forget'."
           runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1319-where-the-runs-container-connects-to-1685"
+
+  # ── The sessions opened over SSH on the host (#1818) ───────────────────────
+  # On a Docker host a script run by root every minute reads, in the host's
+  # journal, the sessions sshd accepted, and writes those a person opened
+  # where the server reads them (OSCAR_Deploy/scripts/oscar-ssh-sessions.sh).
+  # The server gives one series a session, for six hours. A session of a
+  # promotion (its key holds the deploy command alone) is not among them, and
+  # nothing here counts an attempt that was refused. A Docker host's only: the
+  # nodes of a cluster are their operator's (generate-rules.js leaves the
+  # group out).
+  - name: oscar.host-sessions
+    interval: 30s
+    rules:
+
+      - alert: OscarHostSshSessionOpened
+        # One alert a session: its labels are the session. The last value of
+        # the last quarter of an hour, so that a server that restarts, or a
+        # scrape that fails, does not end the alert and start it again: each
+        # start is an e-mail (Alertmanager's route sends one per alert, and
+        # nothing at its end).
+        expr: last_over_time(oscar_host_ssh_session_opened{job="oscar-server"}[15m]) == 1
+        labels:
+          severity: notice
+        annotations:
+          summary: "A session was opened over SSH on the host: {{ $labels.account }} from {{ $labels.from }}"
+          description: "sshd accepted a session on the machine that runs OSCAR. Account: {{ $labels.account }}. Signed in by: {{ $labels.method }}. Key: {{ if $labels.key }}{{ $labels.key }}{{ else }}none{{ end }}{{ if $labels.key_name }}, named {{ $labels.key_name }} in the account's authorized keys{{ end }}. From: {{ $labels.from }}. Opened at: {{ $labels.opened }} (UTC). One e-mail is sent for each session a person opens, yours included; a session of a promotion sends none. If this session is not one you know, the guide says what to look at first."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"
+
+      - alert: OscarHostSshSessionsNotRead
+        # The script writes its file every minute, with the instant it read
+        # the journal. While no file can be read the first gauge is 0 and
+        # nothing fires here: that the reading is not installed is the daily
+        # check's to say (its line `sessions`).
+        expr: >-
+          max(oscar_host_ssh_sessions_reported{job="oscar-server"}) == 1
+          and time() - max(oscar_host_ssh_sessions_last_read_timestamp_seconds{job="oscar-server"}) > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The sessions opened over SSH on the host are no longer read"
+          description: "A script of the host reads its journal every minute for the sessions opened over SSH and leaves what it read where the server reads it. Its file has not been written for a quarter of an hour: its timer is stopped, the journal could not be read, or the data folder could not be written. Until it runs again no e-mail says that a session was opened. On the host: systemctl status oscar-ssh-sessions.timer, then journalctl -t oscar-ssh-sessions."
+          runbook: "Documentation/Server_Operations/OSCAR - Server Admin Guide.md#1325-the-sessions-opened-over-ssh-on-the-host-1818"

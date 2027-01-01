@@ -6,8 +6,10 @@
 //        http://www.apache.org/licenses/LICENSE-2.0
 //
 // The Admin Dashboard's "This host" card (#1670): what the host's own daily
-// check last found (GET /v1/admin/host-check). Read only: the page has no
-// control, because the check is the machine's. Built with textContent:
+// check last found (GET /v1/admin/host-check), and what it counted since its
+// pass before of the attempts to sign in over SSH and of the sessions opened
+// (#1818). Read only: the page has no control, because the check is the
+// machine's. Built with textContent:
 // nothing the server answers is ever written as markup. Loaded after
 // admin-dashboard.js, whose drText() and drWhen() it uses. The words below
 // are pinned to the server's lists (utils/hostCheck.js) by
@@ -24,7 +26,9 @@ var HC_LINES = {
   ssh: 'SSH',
   firewall: 'Firewall',
   alerting: 'Alerting file',
-  destinations: 'Destinations of the runs'
+  destinations: 'Destinations of the runs',
+  sessions: 'SSH sessions told',
+  fail2ban: 'fail2ban'
 };
 var HC_STATES = {
   ok: ['As published', 'ok'],
@@ -72,6 +76,18 @@ var HC_CODES = {
   known_not_read: 'The list of what OSCAR knows could not be read, or is more than a day old (data/run-destinations.txt)',
   nothing_noted: 'Runs were made in the last day and no destination was noted: the noting does not see the runs\' network',
   unknown_destination: 'The runs\' container connected to destinations OSCAR does not know. On the host: sudo oscar-run-destinations show',
+  telling_not_installed: 'The reading of the sessions opened over SSH is not installed on this host (oscar-ssh-sessions.sh install): no e-mail says that a session was opened',
+  timer_not_active: 'The timer that reads the sessions opened over SSH is stopped (oscar-ssh-sessions.timer)',
+  sshd_not_logging: 'sshd is set to write nothing of the sessions it accepts (its LogLevel): none can be read',
+  no_pass_lately: 'The sessions opened over SSH have not been read for ten minutes',
+  result_not_written: 'The sessions read could not be written where the server reads them (data/ssh-sessions.json)',
+  journal_not_read: 'The host\'s journal could not be read for the sessions opened over SSH (journalctl)',
+  sessions_not_read: 'The reading of the sessions opened over SSH did not say how it is',
+  no_alertmanager: 'The sessions opened over SSH are read, and no Alertmanager on this host sends their e-mail',
+  fail2ban_not_installed: 'fail2ban is not installed on this host',
+  fail2ban_not_running: 'fail2ban is not in service',
+  no_sshd_jail: 'fail2ban has no jail "sshd"',
+  fail2ban_not_read: 'fail2ban did not say how its jail "sshd" is',
   by_setting: 'Left out by the host\'s own setting (OSCAR_HOST_CHECK_SKIP)',
   not_reported: 'The result does not hold this line',
   older_check: 'The check installed on the host is older than this server and does not have this line: install it again (oscar-host-check-schedule.sh install)'
@@ -86,6 +102,29 @@ function hcDetail(line) {
   if (typeof line.count === 'number') text += (text ? ' ' : '') + '(' + line.count + ')';
   return text ? text + '.' : '';
 }
+// #1818: what the check counted since its pass before: numbers, and the
+// instant each pair is counted from. fail2ban's numbers are counted from its
+// own start when it was started since, and from no instant the check could
+// tell when `since` is null.
+function hcCounted(view) {
+  var attempts = view.ssh_attempts;
+  var sessions = view.ssh_sessions;
+  var notes = [];
+  var items = [];
+  if (attempts) {
+    notes.push('Attempts to sign in over SSH that fail2ban refused, and addresses it banned, since '
+      + (attempts.since ? drWhen(attempts.since) : 'fail2ban was last started') + '.');
+    items.push(['SSH attempts refused', String(attempts.refused), '']);
+    items.push(['Addresses banned', String(attempts.banned), '']);
+  }
+  if (sessions) {
+    notes.push('Sessions opened over SSH since ' + (sessions.since ? drWhen(sessions.since) : 'the check before')
+      + ': each session of a person sent an e-mail to the alert recipients, a session of a promotion sends none.');
+    items.push(['SSH sessions of a person', String(sessions.persons), '']);
+    items.push(['SSH sessions of a promotion', String(sessions.promotions), '']);
+  }
+  return { notes: notes, items: items };
+}
 function hcItems(view) {
   var counts = view.counts || {};
   var when = drWhen(view.checked_at);
@@ -98,6 +137,18 @@ function hcItems(view) {
     ['Left out', String(counts.skipped || 0), '']
   ];
 }
+function hcGrid(items) {
+  var grid = document.createElement('div');
+  grid.className = 'dr-grid';
+  items.forEach(function (item) {
+    var box = document.createElement('div');
+    box.className = 'dr-item';
+    box.appendChild(drText('div', 'dr-label', item[0]));
+    box.appendChild(drText('div', 'dr-value' + (item[2] ? ' ' + item[2] : ''), item[1]));
+    grid.appendChild(box);
+  });
+  return grid;
+}
 function hcRender(body, view) {
   body.replaceChildren();
   if (!view || view.state === 'none') {
@@ -108,16 +159,7 @@ function hcRender(body, view) {
     body.appendChild(drText('p', 'dr-note', 'The result on the host cannot be read. On the host: oscar-host-check show. ' + HC_GUIDE));
     return;
   }
-  var grid = document.createElement('div');
-  grid.className = 'dr-grid';
-  hcItems(view).forEach(function (item) {
-    var box = document.createElement('div');
-    box.className = 'dr-item';
-    box.appendChild(drText('div', 'dr-label', item[0]));
-    box.appendChild(drText('div', 'dr-value' + (item[2] ? ' ' + item[2] : ''), item[1]));
-    grid.appendChild(box);
-  });
-  body.appendChild(grid);
+  body.appendChild(hcGrid(hcItems(view)));
   var table = document.createElement('table');
   table.className = 'hc-lines';
   (view.lines || []).forEach(function (line) {
@@ -129,6 +171,11 @@ function hcRender(body, view) {
     table.appendChild(tr);
   });
   body.appendChild(table);
+  var counted = hcCounted(view);
+  if (counted.items.length) {
+    body.appendChild(drText('p', 'dr-note', counted.notes.join(' ')));
+    body.appendChild(hcGrid(counted.items));
+  }
   if (view.stale || (view.counts && (view.counts.differs || view.counts.unknown))) {
     body.appendChild(drText('p', 'dr-note', 'The result changes at the next daily check, or when the check is run by hand on the host. ' + HC_GUIDE));
   }

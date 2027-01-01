@@ -1432,7 +1432,7 @@ sudo /usr/local/sbin/oscar-host-check
 sudo /usr/local/sbin/oscar-host-check show
 ```
 
-The first makes a pass and prints its nine lines; the second prints the last result. The timer's passes are in the journal: `journalctl -t oscar-host-check`.
+The first makes a pass and prints its eleven lines; the second prints the last result. The timer's passes are in the journal: `journalctl -t oscar-host-check`.
 
 **A check installed from release 2026.713** (before #1680): typed in a terminal, the first of those two lines ends with `unbound variable` and writes no result; the passes of the timer are right. Until the check is installed again from a later release, start a pass the way the timer does:
 
@@ -1447,17 +1447,21 @@ sudo journalctl -t oscar-host-check -n 8 --no-pager -o cat
 |---|---|---|
 | `image` | The server and its runner run the image whose digest `OSCAR_Deploy/.env` names, and it is the last image the deployment noted in the journal (`journalctl -t oscar-deploy`). | Another image was started by hand, or `.env` was changed. Promote the release again (*Promote · release tag*), or put `.env` back and make the server again from its compose files. |
 | `checkout` | `/opt/OSCAR` is at the tag of the release `compatibility.json` names, with no file changed, added or removed. What git is told to leave out (`.env`, `data/`) does not count. | `git -C /opt/OSCAR status` names the files. The collection and the compose files are read from this checkout: a file changed there is in service. Put it back, remove what was added, or run *Refresh collection* for the release. |
-| `scripts` | Each script installed outside the checkout (`oscar-refresh-collection`, `oscar-autoheal`, `oscar-host-check` and, where it is installed, `oscar-run-destinations` in `/usr/local/sbin`, and those of `/usr/local/lib/oscar-backup`) is the checkout's. | Expected after a release that changes one: read the new script, then install it again (the deploy script: *auto-deploy-setup.md*, *Updating the installed script*; the others: their own `…-schedule.sh install`). At any other time, a script root runs was changed. |
+| `scripts` | Each script installed outside the checkout (`oscar-refresh-collection`, `oscar-autoheal`, `oscar-host-check` and, where they are installed, `oscar-run-destinations` and `oscar-ssh-sessions` in `/usr/local/sbin`, and those of `/usr/local/lib/oscar-backup`) is the checkout's. | Expected after a release that changes one: read the new script, then install it again (the deploy script: *auto-deploy-setup.md*, *Updating the installed script*; the others: their own `…-schedule.sh install`). At any other time, a script root runs was changed. |
 | `containers` | Every container of the compose project runs the image the compose files name. | Expected after a release that moves an image of the monitoring: 13.8 says how to bring it to the pinned versions (13.20 for the move from Promtail to Alloy). |
 | `proxy` | Every block of nginx that hands requests to OSCAR's port sets `X-Forwarded-For` to the caller's address. A block counts when its `proxy_pass` names the port on this machine (`http://127.0.0.1:3001;`) or an `upstream` block that holds it (`http://oscar_server;`, the form of the example since #1727). | Without it OSCAR takes every caller for the proxy: the limits per address and the addresses of the audit log are wrong. Put the header lines of `OSCAR_Deploy/nginx/oscar.conf.example` back, `sudo nginx -t`, then reload nginx. |
 | `ssh` | `sshd -T` says no password, no keyboard-interactive sign-in, and root by key at most. | *OSCAR - Server Hardening*, 3.3. Make sure a key lets you in before you close the session. |
 | `firewall` | `ufw` is active and refuses what comes in by default. | *OSCAR - Server Hardening*, 3.4. |
 | `alerting` | The file Alertmanager reads starts as the one OSCAR writes, and OSCAR's user can write it. | 14.7. Until then the alerts go where the other file says, or nowhere. |
 | `destinations` | The runs' container connected to nothing but what OSCAR knows: the endpoints registered and this host's resolver. Only where the noting is installed (13.19); elsewhere the line is skipped. | 13.19 says what each word of the line means, and what to do when a destination is not known. |
+| `sessions` | The reading of the sessions opened over SSH is installed and in service: its timer is active, its last pass ended well in the last ten minutes, and sshd writes the lines it reads (13.25). | A host without it differs: no e-mail says that a session was opened there. 13.25 says what each word of the line means. |
+| `fail2ban` | fail2ban is in service with its `sshd` jail: `fail2ban-client status sshd` answers with the jail's counts. | *OSCAR - Server Hardening*, 3.5; 13.25 says what each word of the line means. |
 
 **A check installed before #1721** is installed again once (the line above): the check now reads the checkout through git as the checkout's owner, with `setpriv` (util-linux, which Ubuntu and Debian have), and makes its result in a folder of root's before it moves it beside the database. Until then its `scripts` line says that the installed copy differs from the checkout's. Where `setpriv` cannot be run, the `checkout` line reads unknown.
 
 **A check installed before #1727** does not know a `proxy_pass` to an `upstream` block. Install it again before the site of nginx is moved to that form (*installation-guide.md*, section 6): otherwise its `proxy` line reads unknown (`no_proxy_block_found`) from the next pass, and `OscarHostCheckDiffers` is sent. A host whose site still names the address needs nothing: the check reads both forms.
+
+**A check installed before server 1.11.718** (#1818) has nine lines and no figure. Until it is installed again, the card shows the lines `sessions` and `fail2ban` as left out, with the word to install the check again, and the line `scripts` of its next pass says that the installed check is not the checkout's.
 
 **A check installed before server 1.11.669** has eight lines. Until it is installed again, the card shows the ninth as left out, with the word to install the check again, and the line `scripts` of its next pass says that the installed check is not the checkout's.
 
@@ -1469,7 +1473,7 @@ OSCAR_HOST_CHECK_SKIP="proxy firewall"
 
 Those lines are then reported as skipped, on the card too: leaving a line out is seen. The same file takes `OSCAR_APP_PORT` when nginx reaches OSCAR on another port than 3001.
 
-**Where it is shown.** Admin Dashboard, card *This host*: the last check, the release the checkout is at, and a row per line with what differs, by name (a container, a script) or by number (files, blocks of nginx). Never a path, an address or what a file holds. The alerts `OscarHostCheckDiffers` and `OscarHostCheckNotRun` (14.2) say the same in the administrators' mailbox, on a host with the monitoring: the first while a line differs or cannot be read, the second when no result came in two days, which is also the case of a host where the check was never installed.
+**Where it is shown.** Admin Dashboard, card *This host*: the last check, the release the checkout is at, and a row per line with what differs, by name (a container, a script) or by number (files, blocks of nginx). Under the rows, four figures counted since the check's pass before (13.25): the attempts to sign in over SSH that fail2ban refused, the addresses it banned, the sessions a person opened and those of a promotion. Never a path, an address or what a file holds. The alerts `OscarHostCheckDiffers` and `OscarHostCheckNotRun` (14.2) say the same in the administrators' mailbox, on a host with the monitoring: the first while a line differs or cannot be read, the second when no result came in two days, which is also the case of a host where the check was never installed.
 
 **What it is for.** It finds what drifted: a setting changed by hand and forgotten, a step of a release left undone, a file edited in place. The check and its result are files of the machine they describe, in root's hands like the rest of it; the alert that fires when the result stops coming is what tells a check that was stopped from a host that is as published.
 
@@ -1900,6 +1904,107 @@ The cluster's Alloy reads the pods of the namespace `oscar` only: Loki's two lin
 
 On Kubernetes the card and the list are the server pod's. A run pod has an image of its own (`oscar-run`), with the same Bruno.
 
+### 13.25 The sessions opened over SSH on the host (#1818)
+
+On a Docker host, each session opened over SSH ends in an e-mail to the recipients of the alerts: which account, which key, from which address, when. Your own sessions too: an e-mail for a session nobody opened is the one that matters, and it is seen only if each session has one.
+
+It is the machine's own, like the daily check (13.15): a script of root's, run every minute by a systemd timer. It reads, in the host's journal, the lines sshd itself writes when it accepts a session, and leaves the sessions a person opened in `data/ssh-sessions.json`. The server reads that file, a rule of Prometheus makes one alert a session, and Alertmanager sends its e-mail: the chain that sends every other alert, and no other sender on the host. No page and no route installs it, stops it or changes what it reads. It is not installed by a release: you install it, once per host.
+
+**Nothing of it is where a session is opened.** No file of sshd or of PAM is changed, and no program is started by a login: a session opens the same whether the reading is installed, stopped or broken. What it costs is a delay: a session is read within a minute, and its e-mail follows within about three.
+
+**What the e-mail says.** Its subject is `[OSCAR] SSH session opened: <account> from <address>`. Its text gives the account, how it signed in (`publickey`, or another way where the host allows one), the key by its form and fingerprint (`ED25519 SHA256:…`, as `ssh-keygen -lf` prints it for a public key) with the name its line has in the account's authorized keys, the address the session came from, and when it was opened (UTC). One e-mail a session, and none when the alert ends. Where a value read in the journal has not the form of its kind, the e-mail says `unread` in its place and is sent all the same.
+
+**A session of a promotion sends no e-mail.** A promotion opens a session with the deploy key (*OSCAR - Server Hardening*, 3.6), at each release and each refresh of the collection: an e-mail for each would bury the others. Such a session is told apart by its key, never by its account or its address: it is a promotion's when every line of the account's authorized keys that holds that key gives it the one command `/usr/local/sbin/oscar-refresh-collection`, and beside it only options that narrow a session (`restrict`, `no-pty`, `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding`, `no-user-rc`, `from=`, `expiry-time=`). With any other option, another command, or a key that cannot be found in the account's files, the session is a person's and has its e-mail. The files are those sshd itself names for that account (`sudo sshd -T -C user=<account>`, its `authorizedkeysfile`), and a session signed in with a certificate is always a person's. Sessions of a promotion are listed on the host (`show`, below) and counted on the Admin Dashboard, in one line.
+
+**Before installing: what is there** (reads only).
+
+```bash
+OSCAR_DIR=/opt/OSCAR
+systemctl list-timers 'oscar-*' --no-pager
+sudo sshd -T | grep -i -E '^(loglevel|authorizedkeysfile) '
+sudo journalctl _UID=0 _COMM=sshd _COMM=sshd-session --since '1 day ago' --no-pager -o short-iso | grep ' Accepted ' | tail -n 5
+sudo fail2ban-client status sshd
+```
+
+The third line shows the sessions of the last day as the script will read them, yours among them; `loglevel` is `INFO` unless it was changed (at `QUIET`, `FATAL` or `ERROR` sshd writes no such line, and the check says so). The last line is fail2ban's own account of its `sshd` jail (*OSCAR - Server Hardening*, 3.5).
+
+**Installing it**, once per host, after the release that carries it is in service. Each line can be run again.
+
+```bash
+OSCAR_DIR=/opt/OSCAR
+sudo "$OSCAR_DIR/OSCAR_Deploy/scripts/oscar-ssh-sessions.sh" install
+sudo "$OSCAR_DIR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh" install
+docker exec oscar-prometheus kill -HUP 1
+```
+
+The first copies the script to `/usr/local/sbin/oscar-ssh-sessions`, installs the timer `oscar-ssh-sessions.timer` and makes a first pass, which reads the last quarter of an hour of the journal: the session you install it from is among what it reads, and it says so (`this host's journal is read: 1 session(s) listed`). The second installs the daily check again, so that it has its two new lines and compares the installed copy of this script with the checkout's. The third has Prometheus read the rules of the release (a promotion does not make the monitoring again: 13.8). Alertmanager needs nothing: the server writes its file at its start, with the route of these e-mails.
+
+**The proof.** Open one more session, from another terminal, and wait for its e-mail. Then, on the host:
+
+```bash
+sudo /usr/local/sbin/oscar-ssh-sessions show
+sudo /usr/local/sbin/oscar-host-check
+```
+
+`show` lists the sessions read in the last 30 days, each with its kind (`person` or `promotion`), its account, its address and its key. The check prints its eleven lines: `sessions` and `fail2ban` read `ok`. After the next promotion, `show` lists its session as `promotion`; if it says `person`, the deploy key's line is not the one of *OSCAR - Server Hardening*, 3.6, and the e-mail you received for it said so first.
+
+**Reading it, and removing it.**
+
+```bash
+OSCAR_DIR=/opt/OSCAR
+sudo /usr/local/sbin/oscar-ssh-sessions show
+systemctl status oscar-ssh-sessions.timer --no-pager
+sudo journalctl -t oscar-ssh-sessions -n 20 --no-pager
+sudo "$OSCAR_DIR/OSCAR_Deploy/scripts/oscar-ssh-sessions.sh" remove
+```
+
+A pass writes a line in the journal only when it read a session or could not end. `remove` takes out the timer, the host's own list, the file the server reads and the installed copy; the line `sessions` of the daily check then says that the reading is not installed.
+
+**The line `sessions` of the daily check** says one of:
+
+| The line says | What it means | What to do |
+|---|---|---|
+| ok | The timer is active, its last pass ended well less than ten minutes ago, and the file the server reads is there. | Nothing. |
+| differs, `telling_not_installed` | The reading is not installed on this host: no e-mail says that a session was opened. | Install it (above). A host that is not to have it names the line in `OSCAR_HOST_CHECK_SKIP` (13.15): it is then shown as left out. |
+| differs, `timer_not_active` | The timer is stopped. | `sudo systemctl enable --now oscar-ssh-sessions.timer`, or install it again. |
+| differs, `sshd_not_logging` | sshd's `LogLevel` is below `INFO`: it writes no line for a session it accepts, so none can be read. | Put `LogLevel INFO` back in sshd's settings (its default), `sudo sshd -t`, then reload sshd. |
+| differs, `no_pass_lately` | No pass ended in the last ten minutes, though the timer is active. | `sudo journalctl -t oscar-ssh-sessions -n 20 --no-pager` and `systemctl status oscar-ssh-sessions.service`. |
+| differs, `result_not_written` | The last pass could not write `data/ssh-sessions.json`: the server's container is not there, or its data folder could not be written. | Is `oscar` running? Where the container has another name or the folder is elsewhere, set `OSCAR_CONTAINER` or `OSCAR_DATA_DIR` in `/etc/default/oscar-host-check` (13.15). |
+| differs, `no_alertmanager` | The sessions are read, and this host has no Alertmanager to send their e-mail. | Install the monitoring (section 14), or remove the reading. |
+| unknown, `journal_not_read` | `journalctl` did not answer the last pass. | `sudo journalctl _COMM=sshd -n 3 --no-pager` says why. |
+| unknown, `sessions_not_read` | The script did not say how it is: it was not run as root, sshd did not give its settings, or its own notes could not be read. | `sudo /usr/local/sbin/oscar-ssh-sessions check` prints the line. |
+
+**The line `fail2ban` of the daily check** says that fail2ban is in service with its `sshd` jail (*OSCAR - Server Hardening*, 3.5):
+
+| The line says | What it means | What to do |
+|---|---|---|
+| ok | `fail2ban-client status sshd` answered with the jail's counts. | Nothing. |
+| differs, `fail2ban_not_installed` | The command is not on this host. | *OSCAR - Server Hardening*, 3.5. |
+| differs, `fail2ban_not_running` | fail2ban is installed and does not answer. | `sudo systemctl enable --now fail2ban`, then `sudo journalctl -u fail2ban -n 20 --no-pager`. |
+| differs, `no_sshd_jail` | fail2ban runs without a jail named `sshd`. | Enable it: `[sshd]` with `enabled = true` in `/etc/fail2ban/jail.local`, then `sudo systemctl restart fail2ban`. |
+| unknown, `fail2ban_not_read` | fail2ban answered something the check does not read. | `sudo fail2ban-client status sshd`. |
+
+**Refused attempts send no e-mail**, neither one nor a series of them: on a machine that answers on port 22 they come all day, and fail2ban's jail is what answers them. The daily check carries a figure instead: the attempts fail2ban's `sshd` jail counted as failed and the addresses it banned since the check's last pass (since fail2ban's last start, when it was started again in between). The Admin Dashboard shows it on the card *This host*, with the sessions of a person and those of a promotion over the same time. Prometheus has the two counts too (`oscar_host_ssh_attempts_refused`, `oscar_host_ssh_addresses_banned`, with `oscar_host_ssh_attempts_counted` at 1 while they are a count), for a panel of your own; no rule reads them. Never an address: those stay in fail2ban's own log on the host (`sudo fail2ban-client status sshd`).
+
+**The alerts** (14.2). `OscarHostSshSessionOpened` is the session's e-mail: it has its own route, is sent once, and is not repeated. `OscarHostSshSessionsNotRead` (warning) fires when the file has not been written for a quarter of an hour: the timer is stopped, the journal cannot be read, or the data folder cannot be written. Until it is put right no session is told.
+
+**When an e-mail names a session you did not open.** Act the same hour.
+
+1. On the host, `sudo /usr/local/sbin/oscar-ssh-sessions show`, then `who` and `last -n 20`: is the session still open, and what else was opened from that address?
+2. Whose key is it? The e-mail gives its fingerprint and its name; `sudo ssh-keygen -lf /home/<account>/.ssh/authorized_keys` lists the fingerprints of an account's keys.
+3. A key nobody answers for: take its line out of the account's authorized keys, end the session (`sudo pkill -KILL -t pts/<n>`, the terminal `who` names), then follow *OSCAR - Security Operations Policy*, § 5.6 (what the machine holds is treated as read: the encryption key, the session secret, the mail key, the deploy key).
+4. Read the journal of that time: `sudo journalctl --since '<time>' --until '<time>' --no-pager`.
+
+**Limits.**
+
+- The e-mail comes after the session opened: it tells, it does not refuse. What refuses is the host's own set-up: keys only, the firewall, fail2ban (*OSCAR - Server Hardening*).
+- A session is read within a minute. With the server or the monitoring stopped at that time, its e-mail is sent when they are back, for up to six hours after the session was read; past that it is listed on the host only.
+- The reading and its list are files of the machine they describe, in root's hands like the rest of it. When the file stops being written, `OscarHostSshSessionsNotRead` says so within twenty minutes, and the daily check's line the next morning.
+- Only what sshd accepts is a session here: a console of the hosting account, or a command run through Docker, is not.
+- The last 50 sessions of a person are told at a time; the host's own list keeps 2,000 sessions, for 30 days.
+- Two sessions of one account, with one key, from one address, opened in the same second, are one e-mail; the host's list holds both.
+- The simulator's host has no such reading (*OSCAR - OSDM Simulator*), and on a cluster the nodes are the cluster operator's (*OSCAR - Kubernetes and OpenShift Deployment Guide*).
+
 ## 14. Operational Monitoring & Alerting (v1.8)
 
 OSCAR ships a self-healing + paging stack so production incidents get caught and (where possible) fixed before an admin notices.
@@ -1941,6 +2046,8 @@ OSCAR ships a self-healing + paging stack so production incidents get caught and
 | `OscarAuditTrailNotChecked` | warning | No check of the audit trail ended in two days, for 30 min | The check fails or does not end: the server's log says why (*the audit trail could not be checked*). Ask for a check on the Admin Dashboard (13.14). |
 | `OscarHostCheckDiffers` | warning | The host's daily check found a line that differs or could not be read, for 10 min | The Admin Dashboard's card *This host* names the lines. Put them right, then run the check by hand so that the alert goes (13.15). |
 | `OscarRunDestinationsUnknown` | critical | On a host where the noting is installed, the daily check counted destinations the runs' container connected to that OSCAR does not know, for 10 min | `sudo oscar-run-destinations show` on the host lists them. Look the same day: whose address, which runs. Once explained, take it out and run the check again (13.19). |
+| `OscarHostSshSessionOpened` | notice | A session was opened over SSH on the host by a person; one e-mail a session, by a route of its own, and none when it ends | Yours: nothing. One nobody opened: the same hour, whose key, what else from that address, then take the key out (13.25). |
+| `OscarHostSshSessionsNotRead` | warning | On a host where the reading is installed, its file has not been written for a quarter of an hour, for 5 min | No session is told meanwhile. `systemctl status oscar-ssh-sessions.timer`, `journalctl -t oscar-ssh-sessions` (13.25). |
 | `OscarHostCheckNotRun` | warning | No result of the host's daily check in two days, for 1 h | The check is not installed on this host, its timer is stopped, or its result was removed: `oscar-host-check-schedule.sh status`, then `install` (13.15). |
 | `OscarCollectionDiffers` | critical | The collection the runs start has files that are not the release's, or cannot be read, for 2 min; or a run started so in the last 30 min | A run's log names the files. Keep what was found, put the published collection back, list the runs concerned (13.16). |
 | `OscarCollectionOtherVersion` | warning | The collection is another version than the one the server's release published, for 15 min | Expected after a collection moved by hand to another release: promote that release. Otherwise as for a collection that differs (13.16). |

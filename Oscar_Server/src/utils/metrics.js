@@ -22,6 +22,7 @@
 
 const promClient = require('prom-client');
 const hostCheck = require('./hostCheck');
+const hostSessions = require('./hostSessions');
 const collectionFingerprint = require('./collectionFingerprint');
 
 const register = new promClient.Registry();
@@ -488,7 +489,7 @@ const auditTrailChecked = new promClient.Gauge({
 const HOST_CHECK_STATES = hostCheck.STATES;
 function hostCheckMeasures() {
   try { return hostCheck.measuresOf(hostCheck.readHostCheck()); }
-  catch { return { reported: 0, lastRun: 0, lines: {}, unknownDestinations: 0 }; }
+  catch { return { reported: 0, lastRun: 0, lines: {}, unknownDestinations: 0, sshAttempts: null }; }
 }
 const hostCheckReported = new promClient.Gauge({
   name: 'oscar_host_check_reported',
@@ -521,6 +522,63 @@ const hostCheckUnknownDestinations = new promClient.Gauge({
   help: 'Destinations the runs\' container connected to in the last two days that OSCAR does not know, as the last daily check of the host counted them',
   registers: [register],
   collect() { this.set(hostCheckMeasures().unknownDestinations || 0); }
+});
+
+// #1818: what the last daily check of a Docker host counted of the
+// attempts to sign in over SSH that fail2ban's jail refused and of the
+// addresses it banned. Two numbers, kept here for their history: the result
+// holds the last pass only. A gauge without a label always has a value: the
+// third says whether the check counted them (1) or not (0: the two then read
+// 0, which is no count). A query of the two reads them where the third is 1.
+function sshAttemptsGauge(name, help, valueOf) {
+  return new promClient.Gauge({
+    name,
+    help,
+    registers: [register],
+    collect() { this.set(valueOf(hostCheckMeasures().sshAttempts)); }
+  });
+}
+const hostSshAttemptsCounted = sshAttemptsGauge('oscar_host_ssh_attempts_counted',
+  'Whether the last daily check of the host counted the attempts to sign in over SSH (1) or not (0: fail2ban was not read, or the check is older)', (counted) => (counted ? 1 : 0));
+const hostSshAttemptsRefused = sshAttemptsGauge('oscar_host_ssh_attempts_refused',
+  'Attempts to sign in over SSH that fail2ban\'s jail refused, as the last daily check of the host counted them since its pass before (0 while not counted)', (counted) => (counted ? counted.refused : 0));
+const hostSshAddressesBanned = sshAttemptsGauge('oscar_host_ssh_addresses_banned',
+  'Addresses fail2ban\'s jail banned, as the last daily check of the host counted them since its pass before (0 while not counted)', (counted) => (counted ? counted.banned : 0));
+
+// #1818: the sessions opened over SSH on a Docker host, as its script reads
+// them in the journal every minute (data/ssh-sessions.json, read at each
+// scrape). One series per session a person opened, for six hours from the
+// pass that read it: the rule OscarHostSshSessionOpened makes one alert of
+// each, and Alertmanager one e-mail. A session of a promotion is not in the
+// file. A cluster has no such script: there the first gauge stays 0.
+const HOST_SESSION_LABELS = ['account', 'method', 'key', 'key_name', 'from', 'opened'];
+function hostSessionsMeasures() {
+  try { return hostSessions.measuresOf(hostSessions.readHostSessions()); }
+  catch { return { reported: 0, lastRead: 0, sessions: [] }; }
+}
+const hostSshSessionsReported = new promClient.Gauge({
+  name: 'oscar_host_ssh_sessions_reported',
+  help: 'Whether the host\'s reading of the sessions opened over SSH left a file the server can read (1) or not (0)',
+  registers: [register],
+  collect() { this.set(hostSessionsMeasures().reported); }
+});
+const hostSshSessionsLastRead = new promClient.Gauge({
+  name: 'oscar_host_ssh_sessions_last_read_timestamp_seconds',
+  help: 'When the host last read its journal for the sessions opened over SSH, as Unix time (0: no file, or one dated after now)',
+  registers: [register],
+  collect() { this.set(hostSessionsMeasures().lastRead); }
+});
+const hostSshSessionOpened = new promClient.Gauge({
+  name: 'oscar_host_ssh_session_opened',
+  help: 'A session a person opened over SSH on the host (1), for six hours from the pass that read it: the account, how it signed in, the key and its name, the address it came from and when',
+  labelNames: HOST_SESSION_LABELS,
+  registers: [register],
+  collect() {
+    this.reset();
+    for (const session of hostSessionsMeasures().sessions) {
+      this.set(Object.fromEntries(HOST_SESSION_LABELS.map((label) => [label, session[label]])), 1);
+    }
+  }
 });
 
 // The collection a run copies, compared with the manifest the release
@@ -587,6 +645,13 @@ module.exports = {
   hostCheckLastRun,
   hostCheckLines,
   hostCheckUnknownDestinations,
+  hostSshAttemptsCounted,
+  hostSshAttemptsRefused,
+  hostSshAddressesBanned,
+  HOST_SESSION_LABELS,
+  hostSshSessionsReported,
+  hostSshSessionsLastRead,
+  hostSshSessionOpened,
   httpDurationMiddleware,
   httpDurationMiddlewareFor,
   routeLabel,

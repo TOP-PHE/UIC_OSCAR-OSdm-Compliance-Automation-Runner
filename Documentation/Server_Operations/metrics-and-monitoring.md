@@ -833,8 +833,8 @@ the alert goes at the next scrape. Their unit tests for `promtool` are
 ### Where the runs' container connects to (#1685)
 
 On a Docker host where it is installed, the kernel notes the destinations
-the runs' container opens connections to, and the daily check's ninth line,
-`destinations`, compares them with what OSCAR knows (*Server Admin Guide*,
+the runs' container opens connections to, and the daily check's line
+`destinations` compares them with what OSCAR knows (*Server Admin Guide*,
 13.19). The server relays one number from the check's result:
 
 | Metric | What it holds |
@@ -851,6 +851,55 @@ The rule is the group `oscar.run-destinations` of
 The line also counts in `oscar_host_check_lines{state="differs"}`, so
 `OscarHostCheckDiffers` fires with it. Its unit tests for `promtool` are
 `prometheus/tests/run-destinations.test.yml`.
+
+### The sessions opened over SSH on the host (#1818)
+
+On a Docker host where it is installed, a script of root's reads every
+minute, in the host's journal, the sessions sshd accepted, and leaves those
+a person opened in `data/ssh-sessions.json` (*Server Admin Guide*, 13.25).
+The server sets nothing: it reads that file at each scrape
+(`Oscar_Server/src/utils/hostSessions.js`) and says what it holds:
+
+| Metric | What it holds |
+|---|---|
+| `oscar_host_ssh_sessions_reported` | 1 when the script left a file the server can read, else 0 |
+| `oscar_host_ssh_sessions_last_read_timestamp_seconds` | When the script last read the journal, as Unix time. 0 while there is no file, or one dated after now |
+| `oscar_host_ssh_session_opened{account,method,key,key_name,from,opened}` | 1 for each session a person opened, for six hours from the pass that read it; the last 50. The labels are the session: the account, how it signed in, the key by its form and fingerprint, the name its line has in the account's authorized keys, the address it came from, and when it was opened (UTC). A label that has not the form of its kind reads `unread`; a session without a key has no `key` label |
+
+These are the only series of OSCAR whose labels hold an address and an
+account's name: they are what the e-mail says. They are those of the
+sessions on the machine itself, never of a user of OSCAR. A session of a
+promotion, told apart by the deploy key, is no series.
+
+The rules are the group `oscar.host-sessions` of
+`prometheus/alerts/oscar-alerts.yml`, a Docker host's only:
+`kubernetes/monitoring/generate-rules.js` leaves the group out of a
+cluster's rules.
+
+| Alert | Reads | Fires when |
+|---|---|---|
+| `OscarHostSshSessionOpened` (notice) | `oscar_host_ssh_session_opened`, its last value of the last quarter of an hour | a session is in the file: one alert a session, which Alertmanager sends once, by the route `oscar-admins-sessions`, with nothing at its end |
+| `OscarHostSshSessionsNotRead` (warning) | `oscar_host_ssh_sessions_reported`, `oscar_host_ssh_sessions_last_read_timestamp_seconds` | a file is there and has not been written for a quarter of an hour, for 5 minutes. Where nothing is installed the first gauge is 0 and nothing fires: that is the daily check's line `sessions` to say |
+
+The rule reads the last value of a quarter of an hour so that a server that
+restarts, or a scrape that fails, does not end an alert and start it again:
+each start would be an e-mail. Their unit tests for `promtool` are
+`prometheus/tests/host-sessions.test.yml`, and the CI job *Docker host* runs
+the chain to the e-mail with Prometheus's and Alertmanager's own programs
+(`kubernetes/ci/session-mail.js`).
+
+The daily check also counts what fail2ban's `sshd` jail refused, and the
+server relays it from the check's result:
+
+| Metric | What it holds |
+|---|---|
+| `oscar_host_ssh_attempts_counted` | 1 when the last daily check counted the two below, else 0 (no result, a check from before #1818, or fail2ban not read) |
+| `oscar_host_ssh_attempts_refused` | The attempts to sign in over SSH that the jail counted as failed since the check's pass before (since fail2ban's last start, when it was started again in between). 0 while the first gauge is 0 |
+| `oscar_host_ssh_addresses_banned` | The addresses the jail banned over the same time. A number: no address is a label |
+
+No rule reads these three: a refused attempt sends no e-mail, neither one
+nor a series of them. They are there for a panel of your own; the Admin
+Dashboard shows the same figures on the card *This host*.
 
 ### The collection a run starts (#1671)
 

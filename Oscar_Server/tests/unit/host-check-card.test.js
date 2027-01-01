@@ -12,7 +12,8 @@
  * (public/js/host-check-card.js). The page's own functions are run with a
  * stand-in for the document: what a result is drawn as, that only text is
  * written, that the card has no control, and that its words are the
- * server's lists.
+ * server's lists. Since #1818 it also shows what the check counted since its
+ * pass before: numbers and instants.
  */
 
 const fs = require('node:fs');
@@ -74,7 +75,7 @@ function render(view) {
 }
 const okLine = (id) => ({ id, state: 'ok', codes: [], names: [], count: null });
 const NOW = new Date('2026-12-23T06:00:00Z');
-const viewOf = (lines, over = {}) => H.viewOf({ format: 2, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708', lines, ...over }, NOW);
+const viewOf = (lines, over = {}) => H.viewOf({ format: 3, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708', lines, ...over }, NOW);
 const withLine = (line) => H.LINES.map(okLine).map((l) => (l.id === line.id ? { ...l, ...line } : l));
 
 describe('the words of the card are the server\'s lists', () => {
@@ -108,7 +109,7 @@ describe('what a result is drawn as', () => {
     const texts = textsOf(body);
     expect(texts).toEqual(expect.arrayContaining(['Last check', 'Release at the checkout', 'release-2026.708', 'As published', 'Differ', 'Could not be read', 'Left out']));
     const rows = rowsOf(body);
-    expect(rows.map((row) => row[0][0])).toEqual(['Server image', 'Checkout', 'Installed scripts', 'Containers', 'Proxy (nginx)', 'SSH', 'Firewall', 'Alerting file', 'Destinations of the runs']);
+    expect(rows.map((row) => row[0][0])).toEqual(['Server image', 'Checkout', 'Installed scripts', 'Containers', 'Proxy (nginx)', 'SSH', 'Firewall', 'Alerting file', 'Destinations of the runs', 'SSH sessions told', 'fail2ban']);
     for (const row of rows) expect(row.slice(1)).toEqual([['As published', 'hc-state ok'], ['', '']]);
     // Nothing to do: no closing note.
     expect(texts.some((text) => text.includes('next daily check'))).toBe(false);
@@ -153,7 +154,7 @@ describe('what a result is drawn as', () => {
     const found = rowsOf(render(viewOf(withLine({ id: 'destinations', state: 'differs', codes: ['unknown_destination'], count: 2 })))).find((r) => r[0][0] === 'Destinations of the runs');
     expect(found[1]).toEqual(['Differs', 'hc-state bad']);
     expect(found[2][0]).toBe('The runs\' container connected to destinations OSCAR does not know. On the host: sudo oscar-run-destinations show (2).');
-    const older = H.viewOf({ format: 1, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708', lines: H.LINES.filter((id) => id !== 'destinations').map(okLine) }, new Date('2026-12-23T06:00:00Z'));
+    const older = H.viewOf({ format: 1, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708', lines: H.LINES.filter((id) => !(id in H.LINE_SINCE_FORMAT)).map(okLine) }, new Date('2026-12-23T06:00:00Z'));
     const row = rowsOf(render(older)).find((r) => r[0][0] === 'Destinations of the runs');
     expect(row[1]).toEqual(['Left out', 'hc-state']);
     expect(row[2][0]).toContain('install it again');
@@ -161,6 +162,86 @@ describe('what a result is drawn as', () => {
     expect(textsOf(render(older)).some((text) => text.includes('next daily check'))).toBe(false);
     const absent = rowsOf(render(viewOf(withLine({ id: 'destinations', state: 'skipped', codes: ['noting_not_installed'] })))).find((r) => r[0][0] === 'Destinations of the runs');
     expect(absent.slice(1)).toEqual([['Left out', 'hc-state'], ['The noting of the runs\' destinations is not installed on this host (oscar-run-destinations.sh install).', '']]);
+  });
+
+  // ── #1818 ─────────────────────────────────────────────────────────────────
+  const gridsOf = (body) => body.children.filter((child) => child.className === 'dr-grid')
+    .map((grid) => Object.fromEntries(grid.children.map((box) => [box.children[0].textContent, box.children[1].textContent])));
+  const notesOf = (body) => body.children.filter((child) => child.tag === 'p').map((p) => p.textContent);
+  const ATTEMPTS = { since: '2026-12-22T05:10:00Z', refused: 214, banned: 9 };
+  const SESSIONS = { since: '2026-12-22T05:10:00Z', persons: 2, promotions: 1 };
+  const when = (iso) => new Date(iso).toLocaleString();
+
+  test('the two lines on SSH: their words say what is not in service and what to do', () => {
+    const rows = rowsOf(render(viewOf([
+      ...H.LINES.filter((id) => !['sessions', 'fail2ban'].includes(id)).map(okLine),
+      { id: 'sessions', state: 'differs', codes: ['telling_not_installed'], names: [], count: null },
+      { id: 'fail2ban', state: 'differs', codes: ['no_sshd_jail'], names: [], count: null },
+    ])));
+    expect(rows.find((r) => r[0][0] === 'SSH sessions told').slice(1)).toEqual([['Differs', 'hc-state bad'],
+      ['The reading of the sessions opened over SSH is not installed on this host (oscar-ssh-sessions.sh install): no e-mail says that a session was opened.', '']]);
+    expect(rows.find((r) => r[0][0] === 'fail2ban').slice(1)).toEqual([['Differs', 'hc-state bad'], ['fail2ban has no jail "sshd".', '']]);
+    const unread = rowsOf(render(viewOf(withLine({ id: 'fail2ban', state: 'unknown', codes: ['fail2ban_not_read'] })))).find((r) => r[0][0] === 'fail2ban');
+    expect(unread.slice(1)).toEqual([['Could not be read', 'hc-state bad'], ['fail2ban did not say how its jail "sshd" is.', '']]);
+    const noMail = rowsOf(render(viewOf(withLine({ id: 'sessions', state: 'differs', codes: ['no_alertmanager'] })))).find((r) => r[0][0] === 'SSH sessions told');
+    expect(noMail[2][0]).toBe('The sessions opened over SSH are read, and no Alertmanager on this host sends their e-mail.');
+  });
+
+  test('what the check counted: the attempts refused and the addresses banned, the sessions of a person and of a promotion, under the instant each is counted from', () => {
+    const body = render(viewOf(H.LINES.map(okLine), { ssh_attempts: ATTEMPTS, ssh_sessions: SESSIONS }));
+    const grids = gridsOf(body);
+    expect(grids).toHaveLength(2);
+    expect(grids[1]).toEqual({ 'SSH attempts refused': '214', 'Addresses banned': '9', 'SSH sessions of a person': '2', 'SSH sessions of a promotion': '1' });
+    expect(notesOf(body)).toEqual([
+      `Attempts to sign in over SSH that fail2ban refused, and addresses it banned, since ${when(ATTEMPTS.since)}. `
+      + `Sessions opened over SSH since ${when(SESSIONS.since)}: each session of a person sent an e-mail to the alert recipients, a session of a promotion sends none.`,
+    ]);
+    // After the lines, which say whether the numbers can be trusted.
+    const order = body.children.map((child) => child.tag + (child.className ? `.${child.className}` : ''));
+    expect(order).toEqual(['div.dr-grid', 'table.hc-lines', 'p.dr-note', 'div.dr-grid']);
+    // The numbers are not coloured: a count is no difference.
+    const values = body.children[3].children.map((box) => box.children[1].className);
+    expect(values).toEqual(['dr-value', 'dr-value', 'dr-value', 'dr-value']);
+  });
+
+  test('a day with nothing is shown as zero; numbers the check did not count are not shown at all', () => {
+    const zero = gridsOf(render(viewOf(H.LINES.map(okLine), { ssh_attempts: { since: ATTEMPTS.since, refused: 0, banned: 0 }, ssh_sessions: { since: SESSIONS.since, persons: 0, promotions: 0 } })));
+    expect(zero[1]).toEqual({ 'SSH attempts refused': '0', 'Addresses banned': '0', 'SSH sessions of a person': '0', 'SSH sessions of a promotion': '0' });
+    const none = render(viewOf(H.LINES.map(okLine)));
+    expect(gridsOf(none)).toHaveLength(1);
+    expect(notesOf(none)).toEqual([]);
+    expect(textsOf(none).some((text) => /attempts|banned|sessions of/i.test(text))).toBe(false);
+    // fail2ban not read: the sessions alone.
+    const sessionsOnly = render(viewOf(withLine({ id: 'fail2ban', state: 'unknown', codes: ['fail2ban_not_read'] }), { ssh_sessions: SESSIONS }));
+    expect(gridsOf(sessionsOnly)[1]).toEqual({ 'SSH sessions of a person': '2', 'SSH sessions of a promotion': '1' });
+    expect(notesOf(sessionsOnly)[0]).toMatch(/^Sessions opened over SSH since /);
+    const attemptsOnly = render(viewOf(H.LINES.map(okLine), { ssh_attempts: ATTEMPTS, ssh_sessions: { since: null, persons: 'two', promotions: 1 } }));
+    expect(gridsOf(attemptsOnly)[1]).toEqual({ 'SSH attempts refused': '214', 'Addresses banned': '9' });
+  });
+
+  test('numbers counted from fail2ban\'s own start say so, and never a date that is none', () => {
+    const body = render(viewOf(H.LINES.map(okLine), { ssh_attempts: { since: null, refused: 30, banned: 4 }, ssh_sessions: { since: 'x', persons: 1, promotions: 0 } }));
+    expect(notesOf(body)[0]).toBe('Attempts to sign in over SSH that fail2ban refused, and addresses it banned, since fail2ban was last started. '
+      + 'Sessions opened over SSH since the check before: each session of a person sent an e-mail to the alert recipients, a session of a promotion sends none.');
+    expect(textsOf(body).some((text) => text.includes('Invalid Date'))).toBe(false);
+  });
+
+  test('a result of a check of before #1818 shows the two lines as left out, told to install the check again, and no number', () => {
+    const before = H.viewOf({ format: 2, checked_at: '2026-12-23T05:10:00Z', release: 'release-2026.708', lines: H.LINES.filter((id) => !['sessions', 'fail2ban'].includes(id)).map(okLine) }, NOW);
+    const body = render(before);
+    for (const label of ['SSH sessions told', 'fail2ban']) {
+      const row = rowsOf(body).find((r) => r[0][0] === label);
+      expect([label, row[1], row[2][0].includes('install it again')]).toEqual([label, ['Left out', 'hc-state'], true]);
+    }
+    expect(gridsOf(body)).toHaveLength(1);
+  });
+
+  test('what the card shows of the counts is text, whatever the answer holds', () => {
+    const body = render({ state: 'reported', checked_at: '2026-12-23T05:10:00Z', counts: {}, lines: [],
+      ssh_attempts: { since: '<img src=x>', refused: '<b>1</b>', banned: 2 }, ssh_sessions: { since: null, persons: '<i>3</i>', promotions: 4 } });
+    expect(markupOf(body)).toEqual([]);
+    expect(gridsOf(body)[1]).toEqual({ 'SSH attempts refused': '<b>1</b>', 'Addresses banned': '2', 'SSH sessions of a person': '<i>3</i>', 'SSH sessions of a promotion': '4' });
+    expect(notesOf(body)[0]).toContain('since —.');
   });
 
   test('an old result is said old, in red', () => {

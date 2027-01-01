@@ -15,12 +15,15 @@
  *    outside the checkout, run once a day.
  *  - Run (Linux; skipped on Windows like deploy-by-digest.test.js, unless
  *    OSCAR_TEST_BASH=1 under Git Bash): on a real git checkout, with
- *    stand-ins for docker, nginx, sshd, ufw and journalctl. A machine as
+ *    stand-ins for docker, nginx, sshd, ufw, journalctl, fail2ban-client and
+ *    ps. A machine as
  *    published reports nothing; each difference is reported under its line;
  *    what cannot be read is "unknown", never "ok"; the machine is left as it
  *    was; and the server reads the result as the script wrote it.
  *  - Run from a terminal (#1680, Linux): a pass made by hand, where bash
  *    writes the window's size in LINES and COLUMNS.
+ *  - #1818: the two lines on the sessions opened over SSH and on fail2ban,
+ *    and what the result counts since the pass before.
  */
 
 const fs = require('node:fs');
@@ -240,6 +243,46 @@ printf '%s\\n' "$(basename "$0") $* container=\${OSCAR_CONTAINER:-} data=\${OSCA
 if [ -f "$STUB_DIR/destinations" ]; then cat "$STUB_DIR/destinations"; else echo "ok - 0"; fi
 `;
 
+// oscar-ssh-sessions, as the daily check asks it (#1818): it answers what a
+// test wrote for it, and by default that it is in service and read no session.
+const SESSIONS_STUB = `#!/usr/bin/env bash
+printf '%s\\n' "$(basename "$0") $* container=\${OSCAR_CONTAINER:-} data=\${OSCAR_DATA_DIR:-}" >> "$STUB_DIR/sessions.log"
+[ "\${SESSIONS_FAILS:-0}" = 1 ] && exit 1
+if [ -f "$STUB_DIR/sessions" ]; then cat "$STUB_DIR/sessions"; else echo "ok - 0 0"; fi
+[ "\${SESSIONS_FAILS:-0}" = after ] && exit 1
+exit 0
+`;
+
+// fail2ban-client (#1818): asked for its jail "sshd" and for nothing else. It
+// prints what a test wrote, or refuses in the words a test gave it, on the
+// output fail2ban itself uses for them (its error output), with its status.
+const FAIL2BAN_STUB = `#!/usr/bin/env bash
+printf '%s\\n' "$(basename "$0") $*" >> "$STUB_DIR/commands.log"
+if [ "$*" != "status sshd" ]; then echo "fail2ban-client stub: not a read: $*" >> "$STUB_DIR/not-a-read.log"; exit 1; fi
+if [ -f "$STUB_DIR/fail2ban-refuses" ]; then
+  if [ "\${FAIL2BAN_SAYS_ON:-stderr}" = stdout ]; then cat "$STUB_DIR/fail2ban-refuses"; else cat "$STUB_DIR/fail2ban-refuses" >&2; fi
+  exit 255
+fi
+cat "$STUB_DIR/fail2ban"
+`;
+// ps, asked when fail2ban's server was started, and nothing else.
+const PS_STUB = `#!/usr/bin/env bash
+printf '%s\\n' "$(basename "$0") $*" >> "$STUB_DIR/commands.log"
+if [ "$*" != "-C fail2ban-server -o lstart=" ]; then echo "ps stub: not a read: $*" >> "$STUB_DIR/not-a-read.log"; exit 1; fi
+[ -f "$STUB_DIR/fail2ban-started" ] || exit 1
+cat "$STUB_DIR/fail2ban-started"
+`;
+// What "fail2ban-client status sshd" prints (fail2ban 1.0.2), its values after a tab.
+const jailOf = (failed, banned, list = '') => [
+  'Status for the jail: sshd', '|- Filter', '|  |- Currently failed:\t1', `|  |- Total failed:\t${failed}`,
+  '|  `- Journal matches:\t_SYSTEMD_UNIT=sshd.service + _COMM=sshd', '`- Actions', `   |- Currently banned:\t${list ? list.split(' ').length : 0}`,
+  `   |- Total banned:\t${banned}`, `   \`- Banned IP list:\t${list}`,
+];
+// When the stand-in's fail2ban was started, as ps writes it and as an instant.
+const F2B_STARTED = 'Mon Dec 14 04:00:00 2026';
+const F2B_STARTED_AT = '2026-12-14T04:00:00Z';
+const F2B_STARTED_S = Date.parse(F2B_STARTED_AT) / 1000;
+
 const SSHD = ['port 22', 'permitrootlogin without-password', 'pubkeyauthentication yes', 'passwordauthentication no', 'kbdinteractiveauthentication no', 'usepam yes'];
 const UFW = ['Status: active', 'Logging: on (low)', 'Default: deny (incoming), allow (outgoing), deny (routed)', 'New profiles: skip', '', 'To                         Action      From', '22/tcp                     ALLOW IN    Anywhere'];
 const NGINX_MAIN = ['user www-data;', 'events { worker_connections 768; }', 'http {', '    sendfile on;', '    gzip on;', '    include /etc/nginx/conf.d/*.conf;', '    include /etc/nginx/sites-enabled/*;', '}'];
@@ -278,6 +321,7 @@ describe('oscar-host-check.sh, run', () => {
     }
     // The stand-in of oscar-run-destinations is the checkout's own, so that the installed copy is the checkout's.
     put(path.join(seed, 'OSCAR_Deploy', 'scripts', 'oscar-run-destinations.sh'), DESTINATIONS_STUB);
+    put(path.join(seed, 'OSCAR_Deploy', 'scripts', 'oscar-ssh-sessions.sh'), SESSIONS_STUB);
     git(seed, 'init', '-q');
     git(seed, 'add', '-A');
     git(seed, 'commit', '-q', '-m', 'release 2026.700');
@@ -289,6 +333,8 @@ describe('oscar-host-check.sh, run', () => {
     put(path.join(bin, 'sshd'), fileStub('sshd', 'SSHD_FAILS'));
     put(path.join(bin, 'ufw'), fileStub('ufw', 'UFW_FAILS'));
     put(path.join(bin, 'journalctl'), fileStub('journal', 'JOURNAL_FAILS'));
+    put(path.join(bin, 'fail2ban-client'), FAIL2BAN_STUB);
+    put(path.join(bin, 'ps'), PS_STUB);
     for (const name of fs.readdirSync(bin)) fs.chmodSync(path.join(bin, name), 0o755);
   });
   afterAll(() => { if (template) fs.rmSync(template, { recursive: true, force: true }); });
@@ -310,6 +356,10 @@ describe('oscar-host-check.sh, run', () => {
     for (const [name, source] of Object.entries(installed)) put(path.join(sbin, name), fs.readFileSync(path.join(SCRIPTS, source)));
     put(path.join(sbin, 'oscar-run-destinations'), DESTINATIONS_STUB);
     fs.chmodSync(path.join(sbin, 'oscar-run-destinations'), 0o755);
+    put(path.join(sbin, 'oscar-ssh-sessions'), SESSIONS_STUB);
+    fs.chmodSync(path.join(sbin, 'oscar-ssh-sessions'), 0o755);
+    stubFile('fail2ban', jailOf(7, 2));
+    stubFile('fail2ban-started', `${F2B_STARTED}\n`);
     for (const name of ['oscar-backup.sh', 'oscar-backup-status.sh']) put(path.join(backupLib, name), fs.readFileSync(path.join(SCRIPTS, name)));
     put(path.join(amDir, 'alertmanager.yml'), '# Auto-generated by OSCAR (do not edit by hand — changes will be overwritten).\nglobal:\n  resolve_timeout: 5m\n');
     stubFile('project', 'oscar_deploy\n');
@@ -332,7 +382,8 @@ describe('oscar-host-check.sh, run', () => {
   // The stand-in machine's environment: its commands first in PATH, and none
   // of the check's own settings but those a test gives.
   function envOf(extraEnv = {}) {
-    const env = { ...process.env, PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`, STUB_DIR: sh(stub), OSCAR_HOST_CHECK_SBIN: sh(sbin), OSCAR_HOST_CHECK_BACKUP_LIB: sh(backupLib), ...extraEnv };
+    // The machine's clock is read in UTC unless a test gives it another zone.
+    const env = { ...process.env, TZ: 'UTC', PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`, STUB_DIR: sh(stub), OSCAR_HOST_CHECK_SBIN: sh(sbin), OSCAR_HOST_CHECK_BACKUP_LIB: sh(backupLib), ...extraEnv };
     for (const name of ['OSCAR_REPO', 'OSCAR_DATA_DIR', 'OSCAR_CONTAINER', 'OSCAR_APP_PORT', 'OSCAR_HOST_CHECK_SKIP']) if (!(name in extraEnv)) delete env[name];
     return env;
   }
@@ -352,15 +403,23 @@ describe('oscar-host-check.sh, run', () => {
   const log = (name) => (fs.existsSync(path.join(stub, name)) ? fs.readFileSync(path.join(stub, name), 'utf8').trim().split('\n') : []);
 
   // ── A machine as published ────────────────────────────────────────────────
-  bashTest('a machine as the release published it: nine lines, all ok, the result written where the server reads it', () => {
+  bashTest('a machine as the release published it: eleven lines, all ok, the result written where the server reads it', () => {
     const r = check();
     expect(r.out).not.toMatch(/differs|unknown/);
     expect(r.code).toBe(0);
     expect(stateOf(r)).toEqual(ALL_OK);
+    expect(H.LINES).toHaveLength(11);
+    const instant = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
     expect(r.result).toEqual({
-      format: 2, checked_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/), release: 'release-2026.700',
+      format: 3, checked_at: instant, release: 'release-2026.700',
+      // #1818, at a first pass: what fail2ban counted since its start, the
+      // sessions of the last day, and fail2ban's totals for the next pass.
+      ssh_attempts: { since: F2B_STARTED_AT, refused: 7, banned: 2 },
+      ssh_sessions: { since: instant, persons: 0, promotions: 0 },
+      fail2ban_totals: { started: F2B_STARTED_S, failed: 7, banned: 2 },
       lines: H.LINES.map((id) => ({ id, state: 'ok', codes: [], names: [], count: null })),
     });
+    expect(Date.parse(r.result.checked_at) - Date.parse(r.result.ssh_sessions.since)).toBe(86400000);
     expect(Math.abs(Date.parse(r.result.checked_at) - Date.now())).toBeLessThan(120000);
     expect(r.stdout.trim().split('\n').map((l) => l.trim().split(/\s+/))).toEqual(H.LINES.map((id) => ['ok', id]));
   });
@@ -390,7 +449,7 @@ describe('oscar-host-check.sh, run', () => {
     expect(r.status).toBe(0);
   });
 
-  terminalTest('a pass made by hand from a terminal: the same nine lines, all ok, and the result written', () => {
+  terminalTest('a pass made by hand from a terminal: the same eleven lines, all ok, and the result written', () => {
     const r = terminal('exec bash "$HOST_CHECK_UNDER_TEST"', envOf({ HOST_CHECK_UNDER_TEST: sh(SCRIPT) }));
     const out = shown(r);
     expect(out).not.toMatch(/unbound variable|command not found/);
@@ -416,6 +475,10 @@ describe('oscar-host-check.sh, run', () => {
     check();
     const view = H.readHostCheck({ file: resultFile() });
     expect(view).toMatchObject({ state: 'reported', stale: false, release: 'release-2026.700', counts: { ok: H.LINES.length, differs: 0, unknown: 0, skipped: 0 } });
+    // #1818: what was counted, as the script wrote it; fail2ban's totals are the script's own.
+    expect(view.ssh_attempts).toEqual({ since: F2B_STARTED_AT, refused: 7, banned: 2 });
+    expect(view.ssh_sessions).toEqual({ since: expect.any(String), persons: 0, promotions: 0 });
+    expect(view).not.toHaveProperty('fail2ban_totals');
     fs.writeFileSync(path.join(repo, 'compatibility.json'), '{ "current_release": "2026.700", "edited": true }\n');
     container('oscar-loki', `grafana/loki:3.7.10@${D_LOKI_OLD}`);
     stubFile('sshd', SSHD.map((l) => l.replace('passwordauthentication no', 'passwordauthentication yes')));
@@ -433,7 +496,7 @@ describe('oscar-host-check.sh, run', () => {
         for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
           const full = path.join(folder, entry.name);
           const name = sh(path.relative(root, full));
-          if (name === 'stub/docker.log' || name === 'stub/commands.log' || name === 'stub/destinations.log' || name === 'repo/OSCAR_Deploy/data/host-check.json') continue;
+          if (['stub/docker.log', 'stub/commands.log', 'stub/destinations.log', 'stub/sessions.log', 'repo/OSCAR_Deploy/data/host-check.json'].includes(name)) continue;
           if (entry.isDirectory()) walk(full);
           else found[name] = `${crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex')} ${fs.statSync(full).mtimeMs}`;
         }
@@ -449,7 +512,9 @@ describe('oscar-host-check.sh, run', () => {
     for (const call of log('docker.log')) expect(call).toMatch(/^(inspect |ps --all |compose .* config --images$)/);
     // #1685: the one other tool it starts is asked to check, nothing else.
     expect(log('destinations.log').map((call) => call.split(' ').slice(0, 2).join(' '))).toEqual(['oscar-run-destinations check']);
-    expect(log('commands.log').sort()).toEqual(['journalctl -t oscar-deploy -o cat --no-pager', 'nginx -T', 'sshd -T', 'ufw status verbose']);
+    // #1818: and the tool that reads the sessions, asked to say how it is.
+    expect(log('sessions.log').map((call) => call.split(' ').slice(0, 2).join(' '))).toEqual(['oscar-ssh-sessions check']);
+    expect(log('commands.log').sort()).toEqual(['fail2ban-client status sshd', 'journalctl -t oscar-deploy -o cat --no-pager', 'nginx -T', 'ps -C fail2ban-server -o lstart=', 'sshd -T', 'ufw status verbose']);
     expect(fs.readdirSync(dataDir)).toEqual(['host-check.json']);
     // Read by the server, which is not root: everyone may read it, its owner alone writes it.
     if (process.platform !== 'win32') expect(fs.statSync(resultFile()).mode & 0o777).toBe(0o644);
@@ -536,9 +601,11 @@ describe('oscar-host-check.sh, run', () => {
     noContainer('oscar');
     const r = check({ OSCAR_REPO: sh(repo), OSCAR_DATA_DIR: sh(dataDir) });
     expect(r.code).toBe(0);
-    expect(stateOf(r)).toEqual({ ...ALL_OK, image: 'unknown', containers: 'unknown', alerting: 'skipped' });
+    // #1818: no Alertmanager is found without it, so no e-mail of a session is sent.
+    expect(stateOf(r)).toEqual({ ...ALL_OK, image: 'unknown', containers: 'unknown', alerting: 'skipped', sessions: 'differs' });
     expect(r.lines.image.codes).toEqual(['no_server_container']);
     expect(r.lines.containers.codes).toEqual(['no_compose_project']);
+    expect(r.lines.sessions.codes).toEqual(['no_alertmanager']);
   });
 
   // ── checkout ──────────────────────────────────────────────────────────────
@@ -763,8 +830,11 @@ describe('oscar-host-check.sh, run', () => {
     fs.appendFileSync(path.join(sbin, 'oscar-refresh-collection'), '\n# changed\n');
     fs.appendFileSync(path.join(sbin, 'oscar-host-check'), '\n# changed\n');
     fs.appendFileSync(path.join(backupLib, 'oscar-backup.sh'), '\n# changed\n');
+    // The two that are on a host only where they were installed (#1685, #1818).
+    fs.appendFileSync(path.join(sbin, 'oscar-run-destinations'), '\n# changed\n');
+    fs.appendFileSync(path.join(sbin, 'oscar-ssh-sessions'), '\n# changed\n');
     r = check();
-    expect(r.lines.scripts.names).toEqual(['oscar-refresh-collection', 'oscar-autoheal', 'oscar-host-check', 'oscar-backup.sh']);
+    expect(r.lines.scripts.names).toEqual(['oscar-refresh-collection', 'oscar-autoheal', 'oscar-host-check', 'oscar-run-destinations', 'oscar-ssh-sessions', 'oscar-backup.sh']);
     expect(r.lines.scripts.codes).toEqual(['installed_script_differs']);
   });
 
@@ -1099,7 +1169,9 @@ describe('oscar-host-check.sh, run', () => {
     noContainer('oscar-alertmanager');
     const r = check();
     expect(r.lines.alerting).toEqual({ id: 'alerting', state: 'skipped', codes: ['not_installed'], names: [], count: null });
-    expect(stateOf(r)).toEqual(only('alerting', 'skipped'));
+    // #1818: the sessions are read, and nothing on this host sends their e-mail.
+    expect(stateOf(r)).toEqual({ ...ALL_OK, alerting: 'skipped', sessions: 'differs' });
+    expect(r.lines.sessions).toEqual({ id: 'sessions', state: 'differs', codes: ['no_alertmanager'], names: [], count: null });
   });
 
   // ── The host's own settings ───────────────────────────────────────────────
@@ -1110,7 +1182,7 @@ describe('oscar-host-check.sh, run', () => {
     expect(r.code).toBe(0);
     expect(stateOf(r)).toEqual({ ...ALL_OK, proxy: 'skipped', firewall: 'skipped' });
     expect(r.lines.proxy).toEqual({ id: 'proxy', state: 'skipped', codes: ['by_setting'], names: [], count: null });
-    expect(log('commands.log').sort()).toEqual(['journalctl -t oscar-deploy -o cat --no-pager', 'sshd -T']);
+    expect(log('commands.log').sort()).toEqual(['fail2ban-client status sshd', 'journalctl -t oscar-deploy -o cat --no-pager', 'ps -C fail2ban-server -o lstart=', 'sshd -T']);
   });
 
   bashTest('a setting it does not know is refused before anything is read or written', () => {
@@ -1187,6 +1259,255 @@ describe('oscar-host-check.sh, run', () => {
     expect(log('destinations.log')).toEqual([]);
   });
 
+  // ── sessions (#1818) ──────────────────────────────────────────────────────
+  bashTest('sessions: the daily check asks oscar-ssh-sessions how it is, and what it read since the pass before', () => {
+    const first = check();
+    expect(first.lines.sessions).toEqual({ id: 'sessions', state: 'ok', codes: [], names: [], count: null });
+    // At a first pass, since a day before it.
+    const asked = log('sessions.log');
+    expect(asked).toEqual([`oscar-ssh-sessions check ${Date.parse(first.result.checked_at) / 1000 - 86400} container=oscar data=${sh(dataDir)}`]);
+    stubFile('sessions', 'ok - 3 14\n');
+    const second = check();
+    expect(second.lines.sessions.state).toBe('ok');
+    expect(second.result.ssh_sessions).toEqual({ since: first.result.checked_at, persons: 3, promotions: 14 });
+    expect(log('sessions.log')[1]).toBe(`oscar-ssh-sessions check ${Date.parse(first.result.checked_at) / 1000} container=oscar data=${sh(dataDir)}`);
+    expect(second.out).not.toMatch(/\b14\b/);
+  });
+
+  bashTest('sessions: not installed on this host is a difference, and says what to install', () => {
+    fs.rmSync(path.join(sbin, 'oscar-ssh-sessions'));
+    const r = check();
+    expect(stateOf(r)).toEqual(only('sessions', 'differs'));
+    expect(r.lines.sessions).toEqual({ id: 'sessions', state: 'differs', codes: ['telling_not_installed'], names: [], count: null });
+    expect(r.result.ssh_sessions).toBeNull();
+    expect(log('sessions.log')).toEqual([]);
+    // A copy that cannot be started is not an installed one.
+    put(path.join(sbin, 'oscar-ssh-sessions'), SESSIONS_STUB);
+    fs.chmodSync(path.join(sbin, 'oscar-ssh-sessions'), 0o644);
+    if (process.platform !== 'win32') expect(check().lines.sessions.codes).toEqual(['telling_not_installed']);
+  });
+
+  bashTest('sessions: each thing the tool says is said in its own word, and nothing is counted then', () => {
+    const words = [['differs', 'telling_not_installed'], ['differs', 'timer_not_active'], ['differs', 'sshd_not_logging'], ['differs', 'no_pass_lately'], ['differs', 'result_not_written'],
+      ['unknown', 'journal_not_read'], ['unknown', 'sessions_not_read']];
+    // Every word the server has for the line but the daily check's own, which the tool never says.
+    expect(words.map(([, word]) => word).sort()).toEqual(H.CODES.sessions.filter((word) => word !== 'no_alertmanager').sort());
+    for (const [state, word] of words) {
+      stubFile('sessions', `${state} ${word} 5 6\n`);
+      const r = check();
+      expect([word, r.lines.sessions.state, r.lines.sessions.codes, r.lines.sessions.count, r.result.ssh_sessions]).toEqual([word, state, [word], null, null]);
+      expect(stateOf(r)).toEqual(only('sessions', state));
+    }
+  });
+
+  bashTest('sessions: an answer that is none of its words, a count that is no number, or a tool that fails, is a result not read: never "ok"', () => {
+    for (const answer of ['', 'ok\n', 'ok - 1\n', 'ok - x 2\n', 'ok - 1 -2\n', 'ok - 1234567 2\n', 'ok timer_not_active 1 2\n', 'fine - 1 2\n', 'differs no_alertmanager 0 0\n', 'differs by_setting 0 0\n',
+      'unknown timer_not_active 0 0\n', 'differs journal_not_read 0 0\n', 'ok - $(id) 2\n', 'ok - 1 2; id\n']) {
+      stubFile('sessions', answer);
+      const r = check();
+      expect([answer, r.lines.sessions.state, r.lines.sessions.codes, r.result.ssh_sessions]).toEqual([answer, 'unknown', ['sessions_not_read'], null]);
+    }
+    fs.rmSync(path.join(stub, 'sessions'));
+    const failed = check({ SESSIONS_FAILS: '1' });
+    expect([failed.lines.sessions.state, failed.lines.sessions.codes, failed.result.ssh_sessions]).toEqual(['unknown', ['sessions_not_read'], null]);
+    expect(failed.code).toBe(0);
+    // A tool that ends badly is not believed, whatever it printed first.
+    stubFile('sessions', 'ok - 1 2\n');
+    const after = check({ SESSIONS_FAILS: 'after' });
+    expect([after.lines.sessions.state, after.lines.sessions.codes, after.result.ssh_sessions]).toEqual(['unknown', ['sessions_not_read'], null]);
+    // What follows two counts is not read.
+    stubFile('sessions', 'ok - 1 2 extra words\n');
+    expect(check().result.ssh_sessions).toMatchObject({ persons: 1, promotions: 2 });
+  });
+
+  bashTest('sessions: read and told on a host with no Alertmanager, the line says that no e-mail is sent, beside what the tool says', () => {
+    noContainer('oscar-alertmanager');
+    stubFile('sessions', 'ok - 2 1\n');
+    const r = check();
+    expect(r.lines.sessions).toEqual({ id: 'sessions', state: 'differs', codes: ['no_alertmanager'], names: [], count: null });
+    // The sessions are counted all the same.
+    expect(r.result.ssh_sessions).toMatchObject({ persons: 2, promotions: 1 });
+    stubFile('sessions', 'differs timer_not_active 0 0\n');
+    expect(check().lines.sessions.codes).toEqual(['timer_not_active', 'no_alertmanager']);
+    // An alerting line the host leaves out says nothing of Alertmanager: the sessions line does not either.
+    stubFile('sessions', 'ok - 0 0\n');
+    expect(check({ OSCAR_HOST_CHECK_SKIP: 'alerting' }).lines.sessions.state).toBe('ok');
+  });
+
+  bashTest('sessions and fail2ban: left out by the host\'s setting, neither is asked and nothing is counted', () => {
+    const r = check({ OSCAR_HOST_CHECK_SKIP: 'sessions fail2ban' });
+    expect(stateOf(r)).toEqual({ ...ALL_OK, sessions: 'skipped', fail2ban: 'skipped' });
+    expect(r.lines.sessions).toEqual({ id: 'sessions', state: 'skipped', codes: ['by_setting'], names: [], count: null });
+    expect(r.lines.fail2ban).toEqual({ id: 'fail2ban', state: 'skipped', codes: ['by_setting'], names: [], count: null });
+    expect(log('sessions.log')).toEqual([]);
+    expect(log('commands.log').filter((call) => /^(fail2ban-client|ps) /.test(call))).toEqual([]);
+    expect([r.result.ssh_attempts, r.result.ssh_sessions, r.result.fail2ban_totals]).toEqual([null, null, null]);
+  });
+
+  // ── fail2ban (#1818) ──────────────────────────────────────────────────────
+  // A PATH of the stand-in machine on which fail2ban-client is not found,
+  // whatever this machine has installed: each folder that holds one is
+  // replaced by a folder of links to everything else it holds.
+  function pathWithout(command) {
+    const folders = [path.join(root, 'bin'), ...process.env.PATH.split(path.delimiter).filter(Boolean)];
+    return folders.map((folder, i) => {
+      if (!fs.existsSync(path.join(folder, command))) return folder;
+      const links = path.join(root, `path-${i}`);
+      fs.mkdirSync(links);
+      for (const name of fs.readdirSync(folder)) if (name !== command) fs.symlinkSync(path.join(folder, name), path.join(links, name));
+      return links;
+    }).join(path.delimiter);
+  }
+
+  bashTest('fail2ban: not installed on this host is a difference; nothing is counted', () => {
+    const r = check({ PATH: pathWithout('fail2ban-client') });
+    expect(stateOf(r)).toEqual(only('fail2ban', 'differs'));
+    expect(r.lines.fail2ban).toEqual({ id: 'fail2ban', state: 'differs', codes: ['fail2ban_not_installed'], names: [], count: null });
+    expect([r.result.ssh_attempts, r.result.fail2ban_totals]).toEqual([null, null]);
+    expect(log('commands.log').filter((call) => /^(fail2ban-client|ps) /.test(call))).toEqual([]);
+  });
+
+  bashTest('fail2ban: what it says when it does not answer for its jail is told apart by its own words, on either output', () => {
+    const cases = [
+      ['Failed to access socket path: /var/run/fail2ban/fail2ban.sock. Is fail2ban running?', 'differs', 'fail2ban_not_running'],
+      ['Unable to contact server. Is it running?', 'differs', 'fail2ban_not_running'],
+      ["Sorry but the jail 'sshd' does not exist", 'differs', 'no_sshd_jail'],
+      ['Sorry but the jail sshd does not exist', 'differs', 'no_sshd_jail'],
+      ['Permission denied to socket: /var/run/fail2ban/fail2ban.sock, (you must be root)', 'unknown', 'fail2ban_not_read'],
+      ["Sorry but the jail 'recidive' does not exist", 'unknown', 'fail2ban_not_read'],
+      ['', 'unknown', 'fail2ban_not_read'],
+    ];
+    for (const [said, state, word] of cases) {
+      for (const output of ['stderr', 'stdout']) {
+        stubFile('fail2ban-refuses', said ? `${said}\n` : '');
+        const r = check({ FAIL2BAN_SAYS_ON: output });
+        expect([said, output, r.lines.fail2ban.state, r.lines.fail2ban.codes]).toEqual([said, output, state, [word]]);
+        expect(stateOf(r)).toEqual(only('fail2ban', state));
+        expect([r.result.ssh_attempts, r.result.fail2ban_totals]).toEqual([null, null]);
+        // Nothing fail2ban said is kept: the word, and no more.
+        expect(fs.readFileSync(resultFile(), 'utf8')).not.toMatch(/socket|Sorry|Permission/);
+      }
+    }
+  });
+
+  bashTest('fail2ban: an answer that does not hold the jail\'s two totals is not read: never "ok"', () => {
+    for (const answer of [
+      ['Status for the jail: sshd'],
+      jailOf(7, 2).filter((l) => !l.includes('Total banned')),
+      jailOf(7, 2).filter((l) => !l.includes('Total failed')),
+      jailOf('many', 2), jailOf(7, ''), jailOf('1234567890123', 2), jailOf('7 8', 2), jailOf('-7', 2).map((l) => l.replace('\t-7', '\t- 7')),
+    ]) {
+      stubFile('fail2ban', answer);
+      const r = check();
+      expect([answer.join('|'), r.lines.fail2ban.state, r.lines.fail2ban.codes]).toEqual([answer.join('|'), 'unknown', ['fail2ban_not_read']]);
+      expect([r.result.ssh_attempts, r.result.fail2ban_totals]).toEqual([null, null]);
+    }
+  });
+
+  bashTest('fail2ban: the addresses it lists are never kept, in the result or in what the pass prints', () => {
+    stubFile('fail2ban', jailOf(41, 3, '203.0.113.9 198.51.100.77 2001:db8::9'));
+    const r = check();
+    expect(r.lines.fail2ban).toEqual({ id: 'fail2ban', state: 'ok', codes: [], names: [], count: null });
+    expect(r.result.ssh_attempts).toEqual({ since: F2B_STARTED_AT, refused: 41, banned: 3 });
+    for (const word of ['203.0.113.9', '198.51.100.77', '2001:db8', 'Banned', 'Journal']) {
+      expect([word, fs.readFileSync(resultFile(), 'utf8').includes(word), r.out.includes(word)]).toEqual([word, false, false]);
+    }
+  });
+
+  // What is counted since the pass before: fail2ban's totals count from its
+  // start, and the result keeps them with that start for the next pass.
+  bashTest('the attempts refused and the addresses banned: since the pass before, with the same fail2ban; else since its start', () => {
+    const first = check();
+    expect(first.result.ssh_attempts).toEqual({ since: F2B_STARTED_AT, refused: 7, banned: 2 });
+    // The same fail2ban, which counted on: the difference, since the pass before.
+    stubFile('fail2ban', jailOf(19, 3));
+    const second = check();
+    expect(second.result.ssh_attempts).toEqual({ since: first.result.checked_at, refused: 12, banned: 1 });
+    expect(second.result.fail2ban_totals).toEqual({ started: F2B_STARTED_S, failed: 19, banned: 3 });
+    // Nothing more since: zero, not the totals again.
+    const third = check();
+    expect(third.result.ssh_attempts).toEqual({ since: second.result.checked_at, refused: 0, banned: 0 });
+    // fail2ban started again since (it counts from zero): its totals, since that start.
+    stubFile('fail2ban', jailOf(4, 1));
+    stubFile('fail2ban-started', 'Fri Dec 25 06:30:00 2026\n');
+    const restarted = check();
+    expect(restarted.result.ssh_attempts).toEqual({ since: '2026-12-25T06:30:00Z', refused: 4, banned: 1 });
+    expect(restarted.result.fail2ban_totals).toEqual({ started: Date.parse('2026-12-25T06:30:00Z') / 1000, failed: 4, banned: 1 });
+    // The same start and a total that went down: not a difference the check can count.
+    stubFile('fail2ban', jailOf(3, 1));
+    expect(check().result.ssh_attempts).toEqual({ since: '2026-12-25T06:30:00Z', refused: 3, banned: 1 });
+    stubFile('fail2ban', jailOf(9, 0));
+    expect(check().result.ssh_attempts).toEqual({ since: '2026-12-25T06:30:00Z', refused: 9, banned: 0 });
+    // Started again, with totals already above those of the pass before: still its own totals, since its own start.
+    stubFile('fail2ban', jailOf(40, 9));
+    stubFile('fail2ban-started', 'Sat Dec 26 07:00:00 2026\n');
+    expect(check().result.ssh_attempts).toEqual({ since: '2026-12-26T07:00:00Z', refused: 40, banned: 9 });
+  });
+
+  bashTest('the start of fail2ban that cannot be read: its totals are given, and said to be counted from no known instant', () => {
+    fs.rmSync(path.join(stub, 'fail2ban-started'));
+    const first = check();
+    expect(first.lines.fail2ban.state).toBe('ok');
+    expect(first.result.ssh_attempts).toEqual({ since: null, refused: 7, banned: 2 });
+    expect(first.result.fail2ban_totals).toEqual({ started: 0, failed: 7, banned: 2 });
+    // The pass after it: still the totals, never a difference between two fail2ban that may not be the same.
+    stubFile('fail2ban', jailOf(9, 2));
+    expect(check().result.ssh_attempts).toEqual({ since: null, refused: 9, banned: 2 });
+    for (const said of ['', '   \n', 'not a date\n', 'Mon Dec 14 04:00:00 2026; id\n']) {
+      stubFile('fail2ban-started', said);
+      expect([said, check().result.ssh_attempts]).toEqual([said, { since: null, refused: 9, banned: 2 }]);
+    }
+    // The server says it as it is.
+    expect(H.readHostCheck({ file: resultFile() }).ssh_attempts).toEqual({ since: null, refused: 9, banned: 2 });
+  });
+
+  bashTest('ps writes the start in the machine\'s own time, and it is read in that time', () => {
+    stubFile('fail2ban-started', 'Mon Dec 14 05:00:00 2026\n');
+    const r = check({ TZ: 'Europe/Paris' });
+    expect(r.result.fail2ban_totals.started).toBe(F2B_STARTED_S);
+    expect(r.result.ssh_attempts.since).toBe(F2B_STARTED_AT);
+    expect(r.result.checked_at).toMatch(/Z$/);
+    expect(Math.abs(Date.parse(r.result.checked_at) - Date.now())).toBeLessThan(120000);
+  });
+
+  bashTest('a pass in which fail2ban was not read keeps no totals: the pass after counts from its start again', () => {
+    check();
+    stubFile('fail2ban-refuses', 'Unable to contact server. Is it running?\n');
+    expect(check().result.fail2ban_totals).toBeNull();
+    fs.rmSync(path.join(stub, 'fail2ban-refuses'));
+    stubFile('fail2ban', jailOf(30, 5));
+    expect(check().result.ssh_attempts).toEqual({ since: F2B_STARTED_AT, refused: 30, banned: 5 });
+  });
+
+  bashTest('what the pass before left is read back as an instant and digits only: anything else is as no pass before', () => {
+    const first = check();
+    const written = fs.readFileSync(resultFile(), 'utf8');
+    const with_ = (from, to) => { expect(written).toContain(from); fs.writeFileSync(resultFile(), written.replace(from, to)); };
+    const totals = `"fail2ban_totals": { "started": ${F2B_STARTED_S}, "failed": 7, "banned": 2 },`;
+    stubFile('fail2ban', jailOf(10, 2));
+    const sinceStart = { since: F2B_STARTED_AT, refused: 10, banned: 2 };
+    // Totals that are not three numbers written as the script writes them.
+    for (const other of [`"fail2ban_totals": { "started": ${F2B_STARTED_S}, "failed": "7", "banned": 2 },`, `"fail2ban_totals": { "started": ${F2B_STARTED_S}, "failed": 7 },`,
+      '"fail2ban_totals": null,', `"fail2ban_totals": { "started": ${F2B_STARTED_S}, "failed": $(id), "banned": 2 },`, `"fail2ban_totals": { "started": ${F2B_STARTED_S}, "failed": 5 1, "banned": 2 },`, `"fail2ban_totals": { "started": ${F2B_STARTED_S}, "failed": 1234567890123, "banned": 2 },`]) {
+      with_(totals, other);
+      expect([other, check().result.ssh_attempts]).toEqual([other, sinceStart]);
+    }
+    // An instant that is none: no pass before, so a day for the sessions and fail2ban's start for its totals.
+    for (const other of ['"checked_at": "yesterday",', '"checked_at": "2026-12-31T05:10:00Z; id",', '"checked_at": "2026-13-45T99:99:99Z",', '"checked_at": "$(id)",']) {
+      fs.rmSync(path.join(stub, 'sessions.log'), { force: true });
+      with_(`"checked_at": "${first.result.checked_at}",`, other);
+      const r = check();
+      expect([other, r.result.ssh_attempts]).toEqual([other, sinceStart]);
+      expect(Date.parse(r.result.checked_at) - Date.parse(r.result.ssh_sessions.since)).toBe(86400000);
+      expect(log('sessions.log')).toHaveLength(1);
+      expect(log('sessions.log')[0]).toMatch(/^oscar-ssh-sessions check \d{9,11} container=oscar /);
+    }
+    // A result that is a folder, or one that cannot be read, is no pass before either.
+    fs.rmSync(resultFile());
+    expect(check().result.ssh_attempts).toEqual(sinceStart);
+    expect(fs.existsSync(path.join(root, 'id'))).toBe(false);
+  });
+
   // ── The result ────────────────────────────────────────────────────────────
   bashTest('several lines at once: each says its own, and the pass ends well', () => {
     put(path.join(repo, 'OSCAR_Deploy', '.env'), `OSCAR_IMAGE_DIGEST=${D_OTHER}\n`);
@@ -1199,6 +1520,8 @@ describe('oscar-host-check.sh, run', () => {
     put(path.join(amDir, 'alertmanager.yml'), 'route: {}\n');
     stubFile('nginx.conf', nginxOf(['sites-enabled/oscar', siteOf('location / {', `    ${PASS}`, '    proxy_set_header Host $host;', '}')]));
     stubFile('destinations', 'differs unknown_destination 2\n');
+    stubFile('sessions', 'differs timer_not_active 0 0\n');
+    stubFile('fail2ban-refuses', "Sorry but the jail 'sshd' does not exist\n");
     const r = check();
     expect(r.code).toBe(0);
     expect(stateOf(r)).toEqual(Object.fromEntries(H.LINES.map((id) => [id, 'differs'])));

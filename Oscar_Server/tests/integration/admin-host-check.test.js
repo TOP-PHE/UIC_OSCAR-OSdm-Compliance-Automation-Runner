@@ -70,15 +70,40 @@ test('a result, with only what the page knows', async () => {
   const lines = H.LINES.map((id) => ({ id, state: 'ok', codes: [], names: [], count: null }));
   lines[5] = { id: 'ssh', state: 'differs', codes: ['passwords_accepted', 'made_up'], names: [], count: null, config: '/etc/ssh/sshd_config' };
   lines[3] = { id: 'containers', state: 'differs', codes: ['container_image_differs'], names: ['oscar-loki', '/var/lib/docker'], count: null };
-  fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify({ format: 2, checked_at: checkedAt, release: 'release-2026.708', host: 'vps-1.example', lines }));
+  // #1818: what the check counted of the attempts and of the sessions, and
+  // two lines that name nothing, whatever the file holds for them.
+  lines[H.LINES.indexOf('fail2ban')] = { id: 'fail2ban', state: 'ok', codes: [], names: ['192.0.2.77'], count: null };
+  const since = new Date(Date.parse(checkedAt) - 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify({
+    format: 3, checked_at: checkedAt, release: 'release-2026.708', host: 'vps-1.example', lines,
+    ssh_attempts: { since, refused: 412, banned: 9, addresses: ['192.0.2.78'] },
+    ssh_sessions: { since, persons: 2, promotions: 1, accounts: ['someone'] },
+    fail2ban_totals: { started: 1798761600, failed: 5000, banned: 90 },
+  }));
   const res = await asAdmin();
   expect(res.status).toBe(200);
-  expect(res.body).toMatchObject({ state: 'reported', checked_at: checkedAt, stale: false, release: 'release-2026.708', counts: { ok: 7, differs: 2, unknown: 0, skipped: 0 } });
+  expect(res.body).toMatchObject({ state: 'reported', checked_at: checkedAt, stale: false, release: 'release-2026.708', counts: { ok: H.LINES.length - 2, differs: 2, unknown: 0, skipped: 0 } });
   expect(res.body.lines.map((line) => line.id)).toEqual([...H.LINES]);
   expect(res.body.lines[5]).toEqual({ id: 'ssh', state: 'differs', codes: ['passwords_accepted'], names: [], count: null });
   expect(res.body.lines[3].names).toEqual(['oscar-loki']);
+  expect(res.body.ssh_attempts).toEqual({ since, refused: 412, banned: 9 });
+  expect(res.body.ssh_sessions).toEqual({ since, persons: 2, promotions: 1 });
+  expect(Object.keys(res.body).sort()).toEqual(['age_seconds', 'checked_at', 'counts', 'lines', 'release', 'ssh_attempts', 'ssh_sessions', 'stale', 'state']);
   const text = JSON.stringify(res.body);
-  for (const word of ['/etc', '/var', 'vps-1', 'made_up']) expect([word, text.includes(word)]).toEqual([word, false]);
+  for (const word of ['/etc', '/var', 'vps-1', 'made_up', '192.0.2', 'someone', '5000', '1798761600']) expect([word, text.includes(word)]).toEqual([word, false]);
+});
+
+test('a result of a check installed before the figures: the two lines are said of an older check, and no figure is made up', async () => {
+  const lines = H.LINES.filter((id) => !['sessions', 'fail2ban'].includes(id)).map((id) => ({ id, state: 'ok', codes: [], names: [], count: null }));
+  fs.writeFileSync(process.env.OSCAR_HOST_CHECK_PATH, JSON.stringify({ format: 2, checked_at: checkedAt, release: 'release-2026.708', lines }));
+  const res = await asAdmin();
+  expect(res.status).toBe(200);
+  expect(res.body.counts).toEqual({ ok: H.LINES.length - 2, differs: 0, unknown: 0, skipped: 2 });
+  expect(res.body.lines.filter((line) => line.state === 'skipped')).toEqual([
+    { id: 'sessions', state: 'skipped', codes: ['older_check'], names: [], count: null },
+    { id: 'fail2ban', state: 'skipped', codes: ['older_check'], names: [], count: null },
+  ]);
+  expect([res.body.ssh_attempts, res.body.ssh_sessions]).toEqual([null, null]);
 });
 
 test('a file that is not a result is said unreadable, with nothing of it', async () => {
