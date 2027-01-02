@@ -240,6 +240,16 @@ What ESLint reads and the two size limits with their baseline (`Oscar_Server/esl
     `timeout -s KILL 60 npx jest <file>`, then the same with
     `--detectOpenHandles`.** A file that stays open fails no test: only the
     time limit tells it.
+    **A third thing a load starts keeps nothing open and still outlived a
+    short file** (#1827, 1.11.719): the check of the audit trail a server
+    makes when it starts, asked by a timer of 0 ms and made in turns.
+    `run-endpoint-counter.test.js`, 34 tests in under a second, passed them
+    all when run alone and ended with code 1: what the check requires once
+    made was required after the file's modules were gone. In a full run it
+    only added two "torn down" lines, and the CI job was green.
+    `closeLoadedServers()` gives that timer its turn, then waits for the
+    check being made; it starts none. **Of a new test file run alone, read
+    the exit code, not only the results.**
 - **Sonar code-smell backlog: five behaviour-neutral PRs, tracked in #523**
   (started 2026-10-05; 1,333 smells on `main`, 0 bugs, gate green). PR 1,
   server code, is #524 (v1.11.199, merged). PR 2, the "possible defect"

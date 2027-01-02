@@ -92,7 +92,10 @@ One company with several OSDM systems; whose the endpoint is to change; the API 
   same machine is not recognised, and the simulator's own count of wrong
   keys per address stays the answer there.
   `simulator-administration-address.test.js`; 14 changes that each take a
-  part of the rule away fail it.
+  part of the rule away fail it. The simulator's other addresses are its
+  providers': `isSimulatorAddress()` says a company is on the registered
+  simulator, for the count of runs by endpoint (#1827; `deployment.md`, on
+  the alert on failed runs).
 - **API Config is one page for the company and all its providers; "Working on"
   is for the working pages only** (#580, v1.11.220, maintainer feedback from
   the first real set-up). Configuration is a list: one section per company or

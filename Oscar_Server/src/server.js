@@ -139,16 +139,28 @@ function countFinishedRun(runId, companyId, status) {
     log.warn({ runId, err: e.message }, 'Run metrics by company not counted');
   }
 }
+// #1827: a run that ended is counted once more by where it went, the
+// simulator registered on this server or anything else. The company's
+// endpoint and the registered simulator are read now, not kept.
+const simulatorAddresses = require('./services/simulatorAdmin');
+function countEndedRun(companyId, status) {
+  metricsForQueue.runsTotal.inc({ status });
+  const endpoint = companyRunMetrics.endpointOf(companyId, {
+    readRow: (id) => dbGet(companyRunMetrics.ENDPOINT_SQL, [id]),
+    isSimulatorAddress: simulatorAddresses.isSimulatorAddress,
+  });
+  metricsForQueue.runsByEndpoint.inc({ endpoint, status });
+}
 queue.on('started',   ({ runId }) => log.info({ runId }, 'Run started'));
 queue.on('completed', ({ runId, companyId, exitCode }) => {
   log.info({ runId, exitCode }, 'Run completed');
   const status = exitCode === 0 ? 'COMPLETED' : 'FAILED';
-  metricsForQueue.runsTotal.inc({ status });
+  countEndedRun(companyId, status);
   countFinishedRun(runId, companyId, status);
 });
 queue.on('failed', ({ runId, companyId, error }) => {
   log.error({ runId, error }, 'Run failed');
-  metricsForQueue.runsTotal.inc({ status: 'FAILED' });
+  countEndedRun(companyId, 'FAILED');
   countFinishedRun(runId, companyId, 'FAILED');
 });
 

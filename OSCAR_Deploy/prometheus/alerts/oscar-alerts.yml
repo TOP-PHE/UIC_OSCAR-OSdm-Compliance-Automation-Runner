@@ -65,18 +65,23 @@ groups:
         # credentials, or the test collection is broken.
         # #1286: both sides summed over `status`. Divided as they were, the
         # FAILED series met only the FAILED series: 100 % from one failure.
+        # #1827: the runs of the simulator registered on the server are left
+        # out (`endpoint="other"` of the counter that tells them apart). A
+        # batch of the simulator's error simulations ends FAILED by design,
+        # and fired this alert with nothing wrong. An outage of the simulator
+        # itself is the production smoke test's to say.
         expr: |
           (
-            sum without (status) (rate(oscar_runs_total{status="FAILED"}[15m]))
+            sum without (status) (rate(oscar_runs_by_endpoint_total{endpoint="other", status="FAILED"}[15m]))
             /
-            (sum without (status) (rate(oscar_runs_total[15m])) > 0)
+            (sum without (status) (rate(oscar_runs_by_endpoint_total{endpoint="other"}[15m])) > 0)
           ) > 0.5
         for: 10m
         labels:
           severity: warning
         annotations:
           summary: "More than 50% of Bruno runs failing ({{ $value | humanizePercentage }})"
-          description: "Sustained high failure rate over 15 minutes. Typically a vendor API outage, expired OAuth credentials for one or more companies, or a regression in the Bruno collection just deployed. Triage via the Reports tab + Server Activity view."
+          description: "Sustained high failure rate over 15 minutes, the runs of the simulator registered on this server left out. Typically a vendor API outage, expired OAuth credentials for one or more companies, or a regression in the Bruno collection just deployed. Triage via the Reports tab + Server Activity view."
 
       - alert: OscarSmtpDegraded
         # Any SMTP failure in the last 10 min triggers a warning — mail is the

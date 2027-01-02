@@ -429,6 +429,13 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - The annotations of these rules hold no `{{ }}`
   - On a cluster the group is left out
   - An installed VPS restarts Prometheus once
+- The alert on failed runs reads the runs that are not the registered simulator's; the server tells them apart in a counter of its own
+  - A counter of its own, not a second label on `oscar_runs_total`.
+  - An address is the simulator's by `isSimulatorAddress()`
+  - Where a run went is read when it ends, and nothing is kept
+  - A run that cannot be placed is `other`
+  - What it gives up:
+  - The rule reads a metric the server writes since 1.11.719
 - On a Docker host, the machine itself checks once a day that what runs is what the release published; the server only reads the result
   - Never add a route that starts the check or changes what it looks at
   - The script changes nothing but its own result.

@@ -276,6 +276,17 @@ const runsTotal = new promClient.Counter({
   labelNames: ['status'],   // COMPLETED | FAILED | CANCELLED | TIMEOUT
   registers: [register]
 });
+// #1827: the same runs, by where they went. `simulator`: the company's OSDM
+// endpoint is an address of the simulator registered on this server; `other`:
+// every other run. The alert on failed runs reads `other`: a batch of the
+// simulator's error simulations ends FAILED by design. A counter of its own,
+// so that nothing that reads oscar_runs_total meets a second label.
+const runsByEndpoint = new promClient.Counter({
+  name: 'oscar_runs_by_endpoint_total',
+  help: 'Bruno runs that reached a terminal status, by OSDM endpoint: the simulator registered on this server, or another',
+  labelNames: ['endpoint', 'status'],   // endpoint: simulator | other
+  registers: [register]
+});
 
 // Live gauges — point-in-time snapshot of the worker queue. Updated by
 // queue.js whenever a job is added/removed/started/finished.
@@ -680,6 +691,7 @@ module.exports = {
   timeRunWork,
   runWorkClock,
   runsTotal,
+  runsByEndpoint,
   queueDepth,
   activeRuns,
   companyRunsRunning,

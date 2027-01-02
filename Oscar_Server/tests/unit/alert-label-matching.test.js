@@ -78,6 +78,8 @@ describe('alert rules sum a labelled metric before combining it (#1286)', () => 
 
   test('the server registers oscar_runs_total with its status label', () => {
     expect(metrics).toContain('oscar_runs_total');
+    // #1827: and the counter that tells the simulator's runs apart.
+    expect(metrics).toContain('oscar_runs_by_endpoint_total');
   });
 
   test('the check refuses the two rules as they were, and takes them as they are', () => {
@@ -104,7 +106,8 @@ describe('alert rules sum a labelled metric before combining it (#1286)', () => 
     for (const file of RULE_FILES.slice(0, -1)) {
       const rules = Object.fromEntries(alertsOf(file).map((r) => [r.alert, r.expr.replace(/\s+/g, ' ').trim()]));
       if (!rules.OscarRunFailureRateHigh) continue;
-      expect(rules.OscarRunFailureRateHigh).toContain('sum without (status) (rate(oscar_runs_total{status="FAILED"}[15m])) / (sum without (status) (rate(oscar_runs_total[15m])) > 0)');
+      // #1827: the same sum, over the runs that are not the registered simulator's.
+      expect(rules.OscarRunFailureRateHigh).toContain('sum without (status) (rate(oscar_runs_by_endpoint_total{endpoint="other", status="FAILED"}[15m])) / (sum without (status) (rate(oscar_runs_by_endpoint_total{endpoint="other"}[15m])) > 0)');
       expect(rules.OscarQueueStuck).toBe('oscar_queue_depth > 0 unless sum without (status) (rate(oscar_runs_total[10m])) > 0');
     }
   });

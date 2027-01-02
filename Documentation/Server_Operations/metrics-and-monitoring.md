@@ -223,6 +223,35 @@ the series would grow with every user. *Admin → Server Activity → Runs in
 Progress* lists runs going and waiting by user and company or provider. A
 company renamed keeps its old name in the labels until OSCAR restarts.
 
+### Runs by endpoint: the registered simulator, or another (#1827)
+
+`oscar_runs_by_endpoint_total{endpoint, status}` counts the runs that
+`oscar_runs_total{status}` counts, told apart by where they went:
+
+- `endpoint="simulator"`: the run's company or provider has an OSDM endpoint
+  that is an address of the simulator registered on this server (*Admin →
+  Simulator*): the same host and port, under the simulator's own path, its
+  administration path left out;
+- `endpoint="other"`: every other run. Also a run whose company is not
+  found, and every run of a server with no registered simulator.
+
+The company's endpoint and the registered address are read when the run
+ends, and nothing is kept: a company moved from the simulator to its own
+system counts as `other` from its next run.
+
+The alert `OscarRunFailureRateHigh` reads `endpoint="other"`. A batch of
+the simulator's error simulations (scenarios made to fail, which show that
+OSCAR finds what the simulator injects) ends FAILED by design: it fired the
+alert with nothing wrong, and no longer does. The simulator's runs that pass
+do not hide a provider's failures either. The alert no longer says that the
+simulator itself is out: the workflow *Production smoke · OSCAR API* runs
+simulator scenarios through production every morning and after each
+promotion, and fails by itself. The rule's unit tests for `promtool` are
+`prometheus/tests/run-failure-rate.test.yml`.
+
+To see the two side by side:
+`sum by (endpoint, status) (increase(oscar_runs_by_endpoint_total[1h]))`.
+
 ### OSCAR's thread (#1205)
 
 OSCAR's server answers every page on one thread. Work done for a run on

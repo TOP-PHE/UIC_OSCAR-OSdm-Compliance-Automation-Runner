@@ -114,6 +114,30 @@ function isAdministrationAddress(address) {
 }
 
 /**
+ * Whether `address` is an address of the simulator at `simulatorUrl`, its
+ * administration path left out: same host, same port, and a path that starts
+ * with the simulator's own. A provider of the simulator is its address, then
+ * the provider's name, so a company on one of its providers is. Pure.
+ */
+function isAddressOf(simulatorUrl, address) {
+  const simulator = addressParts(simulatorUrl);
+  const asked = addressParts(address);
+  if (!simulator || !asked) return false;
+  if (asked.host !== simulator.host || asked.port !== simulator.port) return false;
+  if (!simulator.segments.every((segment, i) => asked.segments[i] === segment)) return false;
+  return asked.segments[simulator.segments.length] !== ADMINISTRATION_SEGMENT;
+}
+
+/**
+ * Whether `address` is an address of the simulator registered on this server
+ * (#1827). The registered address is read at each call, as above: with none
+ * registered, no address is.
+ */
+function isSimulatorAddress(address) {
+  return isAddressOf(configValue(URL_KEY), address);
+}
+
+/**
  * The administration path of the registered simulator is called by this
  * module alone: it is no company's OSDM endpoint and no tester's token URL.
  * The refusal of `address` as a `label`, as a sentence, or null. The
@@ -296,5 +320,5 @@ function removeConfig() {
 
 module.exports = {
   call, health, saveConfig, removeConfig, configView, normaliseUrl, SimulatorError, URL_KEY, KEY_KEY, KEY_URL_KEY,
-  isAdministrationPathOf, isAdministrationAddress, administrationRefusal,
+  isAdministrationPathOf, isAdministrationAddress, administrationRefusal, isAddressOf, isSimulatorAddress,
 };
