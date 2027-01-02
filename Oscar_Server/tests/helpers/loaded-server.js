@@ -23,6 +23,12 @@
  * after the Jest environment has been torn down", which makes the exit code
  * 1).
  *
+ * A third thing keeps nothing open and still outlived a short file (#1827):
+ * the check of the audit trail a server makes when it starts, asked by a
+ * timer of 0 ms and made in turns. What it requires once made was required
+ * after the file's modules were gone: the same line, and exit code 1 with
+ * every test passed. closeLoadedServers() waits for that check.
+ *
  *   const { loadServer, closeLoadedServers } = require('../helpers/loaded-server');
  *   process.env.PORT = '0';
  *   const app = loadServer();
@@ -35,11 +41,16 @@
  */
 
 const loads = [];
+// The timer of this file's load: a test file may replace the timers later.
+const laterTurn = setTimeout;
 
-/** src/server.js as `require` gives it, kept with the db.js loaded with it. */
+/**
+ * src/server.js as `require` gives it, kept with the db.js and the
+ * auditTrail.js loaded with it.
+ */
 function loadServer() {
   const server = require('../../src/server');
-  loads.push({ server, db: require('../../src/db/db') });
+  loads.push({ server, db: require('../../src/db/db'), auditTrail: require('../../src/utils/auditTrail') });
   return server;
 }
 
@@ -48,7 +59,11 @@ function loadServer() {
  * @returns {Promise<void>} once none of them listens and their threads have ended
  */
 async function closeLoadedServers() {
-  for (const { server, db } of loads.splice(0)) {
+  for (const { server, db, auditTrail } of loads.splice(0)) {
+    // The start's check of the audit trail (#1827): its timer of 0 ms is
+    // given its turn, then the check being made its end. None is started.
+    await new Promise((resolve) => { laterTurn(resolve, 0); });
+    await auditTrail._memory.checking?.catch(() => undefined);
     // The timer of the pass that removes the detail of old runs (#1243).
     server._stopRunDetailPass?.();
     await Promise.all(server._httpServers.map((listener) => new Promise((resolve) => listener.close(resolve))));
