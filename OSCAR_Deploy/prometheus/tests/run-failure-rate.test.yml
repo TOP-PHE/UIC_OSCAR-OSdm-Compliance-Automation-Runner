@@ -1,0 +1,130 @@
+# Copyright [2026] [International Union of Railways (UIC)]
+# Licensed under the Apache License, Version 2.0
+#
+# Unit tests of the alert rule on failed runs (#1827), for Prometheus's own
+# tool:
+#   promtool test rules OSCAR_Deploy/prometheus/tests/run-failure-rate.test.yml
+# OSCAR_Deploy/kubernetes/ci/alert-rules.sh runs it in CI with the others of
+# this folder, with the Prometheus image docker-compose.metrics.yml pins. The
+# rule is OscarRunFailureRateHigh of ../alerts/oscar-alerts.yml: cases in
+# which it fires, and cases in which it does not.
+#
+# The rule reads the runs that are not the registered simulator's
+# (endpoint="other" of oscar_runs_by_endpoint_total). A batch of the
+# simulator's error simulations ends FAILED by design: it fires nothing, and
+# the simulator's runs that pass do not hide a provider's failures either.
+#
+# promtool compares an alert's labels and annotations whole: the description
+# here is the rule's own, word for word, and the summary is the rule's with
+# its value (Oscar_Server/tests/unit/run-endpoint-counter.test.js fails when
+# they differ). The expression sums over `status` alone, so the alert carries
+# the server's labels and endpoint="other".
+#
+# A counter written '0+2x30' starts at 0 and gains 2 a minute, 30 times.
+
+rule_files:
+  - ../alerts/oscar-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: "two runs out of three fail on the providers' systems: the alert comes after ten minutes"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runs_by_endpoint_total{endpoint="other", status="FAILED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+2x30'
+      - series: 'oscar_runs_by_endpoint_total{endpoint="other", status="COMPLETED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OscarRunFailureRateHigh
+      - eval_time: 15m
+        alertname: OscarRunFailureRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              endpoint: other
+              job: oscar-server
+              instance: oscar:3001
+            exp_annotations:
+              summary: "More than 50% of Bruno runs failing (66.67%)"
+              description: "Sustained high failure rate over 15 minutes, the runs of the simulator registered on this server left out. Typically a vendor API outage, expired OAuth credentials for one or more companies, or a regression in the Bruno collection just deployed. Triage via the Reports tab + Server Activity view."
+
+  - name: "the simulator's error simulations, alone on the server: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runs_by_endpoint_total{endpoint="simulator", status="FAILED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+4x30'
+      - series: 'oscar_runs_by_endpoint_total{endpoint="simulator", status="COMPLETED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OscarRunFailureRateHigh
+
+  - name: "the same error simulations beside providers' runs that pass: no alert"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runs_by_endpoint_total{endpoint="simulator", status="FAILED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+4x30'
+      - series: 'oscar_runs_by_endpoint_total{endpoint="simulator", status="COMPLETED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+1x30'
+      - series: 'oscar_runs_by_endpoint_total{endpoint="other", status="COMPLETED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OscarRunFailureRateHigh
+
+  - name: "a provider's failures beside many simulator runs that pass: the simulator's runs do not hide them"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runs_by_endpoint_total{endpoint="other", status="FAILED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+2x30'
+      - series: 'oscar_runs_by_endpoint_total{endpoint="other", status="COMPLETED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+1x30'
+      - series: 'oscar_runs_by_endpoint_total{endpoint="simulator", status="COMPLETED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+20x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: OscarRunFailureRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              endpoint: other
+              job: oscar-server
+              instance: oscar:3001
+            exp_annotations:
+              summary: "More than 50% of Bruno runs failing (66.67%)"
+              description: "Sustained high failure rate over 15 minutes, the runs of the simulator registered on this server left out. Typically a vendor API outage, expired OAuth credentials for one or more companies, or a regression in the Bruno collection just deployed. Triage via the Reports tab + Server Activity view."
+
+  - name: "exactly half is not more than half"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runs_by_endpoint_total{endpoint="other", status="FAILED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+1x30'
+      - series: 'oscar_runs_by_endpoint_total{endpoint="other", status="COMPLETED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OscarRunFailureRateHigh
+
+  - name: "the runs stop: the alert goes once they have left the quarter of an hour"
+    interval: 1m
+    input_series:
+      - series: 'oscar_runs_by_endpoint_total{endpoint="other", status="FAILED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+2x15 30x30'
+      - series: 'oscar_runs_by_endpoint_total{endpoint="other", status="COMPLETED", job="oscar-server", instance="oscar:3001"}'
+        values: '0+1x15 15x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: OscarRunFailureRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              endpoint: other
+              job: oscar-server
+              instance: oscar:3001
+            exp_annotations:
+              summary: "More than 50% of Bruno runs failing (66.67%)"
+              description: "Sustained high failure rate over 15 minutes, the runs of the simulator registered on this server left out. Typically a vendor API outage, expired OAuth credentials for one or more companies, or a regression in the Bruno collection just deployed. Triage via the Reports tab + Server Activity view."
+      - eval_time: 40m
+        alertname: OscarRunFailureRateHigh

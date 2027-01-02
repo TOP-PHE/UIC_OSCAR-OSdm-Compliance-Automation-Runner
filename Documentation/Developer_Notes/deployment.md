@@ -344,6 +344,50 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     and the server's mailer send to a stand-in mail server, in a container
     without network: `access-and-sessions.md`, on the alert e-mail tried in
     CI.
+- **The alert on failed runs reads the runs that are not the registered
+  simulator's; the server tells them apart in a counter of its own** (#1827,
+  1.11.719). A run that ends is counted in `oscar_runs_total{status}` as
+  before, and in `oscar_runs_by_endpoint_total{endpoint, status}`:
+  `simulator` when its company or provider has an OSDM endpoint that is an
+  address of the simulator registered on the server, `other` for every
+  other run. `OscarRunFailureRateHigh` reads `endpoint="other"`, on a Docker
+  host and in the cluster's copy. A batch of the simulator's error
+  simulations ends FAILED by design: 39 runs of 50 fired the alert on
+  2 January 2027 with nothing wrong (the maintainer's decision, that day).
+  - **A counter of its own, not a second label on `oscar_runs_total`.**
+    `OscarQueueStuck` sets `oscar_queue_depth`, which has no label, against
+    that counter summed without `status`: a label more, left in the sum,
+    matches nothing, and the alert never fires again (the fault of #1286).
+    Nor a count of the simulator's runs taken away from the total: the rule
+    would divide one difference of two rates by another.
+  - **An address is the simulator's by `isSimulatorAddress()`** of
+    `services/simulatorAdmin.js`: the same host and port as the registered
+    address, under its own path, the administration path left out. The
+    registered address is read at each call.
+  - **Where a run went is read when it ends, and nothing is kept**
+    (`endpointOf()` of `utils/companyRunMetrics.js`: the company's
+    `api_base`, then the registered address, two reads by key and nothing
+    parsed). A company moved from the simulator to its own system counts
+    from its next run. The labels of #1017 are kept until the next start:
+    that would not do here.
+  - **A run that cannot be placed is `other`**: a company that is not
+    found, a read that fails, a server with no registered simulator. The
+    alert counts what it cannot place.
+  - **What it gives up:** an outage of the simulator no longer fires this
+    alert. *Production smoke · OSCAR API* runs simulator scenarios through
+    production every morning and after each promotion, and fails by itself.
+    `OscarQueueStuck` still reads every run: a simulator's run ending is a
+    run ending.
+  - **The rule reads a metric the server writes since 1.11.719**: beside an
+    older server it has no series and never fires. On a Docker host the
+    rule files come with the checkout, and Prometheus reads them when it is
+    told to (`docker exec oscar-prometheus kill -HUP 1`), after the
+    promotion.
+  - `run-endpoint-counter.test.js` loads the server and sends the queue's
+    two events; ten changes that each take a part of it away fail it.
+    `prometheus/tests/run-failure-rate.test.yml` is the rule's own test
+    for `promtool`, run in CI; the Jest file holds its annotations to the
+    rule's.
 - **On a Docker host, the machine itself checks once a day that what runs is
   what the release published; the server only reads the result** (#1670,
   1.11.664). `OSCAR_Deploy/scripts/oscar-host-check.sh`, installed as

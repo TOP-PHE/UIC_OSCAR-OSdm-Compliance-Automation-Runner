@@ -71,8 +71,29 @@ function labelCache(readRow) {
   };
 }
 
+const ENDPOINT_SQL = 'SELECT api_base FROM companies WHERE id = ?';
+
+/**
+ * Where a finished run went, for `oscar_runs_by_endpoint_total` (#1827):
+ * `simulator` when its company's OSDM endpoint is an address of the simulator
+ * registered on this server, `other` for every other run, and for a run whose
+ * company cannot be read: the alert on failed runs reads `other`, so a run
+ * that cannot be placed is one it counts. Nothing is kept: `readRow` and
+ * `isSimulatorAddress` are asked at each run's end (two reads by key, nothing
+ * parsed), and a company moved from the simulator to its own system counts
+ * from its next run.
+ */
+function endpointOf(companyId, { readRow, isSimulatorAddress }) {
+  let simulator = false;
+  try {
+    const apiBase = readRow(companyId)?.api_base;
+    simulator = typeof apiBase === 'string' && apiBase !== '' && isSimulatorAddress(apiBase) === true;
+  } catch { simulator = false; }
+  return simulator ? 'simulator' : 'other';
+}
+
 const COMPANY_ROW_SQL = `SELECT c.name AS name, p.name AS parent_name
                            FROM companies c LEFT JOIN companies p ON p.id = c.parent_id
                           WHERE c.id = ?`;
 
-module.exports = { labelsOf, gaugeSamples, labelCache, labelText, COMPANY_ROW_SQL, MAX_LABEL };
+module.exports = { labelsOf, gaugeSamples, labelCache, labelText, endpointOf, COMPANY_ROW_SQL, ENDPOINT_SQL, MAX_LABEL };
