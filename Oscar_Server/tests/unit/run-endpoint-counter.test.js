@@ -80,10 +80,13 @@ describe('which addresses are the simulator\'s', () => {
 });
 
 describe('where a finished run went', () => {
-  const rows = { sim: { api_base: 'https://simulator.example/gamma' }, own: { api_base: 'https://provider.example/osdm' }, none: { api_base: null }, empty: { api_base: '' } };
+  const ON_THE_SIMULATOR = 'https://simulator.example/gamma';
+  const rows = { sim: { api_base: ON_THE_SIMULATOR }, own: { api_base: 'https://provider.example/osdm' }, none: { api_base: null }, empty: { api_base: '' } };
+  // The comparison here is a stand-in that knows one address, whole: the real
+  // one is tried above, and with the server loaded below.
   const deps = (over = {}) => ({
     readRow: jest.fn((id) => rows[id]),
-    isSimulatorAddress: jest.fn((address) => address.startsWith(SIMULATOR)),
+    isSimulatorAddress: jest.fn((address) => address === ON_THE_SIMULATOR),
     ...over,
   });
 
@@ -112,7 +115,7 @@ describe('where a finished run went', () => {
     rows.sim = { api_base: 'https://provider.example/osdm' };
     expect(companyRunMetrics.endpointOf('sim', d)).toBe('other');
     expect(d.readRow).toHaveBeenCalledTimes(2);
-    rows.sim = { api_base: 'https://simulator.example/gamma' };
+    rows.sim = { api_base: ON_THE_SIMULATOR };
   });
 
   test('one read by key', () => {
