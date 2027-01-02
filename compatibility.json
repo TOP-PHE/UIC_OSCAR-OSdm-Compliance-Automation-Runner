@@ -1,8 +1,20 @@
 {
   "$schema": "./compatibility.schema.json",
   "description": "Tested-together combinations of the Oscar_Server and Bruno_Collection. The server reads this at startup and surfaces a warning in /v1/health if the running combination is not listed.",
-  "current_release": "2027.003",
+  "current_release": "2027.004",
   "releases": [
+    {
+      "release": "2027.004",
+      "date": "2027-01-02",
+      "server": "1.11.718",
+      "collection": "OTST_V2.0.303",
+      "min_collection": "OTST_V2.0.103",
+      "max_collection": "OTST_V2.0.x",
+      "notes": [
+        "No server, collection or simulator change. On a Docker host, the installation of the daily check shows every line of the first pass it makes, and its status every line of the last one (#1824): the check has eleven lines since 2027.002 and the installation showed ten, the check itself having written all eleven. A deployment script and its test.",
+        "Nothing to install on a host: the promotion brings the script with the checkout, and the daily check, its timer and its result are unchanged."
+      ]
+    },
     {
       "release": "2027.003",
       "date": "2027-01-02",
