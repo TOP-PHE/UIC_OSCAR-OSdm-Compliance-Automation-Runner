@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The installation of the daily host check shows every line of its first pass** (#1824; a deployment script, its test and a developer note: no version).
+  - **Before:** `oscar-host-check-schedule.sh install` ran the check once and showed the last ten lines of the journal, and `status` the last twelve. Both numbers were written when the check had eight lines. Since #1818 it has eleven: the installation showed ten, and the first one, `image`, was not there. The check itself wrote all eleven, in the journal, in its result and on the Admin Dashboard: only what the installation showed was short.
+  - **Now** `install` notes the instant before it starts the pass and shows everything the journal took since: the pass's lines, whatever their number, and what the check said beside them. `status` shows the last lines of the form the check prints (`ok`, `differs`, `unknown`, `skipped`), as many as the check's own list `CHECK_LINES` has words, read in the copy root runs (the checkout's where none is installed; forty lines at most where the list cannot be read). No number of lines is written in the script any more, so a new line of the check changes nothing there.
+  - **On a host:** nothing to install again for this. The check, its timer and its result are unchanged; the display is seen at the next `install` or `status`, from the checkout a release brings.
+  - **Tests:** `host-check-script.test.js` gains four. One reads the script: no `tail -n <a number>`, and the journal asked from an instant noted before the pass is started. Three run the script on a stand-in machine, with `sudo`, `install`, `tee`, `systemctl`, `docker` and `journalctl` first in `PATH` (Linux; under Git Bash with `OSCAR_TEST_BASH=1`): the first pass of an installation is shown whole, eleven lines and a line the check said beside them; `status` shows the last pass of a check of thirteen lines and nothing of the pass before; a check whose list is not read still has a pass of fifteen lines shown whole. The four fail on the script of before.
+  - **Not verified:** the two displays on a real host, with systemd's own journal. No CI job installs the daily check: the stand-in machine is the proof.
 - **The CI's k3s job waits until k3s has registered its Node before it waits for the Node to be ready** (#1822; a workflow, a test, a line of the k3s guide and a developer note: no version).
   - **Before:** the step *Install k3s as the guide does* of the job *k3s on one machine* ran `kubectl wait node --all --for=condition=Ready --timeout=180s` right after k3s's install. k3s answers before its kubelet has registered the machine, and `kubectl wait --all` waits for a condition of the objects there are: with no Node yet it ends at once with `error: no matching resources found`, and its three minutes are never used. The job failed that way once, on #1820, a pull request that changes a shell script, its test and documents: the error came 6 seconds after k3s's start, and 16 ms before k3s's journal says the Node was registered. The same run, started again, passed.
   - **Now** the step first looks every 2 seconds, 90 times at most, until `kubectl get nodes -o name` prints a line, and only then runs the wait, which is unchanged. The look reads what is listed, never kubectl's status: `kubectl get` of an empty list ends 0. The step fails by itself, with a line that says why, when no Node came within three minutes.
@@ -2454,6 +2460,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildOfferCollection()` is back under the complexity limit (S3776), and the
   trip id's seed is a string of its own (S4624). The answers are the same, trip
   ids included: no simulator version, nothing to install.
+
+---
+
+## [release-2027.004] — 2027-01-02
+
+Release 2027.004 (`current_release`). The server stays at 1.11.718, the collection at OTST_V2.0.303 and the simulator at 0.93.0: the release brings one change of a deployment script to the Docker hosts.
+
+**Release 2027.004 (`current_release`)**, with what was merged since 2027.003:
+- Without version (PR #1825, issue #1824): on a Docker host, `oscar-host-check-schedule.sh install` shows every line of the first pass it makes, and `status` every line of the last one. The check has eleven lines since #1818 and the installation showed ten; the check itself wrote all eleven. No number of lines is written in the script any more.
+
+Its entry is under *[Unreleased]* above.
+
+**What to do with this release.**
+- **Before merging this pull request:** no *Release · auto-tag on merge* run may wait, and none does.
+- **From this merge to the end of its tag run:** merge nothing that changes a file of `.github/workflows/`.
+- **Before approving the promotion:** approve this PR's own *Release · auto-tag on merge* run, at once. It tags `release-2027.004`. No server tag is made: the version did not move, and `server-v1.11.718` exists.
+- **The promotion:** as usual. Its step *Refresh host repo and start the image on VPS* ends with `oscar is healthy`. The server's code is the one of 2027.003. The image carries the collection OTST_V2.0.303, the one of release 2026.763: the manifest was written again by `scripts/generate-collection-manifest.js` and did not change.
+- **At the start:** no migration and no new setting.
+- **On the Docker host:** nothing to install. The promotion brings the script with the checkout; the daily check, its timer and its result are unchanged. To see the display, `sudo /opt/OSCAR/OSCAR_Deploy/scripts/oscar-host-check-schedule.sh status` prints the eleven lines of the last pass.
+- **The promotion's own session, on a host where the reading of the sessions opened over SSH is installed** (*OSCAR - Server Admin Guide*, 13.25): no e-mail *SSH session opened* follows it, and `sudo /usr/local/sbin/oscar-ssh-sessions show` lists it as `promotion`. An e-mail for it says the deploy key's line on the host is not the one of *OSCAR - Server Hardening*, 3.6.
+- **After it, on the production server, once:** *Admin → Server Config*: the card of what runs must read server 1.11.718 and release 2027.004. The mailer did not change: no test e-mail is needed.
+- **The runs:** the workflow *Production smoke · OSCAR API* follows the promotion by itself and runs three simulator scenarios through production, from the sign-in to the results. Read its result.
+- **The simulator** stays on 0.93.0. Nothing to approve for it.
+- **The cluster images** of the release are published by the tag's own workflow.
+- **On a cluster, when it moves to this release:** apply the release's runs' namespace before OSCAR's pods, as at every release. Nothing of this release is a cluster's: the daily check is a Docker host's.
+- **For the users:** no news entry. Nothing a tester or a Test Manager sees changes.
+- **The Tester User Guide:** its opening note names this release. Its PDF is the one made for release 2026.770 (#1817). It is not made again here.
 
 ---
 
