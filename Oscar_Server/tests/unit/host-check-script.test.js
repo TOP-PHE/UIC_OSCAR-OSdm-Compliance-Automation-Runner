@@ -24,6 +24,8 @@
  *    writes the window's size in LINES and COLUMNS.
  *  - #1818: the two lines on the sessions opened over SSH and on fail2ban,
  *    and what the result counts since the pass before.
+ *  - #1824: the schedule script, run on a stand-in machine: what it shows of
+ *    a pass is the pass whole, whatever the number of the check's lines.
  */
 
 const fs = require('node:fs');
@@ -177,6 +179,17 @@ describe('oscar-host-check-schedule.sh, as written', () => {
   test('the first pass is made at once, so the dashboard has a result', () => {
     expect(schedule).toContain('$SUDO systemctl start oscar-host-check.service');
     expect(schedule.indexOf('systemctl start oscar-host-check.service')).toBeGreaterThan(schedule.indexOf('systemctl enable --now oscar-host-check.timer'));
+  });
+
+  // #1824: "the last ten" was written when the check had eight lines, and
+  // showed ten of its eleven.
+  test('no display of a pass holds the number of its lines', () => {
+    expect(schedule).not.toMatch(/tail -n [0-9]/);
+    expect(schedule).toContain('tail -n "$(lines_of_a_pass)"');
+    expect(schedule).toContain('journalctl -t oscar-host-check --since "@$first_pass_at" --no-pager -o cat');
+    const noted = schedule.indexOf('first_pass_at=$(date +%s)');
+    expect(noted).toBeGreaterThan(-1);
+    expect(noted).toBeLessThan(schedule.indexOf('$SUDO systemctl start oscar-host-check.service'));
   });
 
   test('both scripts are plain shell with Unix line ends', () => {
@@ -1631,5 +1644,103 @@ describe('the host\'s scripts under pipefail (#1701)', () => {
       'if ! grep -q \'^Status: active\' <<< "$out"; then differs firewall_inactive; return; fi',
       'grep -Eq \'^Default: (deny|reject) \\(incoming\\)\' <<< "$out" || differs incoming_not_denied',
     ]) expect(script).toContain(line);
+  });
+});
+
+// ── The schedule script, run (#1824) ─────────────────────────────────────────
+// What it shows of a pass, on a stand-in machine: sudo, install, tee,
+// systemctl, docker and journalctl are stand-ins first in PATH, so nothing of
+// the machine the tests run on is written. journalctl answers what a test
+// wrote for it, and notes how it was asked.
+describe('oscar-host-check-schedule.sh, run', () => {
+  jest.setTimeout(60000);
+  let root; let bin; let scripts;
+  const sh = (p) => p.split(path.sep).join('/');
+  const put = (file, body, mode) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+    if (mode) fs.chmodSync(file, mode);
+  };
+  const NOTED = 'printf \'%s\\n\' "$(basename "$0") $*" >> "$STUB_DIR/commands.log"';
+  // A line as the check prints it: printf '%-8s %-11s %s\n'.
+  const lineOf = (id, state = 'ok') => `${state.padEnd(8)} ${id.padEnd(11)} `;
+  // The list of a check, as the schedule script reads it.
+  const listOf = (file) => {
+    let body = '';
+    try { body = fs.readFileSync(file, 'utf8'); } catch { /* no such check */ }
+    const found = /^CHECK_LINES="([a-z0-9 ]{1,400})"$/m.exec(body);
+    return found ? found[1].split(' ').filter(Boolean) : [];
+  };
+  // The script reads the list in the copy root runs, where this machine has one.
+  const installedList = listOf('/usr/local/sbin/oscar-host-check');
+  const commands = () => fs.readFileSync(path.join(root, 'commands.log'), 'utf8').split('\n');
+  const journal = (lines) => put(path.join(root, 'journal'), `${lines.join('\n')}\n`);
+  const run = (action) => spawnSync('bash', [sh(path.join(scripts, 'oscar-host-check-schedule.sh')), action], {
+    encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, STUB_DIR: sh(root) },
+  });
+
+  beforeEach(() => {
+    if (!hasBash) return;
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'oscar-hcs-'));
+    bin = path.join(root, 'bin');
+    scripts = path.join(root, 'scripts');
+    put(path.join(scripts, 'oscar-host-check-schedule.sh'), fs.readFileSync(SCHEDULE));
+    put(path.join(bin, 'sudo'), '#!/usr/bin/env bash\nexec "$@"\n', 0o755);
+    put(path.join(bin, 'tee'), '#!/usr/bin/env bash\ncat > /dev/null\n', 0o755);
+    for (const name of ['install', 'docker']) put(path.join(bin, name), '#!/usr/bin/env bash\nexit 0\n', 0o755);
+    put(path.join(bin, 'systemctl'), `#!/usr/bin/env bash\n${NOTED}\nif [ "$1" = list-timers ]; then echo "the timer"; fi\nexit 0\n`, 0o755);
+    put(path.join(bin, 'journalctl'), `#!/usr/bin/env bash\n${NOTED}\ncat "$STUB_DIR/journal"\n`, 0o755);
+  });
+  afterEach(() => { if (root) fs.rmSync(root, { recursive: true, force: true }); });
+
+  bashTest('install shows its first pass whole: every line of the check, and what the check said beside them', () => {
+    put(path.join(scripts, 'oscar-host-check.sh'), fs.readFileSync(SCRIPT));
+    const pass = [...H.LINES.map((id) => lineOf(id)), 'oscar-host-check: the result could not be written'];
+    journal(pass);
+    const before = Math.floor(Date.now() / 1000);
+    const r = run('install');
+    const after = Math.floor(Date.now() / 1000);
+    expect(r.status).toBe(0);
+    const shown = r.stdout.split('\n');
+    const from = shown.indexOf('first pass:');
+    expect(from).toBeGreaterThan(-1);
+    expect(shown.slice(from + 1, from + 1 + pass.length)).toEqual(pass);
+    expect(shown[from + 1 + pass.length]).toBe('the timer');
+    // The journal is asked for what it took from the instant the pass was
+    // started, after the pass: never for a number of lines.
+    const asked = commands().map((line) => /^journalctl -t oscar-host-check --since @(\d+) --no-pager -o cat$/.exec(line)).find(Boolean);
+    expect(asked).toBeDefined();
+    expect(Number(asked[1])).toBeGreaterThanOrEqual(before);
+    expect(Number(asked[1])).toBeLessThanOrEqual(after);
+    expect(commands().indexOf('systemctl start oscar-host-check.service')).toBeLessThan(commands().indexOf(asked[0]));
+    expect(commands().indexOf('systemctl start oscar-host-check.service')).toBeGreaterThan(-1);
+  });
+
+  bashTest('status shows the last pass, as many lines as the check\'s list has, and none of the pass before', () => {
+    // A check of thirteen lines: two more than today's, one more than "the last twelve".
+    const ids = 'a b c d e f g h i j k l m'.split(' ');
+    put(path.join(scripts, 'oscar-host-check.sh'), `#!/usr/bin/env bash\nCHECK_LINES="${ids.join(' ')}"\n`);
+    const list = installedList.length > 0 ? installedList : ids;
+    const last = list.map((id) => lineOf(id));
+    journal([
+      ...list.map((id) => lineOf(id, 'differs')), 'oscar-host-check: the result could not be written',
+      ...last, 'oscar-host-check: data dir not found, the result is not written; set OSCAR_DATA_DIR',
+    ]);
+    const r = run('status');
+    expect(r.status).toBe(0);
+    const shown = r.stdout.split('\n');
+    expect(shown[0]).toBe('the timer');
+    expect(shown.slice(shown.indexOf('last result:') + 1)).toEqual([...last, '']);
+  });
+
+  bashTest('a check whose list is not read still has its last pass shown whole', () => {
+    if (installedList.length > 0) return;
+    // No check beside the script, and none installed: forty lines are shown at most.
+    const pass = Array.from({ length: 15 }, (_, i) => lineOf(`line${i}`, i % 2 ? 'unknown' : 'skipped'));
+    journal(pass);
+    const r = run('status');
+    expect(r.status).toBe(0);
+    const shown = r.stdout.split('\n');
+    expect(shown.slice(shown.indexOf('last result:') + 1)).toEqual([...pass, '']);
   });
 });

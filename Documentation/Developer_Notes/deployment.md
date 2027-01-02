@@ -397,6 +397,18 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
     its row in the Admin Guide (13.15): `host-check-script.test.js`,
     `host-check-card.test.js` and `host-check-alerts.test.js` hold them
     together.
+  - **What the installation shows of a pass is the pass whole; the schedule
+    script holds no number of lines** (#1824). `install` notes the instant
+    before it starts its first pass and shows what the journal took since;
+    `status` shows the last lines of the form the check prints, as many as
+    `CHECK_LINES` has words in the copy root runs. Both held a count ("the
+    last ten", "the last twelve") from the time the check had eight lines:
+    with eleven, the installation showed ten and the check was thought to
+    have lost one. So a new line of the check changes nothing in
+    `oscar-host-check-schedule.sh`. `host-check-script.test.js` runs that
+    script on a stand-in machine (`sudo`, `install`, `tee`, `systemctl`,
+    `docker` and `journalctl` first in `PATH`) and refuses
+    `tail -n <a number>` in it.
   - **A shell script names none of its variables like one bash writes by
     itself** (#1680). bash writes the window's height in `LINES` and its
     width in `COLUMNS` after each command it starts, when its error output

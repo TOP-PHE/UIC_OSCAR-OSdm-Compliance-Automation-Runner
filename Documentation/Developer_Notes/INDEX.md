@@ -435,6 +435,7 @@ The VPS (Docker compose, promotion by digest, backups, compression at the proxy,
   - git reads the checkout as the checkout's owner
   - A result is made in a folder the script alone writes, given its mode there, then moved into the data folder
   - A new line of the check
+  - What the installation shows of a pass is the pass whole; the schedule script holds no number of lines
   - A shell script names none of its variables like one bash writes by itself
   - What cannot be read is `unknown`, never `ok`
   - nginx is read from `nginx -T`, which prints each file under a line that names it
