@@ -34,6 +34,20 @@ UNIT=/etc/systemd/system/oscar-host-check.service
 TIMER=/etc/systemd/system/oscar-host-check.timer
 SETTINGS=/etc/default/oscar-host-check
 
+# A pass of the check writes one line for each word of the check's own list.
+# How many is read there, in the copy root runs (the checkout's where none is
+# installed), and never written here: the two displays below held "the last
+# ten" and "the last twelve" from the time the check had eight lines, and the
+# installation showed ten of the check's eleven (#1824).
+lines_of_a_pass() {
+  local from="$TARGET" count
+  [ -r "$from" ] || from="$SOURCE"
+  count=$( { sed -n '/^CHECK_LINES="/{s/^CHECK_LINES="\([a-z0-9 ]\{1,400\}\)"$/\1/p;q}' "$from" 2> /dev/null || true; } | wc -w)
+  count=$((count + 0))
+  if [ "$count" -eq 0 ]; then count=40; fi
+  echo "$count"
+}
+
 if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; else SUDO=""; fi
 
 case "$ACTION" in
@@ -47,7 +61,10 @@ case "$ACTION" in
   status)
     systemctl list-timers oscar-host-check.timer --all --no-pager 2> /dev/null || echo "no timer installed"
     echo "last result:"
-    journalctl -t oscar-host-check --since "-3 days" --no-pager -o cat 2> /dev/null | tail -n 12 || true
+    # The last pass's lines: those of the form the check prints, as many as
+    # its list has words. What the check said beside them stays in the journal.
+    { journalctl -t oscar-host-check --since "-3 days" --no-pager -o cat 2> /dev/null || true; } \
+      | { grep -E '^(ok|differs|unknown|skipped) ' || true; } | tail -n "$(lines_of_a_pass)"
     exit 0 ;;
   *) echo "usage: $(basename "$0") <install|remove|status>" >&2; exit 2 ;;
 esac
@@ -93,6 +110,9 @@ $SUDO systemctl enable --now oscar-host-check.timer
 echo "installed: $TARGET, run once a day by oscar-host-check.timer"
 echo "its results:  journalctl -t oscar-host-check   (and the Admin Dashboard)"
 echo "first pass:"
+# What the journal took from this instant on is this pass: all of it is shown,
+# whatever the number of its lines, with what the check said beside them.
+first_pass_at=$(date +%s)
 $SUDO systemctl start oscar-host-check.service || echo "NOTE: the first pass did not end well: journalctl -t oscar-host-check"
-journalctl -t oscar-host-check --since "-2 minutes" --no-pager -o cat 2> /dev/null | tail -n 10 || true
+journalctl -t oscar-host-check --since "@$first_pass_at" --no-pager -o cat 2> /dev/null || true
 systemctl list-timers oscar-host-check.timer --all --no-pager 2> /dev/null || true
